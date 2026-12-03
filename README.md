@@ -19,7 +19,7 @@ can open and read. It's one `.mnemo` file inside `.git`, encrypted and
 local-first, with no server and no account, and it's free.
 
 ```sh
-curl -fsSL https://toarchkumar.github.io/mnemo/install.sh | sh
+curl -fsSL https://emnemo.com/install.sh | sh
 mnemo onboard     # in your repository: shows the plan, asks once
 mnemo inspect     # see what your agents remember, in your browser
 ```
@@ -70,7 +70,8 @@ when you need them.
 off when there are many sessions to remember, or several agents sharing
 the work.
 
-Site: **https://toarchkumar.github.io/mnemo/**
+Site: **https://emnemo.com/**. emnemo is the company and the site; the
+engine underneath is `mnemo-engine`, and the command is still `mnemo`.
 
 **Coming next: encrypted sync** for your brains across your devices and
 your team, with a server that never sees your data.
@@ -81,13 +82,13 @@ your team, with a server that never sees your data.
 The `mnemo` CLI and MCP server, on macOS and Linux:
 
 ```sh
-curl -fsSL https://toarchkumar.github.io/mnemo/install.sh | sh
+curl -fsSL https://emnemo.com/install.sh | sh
 ```
 
 On Windows (PowerShell):
 
 ```powershell
-irm https://toarchkumar.github.io/mnemo/install.ps1 | iex
+irm https://emnemo.com/install.ps1 | iex
 ```
 
 The script downloads the release binary for your platform, checks its
@@ -510,8 +511,8 @@ coordination for your agents on one machine, and it's free.
 - **A guide for agents, built into the binary.** `mnemo onboard --guide`
   prints how to set up a project and how to organize its memory, and the
   MCP server sends its card as instructions. CI runs every command in it.
-  The site serves it as [`llms.txt`](https://toarchkumar.github.io/mnemo/llms.txt)
-  and [`llms-full.txt`](https://toarchkumar.github.io/mnemo/llms-full.txt).
+  The site serves it as [`llms.txt`](https://emnemo.com/llms.txt)
+  and [`llms-full.txt`](https://emnemo.com/llms-full.txt).
 - **The MCP server's resources and prompts:** `mnemo://about`,
   `mnemo://recent`, `mnemo://guide` and `mnemo://key/{key}`, and the
   prompts `session-start` and `session-end`. What they show from the brain

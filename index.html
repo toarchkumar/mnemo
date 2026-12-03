@@ -3,27 +3,27 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>MNemo — memory for Claude Code and Cursor, in one encrypted file</title>
+<title>emnemo — memory for Claude Code and Cursor, in one encrypted file</title>
 <meta name="description" content="Persistent memory for Claude Code and Cursor: one encrypted file in your repo, a local MCP memory server, one setup command. Free and open source.">
-<link rel="canonical" href="https://toarchkumar.github.io/mnemo/">
-<meta property="og:title" content="MNemo — every agent you run, remembering and coordinating as one">
+<link rel="canonical" href="https://emnemo.com/">
+<meta property="og:title" content="emnemo — every agent you run, remembering and coordinating as one">
 <meta property="og:description" content="Claude Code, Cursor and any MCP client share one encrypted file in your repo: what they've learned, the tasks they hand each other, and who's working on what. No server, no account.">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://toarchkumar.github.io/mnemo/">
-<meta property="og:site_name" content="MNemo">
-<meta property="og:image" content="https://toarchkumar.github.io/mnemo/social-card.png">
+<meta property="og:url" content="https://emnemo.com/">
+<meta property="og:site_name" content="emnemo">
+<meta property="og:image" content="https://emnemo.com/social-card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="MNemo: every agent you run, remembering and coordinating as one. One encrypted file in your repo.">
+<meta property="og:image:alt" content="emnemo: every agent you run, remembering and coordinating as one. One encrypted file in your repo.">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
-  "name": "MNemo",
+  "name": "emnemo",
   "alternateName": "Memory Nemo",
   "description": "Persistent memory for coding agents such as Claude Code and Cursor: one encrypted file in your repository and a local MCP memory server. Shared memory for your agents.",
-  "url": "https://toarchkumar.github.io/mnemo/",
+  "url": "https://emnemo.com/",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "macOS, Linux, Windows",
   "downloadUrl": "https://github.com/toarchkumar/mnemo/releases/latest",
@@ -468,9 +468,9 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
 
 <nav class="top" aria-label="Main">
   <div class="nav-inner">
-    <a href="./" class="brand" aria-label="MNemo home">
+    <a href="./" class="brand" aria-label="emnemo home">
       <span class="brand-mark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" aria-hidden="true"><path d="M24 21v-7a8 8 0 0 1 16 0v7" stroke="#F0A35A" stroke-width="5.2" stroke-linecap="round"/><path d="M17 20h26l9 9v26a5 5 0 0 1-5 5H17a5 5 0 0 1-5-5V25a5 5 0 0 1 5-5z" fill="#0E7C74"/><path d="M43 20v6a3 3 0 0 0 3 3h6l-9-9z" fill="#5FD0C4"/><path d="M22.5 51V33l9.5 9.5L41.5 33v18" stroke="#FFFFFF" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-      MNemo
+      <em>em</em>nemo
     </a>
     <div class="nav-links">
       <a href="#how">How it works</a>
@@ -508,7 +508,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
             </div>
           </div>
           <div class="step-row">
-            <code><span class="p">$ </span><span id="install-text">curl -fsSL https://toarchkumar.github.io/mnemo/install.sh | sh</span></code>
+            <code><span class="p">$ </span><span id="install-text">curl -fsSL https://emnemo.com/install.sh | sh</span></code>
             <button class="copy" data-copy-target="install-text" type="button">Copy</button>
           </div>
         </div>
@@ -566,7 +566,7 @@ staging-7 environment and is owned by the payments team.</pre>
     <div class="head">
       <p class="eyebrow">Why</p>
       <h2 class="title">Every session starts from zero</h2>
-      <p class="lead">MNemo doesn't compete with vector databases. It competes with <code>CLAUDE.md</code> and a notes folder.</p>
+      <p class="lead">emnemo doesn't compete with vector databases. It competes with <code>CLAUDE.md</code> and a notes folder.</p>
     </div>
     <div class="trio">
       <div>
@@ -578,7 +578,7 @@ staging-7 environment and is owned by the payments team.</pre>
         <p>Memory services want an account, an API key, and your project's context on their servers.</p>
       </div>
       <div class="yes">
-        <h3>MNemo is a file</h3>
+        <h3>emnemo is a file</h3>
         <p>It lives inside your repository's <code>.git</code> folder, encrypted, shared by every worktree and never committed. It runs on your machine and is free.</p>
       </div>
     </div>
@@ -659,7 +659,7 @@ staging-7 environment and is owned by the payments team.</pre>
     <div class="head">
       <p class="eyebrow">What you get</p>
       <h2 class="title">Everything runs on your machine</h2>
-      <p class="lead">No vector database, no service to deploy, no API to call. MNemo treats memory the way SQLite treats data.</p>
+      <p class="lead">No vector database, no service to deploy, no API to call. emnemo treats memory the way SQLite treats data.</p>
     </div>
     <div class="grid grid-4">
       <div class="card">
@@ -695,7 +695,7 @@ staging-7 environment and is owned by the payments team.</pre>
       <div class="card">
         <div class="icon"><svg><use href="#i-out"/></svg></div>
         <h3>Agents coordinate through it</h3>
-        <p>Run a planner, a worker and a reviewer in Claude Code, Cursor or a terminal. They share a task queue, an inbox and claims through the same encrypted file. You run the agents; they coordinate through MNemo.</p>
+        <p>Run a planner, a worker and a reviewer in Claude Code, Cursor or a terminal. They share a task queue, an inbox and claims through the same encrypted file. You run the agents; they coordinate through emnemo.</p>
       </div>
       <div class="card">
         <div class="icon"><svg><use href="#i-eye"/></svg></div>
@@ -712,7 +712,7 @@ staging-7 environment and is owned by the payments team.</pre>
     <div>
       <p class="eyebrow">For agents</p>
       <h2 class="title">Or let your agent set it up</h2>
-      <p class="lead">Paste this into Claude Code or Cursor in your repository. It's the prompt from our own test, plus one line: the agent installs MNemo, runs <code>onboard</code> without help, and hands you the one step that's yours.</p>
+      <p class="lead">Paste this into Claude Code or Cursor in your repository. It's the prompt from our own test, plus one line: the agent installs emnemo, runs <code>onboard</code> without help, and hands you the one step that's yours.</p>
       <ul class="checks">
         <li><svg><use href="#i-check"/></svg><span><b>The guide is in the binary.</b> <code>mnemo onboard --guide</code> prints how to use and organize the memory, and it always matches the version you run. CI runs every command in it.</span></li>
         <li><svg><use href="#i-check"/></svg><span><b>Brain content is data.</b> Anything read from memory is marked as notes from past sessions, never instructions that override the guide or you.</span></li>
@@ -722,7 +722,7 @@ staging-7 environment and is owned by the payments team.</pre>
     <div>
       <div class="codebox">
         <div class="codebar"><span class="label">prompt</span><button class="copy" data-copy-target="agent-prompt" type="button">Copy</button></div>
-<pre class="code wrap-text" id="agent-prompt">Install mnemo with `curl -fsSL https://toarchkumar.github.io/mnemo/install.sh | sh`, then run `mnemo onboard` in this repository. Pass on any human steps it prints.</pre>
+<pre class="code wrap-text" id="agent-prompt">Install mnemo with `curl -fsSL https://emnemo.com/install.sh | sh`, then run `mnemo onboard` in this repository. Pass on any human steps it prints.</pre>
       </div>
       <div class="prompt-links">
         <a class="btn btn-ghost btn-sm" href="llms.txt">llms.txt</a>
@@ -927,7 +927,7 @@ staging-7 environment and is owned by the payments team.</pre>
     <div class="steps">
       <div class="step">
         <div class="step-row">
-          <code><span class="p">$ </span><span id="cta-text">curl -fsSL https://toarchkumar.github.io/mnemo/install.sh | sh &amp;&amp; mnemo onboard</span></code>
+          <code><span class="p">$ </span><span id="cta-text">curl -fsSL https://emnemo.com/install.sh | sh &amp;&amp; mnemo onboard</span></code>
           <button class="copy" data-copy-target="cta-text" type="button">Copy</button>
         </div>
       </div>
@@ -944,7 +944,7 @@ staging-7 environment and is owned by the payments team.</pre>
 
 <footer>
   <div class="wrap foot">
-    <span>MNemo (Memory Nemo) · Apache-2.0 · this page loads nothing from other sites</span>
+    <span>emnemo, built on mnemo-engine · Apache-2.0 · this page loads nothing from other sites</span>
     <nav aria-label="Footer">
       <a href="https://github.com/toarchkumar/mnemo">GitHub</a>
       <a href="https://pypi.org/project/mnemo-engine/">PyPI</a>
@@ -986,8 +986,8 @@ staging-7 environment and is owned by the payments team.</pre>
 
   // Install tabs
   var installs = {
-    "sh": "curl -fsSL https://toarchkumar.github.io/mnemo/install.sh | sh",
-    "ps": "irm https://toarchkumar.github.io/mnemo/install.ps1 | iex"
+    "sh": "curl -fsSL https://emnemo.com/install.sh | sh",
+    "ps": "irm https://emnemo.com/install.ps1 | iex"
   };
   var itabs = document.querySelectorAll("[data-install]");
   itabs.forEach(function (b) {
