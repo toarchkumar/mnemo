@@ -231,7 +231,14 @@ little gain here. This note doesn't propose it.
 2. **Change sets on disk** (free): `mnemo sync export --since <vector>`
    and `mnemo sync import`. This tests the envelope, padding and
    idempotence without a server, and works through any shared folder by
-   hand.
+   hand. **The rules are checked before they're built**
+   (decision.formal-check, REV-020.1): the step starts with Kani proofs
+   over the pure core that decides a merge or a replay, run with `cargo
+   kani` in CI. They check, for every input up to a small size (three
+   copies, a few records each, older builds' records included), that
+   order and grouping don't matter, applying twice changes nothing, and a
+   delete or a settled conflict stays that way. Random tests keep the
+   large cases, and any example Kani finds becomes a fixed test.
 3. **The relay protocol,** with a test relay in the repo's tests only.
 4. **The hosted relay (Pro)**: a private repo, accounts, billing. This is
    where the business prerequisites come in (all the user's): contributor
@@ -244,6 +251,10 @@ on the roadmap after v0.20.0.
 Steps 1 and 2 are useful on their own: two copies of a brain diverge
 today whenever someone copies the file. Each step is its own release, and
 REVIEWER-B reviews each one, since they touch the encryption.
+
+A Lean 4 proof, which covers every size but checks a separate model of
+the rules rather than the code, is worth weighing once the sync protocol
+stops changing (before step 5), not while its rules are still moving.
 
 ## 13. Open questions for the user
 
