@@ -26,7 +26,7 @@ truth for the embedder, the agent id and the conventions. AGENTS.md's
 ```bash
 # 1. The CLI (to ~/.local/bin), then wire the session: the MCP server, the
 #    hooks and the skill. onboard finds the existing brain.
-curl -fsSL https://toarchkumar.github.io/mnemo/install.sh | sh
+curl -fsSL https://emnemo.com/install.sh | sh
 mnemo onboard
 
 # 2. Only for the helper's `info` and `perf`: the Python binding, built

@@ -49,7 +49,7 @@ codex plugin marketplace add toarchkumar/mnemo
 
 Then install `mnemo` from that marketplace.
 
-It needs `mnemo` (see <https://toarchkumar.github.io/mnemo/>) and a project
+It needs `mnemo` (see <https://emnemo.com/>) and a project
 brain: run `mnemo onboard` in the repository once. On Windows the script
 needs a POSIX shell; without one, add an MCP server to the client by hand
 that runs `mnemo serve --mcp --shared`.

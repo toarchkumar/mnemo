@@ -1,6 +1,6 @@
 # Install mnemo on Windows, the encrypted single-file memory for AI agents.
 #
-#   irm https://toarchkumar.github.io/mnemo/install.ps1 | iex
+#   irm https://emnemo.com/install.ps1 | iex
 #
 # The same steps as install.sh (docs/design/12.2-onboard.md, section 1):
 # the latest release (or $env:MNEMO_VERSION = "0.16.0"), its binary and

@@ -196,7 +196,7 @@ git push origin vX.Y.Z
 
 The tag's fast-forward of `main` runs `pages.yml`, which publishes the
 assembled site (decision.site-publish). Check its run is green and that
-`https://toarchkumar.github.io/mnemo/install.sh` matches the tag's
+`https://emnemo.com/install.sh` matches the tag's
 `install.sh` (it installs the latest release, so it names no version).
 
 Check all four registries:

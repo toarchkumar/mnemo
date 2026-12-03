@@ -1,7 +1,7 @@
 #!/bin/sh
 # Install mnemo, the encrypted single-file memory for AI agents.
 #
-#   curl -fsSL https://toarchkumar.github.io/mnemo/install.sh | sh
+#   curl -fsSL https://emnemo.com/install.sh | sh
 #
 # What it does (docs/design/12.2-onboard.md, section 1):
 # 1. Works out your platform (Linux or macOS, x86_64 or arm64).

@@ -29,7 +29,7 @@ matches the version you run: `mnemo onboard --guide` prints it.
 ### Install
 
 ```sh
-curl -fsSL https://toarchkumar.github.io/mnemo/install.sh | sh
+curl -fsSL https://emnemo.com/install.sh | sh
 ```
 
 The script downloads the `mnemo` binary for your platform, checks its

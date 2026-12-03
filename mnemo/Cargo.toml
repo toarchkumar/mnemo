@@ -21,7 +21,7 @@ autobenches = false
 description = "Shared memory for your coding agents, in one encrypted file: an embedded Rust engine with recall, an MCP server and a CLI"
 license = "Apache-2.0"
 repository = "https://github.com/toarchkumar/mnemo"
-homepage = "https://toarchkumar.github.io/mnemo/"
+homepage = "https://emnemo.com/"
 documentation = "https://docs.rs/mnemo-engine"
 readme = "README.md"
 # RB-003.4: the published crate carries the library, the CLI and the

@@ -43,7 +43,7 @@ step you take, from its releases on GitHub.
 Until it's in Antigravity's marketplace, install it from this folder of a
 clone of the repository, with Antigravity's plugin command (`agy plugin`).
 
-It needs `mnemo` (see <https://toarchkumar.github.io/mnemo/>) and a project
+It needs `mnemo` (see <https://emnemo.com/>) and a project
 brain: run `mnemo onboard` in the repository once. On Windows the script
 needs a POSIX shell; without one, add an MCP server to the client by hand
 that runs `mnemo serve --mcp --shared`.

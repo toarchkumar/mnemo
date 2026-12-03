@@ -99,7 +99,7 @@
     "key": "fact.onboarding.read-paths"
   },
   {
-    "content": "ONE-TIME / REPAIR SETUP: install the CLI with `curl -fsSL https://toarchkumar.github.io/mnemo/install.sh | sh` (to ~/.local/bin; if an older mnemo still runs, `rehash` or open a new terminal). `mnemo onboard` in the repo wires the session (the MCP server, the hooks, the skill) and finds the existing brain. The helper's perf and info commands need the Python binding in test/.venv built with the keychain (cd mnemo-python && maturin develop --release --features keychain,embed-candle into test/.venv). If the keychain entry is lost, the brain's recovery code restores it: `mnemo unlock`.",
+    "content": "ONE-TIME / REPAIR SETUP: install the CLI with `curl -fsSL https://emnemo.com/install.sh | sh` (to ~/.local/bin; if an older mnemo still runs, `rehash` or open a new terminal). `mnemo onboard` in the repo wires the session (the MCP server, the hooks, the skill) and finds the existing brain. The helper's perf and info commands need the Python binding in test/.venv built with the keychain (cd mnemo-python && maturin develop --release --features keychain,embed-candle into test/.venv). If the keychain entry is lost, the brain's recovery code restores it: `mnemo unlock`.",
     "memory_type": "procedural",
     "importance": 0.95,
     "metadata": {
@@ -245,7 +245,7 @@
     "key": "fact.dogfood.commands"
   },
   {
-    "content": "Remote origin: https://github.com/toarchkumar/mnemo.git. Site: https://toarchkumar.github.io/mnemo/. License Apache-2.0. Latest dogfood+CLI work on main includes commit 6496f55 (list/get/recall CLI, test sandbox, Cursor rule).",
+    "content": "Remote origin: https://github.com/toarchkumar/mnemo.git. Site: https://emnemo.com/. License Apache-2.0. Latest dogfood+CLI work on main includes commit 6496f55 (list/get/recall CLI, test sandbox, Cursor rule).",
     "memory_type": "semantic",
     "importance": 0.7,
     "metadata": {

@@ -65,6 +65,14 @@ published in this release: they stay at 0.20.0.
 - The site's headline is "Every agent you run, remembering and
   coordinating as one", with the social card to match
   (handoff-site-headline)
+- **The site is https://emnemo.com/** (it was
+  `toarchkumar.github.io/mnemo`, which now redirects there): the install
+  commands (`curl -fsSL https://emnemo.com/install.sh | sh`, `irm
+  https://emnemo.com/install.ps1 | iex`), the guide, `llms.txt`, the
+  plugins and the packages' homepage all name it. The site's wordmark is
+  *em*nemo, on the page and the social card; the command, the file and
+  the packages stay `mnemo`, `.mnemo` and `mnemo-engine` (v0211-6h,
+  v0211-6c)
 
 ## [0.21.0] — 2026-11-23
 

@@ -197,7 +197,7 @@ def mnemo_cli() -> str:
     sys.exit(
         "no mnemo CLI at v0.15 or later that can read the brain's key "
         + found
-        + ". Install one: curl -fsSL https://toarchkumar.github.io/mnemo/install.sh | sh, "
+        + ". Install one: curl -fsSL https://emnemo.com/install.sh | sh, "
         "or build: cd mnemo && cargo build --release --features keychain,embed-candle, "
         "or set MNEMO_BIN"
     )

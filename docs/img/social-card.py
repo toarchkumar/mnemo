@@ -35,9 +35,10 @@ FONTS = Path("/System/Library/Fonts")
 OUT = Path(__file__).resolve().parents[2] / "site" / "social-card.png"
 
 
-def sans(size, bold=False):
-    # HelveticaNeue.ttc: index 0 regular, 1 bold.
-    return ImageFont.truetype(str(FONTS / "HelveticaNeue.ttc"), size, index=1 if bold else 0)
+def sans(size, bold=False, italic=False):
+    # HelveticaNeue.ttc: index 0 regular, 1 bold, 2 italic, 3 bold italic.
+    index = (1 if bold else 0) + (2 if italic else 0)
+    return ImageFont.truetype(str(FONTS / "HelveticaNeue.ttc"), size, index=index)
 
 
 def mono(size):
@@ -80,10 +81,13 @@ def main():
     # The accent rule along the top, as on the GitHub preview.
     d.rectangle([0, 0, W, 6], fill=ACCENT)
 
-    # The mark and the name.
+    # The mark and the wordmark, emnemo with "em" in italics (docs/brand.md).
     mark = logo(72)
     img.paste(mark, (PAD, 74), mark)
-    d.text((PAD + 92, 84), "MNemo", font=sans(52, bold=True), fill=INK)
+    x = PAD + 92
+    em = sans(52, bold=True, italic=True)
+    d.text((x, 84), "em", font=em, fill=INK)
+    d.text((x + d.textlength("em", font=em), 84), "nemo", font=sans(52, bold=True), fill=INK)
 
     # The headline, at the largest size up to 76 px whose longer line fits
     # inside the margins, then the line under it.
@@ -104,7 +108,7 @@ def main():
     d.rounded_rectangle([PAD, top, PAD + tw + 44, top + 58], radius=10, fill=SURFACE_2, outline=LINE, width=2)
     d.text((PAD + 22, top + 13), "$", font=f, fill=ACCENT_INK)
     d.text((PAD + 22 + d.textlength("$ ", font=f), top + 13), "mnemo onboard", font=f, fill=INK)
-    addr = "toarchkumar.github.io/mnemo"
+    addr = "emnemo.com"
     af = sans(28)
     d.text((W - PAD - d.textlength(addr, font=af), top + 15), addr, font=af, fill=INK_3)
 
