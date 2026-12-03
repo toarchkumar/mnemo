@@ -175,7 +175,7 @@ MCP server gives them to Claude Code, Cursor and other clients. Everything runs 
 machine.";
 
 /// Where the site serves the whole guide.
-pub const FULL_URL: &str = "https://toarchkumar.github.io/mnemo/llms-full.txt";
+pub const FULL_URL: &str = "https://emnemo.com/llms-full.txt";
 
 /// The guide as `llms.txt`, in llmstxt.org's shape
 /// (<https://llmstxt.org/>): an H1, a blockquote summary, the card's text

@@ -48,7 +48,7 @@ step you take, from its releases on GitHub.
 
 ## Install
 
-It needs `mnemo` (see <https://toarchkumar.github.io/mnemo/>) and a project
+It needs `mnemo` (see <https://emnemo.com/>) and a project
 brain. The usual way to set up a project is `mnemo onboard`, which writes
 the same hooks and skill into the project's settings instead of using this
 plugin. `mnemo onboard --plugin` installs this plugin, and so does:

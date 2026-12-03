@@ -21,7 +21,7 @@
 
 ## Docs
 
-- [The MNemo guide](https://toarchkumar.github.io/mnemo/llms-full.txt): setting up a project, the MCP tools, keys, the essence, what to save, and working with other agents
+- [The MNemo guide](https://emnemo.com/llms-full.txt): setting up a project, the MCP tools, keys, the essence, what to save, and working with other agents
 - [The engine's README](https://github.com/toarchkumar/mnemo/blob/main/mnemo/README.md): every command and the Rust API
 
 ## Optional

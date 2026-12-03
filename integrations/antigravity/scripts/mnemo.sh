@@ -17,9 +17,9 @@ done
 cat >&2 <<'EOF'
 mnemo: the mnemo command isn't installed, so this plugin can't run it.
 Install it, then restart the session:
-  curl -fsSL https://toarchkumar.github.io/mnemo/install.sh | sh
+  curl -fsSL https://emnemo.com/install.sh | sh
 or from source: cargo install mnemo-engine --features keychain,embed-candle
-More: https://toarchkumar.github.io/mnemo/
+More: https://emnemo.com/
 EOF
 if [ "${1:-}" = hook ]; then
   exit 0
