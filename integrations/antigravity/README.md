@@ -44,7 +44,13 @@ Until it's in Antigravity's marketplace, install it from this folder of a
 clone of the repository, with Antigravity's plugin command (`agy plugin`).
 
 It needs `mnemo` (see <https://emnemo.com/>) and a project
-brain: run `mnemo onboard` in the repository once. On Windows the script
+brain: run `mnemo onboard` in the repository once. Since v0.21.2 `onboard`
+can wire Antigravity itself (its MCP server in
+`~/.gemini/config/mcp_config.json` and a rule in `.agents/rules/mnemo.md`),
+which would run a second `mnemo` server beside the plugin's. With the
+plugin, leave Antigravity out (`mnemo onboard --client claude-code`, say),
+or take onboard's entries out with `mnemo onboard --undo --client
+antigravity`. On Windows the script
 needs a POSIX shell; without one, add an MCP server to the client by hand
 that runs `mnemo serve --mcp --shared`.
 
