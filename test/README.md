@@ -18,8 +18,9 @@ mnemo recall --text "your current task" --no-track  # context for a task
 
 `mnemo about` shows the brain's self-describing memories (tagged
 `metadata.area="onboarding"`), starting with the manifest: the source of
-truth for the embedder, the agent id and the conventions. AGENTS.md's
-"Dogfood the engine on yourself" has the rest, including who may write.
+truth for the embedder, the agent id and the conventions.
+[docs/dev-guide.md](../docs/dev-guide.md)'s "Dogfood the engine on
+yourself" has the rest, including who may write.
 
 ## One-time setup
 

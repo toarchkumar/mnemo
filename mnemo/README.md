@@ -71,8 +71,9 @@ mnemo about my-agent.mnemo
 ```
 
 Working on this codebase (not just using mnemo)? Start at
-[../AGENTS.md](../AGENTS.md) — repo layout, build/test commands,
-conventions, and the dogfood workflow.
+[../AGENTS.md](../AGENTS.md), then
+[../docs/dev-guide.md](../docs/dev-guide.md) — repo layout, build/test
+commands, conventions, and the dogfood workflow.
 
 ### Agents working together (v0.17)
 

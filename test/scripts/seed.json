@@ -343,7 +343,7 @@
     }
   },
   {
-    "content": "AGENTS.md at the repo root orients agents working ON the source code (codebase layout, build/test commands, conventions, common task locations, the dogfood workflow, the multi-agent roles). It's a different audience from `mnemo about`, which orients agents USING a .mnemo file, and from the guide (`mnemo onboard --guide`, the skill and the MCP instructions), which every session gets. New contributors-via-LLM should read AGENTS.md first before substantive code changes.",
+    "content": "AGENTS.md at the repo root orients agents working ON the source code (the multi-agent roles and coordination), and docs/dev-guide.md, which it points to, has the developer reference (codebase layout, build/test commands, conventions, common task locations, the dogfood workflow, the format-version policy); AGENTS.md stays under 24,000 bytes, Antigravity's rule cap (split 2026-12-04). It's a different audience from `mnemo about`, which orients agents USING a .mnemo file, and from the guide (`mnemo onboard --guide`, the skill and the MCP instructions), which every session gets. New contributors-via-LLM should read AGENTS.md and docs/dev-guide.md first before substantive code changes.",
     "memory_type": "procedural",
     "importance": 0.8,
     "metadata": {

@@ -6,8 +6,8 @@ in the tests in plain sight on purpose. They're committed so the tests can
 read files written by other builds (the published v0.12.3 engine, the
 mobile binding), which the current build can't write any more.
 
-`.gitignore` lets `mnemo/tests/fixtures/**/*.mnemo` through (AGENTS.md,
-"Never commit", names this as the one exception). Nothing outside this
+`.gitignore` lets `mnemo/tests/fixtures/**/*.mnemo` through
+(`docs/dev-guide.md`, "Never commit", names this as the one exception). Nothing outside this
 folder is ever committed as a `.mnemo` file, and no real secret goes in
 here.
 

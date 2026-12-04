@@ -24,6 +24,16 @@ Pre-1.0, the minor component carries the breaking-change signal.
   every crawler and names the sitemap. The site's assembly check lists it
   among the addresses that must keep working (v0212-1).
 
+### Changed
+
+- **`AGENTS.md` is split in two** so Antigravity, which loads it as a rule
+  and cuts a rule file at 24,000 bytes, reads all of it. `AGENTS.md` keeps
+  the orientation and the multi-agent coordination rules; the developer
+  reference (the layout, build and test, conventions, where each kind of
+  change goes, CI, the format-version policy and the standing MessagePack
+  rule) moves word for word to `docs/dev-guide.md`, which it points to. A
+  test keeps `AGENTS.md` under 24,000 bytes (agents-md-split).
+
 ## [0.21.1] — 2026-11-24
 
 A patch on 0.21.0. `mnemo backup` makes a checked, encrypted copy of a
