@@ -1768,6 +1768,32 @@ fn finding_json(f: &mnemo_engine::Finding) -> serde_json::Value {
     })
 }
 
+/// The token `claim take` printed, after the topic or as `--token`
+/// (v0.21.2; the positional form keeps working).
+#[derive(clap::Args, Debug)]
+struct ClaimToken {
+    /// The token `claim take` printed.
+    #[arg(
+        value_name = "TOKEN",
+        required_unless_present = "token_flag",
+        conflicts_with = "token_flag"
+    )]
+    token: Option<String>,
+    /// The same token, as a flag.
+    #[arg(long = "token", id = "token_flag", value_name = "TOKEN")]
+    token_flag: Option<String>,
+}
+
+impl ClaimToken {
+    /// One of the two is always there: clap requires one and refuses both.
+    fn get(&self) -> &str {
+        self.token
+            .as_deref()
+            .or(self.token_flag.as_deref())
+            .unwrap_or_default()
+    }
+}
+
 /// 13a (13.3): `mnemo claim`.
 #[derive(Subcommand)]
 enum ClaimCmd {
@@ -1783,14 +1809,23 @@ enum ClaimCmd {
     /// Renew your claim from now, for `--ttl` or its lease.
     Renew {
         topic: String,
-        token: String,
+        #[command(flatten)]
+        token: ClaimToken,
         #[arg(long)]
         ttl: Option<String>,
     },
     /// Release your claim.
-    Release { topic: String, token: String },
+    Release {
+        topic: String,
+        #[command(flatten)]
+        token: ClaimToken,
+    },
     /// Whether your token still holds the topic (exit 1 when it's lost).
-    Check { topic: String, token: String },
+    Check {
+        topic: String,
+        #[command(flatten)]
+        token: ClaimToken,
+    },
     /// The agents: role, tool, last active, whether their process is alive
     /// (`unknown` without a long-lived one), and what they hold.
     Who {
@@ -5941,7 +5976,7 @@ fn run() -> std::result::Result<(), String> {
                     topic,
                     token,
                     ttl: t,
-                } => match db.renew(topic, token, ttl(t)?).map_err(fmt)? {
+                } => match db.renew(topic, token.get(), ttl(t)?).map_err(fmt)? {
                     mnemo_engine::ClaimStatus::Held { expires_at } => {
                         println!("held until {}", when(expires_at));
                         Ok(())
@@ -5949,7 +5984,7 @@ fn run() -> std::result::Result<(), String> {
                     _ => Err(lost(topic)),
                 },
                 ClaimCmd::Release { topic, token } => {
-                    match db.release(topic, token).map_err(fmt)? {
+                    match db.release(topic, token.get()).map_err(fmt)? {
                         mnemo_engine::ClaimStatus::Released => {
                             println!("released");
                             Ok(())
@@ -5958,7 +5993,7 @@ fn run() -> std::result::Result<(), String> {
                     }
                 }
                 ClaimCmd::Check { topic, token } => {
-                    match db.check_claim(topic, token).map_err(fmt)? {
+                    match db.check_claim(topic, token.get()).map_err(fmt)? {
                         mnemo_engine::ClaimStatus::Held { expires_at } => {
                             println!("held until {}", when(expires_at));
                             Ok(())

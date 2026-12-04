@@ -8,6 +8,15 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ## [Unreleased]
 
+### Added
+
+- **`mnemo claim renew|release|check` take the token as `--token <TOKEN>`
+  too**, the way agents first try it. The token after the topic keeps
+  working; giving neither or both is refused (v0212-1).
+- **`robots.txt` on the site** (https://emnemo.com/robots.txt): it allows
+  every crawler and names the sitemap. The site's assembly check lists it
+  among the addresses that must keep working (v0212-1).
+
 ## [0.21.1] — 2026-11-24
 
 A patch on 0.21.0. `mnemo backup` makes a checked, encrypted copy of a

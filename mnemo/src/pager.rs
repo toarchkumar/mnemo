@@ -1175,6 +1175,23 @@ mod tests {
         p.sync().unwrap();
     }
 
+    /// Damages the byte at `offset` by flipping all its bits, so the page
+    /// always changes. Writing a fixed byte left the page as it was 1 run
+    /// in 256, when the ciphertext already held that byte.
+    fn flip_byte(path: &std::path::Path, offset: u64) {
+        use std::io::{Read, Seek, SeekFrom, Write};
+        let mut f = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(path)
+            .unwrap();
+        let mut b = [0u8; 1];
+        f.seek(SeekFrom::Start(offset)).unwrap();
+        f.read_exact(&mut b).unwrap();
+        f.seek(SeekFrom::Start(offset)).unwrap();
+        f.write_all(&[b[0] ^ 0xFF]).unwrap();
+    }
+
     /// PERF-2: a batch read gives what page-at-a-time reads give, in the
     /// order asked, with gaps and on one thread or several; the first page
     /// that fails authentication is the error on both paths; a read past
@@ -1215,13 +1232,7 @@ mod tests {
         // error, both paths.
         let bad = 51u64;
         assert!(want.iter().any(|&(p, _)| p == bad));
-        {
-            use std::io::{Seek, SeekFrom, Write};
-            let mut f = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
-            f.seek(SeekFrom::Start(bad * PAGE_SIZE as u64 + 100))
-                .unwrap();
-            f.write_all(&[0xA5]).unwrap();
-        }
+        flip_byte(&path, bad * PAGE_SIZE as u64 + 100);
         for threads in [1, 4] {
             let res = pager(&path).read_pages_with(&want, threads);
             assert!(
@@ -1300,13 +1311,7 @@ mod tests {
         assert_eq!(got[0], (0, b"cached".to_vec()));
         assert_eq!(&got[1].1[..6], &3u64.to_le_bytes()[..6]);
         // A damaged page: its own number in the error.
-        {
-            use std::io::{Seek, SeekFrom, Write};
-            let mut f = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
-            f.seek(SeekFrom::Start(100 * PAGE_SIZE as u64 + 64))
-                .unwrap();
-            f.write_all(&[0x5A]).unwrap();
-        }
+        flip_byte(&path, 100 * PAGE_SIZE as u64 + 64);
         for threads in [Some(1), Some(4)] {
             let res = pager(&path).for_each_page_with(&want, threads, |_, _| Ok(()));
             assert!(
