@@ -399,6 +399,7 @@ fn repo_text() -> String {
         "mnemo/README.md",
         "mnemo-python/README.md",
         "AGENTS.md",
+        "docs/dev-guide.md",
     ] {
         if let Ok(t) = std::fs::read_to_string(root.join(f)) {
             s.push_str(&t);

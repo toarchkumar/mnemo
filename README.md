@@ -1123,7 +1123,8 @@ be recomputed on next use. Details are in the [changelog](CHANGELOG.md).
 ├── mnemo-python/       # Python package (PyO3 + maturin), published as mnemo-engine
 ├── test/               # dogfooding sandbox: this project keeps its own memory in a .mnemo file
 ├── index.html          # the project site
-├── AGENTS.md           # orientation for AI coding agents working on this repo
+├── AGENTS.md           # orientation and the coordination rules for AI agents on this repo
+├── docs/dev-guide.md   # the developer reference: build, conventions, where each change goes
 └── CHANGELOG.md
 ```
 

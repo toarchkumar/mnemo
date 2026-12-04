@@ -173,6 +173,6 @@ skip-tree = []
 unknown-registry = "warn"
 unknown-git = "warn"
 # Only crates.io. No git deps in mnemo (all pinned to `=x.y.z` per
-# AGENTS.md), so this stays tight.
+# docs/dev-guide.md), so this stays tight.
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 allow-git = []

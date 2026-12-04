@@ -17,7 +17,7 @@ edition = "2021"
 cargo-fuzz = true
 
 [dependencies]
-# Pinned per AGENTS.md convention (`=x.y.z`). This crate is nightly-only
+# Pinned per docs/dev-guide.md convention (`=x.y.z`). This crate is nightly-only
 # and outside the MSRV 1.75 floor; the pin is still hygiene so the fuzz
 # CI job doesn't drift under us.
 libfuzzer-sys = "=0.4.7"

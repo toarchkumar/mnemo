@@ -4,7 +4,8 @@
 //! binary. Their manifests parse, carry this version, and point at a
 //! launcher that's there; the copies of the launcher and of the guide's
 //! skill match; and the launcher runs `mnemo`, or says how to install it
-//! (a hook still exits 0).
+//! (a hook still exits 0). And the root `AGENTS.md` fits Antigravity's
+//! 24,000-byte rule cap (agents-md-split).
 
 use std::path::{Path, PathBuf};
 
@@ -210,5 +211,34 @@ fn the_launcher_runs_mnemo_or_says_how_to_install_it() {
             err.contains("isn't installed") && err.contains("install.sh | sh"),
             "{err}"
         );
+    }
+}
+
+/// Antigravity loads the root `AGENTS.md` as a rule and cuts each rule file
+/// at 24,000 bytes (REV-022.1), so the coordination protocol must fit. The
+/// developer reference lives in `docs/dev-guide.md`, which `AGENTS.md`
+/// points to (agents-md-split).
+#[test]
+fn agents_md_fits_antigravity_s_rule_cap() {
+    const CAP: usize = 24_000;
+    let agents = read("AGENTS.md");
+    assert!(
+        agents.len() < CAP,
+        "AGENTS.md is {} bytes; Antigravity cuts a rule file at {CAP} bytes \
+         (REV-022.1), dropping everything after. Move developer reference \
+         text to docs/dev-guide.md instead.",
+        agents.len()
+    );
+    assert!(agents.contains("[docs/dev-guide.md](docs/dev-guide.md)"));
+    assert!(agents.contains("## Multi-agent roles & coordination"));
+    let guide = read("docs/dev-guide.md");
+    for section in [
+        "## Repository layout",
+        "## Common task locations",
+        "## Format-version policy",
+        "**Standing MessagePack rule:**",
+    ] {
+        assert!(guide.contains(section), "docs/dev-guide.md: {section}");
+        assert!(!agents.contains(section), "AGENTS.md: {section}");
     }
 }
