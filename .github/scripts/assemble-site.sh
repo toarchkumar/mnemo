@@ -5,7 +5,8 @@
 #   - docs/img/ (the page loads docs/img/demo.gif and inspect-findings.png);
 #   - the files whose addresses must not change: install.sh, install.ps1,
 #     llms.txt, llms-full.txt, .claude-plugin/marketplace.json;
-#   - everything in site/, at the site's root (the sitemap, the social card).
+#   - everything in site/, at the site's root (the sitemap, robots.txt, the
+#     social card).
 # A listed file that's missing, or a site/ file that would replace one of the
 # others, fails the run.
 #
@@ -18,7 +19,7 @@ set -eu
 # Every address that must keep working, relative to the site's root.
 PUBLISHED="index.html install.sh install.ps1 llms.txt llms-full.txt
 .claude-plugin/marketplace.json docs/img/demo.gif docs/img/inspect-findings.png
-sitemap.xml social-card.png"
+sitemap.xml robots.txt social-card.png"
 
 die() {
   echo "assemble-site: $*" >&2
