@@ -1,5 +1,5 @@
 //! 12.2 step 5: `mnemo onboard`, one command that sets up a project's memory
-//! for Claude Code and Cursor, safe to run again
+//! for Claude Code, Cursor and (v0.21.2) Antigravity, safe to run again
 //! (`docs/design/12.2-onboard.md`, sections 2 and 4).
 //!
 //! It finds or creates the project brain (`<git-common-dir>/mnemo/
@@ -20,6 +20,14 @@
 //!   may not have `~/.local/bin` on its PATH.
 //! - **`project`**: `.mcp.json`, `.claude/settings.json` and Cursor's files,
 //!   meant to be committed, with bare `mnemo` commands.
+//!
+//! Antigravity (v0.21.2) gets its rule, `.agents/rules/mnemo.md`, in either
+//! scope, and its MCP server in `~/.gemini/config/mcp_config.json`, the one
+//! MCP file it reads outside a plugin. That file is global and never
+//! committed, so its entry is always the binary's absolute path, has no
+//! `-C` (it serves whichever project a session runs in), and `--undo`
+//! takes the entry out but leaves the file. No hooks and no allow rules:
+//! `mnemo hook` doesn't speak Antigravity's format.
 
 use std::path::{Path, PathBuf};
 
@@ -47,9 +55,20 @@ impl Scope {
     }
 }
 
+/// The clients `onboard` wires.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub enum Target {
+    /// Claude Code.
+    ClaudeCode,
+    /// Cursor.
+    Cursor,
+    /// Google Antigravity (v0.21.2): the MCP server and the rule.
+    Antigravity,
+}
+
 /// `onboard`'s options.
 pub struct Opts {
-    pub clients: Vec<Client>,
+    pub clients: Vec<Target>,
     pub scope: Scope,
     pub hook_budget: Option<usize>,
     pub yes: bool,
@@ -204,6 +223,7 @@ enum Section {
     Model,
     ClaudeCode,
     Cursor,
+    Antigravity,
     Git,
     Other,
 }
@@ -215,6 +235,7 @@ impl Section {
             Section::Model => "Model",
             Section::ClaudeCode => "Claude Code",
             Section::Cursor => "Cursor",
+            Section::Antigravity => "Antigravity",
             Section::Git => "Git",
             Section::Other => "Clients",
         }
@@ -246,6 +267,25 @@ fn rel(ctx: &Ctx, p: &Path) -> String {
             .map(|c| c.as_os_str().to_string_lossy().into_owned())
             .collect::<Vec<_>>()
             .join("/"),
+        Err(_) => p.display().to_string(),
+    }
+}
+
+/// How the plan names a file: from the project's root, or from `~` for one
+/// outside it (Antigravity's global MCP file), with `/` on every OS as
+/// `rel` does.
+fn label(ctx: &Ctx, p: &Path) -> String {
+    if p.starts_with(&ctx.root) {
+        return rel(ctx, p);
+    }
+    match p.strip_prefix(&ctx.home) {
+        Ok(r) => {
+            let parts: Vec<String> = r
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect();
+            format!("~/{}", parts.join("/"))
+        }
         Err(_) => p.display().to_string(),
     }
 }
@@ -696,8 +736,16 @@ fn same_server(have: &Value, want: &Value) -> bool {
 }
 
 /// An MCP server merged into (or, on undo, out of) a JSON config file.
-fn plan_server_file(ctx: &Ctx, path: &Path, entry: &Value, undo: bool, items: &mut Vec<Item>) {
-    let label = rel(ctx, path);
+/// `keep`: the client made the file, so undo never removes it, even empty.
+fn plan_server_file(
+    ctx: &Ctx,
+    path: &Path,
+    entry: &Value,
+    keep: bool,
+    undo: bool,
+    items: &mut Vec<Item>,
+) {
+    let label = label(ctx, path);
     let old = match read(path) {
         Ok(o) => o,
         Err(e) => return items.push(Item::Failed(format!("{label}: {e}"))),
@@ -719,6 +767,13 @@ fn plan_server_file(ctx: &Ctx, path: &Path, entry: &Value, undo: bool, items: &m
             return;
         }
         match without_server(&text, NAME) {
+            Ok(new) if keep => items.push(Item::Write {
+                path: path.to_path_buf(),
+                old,
+                new,
+                shown: format!("- the {NAME} server\n"),
+                tty: vec![(Mark::Remove, format!("the MCP server ({label})"))],
+            }),
             Ok(new) => items.push(remove_or_write(
                 path,
                 old,
@@ -1232,6 +1287,7 @@ fn plan_claude(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
             ctx,
             &ctx.root.join(".mcp.json"),
             &server_entry(ctx, Client::ClaudeCode),
+            false,
             undo,
             items,
         ),
@@ -1262,6 +1318,7 @@ fn plan_cursor(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
         ctx,
         &ctx.root.join(".cursor/mcp.json"),
         &server_entry(ctx, Client::Cursor),
+        false,
         undo,
         items,
     );
@@ -1276,6 +1333,32 @@ fn plan_cursor(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
         ctx,
         &ctx.root.join(".cursor/rules/mnemo.mdc"),
         mnemo_engine::guide::cursor_rule(),
+        "the rule",
+        undo,
+        items,
+    );
+}
+
+/// Antigravity's global MCP file (its docs: "Customizations", "MCP
+/// Servers"; `~/.gemini/config/` is its global customization root).
+fn antigravity_mcp(ctx: &Ctx) -> PathBuf {
+    ctx.home
+        .join(".gemini")
+        .join("config")
+        .join("mcp_config.json")
+}
+
+/// v0.21.2: Antigravity's MCP server and rule (no hooks, no allow rules).
+fn plan_antigravity(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
+    // The plugin's entry (integrations/antigravity/mcp_config.json) with
+    // this binary's path: no `type` (Antigravity's schema has none) and no
+    // `-C`, since the file serves every project.
+    let entry = json!({"command": ctx.exe, "args": ["serve", "--mcp", "--shared"]});
+    plan_server_file(ctx, &antigravity_mcp(ctx), &entry, true, undo, items);
+    plan_generated(
+        ctx,
+        &ctx.root.join(".agents/rules/mnemo.md"),
+        mnemo_engine::guide::antigravity_rule(),
         "the rule",
         undo,
         items,
@@ -1592,16 +1675,21 @@ fn context(o: &Opts) -> Result<Ctx, String> {
 }
 
 /// The clients to wire: those given, else those found.
-fn clients(o: &Opts, ctx: &Ctx) -> Vec<Client> {
+fn clients(o: &Opts, ctx: &Ctx) -> Vec<Target> {
     if !o.clients.is_empty() {
         return o.clients.clone();
     }
     let mut out = Vec::new();
     if mi::on_path("claude").is_some() || ctx.home.join(".claude").is_dir() {
-        out.push(Client::ClaudeCode);
+        out.push(Target::ClaudeCode);
     }
     if mi::on_path("cursor").is_some() || ctx.home.join(".cursor").is_dir() {
-        out.push(Client::Cursor);
+        out.push(Target::Cursor);
+    }
+    // `~/.gemini` alone is Gemini CLI's too; `antigravity` under it is the
+    // app's own.
+    if mi::on_path("agy").is_some() || ctx.home.join(".gemini").join("antigravity").is_dir() {
+        out.push(Target::Antigravity);
     }
     out
 }
@@ -1643,16 +1731,16 @@ fn show(ctx: &Ctx, items: &[Item], undo: bool) {
                 match through_link(path) {
                     Some(t) => println!(
                         "- {verb} {} (through its link, in {})",
-                        rel(ctx, path),
+                        label(ctx, path),
                         t.display()
                     ),
-                    None => println!("- {verb} {}", rel(ctx, path)),
+                    None => println!("- {verb} {}", label(ctx, path)),
                 }
                 for l in shown.lines() {
                     println!("    {l}");
                 }
             }
-            Item::Remove { path } => println!("- remove {}", rel(ctx, path)),
+            Item::Remove { path } => println!("- remove {}", label(ctx, path)),
             Item::Claude { args, what, .. } => {
                 // The entry carries no secret; its env (none) is masked anyway.
                 println!("- Claude Code: {what}: claude {}", shell_words(args));
@@ -1798,7 +1886,7 @@ fn tty_lines(ctx: &Ctx, it: &Item) -> Vec<(Mark, String)> {
                 tty.clone()
             }
         }
-        Item::Remove { path } => vec![(Mark::Remove, rel(ctx, path))],
+        Item::Remove { path } => vec![(Mark::Remove, label(ctx, path))],
         Item::Claude { tty, .. } => tty.iter().cloned().collect(),
     }
 }
@@ -1918,7 +2006,7 @@ fn summary_tty(
     done: &[Done],
     human: &[String],
     restart: &[&str],
-    clients: &[Client],
+    clients: &[Target],
 ) {
     let n = |k: usize, one: &str, many: &str| format!("{k} {}", if k == 1 { one } else { many });
     let counted: Vec<&Done> = done.iter().filter(|d| !d.plain_only).collect();
@@ -2184,20 +2272,24 @@ pub fn run(o: Opts) -> Result<(), String> {
     if clients.is_empty() {
         sections.push((Section::Other, items.len()));
         items.push(Item::Skip(
-            "no client found (Claude Code or Cursor): nothing to wire. Pass --client \
-             claude-code,cursor to wire one anyway"
+            "no client found (Claude Code, Cursor or Antigravity): nothing to wire. Pass \
+             --client claude-code,cursor,antigravity to wire one anyway"
                 .into(),
         ));
     }
     for c in &clients {
         match c {
-            Client::ClaudeCode => {
+            Target::ClaudeCode => {
                 sections.push((Section::ClaudeCode, items.len()));
                 plan_claude(&ctx, o.undo, &mut items)
             }
-            Client::Cursor => {
+            Target::Cursor => {
                 sections.push((Section::Cursor, items.len()));
                 plan_cursor(&ctx, o.undo, &mut items)
+            }
+            Target::Antigravity => {
+                sections.push((Section::Antigravity, items.len()));
+                plan_antigravity(&ctx, o.undo, &mut items)
             }
         }
     }
@@ -2281,7 +2373,7 @@ struct View<'a> {
     ctx: &'a Ctx,
     items: &'a [Item],
     sections: &'a [(Section, usize)],
-    clients: &'a [Client],
+    clients: &'a [Target],
     pen: &'a Pen,
 }
 
@@ -2342,9 +2434,11 @@ fn run_person(v: &View, o: &Opts, changes: usize) -> Result<(), String> {
         .enumerate()
         .filter(|(i, (sec, start))| {
             let end = v.sections.get(i + 1).map_or(v.items.len(), |(_, e)| *e);
-            matches!(sec, Section::ClaudeCode | Section::Cursor)
-                && (*start..end)
-                    .any(|k| v.items[k].is_change() && matches!(outcomes[k], Outcome::Done))
+            matches!(
+                sec,
+                Section::ClaudeCode | Section::Cursor | Section::Antigravity
+            ) && (*start..end)
+                .any(|k| v.items[k].is_change() && matches!(outcomes[k], Outcome::Done))
         })
         .map(|(_, (sec, _))| sec.title())
         .collect();
@@ -2424,12 +2518,12 @@ fn person_steps(o: &Opts, human: &[String]) -> Vec<String> {
 /// ONBOARD-UX: the trust step for the clients wired here, only where it may
 /// be needed. Claude Code's half goes when its record says the folder is
 /// trusted; Cursor keeps no such record we know of.
-fn trust_step(ctx: &Ctx, clients: &[Client]) -> Option<String> {
+fn trust_step(ctx: &Ctx, clients: &[Target]) -> Option<String> {
     let mut who = Vec::new();
-    if clients.contains(&Client::ClaudeCode) && claude_trusted(ctx) != Some(true) {
+    if clients.contains(&Target::ClaudeCode) && claude_trusted(ctx) != Some(true) {
         who.push("Claude Code");
     }
-    if clients.contains(&Client::Cursor) {
+    if clients.contains(&Target::Cursor) {
         who.push("Cursor");
     }
     match who.as_slice() {

@@ -54,7 +54,9 @@ mnemo onboard --yes
 - It connects Claude Code and Cursor: the MCP server, the hooks that load
   and save memory, and a rule file with the card above. For Claude Code it
   also allows `mnemo wait`, `inbox` and `ack` and the mnemo MCP tools to
-  run without asking, so an idle session can wait for work.
+  run without asking, so an idle session can wait for work. Antigravity
+  gets the MCP server and the rule, but no hooks: save what matters with
+  `remember`.
 - It prints this guide.
 
 Without a terminal, `mnemo onboard` only shows what it would write. Run

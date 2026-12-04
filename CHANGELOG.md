@@ -10,6 +10,13 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ### Added
 
+- **`mnemo onboard` sets up Antigravity** (`--client antigravity`, or found
+  by `~/.gemini/antigravity`): the MCP server in Antigravity's one MCP file,
+  `~/.gemini/config/mcp_config.json` (global, so the binary's full path and
+  no `-C`, in either scope; `--undo` takes the entry out and leaves the
+  file), and the guide's card as an always-on rule, `.agents/rules/mnemo.md`
+  (left out of git in the local scope). No hooks and no allow rules yet
+  (v0212-2).
 - **`mnemo claim renew|release|check` take the token as `--token <TOKEN>`
   too**, the way agents first try it. The token after the topic keeps
   working; giving neither or both is refused (v0212-1).

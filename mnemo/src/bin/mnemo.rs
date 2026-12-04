@@ -1423,14 +1423,16 @@ enum Command {
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// Set up this project's memory for Claude Code and Cursor (12.2), and
-    /// print the guide. Safe to run again.
+    /// Set up this project's memory for Claude Code, Cursor and Antigravity
+    /// (12.2; Antigravity since v0.21.2), and print the guide. Safe to run
+    /// again.
     ///
     /// In a git repository, it finds or creates the project brain
     /// (`.git/mnemo/project.mnemo`) with a generated key kept in the
     /// keychain, installs the built-in model, and wires each client: the MCP
     /// server, the hooks that load and save memory, and a skill or rule
-    /// file with the guide's card. It shows the plan first and asks once;
+    /// file with the guide's card (Antigravity: its global MCP file and
+    /// `.agents/rules/mnemo.md`, no hooks). It shows the plan first and asks once;
     /// `--yes` writes without asking, `--print` only shows. With no
     /// terminal and no `--yes` it writes nothing and exits 3. `--undo`
     /// removes what it wrote, never the brain, its key or the model.
@@ -1441,7 +1443,7 @@ enum Command {
         guide: bool,
         /// The clients to wire (comma-separated); by default, those found.
         #[arg(long, value_enum, value_delimiter = ',')]
-        client: Vec<hook::Client>,
+        client: Vec<onboard::Target>,
         /// `local` (this user only; the default) or `project` (committed
         /// files, for a team where everyone runs onboard).
         #[arg(long, value_enum, default_value = "local")]

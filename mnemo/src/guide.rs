@@ -261,6 +261,16 @@ true\n---\n{ONBOARD_HEADER}\n\n{}\n",
     )
 }
 
+/// `.agents/rules/mnemo.md`, Antigravity's workspace rule (v0.21.2): its
+/// frontmatter must name a trigger, or Antigravity drops the file without a
+/// word, and `always_on` puts it in every turn's context, so only the card.
+pub fn antigravity_rule() -> String {
+    format!(
+        "---\ntrigger: always_on\n---\n{ONBOARD_HEADER}\n\n{}\n",
+        card()
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
