@@ -272,12 +272,21 @@ fn rel(ctx: &Ctx, p: &Path) -> String {
 }
 
 /// How the plan names a file: from the project's root, or from `~` for one
-/// outside it (Antigravity's global MCP file).
+/// outside it (Antigravity's global MCP file), with `/` on every OS as
+/// `rel` does.
 fn label(ctx: &Ctx, p: &Path) -> String {
     if p.starts_with(&ctx.root) {
-        rel(ctx, p)
-    } else {
-        tilde(ctx, p)
+        return rel(ctx, p);
+    }
+    match p.strip_prefix(&ctx.home) {
+        Ok(r) => {
+            let parts: Vec<String> = r
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect();
+            format!("~/{}", parts.join("/"))
+        }
+        Err(_) => p.display().to_string(),
     }
 }
 
