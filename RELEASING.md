@@ -159,8 +159,10 @@ pinned to a commit (Dependabot keeps them current).
      refuses a version it already has, so a dry run on a version that's
      already published (between releases, to test a workflow change)
      skips this step with a notice.
-7. **The coordination files.** Commit `PLAN.md` and `reviewer_notes.md` as
-   `chore(plan): sync coordination files` (see AGENTS.md).
+7. **The coordination files.** `PLAN.md` and `reviewer_notes.md` are
+   frozen archives since 2026-11-17 and are never committed again (see
+   AGENTS.md). The coordination lives in the project brain, and its
+   backup is step 8.
 8. **The brain's backup (from v0.18.0).** Export the project brain with
    the release's own `mnemo`, never an older one that's on the PATH (a
    virtualenv's, a session not yet reinstalled): an older build doesn't
