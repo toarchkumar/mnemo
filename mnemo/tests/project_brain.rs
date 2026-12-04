@@ -1047,6 +1047,53 @@ fn claim_take_renew_release_check_and_who() {
     assert!(String::from_utf8_lossy(&o.stderr).contains("needs an agent"));
 }
 
+/// v0.21.2: `claim renew|release|check` take the token as `--token` too;
+/// the positional form keeps working, and giving neither or both is refused.
+#[test]
+fn claim_token_as_a_flag() {
+    let e = Env::new();
+    e.init();
+    let main = e.p("main");
+    let out = e.ok(&main, &["claim", "take", "t", "--as", "worker-a"]);
+    let token = out.trim().split('\t').nth(1).unwrap().to_string();
+    fn with<'a>(args: &[&'a str]) -> Vec<&'a str> {
+        let mut v = args.to_vec();
+        v.extend(["--as", "worker-a"]);
+        v
+    }
+    assert!(e
+        .ok(&main, &with(&["claim", "check", "t", "--token", &token]))
+        .starts_with("held until"));
+    assert!(e
+        .ok(
+            &main,
+            &with(&["claim", "renew", "t", "--token", &token, "--ttl", "90s"])
+        )
+        .starts_with("held until"));
+    assert!(e
+        .fails(&main, &with(&["claim", "check", "t", "--token", "0123"]))
+        .contains("lost"));
+    // Neither, or both: refused before the brain is opened.
+    let o = e.run(&main, &with(&["claim", "release", "t"]));
+    assert!(!o.status.success());
+    assert!(String::from_utf8_lossy(&o.stderr).contains("<TOKEN>"));
+    let o = e.run(
+        &main,
+        &with(&["claim", "release", "t", &token, "--token", &token]),
+    );
+    assert!(!o.status.success());
+    assert!(String::from_utf8_lossy(&o.stderr).contains("cannot be used with"));
+    assert_eq!(
+        e.ok(&main, &with(&["claim", "release", "t", "--token", &token]))
+            .trim(),
+        "released"
+    );
+    // The positional form after a flag release: lost, as before.
+    assert!(e
+        .fails(&main, &with(&["claim", "release", "t", &token]))
+        .contains("lost"));
+}
+
 /// 13a step 4 (v0.17): `mnemo task add|next|update|list|get` with `--as`,
 /// `--role` and `--for`; nothing to take and lost exit 1; `export --git`
 /// keeps tasks in slug order and leaves out messages, claims and presence.
