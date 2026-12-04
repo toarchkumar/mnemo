@@ -7,7 +7,7 @@ mnemo.tar
 target/
 *.mnemo
 # Test fixtures may be committed: synthetic data under throwaway test
-# secrets only, never real memories (AGENTS.md, "Never commit").
+# secrets only, never real memories (docs/dev-guide.md, "Never commit").
 !mnemo/tests/fixtures/**/*.mnemo
 # 12.4 shared mode's sidecar directory next to a brain (lock and hint files).
 *.mnemo-shared/
