@@ -36,8 +36,9 @@ when you need them.
 - **Facts that change keep their history.** Save a fact under a key, like
   `decision.release-order`, and the new version replaces the old one in
   recall; every version stays in its history.
-- **It sets itself up.** `mnemo onboard` wires Claude Code and Cursor: the
-  MCP tools, and hooks that brief a new session and save it at the end.
+- **It sets itself up.** `mnemo onboard` wires Claude Code, Cursor and
+  Antigravity: the MCP tools, and, in Claude Code and Cursor, hooks that
+  brief a new session and save it at the end.
   One brain per repository, shared by every worktree and every client.
 
 **2. Agents sharing work.**
@@ -136,7 +137,8 @@ If you build from crates.io on ARM yourself, see
 
 ## Quick start
 
-In a project, for Claude Code or Cursor. Run this in the git repository:
+In a project, for Claude Code, Cursor or Antigravity. Run this in the git
+repository:
 
 ```sh
 mnemo onboard
@@ -145,8 +147,8 @@ mnemo onboard
 It shows what it will write and asks once. It creates the project's brain
 under `.git` (so every worktree shares it and git never tracks it), keeps
 its key in the OS keychain, installs the built-in model, and wires each
-client it finds: the MCP server, the hooks, and a short guide for the
-agent. Re-running it repairs what's missing, and `mnemo onboard --undo`
+client it finds: the MCP server, the hooks (Claude Code and Cursor; Antigravity
+has none), and a short guide for the agent. Re-running it repairs what's missing, and `mnemo onboard --undo`
 removes what it wrote. `mnemo onboard --guide` prints the guide.
 
 To see what's in it, run `mnemo inspect`. It prints a link to a
