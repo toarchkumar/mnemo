@@ -99,6 +99,7 @@ one brain. `onboard` starts it for your client. The tools you'll use most:
 | Tool | What it does |
 |---|---|
 | `about` | The brain's briefing: what it is, its conventions, the project essence |
+| `boot` | Single-call read-only cold start for a persona: project essence, unread inbox, tasks, claims and latest thread essence |
 | `recall` | The memories most relevant to a question |
 | `remember` | Store a memory. With `key`, replace the earlier version |
 | `get` | One memory, by `id`, or a key's current version by `key` |
@@ -508,6 +509,30 @@ of one.
 
 ```json mcp
 {"name": "claim", "arguments": {"op": "who"}}
+```
+
+### Cold start as a persona
+
+Pick up an existing persona (`worker-a`, `planner-a`, `reviewer-b`) in a
+fresh thread or a different client in one read-only call:
+
+```sh test
+mnemo boot --as worker-a --role worker
+mnemo boot --as worker-a --role worker --format json --budget 4000
+```
+
+`mnemo boot` returns one budgeted packet (default 6,000 bytes, cap
+16,384) under the brain framing line: identity and live record counts,
+the project essence, unread inbox count and items (without marking them
+seen), open tasks you own, queued tasks for your role, `ready` tasks
+awaiting your review as creator, your active claims, and your latest
+thread's own essence (or `--thread <id>`). It takes only a shared read
+lock and changes nothing.
+
+The MCP tool is `boot`:
+
+```json mcp
+{"name": "boot", "arguments": {"as": "worker-a", "role": "worker", "budget": 4000}}
 ```
 
 ### Review findings

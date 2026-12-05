@@ -60,6 +60,8 @@
 #![allow(unknown_lints)]
 #![allow(clippy::chunks_exact_to_as_chunks)]
 
+/// v0.21.2 (REV-023.1): single-call budgeted persona cold-start packet (`boot`).
+pub mod boot;
 /// 12.3 step 5 (v0.15): the built-in embedder (snowflake-arctic-embed-xs on
 /// candle), behind the `embed-candle` feature.
 #[cfg(feature = "embed-candle")]

@@ -10,6 +10,22 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ### Added
 
+- **Single-call persona boot (`mnemo boot` and MCP `boot`)** (v0212-5,
+  REV-023.1): returns one strictly read-only, UTF-8 byte-budgeted
+  cold-start packet (default 6,000 bytes, cap 16,384, proportional
+  section shares with leftover redistribution) under `guide::FRAMING`
+  with all brain strings escaped via `guide::escape_brain`: identity and
+  live memory counts, project essence, unread inbox count and compact
+  items (`id`, `from`, `subject`, `refs`) without calling `mark_seen` or
+  mutating presence/access stats, open owned tasks, queued tasks for the
+  role, `ready` tasks awaiting review by the creator, active claims
+  (`topic`, `expires_at`), and the explicit (`--thread` / `thread`) or
+  agent's latest thread's own essence via `essence_own` (never
+  duplicating project essence). CLI supports `--as`, `--role`,
+  `--budget`, `--thread`, `--format text|json`, and pathless project
+  brain discovery; MCP `boot` runs under a shared read lock only
+  (`is_read_tool("boot") == true`) with per-call `as`/`role` support and
+  `valid_agent_id` validation.
 - **MCP coordination tools accept per-call `as` and `role`** (REV-022.2,
   v0212-3): `task`, `inbox`, `claim` and `finding` take optional string
   arguments `as` and `role` that override `MNEMO_AGENT` and `MNEMO_ROLE`
