@@ -81,6 +81,7 @@ fn read_with<T>(
     f: impl FnOnce(&mut Mnemo) -> std::result::Result<T, RpcError>,
 ) -> std::result::Result<T, RpcError> {
     match db {
+        ServerDb::Unbound => Err(unbound_err(None)),
         ServerDb::Plain(m) => f(m),
         ServerDb::Shared(s) => {
             let mut err: Option<RpcError> = None;
@@ -139,7 +140,7 @@ pub(super) fn resource_templates_list() -> Value {
 /// Undo `%XX` escapes in a URI part; anything malformed is left as it is.
 /// Works on bytes, so a `%` before a character wider than a byte is just
 /// left (RB-011.1).
-fn percent_decode(s: &str) -> String {
+pub(super) fn percent_decode(s: &str) -> String {
     fn hex(c: u8) -> Option<u8> {
         (c as char).to_digit(16).map(|d| d as u8)
     }

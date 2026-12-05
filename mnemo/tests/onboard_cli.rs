@@ -1611,77 +1611,182 @@ fn at_a_terminal_the_key_source_and_the_trust_step_are_named() {
     );
 }
 
-/// Antigravity's global MCP file, in the test's `HOME`.
+/// Antigravity's legacy global MCP file (cleaned on `--undo`), and `agy` CLI settings.
 const AG_MCP: &str = "home/.gemini/config/mcp_config.json";
+const AG_CONFIG: &str = "home/.gemini/config/config.json";
+const AG_CLI_SETTINGS: &str = "home/.gemini/antigravity-cli/settings.json";
+const AG_PLUGIN_JSON: &str = "repo/.agents/plugins/mnemo/plugin.json";
+const AG_PLUGIN_MCP: &str = "repo/.agents/plugins/mnemo/mcp_config.json";
 
-/// v0.21.2 (v0212-2): Antigravity gets its MCP server in its one global MCP
-/// file (`~/.gemini/config/mcp_config.json`) beside the user's own servers,
-/// with the binary's absolute path and no `-C`, and the guide's card as an
-/// always-on workspace rule (`.agents/rules/mnemo.md`), left out of git in
-/// the local scope. A rerun writes nothing; `--undo` takes out only the
-/// entry and the rule, and leaves Antigravity's file, even with nothing
-/// left in it.
+/// v0.21.2 (v0212-4, REV-022.3 + REV-022.4): Antigravity gets a workspace
+/// plugin under `.agents/plugins/mnemo/` (`plugin.json` + `mcp_config.json`
+/// with `-C <root>` in local scope and pathless in project scope), the
+/// always-on workspace rule (`.agents/rules/mnemo.md`), and `agy` CLI allow
+/// rules in `~/.gemini/antigravity-cli/settings.json` (never touching
+/// `~/.gemini/config/config.json` or writing global `~/.gemini/config/mcp_config.json`).
+/// Local scope excludes all three workspace files in `.git/info/exclude`;
+/// a rerun writes nothing; `--undo` removes them plus any legacy onboard entry
+/// in `~/.gemini/config/mcp_config.json` while preserving user files/rules.
 #[test]
 fn antigravity_mcp_server_and_rule() {
     for scope in ["local", "project"] {
         let e = Env::new();
-        // Antigravity makes its file empty; the user has a server of their own.
+        // Existing user config.json (must NEVER be touched) and agy CLI settings with user rules.
         std::fs::create_dir_all(e.p("home/.gemini/config")).unwrap();
-        let theirs =
-            json!({"mcpServers": {"sqlite": {"command": "sqlite-mcp", "args": ["/x.db"]}}});
-        std::fs::write(e.p(AG_MCP), serde_json::to_string_pretty(&theirs).unwrap()).unwrap();
+        std::fs::create_dir_all(e.p("home/.gemini/antigravity-cli")).unwrap();
+        let config_before = r#"{"plugins":{"mnemo":{"enabled":true}}}"#;
+        std::fs::write(e.p(AG_CONFIG), config_before).unwrap();
+        let cli_before = json!({
+            "theme": "dark",
+            "permissions": {
+                "allow": ["command(git status)"],
+                "deny": ["command(rm -rf)"]
+            }
+        });
+        std::fs::write(
+            e.p(AG_CLI_SETTINGS),
+            serde_json::to_string_pretty(&cli_before).unwrap(),
+        )
+        .unwrap();
+        // Legacy global MCP file with a user server and a legacy mnemo entry (to test --undo cleanup).
+        let legacy_theirs = json!({"command": "sqlite-mcp", "args": ["/x.db"]});
+        let legacy_mcp = json!({
+            "mcpServers": {
+                "sqlite": legacy_theirs,
+                "mnemo": {"command": "/usr/local/bin/mnemo", "args": ["serve", "--mcp", "--shared"]}
+            }
+        });
+        let legacy_mcp_text = serde_json::to_string_pretty(&legacy_mcp).unwrap();
+        std::fs::write(e.p(AG_MCP), &legacy_mcp_text).unwrap();
+
         let ex_before = e.read("repo/.git/info/exclude");
         let args = ["--client", "antigravity", "--no-model", "--scope", scope];
-        // The plan names the file from `~`, never the home directory.
+        // The plan names the global CLI settings from `~`, never the home directory.
         let plan = e.ok(&[&args[..], &["--print"]].concat());
         assert!(
-            plan.contains("update ~/.gemini/config/mcp_config.json"),
+            plan.contains("create .agents/plugins/mnemo/plugin.json"),
+            "{plan}"
+        );
+        assert!(
+            plan.contains("create .agents/plugins/mnemo/mcp_config.json"),
             "{plan}"
         );
         assert!(plan.contains("create .agents/rules/mnemo.md"), "{plan}");
+        assert!(
+            plan.contains("update ~/.gemini/antigravity-cli/settings.json"),
+            "{plan}"
+        );
+        assert!(!plan.contains("config/config.json"), "{plan}");
         assert!(!plan.contains(&e.p("home").display().to_string()), "{plan}");
+
         e.ok(&[&args[..], &["--yes"]].concat());
-        let mcp: Value = serde_json::from_str(&e.read(AG_MCP)).unwrap();
-        assert_eq!(mcp["mcpServers"]["sqlite"], theirs["mcpServers"]["sqlite"]);
+        // Never touches ~/.gemini/config/config.json or global mcp_config.json on forward onboard.
+        assert_eq!(e.read(AG_CONFIG), config_before);
+        assert_eq!(e.read(AG_MCP), legacy_mcp_text);
+
+        // Workspace plugin manifest + MCP server entry.
+        let manifest: Value = serde_json::from_str(&e.read(AG_PLUGIN_JSON)).unwrap();
+        assert_eq!(manifest["name"], "mnemo", "{manifest}");
+        let mcp: Value = serde_json::from_str(&e.read(AG_PLUGIN_MCP)).unwrap();
         let entry = &mcp["mcpServers"]["mnemo"];
-        // Global and never committed: the absolute binary in both scopes.
         let cmd = entry["command"].as_str().unwrap();
-        assert!(Path::new(cmd).is_absolute(), "{scope}: {cmd}");
-        assert_eq!(entry["args"], json!(["serve", "--mcp", "--shared"]));
-        assert_eq!(entry.as_object().unwrap().len(), 2, "{entry}");
+        let root_str = std::fs::canonicalize(e.p("repo"))
+            .unwrap()
+            .display()
+            .to_string();
+        if scope == "local" {
+            assert!(Path::new(cmd).is_absolute(), "{scope}: {cmd}");
+            let a = entry["args"].as_array().unwrap();
+            assert_eq!(a[0], "-C", "{entry}");
+            let c_dir = std::fs::canonicalize(a[1].as_str().unwrap())
+                .unwrap()
+                .display()
+                .to_string();
+            assert_eq!(c_dir, root_str, "{entry}");
+            assert_eq!(
+                &a[2..],
+                &[json!("serve"), json!("--mcp"), json!("--shared")]
+            );
+        } else {
+            assert_eq!(cmd, "mnemo", "{scope}: {cmd}");
+            assert_eq!(entry["args"], json!(["serve", "--mcp", "--shared"]));
+        }
+
         // The rule: always on, or Antigravity drops it.
         let rule = e.read("repo/.agents/rules/mnemo.md");
         assert_eq!(rule, guide::antigravity_rule());
         assert!(rule.starts_with("---\ntrigger: always_on\n---\n"), "{rule}");
         assert!(rule.contains(&guide::card()));
+
+        // B2b allow rules in ~/.gemini/antigravity-cli/settings.json, preserving user settings.
+        let cli: Value = serde_json::from_str(&e.read(AG_CLI_SETTINGS)).unwrap();
+        assert_eq!(cli["theme"], "dark", "{cli}");
+        assert_eq!(
+            cli["permissions"]["deny"],
+            json!(["command(rm -rf)"]),
+            "{cli}"
+        );
+        let allow: Vec<&str> = cli["permissions"]["allow"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        assert!(allow.contains(&"command(git status)"), "{allow:?}");
+        for want in [
+            "command(mnemo wait)",
+            "command(mnemo inbox)",
+            "command(mnemo ack)",
+            "mcp(mnemo/*)",
+            "mcp(mnemo_mnemo/*)",
+        ] {
+            assert!(allow.contains(&want), "missing {want} in {allow:?}");
+        }
+
+        // `.git/info/exclude` excludes the three workspace files in local scope only.
         let ex = e.read("repo/.git/info/exclude");
         if scope == "local" {
-            assert_eq!(ex.matches("/.agents/rules/mnemo.md").count(), 1, "{ex}");
+            for line in [
+                "/.agents/plugins/mnemo/plugin.json",
+                "/.agents/plugins/mnemo/mcp_config.json",
+                "/.agents/rules/mnemo.md",
+            ] {
+                assert_eq!(ex.matches(line).count(), 1, "{line} in {ex}");
+            }
         } else {
             assert_eq!(ex, ex_before);
         }
         assert!(!ex.contains(".gemini"), "{ex}");
+
         // A rerun: already set up, nothing changes.
-        let before = (tree(&e), e.read(AG_MCP));
+        let before = (tree(&e), e.read(AG_CLI_SETTINGS));
         let text = e.ok(&[&args[..], &["--yes"]].concat());
         assert!(text.contains("already set up"), "{text}");
-        assert_eq!((tree(&e), e.read(AG_MCP)), before);
-        // Undo: the user's server stays, the rule goes.
+        assert_eq!((tree(&e), e.read(AG_CLI_SETTINGS)), before);
+
+        // Undo: removes workspace plugin, rule, our allow rules, AND legacy global mnemo entry,
+        // while keeping user's sqlite server, user's CLI settings, and untouched config.json.
         e.ok(&["--client", "antigravity", "--undo", "--yes"]);
-        let back: Value = serde_json::from_str(&e.read(AG_MCP)).unwrap();
-        assert_eq!(back, theirs, "{scope}");
+        assert!(!e.exists(AG_PLUGIN_JSON));
+        assert!(!e.exists(AG_PLUGIN_MCP));
+        assert!(!e.p("repo/.agents/plugins/mnemo").exists());
         assert!(!e.exists("repo/.agents/rules/mnemo.md"));
         assert_eq!(e.read("repo/.git/info/exclude"), ex_before);
+        let cli_after: Value = serde_json::from_str(&e.read(AG_CLI_SETTINGS)).unwrap();
+        assert_eq!(cli_after, cli_before, "{scope}");
+        let mcp_after: Value = serde_json::from_str(&e.read(AG_MCP)).unwrap();
+        assert_eq!(mcp_after, json!({"mcpServers": {"sqlite": legacy_theirs}}));
+        assert_eq!(e.read(AG_CONFIG), config_before);
         assert!(e
             .ok(&["--client", "antigravity", "--undo", "--yes"])
             .contains("nothing to remove"));
     }
 }
 
-/// v0.21.2: Antigravity's empty file gets our server and, on undo, stays
-/// (as `{}`); a server named mnemo that isn't ours is left alone; the client
-/// is found by `~/.gemini/antigravity` (Antigravity's own folder), not by
-/// `~/.gemini` alone, which Gemini CLI uses too.
+/// v0.21.2 (v0212-4): Antigravity is detected by `~/.gemini/antigravity` (not
+/// `~/.gemini` alone, which Gemini CLI uses too); a foreign plugin manifest or
+/// foreign `mnemo` server is left alone; `--undo` removes an empty CLI settings
+/// file onboard created and keeps a legacy global `mcp_config.json` as `{}`.
 #[test]
 fn antigravity_empty_file_a_foreign_server_and_detection() {
     let e = Env::new();
@@ -1694,27 +1799,44 @@ fn antigravity_empty_file_a_foreign_server_and_detection() {
     // Antigravity's folder: found.
     std::fs::create_dir_all(e.p("home/.gemini/antigravity")).unwrap();
     e.ok(&["--no-model", "--yes"]);
-    let mcp: Value = serde_json::from_str(&e.read(AG_MCP)).unwrap();
-    assert!(mcp["mcpServers"]["mnemo"]["command"].is_string(), "{mcp}");
+    assert!(e.exists(AG_PLUGIN_JSON));
+    assert!(e.exists(AG_PLUGIN_MCP));
     assert!(e.exists("repo/.agents/rules/mnemo.md"));
+    assert!(e.exists(AG_CLI_SETTINGS));
+    assert!(!e.exists(AG_CONFIG));
+    // Undo removes everything onboard created, including empty CLI settings.
     e.ok(&["--undo", "--yes"]);
-    assert!(e.exists(AG_MCP), "Antigravity's file stays");
-    let back: Value = serde_json::from_str(&e.read(AG_MCP)).unwrap();
-    assert_eq!(back, json!({}));
-    // Someone else's `mnemo` server: left alone, and said so.
+    assert!(!e.exists(AG_PLUGIN_JSON));
+    assert!(!e.exists(AG_PLUGIN_MCP));
+    assert!(!e.exists("repo/.agents/rules/mnemo.md"));
+    assert!(!e.exists(AG_CLI_SETTINGS));
+    assert!(
+        e.exists(AG_MCP),
+        "Antigravity's global file stays untouched"
+    );
+
+    // Someone else's workspace plugin manifest + `mnemo` server: left alone, and said so.
+    std::fs::create_dir_all(e.p("repo/.agents/plugins/mnemo")).unwrap();
+    let foreign_manifest = r#"{"name": "mnemo", "description": "custom user plugin"}"#;
     let foreign = json!({"mcpServers": {"mnemo": {"command": "npx", "args": ["other-mnemo"]}}});
     let foreign_text = serde_json::to_string_pretty(&foreign).unwrap();
-    std::fs::write(e.p(AG_MCP), &foreign_text).unwrap();
+    std::fs::write(e.p(AG_PLUGIN_JSON), foreign_manifest).unwrap();
+    std::fs::write(e.p(AG_PLUGIN_MCP), &foreign_text).unwrap();
     let text = e.ok(&["--client", "antigravity", "--no-model", "--yes"]);
     assert!(
         text.contains("isn't mnemo's is there; left alone"),
         "{text}"
     );
-    assert_eq!(e.read(AG_MCP), foreign_text);
+    assert!(
+        text.contains("a file mnemo onboard didn't write is there; left alone"),
+        "{text}"
+    );
+    assert_eq!(e.read(AG_PLUGIN_JSON), foreign_manifest);
+    assert_eq!(e.read(AG_PLUGIN_MCP), foreign_text);
 }
 
-/// v0.21.2: at a terminal, Antigravity is its own section, and a write asks
-/// for a restart of it (there's no trust step: no hooks).
+/// v0.21.2 (v0212-4): at a terminal, Antigravity is its own section, and a
+/// write asks for a restart of it (there's no trust step: no hooks).
 #[test]
 fn antigravity_at_a_terminal() {
     let e = Env::new();
@@ -1727,8 +1849,10 @@ fn antigravity_at_a_terminal() {
     assert_eq!(code, 0, "{err}");
     let flat = squash(&t);
     for want in [
-        "[ ADDED ] Antigravity: the MCP server (~/.gemini/config/mcp_config.json)",
+        "[ ADDED ] Antigravity: the plugin manifest (.agents/plugins/mnemo/plugin.json)",
+        "[ ADDED ] Antigravity: the MCP server (.agents/plugins/mnemo/mcp_config.json)",
         "[ ADDED ] Antigravity: the rule (.agents/rules/mnemo.md)",
+        "[ ADDED ] Antigravity: allow rules for mnemo wait, inbox, ack and its MCP tools (~/.gemini/antigravity-cli/settings.json)",
         "Next: 1. Restart Antigravity (or start a new session) so it loads the changes.",
     ] {
         assert!(flat.contains(&squash(want)), "{want:?} in {t}");

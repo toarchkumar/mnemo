@@ -1780,3 +1780,374 @@ fn per_call_as_and_role_validation_and_schemas() {
         assert_eq!(r["error"]["code"], json!(-32602), "req {idx}: {r}");
     }
 }
+
+fn init_git_repo_with_brain(dir: &std::path::Path, content: &str) {
+    std::fs::create_dir_all(dir).unwrap();
+    let status = Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(dir)
+        .status()
+        .unwrap();
+    assert!(status.success(), "git init failed in {}", dir.display());
+    let brain_dir = dir.join(".git").join("mnemo");
+    std::fs::create_dir_all(&brain_dir).unwrap();
+    let cfg = MnemoConfig {
+        dimensions: 4,
+        kdf: KdfParams::fast(),
+        ..Default::default()
+    };
+    let mut db = Mnemo::create(brain_dir.join("project.mnemo"), PASS, cfg).unwrap();
+    let mem = mnemo_engine::Memory::new(
+        content,
+        mnemo_engine::MemoryType::Semantic,
+        vec![1.0, 0.0, 0.0, 0.0],
+    );
+    db.remember(mem).unwrap();
+    db.close().unwrap();
+}
+
+fn path_to_file_uri(p: &std::path::Path) -> String {
+    let canon = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let s = canon.to_string_lossy().replace('\\', "/");
+    let stripped = s.strip_prefix("//?/").unwrap_or(&s);
+    let encoded = stripped.replace(' ', "%20");
+    if encoded.starts_with('/') {
+        format!("file://{encoded}")
+    } else {
+        format!("file:///{encoded}")
+    }
+}
+
+/// v0.21.2 (v0212-4, REV-022.3): pathless `mnemo serve --mcp` started outside
+/// any git repository (e.g. from a global pluginRoot) completes the MCP
+/// handshake cleanly in Unbound state; metadata and `mnemo://guide` succeed,
+/// while brain-backed calls return an actionable error.
+#[test]
+fn lazy_unbound_server_survives_handshake_and_returns_actionable_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let non_git = dir.path().join("outside-git");
+    std::fs::create_dir_all(&non_git).unwrap();
+    let mut c = Command::new(env!("CARGO_BIN_EXE_mnemo"));
+    c.current_dir(&non_git).args(["serve", "--mcp", "--shared"]);
+    for (k, _) in std::env::vars_os() {
+        let k = k.to_string_lossy().to_string();
+        if k.starts_with("MNEMO_") || k.starts_with("CLAUDE") {
+            c.env_remove(k);
+        }
+    }
+    let closed = {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        format!("http://{}", l.local_addr().unwrap())
+    };
+    c.env("MNEMO_PASSPHRASE", PASS)
+        .env("MNEMO_CACHE_DIR", dir.path().join("cache"))
+        .env("MNEMO_MODEL_URL", closed)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = c.spawn().unwrap();
+    {
+        let mut stdin = child.stdin.take().unwrap();
+        let reqs = [
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}),
+            json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+            json!({"jsonrpc":"2.0","id":2,"method":"ping"}),
+            json!({"jsonrpc":"2.0","id":3,"method":"tools/list"}),
+            json!({"jsonrpc":"2.0","id":4,"method":"resources/list"}),
+            json!({"jsonrpc":"2.0","id":5,"method":"resources/templates/list"}),
+            json!({"jsonrpc":"2.0","id":6,"method":"prompts/list"}),
+            json!({"jsonrpc":"2.0","id":7,"method":"resources/read","params":{"uri":"mnemo://guide"}}),
+            json!({"jsonrpc":"2.0","id":8,"method":"resources/read","params":{"uri":"mnemo://about"}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"prompts/get","params":{"name":"session-start"}}),
+            json!({"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"about","arguments":{}}}),
+        ];
+        for r in reqs {
+            writeln!(stdin, "{r}").unwrap();
+        }
+    }
+    let o = child.wait_with_output().unwrap();
+    let stderr = String::from_utf8_lossy(&o.stderr);
+    assert!(o.status.success(), "must not exit 1: {stderr}");
+    let out = String::from_utf8_lossy(&o.stdout);
+    let mut by_id = std::collections::BTreeMap::new();
+    for line in out.lines() {
+        let v: Value = serde_json::from_str(line).unwrap();
+        if let Some(id) = v["id"].as_u64() {
+            by_id.insert(id, v);
+        }
+    }
+    assert_eq!(by_id.len(), 10, "{out}\n{stderr}");
+    // Handshake, ping, lists and built-in guide all succeed while Unbound.
+    for id in 1..=7 {
+        assert!(by_id[&id]["result"].is_object(), "id {id}: {}", by_id[&id]);
+    }
+    assert!(by_id[&7]["result"]["contents"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("The MNemo guide"));
+    // Brain-backed resource, prompt and tool fail with actionable guidance.
+    for id in 8..=10 {
+        let msg = by_id[&id]["error"]["message"].as_str().unwrap_or("");
+        assert!(
+            msg.contains("no MNemo project brain")
+                && msg.contains("mnemo onboard")
+                && msg.contains("mnemo init"),
+            "id {id}: {}",
+            by_id[&id]
+        );
+    }
+}
+
+/// v0.21.2 (v0212-4, REV-022.3): pathless `mnemo serve --mcp` started outside
+/// any git repository binds via MCP `roots/list` (including a `%20` path),
+/// switches brains on `notifications/roots/list_changed`, and drops back to
+/// Unbound when no root has a project brain.
+#[test]
+fn lazy_server_binds_via_roots_list_switches_and_unbinds_on_list_changed() {
+    use std::io::{BufRead, BufReader};
+
+    both_modes(|shared| {
+        let dir = tempfile::tempdir().unwrap();
+        let non_git = dir.path().join("plugin-root");
+        let plain = dir.path().join("plain workspace");
+        let repo1 = dir.path().join("my repo one");
+        let repo2 = dir.path().join("repo-two");
+        std::fs::create_dir_all(&non_git).unwrap();
+        std::fs::create_dir_all(&plain).unwrap();
+        init_git_repo_with_brain(&repo1, "memory from repo one");
+        init_git_repo_with_brain(&repo2, "memory from repo two");
+
+        let mut c = Command::new(env!("CARGO_BIN_EXE_mnemo"));
+        c.current_dir(&non_git).args([
+            "serve",
+            "--mcp",
+            if shared { "--shared" } else { "--exclusive" },
+        ]);
+        for (k, _) in std::env::vars_os() {
+            let k = k.to_string_lossy().to_string();
+            if k.starts_with("MNEMO_") || k.starts_with("CLAUDE") {
+                c.env_remove(k);
+            }
+        }
+        let closed = {
+            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            format!("http://{}", l.local_addr().unwrap())
+        };
+        c.env("MNEMO_PASSPHRASE", PASS)
+            .env("MNEMO_CACHE_DIR", dir.path().join("cache"))
+            .env("MNEMO_MODEL_URL", closed)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+
+        let mut child = c.spawn().unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        let mut stdout = BufReader::new(child.stdout.take().unwrap());
+        let mut read_msg = || -> Value {
+            let mut line = String::new();
+            let n = stdout.read_line(&mut line).unwrap();
+            assert!(n > 0, "unexpected EOF from server");
+            serde_json::from_str(&line).unwrap()
+        };
+
+        // 1. Handshake advertising `capabilities.roots`.
+        writeln!(
+            stdin,
+            "{}",
+            json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-06-18",
+                    "capabilities": {"roots": {"listChanged": true}}
+                }
+            })
+        )
+        .unwrap();
+        stdin.flush().unwrap();
+        let init = read_msg();
+        assert_eq!(init["id"], 1);
+        assert!(init["result"].is_object(), "{init}");
+
+        // 2. `notifications/initialized` triggers server-to-client `roots/list`.
+        writeln!(
+            stdin,
+            "{}",
+            json!({"jsonrpc": "2.0", "method": "notifications/initialized"})
+        )
+        .unwrap();
+        stdin.flush().unwrap();
+        let roots_req = read_msg();
+        assert_eq!(roots_req["method"], "roots/list", "{roots_req}");
+        let req_id = roots_req["id"].clone();
+        // Reply with a non-MNemo root first, then repo1 (with `%20` spaces).
+        let repo1_uri = path_to_file_uri(&repo1);
+        assert!(repo1_uri.contains("%20"), "{repo1_uri}");
+        writeln!(
+            stdin,
+            "{}",
+            json!({
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "roots": [
+                        {"uri": path_to_file_uri(&plain), "name": "plain"},
+                        {"uri": repo1_uri, "name": "repo1"}
+                    ]
+                }
+            })
+        )
+        .unwrap();
+        stdin.flush().unwrap();
+
+        // 3. Brain-backed call reads repo1's memory.
+        writeln!(
+            stdin,
+            "{}",
+            json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list","arguments":{}}})
+        )
+        .unwrap();
+        stdin.flush().unwrap();
+        let list1 = read_msg();
+        assert_eq!(list1["id"], 2);
+        let text1 = ok(&list1)["content"][0]["text"].as_str().unwrap();
+        assert!(text1.contains("memory from repo one"), "{text1}");
+
+        // 4. `notifications/roots/list_changed` switches to repo2.
+        writeln!(
+            stdin,
+            "{}",
+            json!({"jsonrpc":"2.0","method":"notifications/roots/list_changed"})
+        )
+        .unwrap();
+        stdin.flush().unwrap();
+        let roots_req2 = read_msg();
+        assert_eq!(roots_req2["method"], "roots/list", "{roots_req2}");
+        writeln!(
+            stdin,
+            "{}",
+            json!({
+                "jsonrpc": "2.0",
+                "id": roots_req2["id"],
+                "result": {"roots": [{"uri": path_to_file_uri(&repo2)}]}
+            })
+        )
+        .unwrap();
+        stdin.flush().unwrap();
+
+        writeln!(
+            stdin,
+            "{}",
+            json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list","arguments":{}}})
+        )
+        .unwrap();
+        stdin.flush().unwrap();
+        let list2 = read_msg();
+        let text2 = ok(&list2)["content"][0]["text"].as_str().unwrap();
+        assert!(
+            text2.contains("memory from repo two") && !text2.contains("memory from repo one"),
+            "{text2}"
+        );
+
+        // 5. `notifications/roots/list_changed` to non-MNemo root unbinds cleanly.
+        writeln!(
+            stdin,
+            "{}",
+            json!({"jsonrpc":"2.0","method":"notifications/roots/list_changed"})
+        )
+        .unwrap();
+        stdin.flush().unwrap();
+        let roots_req3 = read_msg();
+        assert_eq!(roots_req3["method"], "roots/list", "{roots_req3}");
+        writeln!(
+            stdin,
+            "{}",
+            json!({
+                "jsonrpc": "2.0",
+                "id": roots_req3["id"],
+                "result": {"roots": [{"uri": path_to_file_uri(&plain)}]}
+            })
+        )
+        .unwrap();
+        stdin.flush().unwrap();
+
+        writeln!(
+            stdin,
+            "{}",
+            json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"list","arguments":{}}})
+        )
+        .unwrap();
+        writeln!(
+            stdin,
+            "{}",
+            json!({"jsonrpc":"2.0","id":5,"method":"resources/read","params":{"uri":"mnemo://guide"}})
+        )
+        .unwrap();
+        stdin.flush().unwrap();
+        let unbound = read_msg();
+        assert_eq!(unbound["id"], 4);
+        assert!(
+            unbound["error"]["message"]
+                .as_str()
+                .unwrap_or("")
+                .contains("no MNemo project brain"),
+            "{unbound}"
+        );
+        let guide_resp = read_msg();
+        assert_eq!(guide_resp["id"], 5);
+        assert!(guide_resp["result"]["contents"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("The MNemo guide"));
+
+        drop(stdin);
+        let o = child.wait_with_output().unwrap();
+        assert!(
+            o.status.success(),
+            "stderr: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
+        // Never creates a brain in a non-MNemo workspace.
+        assert!(!plain.join(".git").exists());
+    });
+}
+
+/// v0.21.2 (v0212-4, REV-022.3): explicit path or `-C` still fails fast.
+#[test]
+fn explicit_path_and_dash_c_keep_fail_fast() {
+    let dir = tempfile::tempdir().unwrap();
+    let non_git = dir.path().join("not-a-repo");
+    let empty_repo = dir.path().join("empty-repo");
+    std::fs::create_dir_all(&non_git).unwrap();
+    std::fs::create_dir_all(&empty_repo).unwrap();
+    assert!(Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(&empty_repo)
+        .status()
+        .unwrap()
+        .success());
+
+    let run = |args: &[&str]| {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_mnemo"));
+        c.args(args)
+            .env("MNEMO_PASSPHRASE", PASS)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        c.output().unwrap()
+    };
+
+    let missing = dir.path().join("missing.mnemo");
+    let o1 = run(&["serve", "--mcp", missing.to_str().unwrap()]);
+    assert!(!o1.status.success(), "explicit missing path must fail fast");
+
+    let o2 = run(&["-C", non_git.to_str().unwrap(), "serve", "--mcp"]);
+    assert!(!o2.status.success(), "-C non-git dir must fail fast");
+
+    let o3 = run(&["-C", empty_repo.to_str().unwrap(), "serve", "--mcp"]);
+    assert!(
+        !o3.status.success(),
+        "-C git repo without brain must fail fast"
+    );
+}

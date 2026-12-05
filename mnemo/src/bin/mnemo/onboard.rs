@@ -400,12 +400,14 @@ const ALLOWED_COMMANDS: [&str; 3] = ["wait", "inbox", "ack"];
 /// v0.20.2: every tool of the mnemo MCP server (`mcp__<server>__*`).
 const MCP_RULE: &str = "mcp__mnemo__*";
 
-/// v0.20.2 (v0202-4o): the Claude Code `permissions.allow` rules `onboard`
-/// writes. A Bash rule matches the command as written, so each command gets
-/// one rule per way a session spells the program: bare `mnemo` (on the
-/// PATH), `~/...` when the binary is under the home directory, and (local
-/// scope only, since a project's settings are committed) its absolute path.
-fn allow_rules(ctx: &Ctx) -> Vec<String> {
+/// v0.21.2 (B2b, REV-022.4): Antigravity CLI (`agy`) MCP allow rules: both the
+/// plain server name (`mnemo`, global `mcp_config.json`) and the workspace/global
+/// plugin's namespaced server name (`mnemo_mnemo`).
+const AGY_MCP_RULES: [&str; 2] = ["mcp(mnemo/*)", "mcp(mnemo_mnemo/*)"];
+
+/// Program spellings for `mnemo`: bare `mnemo`, `~/...` when under `HOME` and
+/// shell-plain, and (when `include_abs`) its absolute path (quoted if needed).
+fn mnemo_program_spellings(ctx: &Ctx, include_abs: bool) -> Vec<String> {
     // As a session types it: plain when the shell needs no quotes.
     let plain = |p: &str| {
         p.chars()
@@ -425,7 +427,7 @@ fn allow_rules(ctx: &Ctx) -> Vec<String> {
             programs.push(format!("~/{}", r.replace('\\', "/")));
         }
     }
-    if ctx.scope == Scope::Local {
+    if include_abs {
         programs.push(if plain(&ctx.exe) {
             ctx.exe.clone()
         } else {
@@ -433,6 +435,16 @@ fn allow_rules(ctx: &Ctx) -> Vec<String> {
         });
     }
     programs.dedup();
+    programs
+}
+
+/// v0.20.2 (v0202-4o): the Claude Code `permissions.allow` rules `onboard`
+/// writes. A Bash rule matches the command as written, so each command gets
+/// one rule per way a session spells the program: bare `mnemo` (on the
+/// PATH), `~/...` when the binary is under the home directory, and (local
+/// scope only, since a project's settings are committed) its absolute path.
+fn allow_rules(ctx: &Ctx) -> Vec<String> {
+    let programs = mnemo_program_spellings(ctx, ctx.scope == Scope::Local);
     let mut out: Vec<String> = programs
         .iter()
         .flat_map(|p| {
@@ -445,9 +457,30 @@ fn allow_rules(ctx: &Ctx) -> Vec<String> {
     out
 }
 
-/// Whether a `permissions.allow` rule is one `onboard` writes: the mnemo MCP
-/// server's wildcard, or a Bash rule for `mnemo` (any directory, `~` too)
-/// running `wait`, `inbox` or `ack`.
+/// v0.21.2 (B2b, REV-022.4): the Antigravity CLI (`~/.gemini/antigravity-cli/
+/// settings.json`) `permissions.allow` rules `onboard` writes: narrow prefix
+/// rules for `mnemo wait`, `inbox`, `ack` plus the mnemo MCP server tools.
+/// Global file (never committed), so the absolute binary path is included in
+/// both scopes.
+fn agy_allow_rules(ctx: &Ctx) -> Vec<String> {
+    let programs = mnemo_program_spellings(ctx, true);
+    let mut out: Vec<String> = programs
+        .iter()
+        .flat_map(|p| {
+            ALLOWED_COMMANDS
+                .iter()
+                .map(move |c| format!("command({p} {c})"))
+        })
+        .collect();
+    for r in AGY_MCP_RULES {
+        out.push(r.to_string());
+    }
+    out
+}
+
+/// Whether a `permissions.allow` rule is one `onboard` writes for Claude Code:
+/// the mnemo MCP server's wildcard, or a Bash rule for `mnemo` (any directory,
+/// `~` too) running `wait`, `inbox` or `ack`.
 pub fn is_our_rule(rule: &str) -> bool {
     if rule == MCP_RULE {
         return true;
@@ -462,10 +495,30 @@ pub fn is_our_rule(rule: &str) -> bool {
             .any(|c| rest.trim_start() == format!("{c} *"))
 }
 
-/// The `permissions` member's text with our allow rules removed, then (when
-/// `add`) ours appended; its other members, and the other rules, in their
-/// order. `None` when nothing is left.
-fn with_allow_rules(perms: Option<&str>, add: &[String]) -> Result<Option<String>, String> {
+/// v0.21.2 (B2b): whether a `permissions.allow` rule in `~/.gemini/
+/// antigravity-cli/settings.json` is one `onboard` writes.
+pub fn is_our_agy_rule(rule: &str) -> bool {
+    if AGY_MCP_RULES.contains(&rule) {
+        return true;
+    }
+    let Some(inner) = rule
+        .strip_prefix("command(")
+        .and_then(|r| r.strip_suffix(')'))
+    else {
+        return false;
+    };
+    let (program, rest) = first_word(inner);
+    is_mnemo(&program) && ALLOWED_COMMANDS.iter().any(|c| rest.trim() == *c)
+}
+
+/// The `permissions` member's text with our allow rules (matched by `ours`)
+/// removed, then (when `add`) ours appended; its other members, and the other
+/// rules, in their order. `None` when nothing is left.
+fn with_allow_rules_matching(
+    perms: Option<&str>,
+    add: &[String],
+    ours: fn(&str) -> bool,
+) -> Result<Option<String>, String> {
     let mut m = match perms {
         Some(t) => members(t)?,
         None => Vec::new(),
@@ -476,7 +529,7 @@ fn with_allow_rules(perms: Option<&str>, add: &[String]) -> Result<Option<String
             .map_err(|_| "permissions.allow isn't a list; left alone".to_string())?,
         None => Vec::new(),
     };
-    allow.retain(|r| !r.as_str().is_some_and(is_our_rule));
+    allow.retain(|r| !r.as_str().is_some_and(ours));
     for r in add {
         let v = Value::String(r.clone());
         if !allow.contains(&v) {
@@ -495,17 +548,25 @@ fn with_allow_rules(perms: Option<&str>, add: &[String]) -> Result<Option<String
     Ok((!m.is_empty()).then(|| mi::write_object(&m, 1)))
 }
 
+fn with_allow_rules(perms: Option<&str>, add: &[String]) -> Result<Option<String>, String> {
+    with_allow_rules_matching(perms, add, is_our_rule)
+}
+
 /// Our allow rules in a `permissions` member's text.
-fn our_rules(perms: Option<&str>) -> Vec<String> {
+fn our_rules_matching(perms: Option<&str>, ours: fn(&str) -> bool) -> Vec<String> {
     perms
         .and_then(|t| member(t, "allow").ok().flatten())
         .and_then(|v| v.as_array().cloned())
         .unwrap_or_default()
         .iter()
         .filter_map(Value::as_str)
-        .filter(|r| is_our_rule(r))
+        .filter(|r| ours(r))
         .map(str::to_string)
         .collect()
+}
+
+fn our_rules(perms: Option<&str>) -> Vec<String> {
+    our_rules_matching(perms, is_our_rule)
 }
 
 /// The text with `key`'s member set to `raw` (a value's JSON text, added
@@ -1339,8 +1400,7 @@ fn plan_cursor(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
     );
 }
 
-/// Antigravity's global MCP file (its docs: "Customizations", "MCP
-/// Servers"; `~/.gemini/config/` is its global customization root).
+/// Antigravity's legacy global MCP file (v0212-2; cleaned up on `--undo`).
 fn antigravity_mcp(ctx: &Ctx) -> PathBuf {
     ctx.home
         .join(".gemini")
@@ -1348,13 +1408,172 @@ fn antigravity_mcp(ctx: &Ctx) -> PathBuf {
         .join("mcp_config.json")
 }
 
-/// v0.21.2: Antigravity's MCP server and rule (no hooks, no allow rules).
+/// Antigravity CLI (`agy`) settings file (B2b, REV-022.4). Never touch
+/// `~/.gemini/config/config.json`, which Antigravity's Language Server owns.
+fn antigravity_cli_settings(ctx: &Ctx) -> PathBuf {
+    ctx.home
+        .join(".gemini")
+        .join("antigravity-cli")
+        .join("settings.json")
+}
+
+const ANTIGRAVITY_PLUGIN_MARKER: &str = "written by mnemo onboard";
+
+fn antigravity_plugin_manifest() -> String {
+    format!(
+        "{}\n",
+        serde_json::to_string_pretty(&json!({
+            "name": NAME,
+            "description": format!("Encrypted single-file project memory ({ANTIGRAVITY_PLUGIN_MARKER})"),
+        }))
+        .unwrap()
+    )
+}
+
+/// Antigravity workspace plugin manifest (`.agents/plugins/mnemo/plugin.json`).
+fn plan_antigravity_plugin_manifest(ctx: &Ctx, path: &Path, undo: bool, items: &mut Vec<Item>) {
+    let lbl = label(ctx, path);
+    let old = match read(path) {
+        Ok(o) => o,
+        Err(e) => return items.push(Item::Failed(format!("{lbl}: {e}"))),
+    };
+    let ours = old
+        .as_deref()
+        .is_some_and(|t| t.contains(ANTIGRAVITY_PLUGIN_MARKER));
+    let content = antigravity_plugin_manifest();
+    match (&old, ours, undo) {
+        (None, _, true) => {}
+        (Some(_), false, _) => items.push(Item::Note(format!(
+            "{lbl}: a file mnemo onboard didn't write is there; left alone"
+        ))),
+        (Some(_), true, true) => items.push(Item::Remove {
+            path: path.to_path_buf(),
+        }),
+        (Some(t), true, false) if *t == content => items.push(Item::Ok {
+            line: format!("{lbl}: already right"),
+            what: "the plugin manifest".to_string(),
+        }),
+        (_, _, false) => {
+            let tty = match &old {
+                None => (Mark::Add, format!("the plugin manifest ({lbl})")),
+                Some(_) => (Mark::Change, format!("the plugin manifest ({lbl})")),
+            };
+            items.push(Item::Write {
+                path: path.to_path_buf(),
+                old,
+                new: content,
+                shown: "+ workspace plugin manifest (mnemo)\n".to_string(),
+                tty: vec![tty],
+            });
+        }
+    }
+}
+
+/// v0.21.2 (B2b, REV-022.4): Antigravity CLI (`agy`) `permissions.allow` rules
+/// in `~/.gemini/antigravity-cli/settings.json`. Never touches
+/// `~/.gemini/config/config.json`.
+fn plan_antigravity_allow_rules(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
+    let path = antigravity_cli_settings(ctx);
+    let lbl = label(ctx, &path);
+    let old = match read(&path) {
+        Ok(o) => o,
+        Err(e) => return items.push(Item::Failed(format!("{lbl}: {e}"))),
+    };
+    if undo && old.is_none() {
+        return;
+    }
+    let text = old.clone().unwrap_or_default();
+    let perms_text = match members(&text) {
+        Ok(m) => m
+            .into_iter()
+            .find(|(k, _)| k == "permissions")
+            .map(|(_, v)| v),
+        Err(e) => return items.push(Item::Failed(format!("{lbl}: {e}"))),
+    };
+    let had_rules = our_rules_matching(perms_text.as_deref(), is_our_agy_rule);
+    let rules = if undo {
+        Vec::new()
+    } else {
+        agy_allow_rules(ctx)
+    };
+    let next_perms = match with_allow_rules_matching(perms_text.as_deref(), &rules, is_our_agy_rule)
+    {
+        Ok(p) => p,
+        Err(e) => return items.push(Item::Note(format!("{lbl}: {e}"))),
+    };
+    let new = match set_member_raw(&text, "permissions", next_perms) {
+        Ok(s) => s,
+        Err(e) => return items.push(Item::Failed(format!("{lbl}: {e}"))),
+    };
+    if undo {
+        if had_rules.is_empty() {
+            return;
+        }
+        let shown = format!("- mnemo's {} permissions.allow rules\n", had_rules.len());
+        let tty = vec![(Mark::Remove, format!("mnemo's allow rules ({lbl})"))];
+        items.push(remove_or_write(&path, old, new, shown, tty));
+        return;
+    }
+    if old.as_deref() == Some(new.as_str()) {
+        return items.push(Item::Ok {
+            line: format!("{lbl}: the allow rules are already right"),
+            what: format!("{} allow rules", rules.len()),
+        });
+    }
+    let added: Vec<&String> = rules.iter().filter(|r| !had_rules.contains(r)).collect();
+    let gone = had_rules.iter().filter(|r| !rules.contains(r)).count();
+    let mut shown = String::new();
+    for r in &added {
+        shown.push_str(&format!("+ permissions.allow: {r}\n"));
+    }
+    if gone > 0 {
+        shown.push_str(&format!("- {gone} older mnemo allow rule(s)\n"));
+    }
+    let tty = vec![(
+        if had_rules.is_empty() {
+            Mark::Add
+        } else {
+            Mark::Change
+        },
+        format!("allow rules for mnemo wait, inbox, ack and its MCP tools ({lbl})"),
+    )];
+    items.push(Item::Write {
+        path,
+        old,
+        new,
+        shown,
+        tty,
+    });
+}
+
+/// v0.21.2 (v0212-4, REV-022.3 + REV-022.4): Antigravity gets a workspace
+/// plugin under `.agents/plugins/mnemo/` (`plugin.json` + `mcp_config.json`,
+/// `-C <root>` in local scope and pathless in project scope, left out of git
+/// in local scope), the always-on rule (`.agents/rules/mnemo.md`), and `agy`
+/// CLI allow rules in `~/.gemini/antigravity-cli/settings.json` (never
+/// `~/.gemini/config/config.json`). `--undo` removes them plus any legacy
+/// onboard entry in `~/.gemini/config/mcp_config.json`.
 fn plan_antigravity(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
-    // The plugin's entry (integrations/antigravity/mcp_config.json) with
-    // this binary's path: no `type` (Antigravity's schema has none) and no
-    // `-C`, since the file serves every project.
-    let entry = json!({"command": ctx.exe, "args": ["serve", "--mcp", "--shared"]});
-    plan_server_file(ctx, &antigravity_mcp(ctx), &entry, true, undo, items);
+    let plugin_dir = ctx.root.join(".agents").join("plugins").join(NAME);
+    plan_antigravity_plugin_manifest(ctx, &plugin_dir.join("plugin.json"), undo, items);
+    let entry = match ctx.scope {
+        Scope::Local => json!({
+            "command": ctx.exe,
+            "args": ["-C", ctx.root.display().to_string(), "serve", "--mcp", "--shared"],
+        }),
+        Scope::Project => json!({
+            "command": "mnemo",
+            "args": ["serve", "--mcp", "--shared"],
+        }),
+    };
+    plan_server_file(
+        ctx,
+        &plugin_dir.join("mcp_config.json"),
+        &entry,
+        false,
+        undo,
+        items,
+    );
     plan_generated(
         ctx,
         &ctx.root.join(".agents/rules/mnemo.md"),
@@ -1363,6 +1582,19 @@ fn plan_antigravity(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
         undo,
         items,
     );
+    plan_antigravity_allow_rules(ctx, undo, items);
+    // Clean up any legacy v0212-2 onboard entry in `~/.gemini/config/mcp_config.json`
+    // on `--undo` without deleting Antigravity's global file.
+    if undo {
+        let legacy = antigravity_mcp(ctx);
+        if let Ok(Some(text)) = read(&legacy) {
+            if let Ok(Some(servers)) = member(&text, "mcpServers") {
+                if servers.get(NAME).is_some_and(is_our_server) {
+                    plan_server_file(ctx, &legacy, &entry, true, true, items);
+                }
+            }
+        }
+    }
 }
 
 /// `.git/info/exclude`'s block: the work-tree files written for this user.
@@ -2568,6 +2800,33 @@ mod tests {
             "Read(./mnemo wait *)",
         ] {
             assert!(!is_our_rule(theirs), "{theirs}");
+        }
+    }
+
+    #[test]
+    fn our_agy_allow_rules_and_no_others() {
+        for ours in [
+            "mcp(mnemo/*)",
+            "mcp(mnemo_mnemo/*)",
+            "command(mnemo wait)",
+            "command(~/.local/bin/mnemo inbox)",
+            "command(/opt/x/mnemo ack)",
+            "command(\"/a b/mnemo\" wait)",
+            "command(C:\\tools\\mnemo.exe wait)",
+        ] {
+            assert!(is_our_agy_rule(ours), "{ours}");
+        }
+        for theirs in [
+            "mcp(other/*)",
+            "mcp(mnemo/recall)",
+            "command(mnemo post)",
+            "command(mnemo wait --as worker-a)",
+            "command(mnemo)",
+            "command(notmnemo wait)",
+            "command(git status)",
+            "Bash(mnemo wait *)",
+        ] {
+            assert!(!is_our_agy_rule(theirs), "{theirs}");
         }
     }
 

@@ -14,7 +14,10 @@ tries `$MNEMO_BIN`, then `mnemo` on the PATH, then `~/.local/bin/mnemo`
 prints how to install `mnemo`.
 
 - **The MCP server** (`mcp_config.json`): `mnemo serve --mcp --shared`,
-  which finds the project's brain from the project directory.
+  which finds the project's brain from the project directory or, when
+  launched from a global plugin folder outside the repository, starts
+  unbound and binds to the active workspace via MCP `roots/list` (since
+  v0.21.2).
 - **The skill** (`skills/mnemo/SKILL.md`): when to recall, remember and
   use the essence. It's generated from the guide built into `mnemo`
   (`mnemo onboard --guide --format plugin-skill`), and a test checks it
@@ -45,12 +48,13 @@ clone of the repository, with Antigravity's plugin command (`agy plugin`).
 
 It needs `mnemo` (see <https://emnemo.com/>) and a project
 brain: run `mnemo onboard` in the repository once. Since v0.21.2 `onboard`
-can wire Antigravity itself (its MCP server in
-`~/.gemini/config/mcp_config.json` and a rule in `.agents/rules/mnemo.md`),
-which would run a second `mnemo` server beside the plugin's. With the
-plugin, leave Antigravity out (`mnemo onboard --client claude-code`, say),
-or take onboard's entries out with `mnemo onboard --undo --client
-antigravity`. On Windows the script
+wires Antigravity with a workspace plugin (`.agents/plugins/mnemo/`), an
+always-on rule (`.agents/rules/mnemo.md`), and `agy` CLI allow rules
+(`~/.gemini/antigravity-cli/settings.json`); Antigravity gives a workspace
+plugin priority over this global plugin inside that repository. To remove
+onboard's entries, run `mnemo onboard --undo --client antigravity` (which
+also cleans up any legacy onboard entry in
+`~/.gemini/config/mcp_config.json`). On Windows the script
 needs a POSIX shell; without one, add an MCP server to the client by hand
 that runs `mnemo serve --mcp --shared`.
 

@@ -46,8 +46,9 @@
 //! config holds carries no secret. It logs where the secret came from to
 //! stderr at start, never the secret.
 
+use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -214,11 +215,13 @@ pub fn serve_stdio_with_spec(
     serve_with_streams_spec(path, stdin.lock(), stdout.lock(), embed_spec, shared)
 }
 
-/// The server's handle: a plain read-write handle for its whole life, or
-/// a shared-mode one (12.4). One per server, and the variants are close in
-/// size, so neither is boxed.
+/// The server's handle: unbound until a workspace root with a project brain is
+/// discovered via MCP `roots/list` (v0.21.2, REV-022.3), a plain read-write
+/// handle for its whole life, or a shared-mode one (12.4). One per server, and
+/// the variants are close in size, so neither is boxed.
 #[allow(clippy::large_enum_variant)]
 enum ServerDb {
+    Unbound,
     Plain(Mnemo),
     Shared(SharedMnemo),
 }
@@ -226,6 +229,7 @@ enum ServerDb {
 impl ServerDb {
     fn notices(&self) -> &[String] {
         match self {
+            ServerDb::Unbound => &[],
             ServerDb::Plain(db) => db.notices(),
             ServerDb::Shared(s) => s.notices(),
         }
@@ -233,10 +237,31 @@ impl ServerDb {
 
     fn len(&mut self) -> Result<usize> {
         match self {
+            ServerDb::Unbound => Ok(0),
             ServerDb::Plain(db) => Ok(db.len()),
             ServerDb::Shared(s) => s.read(|db| Ok(db.len())),
         }
     }
+
+    fn close_if_plain(&mut self) {
+        if let ServerDb::Plain(db) = std::mem::replace(self, ServerDb::Unbound) {
+            if let Err(e) = db.close() {
+                eprintln!("mnemo mcp: flush on close failed: {e}");
+            }
+        }
+    }
+}
+
+/// Actionable error returned for brain-backed MCP calls while the server is
+/// unbound (no `.git/mnemo/project.mnemo` found in the workspace roots).
+fn unbound_err(detail: Option<&str>) -> RpcError {
+    let msg = match detail {
+        Some(d) => d.to_string(),
+        None => "no MNemo project brain was found in this workspace; run `mnemo onboard` or \
+                 `mnemo init` in the repository to create one"
+            .to_string(),
+    };
+    RpcError::new(INTERNAL_ERROR, msg)
 }
 
 /// The tools that only read. In shared mode they run in a read window
@@ -302,7 +327,35 @@ pub fn serve_with_streams_spec<R: Read, W: Write>(
         Some(spec) => ServerEmbedder::Command(spec),
         None => ServerEmbedder::None,
     };
-    serve_inner(path, reader, writer, choice, shared)
+    serve_inner(Some(path), reader, writer, choice, shared)
+}
+
+/// v0.21.2 (REV-022.3): start the MCP stdio server in **Unbound (lazy)** state
+/// when no project brain is found at startup (e.g. a global plugin launched
+/// from `pluginRoot` or in a non-MNemo workspace). The server completes the MCP
+/// handshake cleanly and binds to the first workspace root carrying an
+/// existing `<git-common-dir>/mnemo/project.mnemo` via MCP `roots/list`.
+pub fn serve_stdio_lazy(
+    embed_spec: Option<EmbedSpec>,
+    shared: Option<SharedOptions>,
+) -> Result<()> {
+    let stdin = std::io::stdin();
+    let stdout = std::io::stdout();
+    serve_with_streams_lazy(stdin.lock(), stdout.lock(), embed_spec, shared)
+}
+
+/// [`serve_stdio_lazy`] over explicit streams, for tests.
+pub fn serve_with_streams_lazy<R: Read, W: Write>(
+    reader: R,
+    writer: W,
+    embed_spec: Option<EmbedSpec>,
+    shared: Option<SharedOptions>,
+) -> Result<()> {
+    let choice = match embed_spec {
+        Some(spec) => ServerEmbedder::Command(spec),
+        None => ServerEmbedder::None,
+    };
+    serve_inner(None, reader, writer, choice, shared)
 }
 
 /// 12.3 step 5 (v0.15): [`serve_stdio_with_spec`] with the built-in
@@ -336,7 +389,30 @@ pub fn serve_with_streams_builtin<R: Read, W: Write>(
     shared: Option<SharedOptions>,
 ) -> Result<()> {
     let choice = ServerEmbedder::Builtin(model_dir.map(Path::to_path_buf));
-    serve_inner(path, reader, writer, choice, shared)
+    serve_inner(Some(path), reader, writer, choice, shared)
+}
+
+/// v0.21.2 (REV-022.3): [`serve_stdio_lazy`] with the built-in embedder.
+#[cfg(feature = "embed-candle")]
+pub fn serve_stdio_lazy_builtin(
+    model_dir: Option<&Path>,
+    shared: Option<SharedOptions>,
+) -> Result<()> {
+    let stdin = std::io::stdin();
+    let stdout = std::io::stdout();
+    serve_with_streams_lazy_builtin(stdin.lock(), stdout.lock(), model_dir, shared)
+}
+
+/// [`serve_stdio_lazy_builtin`] over explicit streams.
+#[cfg(feature = "embed-candle")]
+pub fn serve_with_streams_lazy_builtin<R: Read, W: Write>(
+    reader: R,
+    writer: W,
+    model_dir: Option<&Path>,
+    shared: Option<SharedOptions>,
+) -> Result<()> {
+    let choice = ServerEmbedder::Builtin(model_dir.map(Path::to_path_buf));
+    serve_inner(None, reader, writer, choice, shared)
 }
 
 /// RB-010.1: `serve --mcp` with no `--embed-cmd` never fails to start because
@@ -404,6 +480,7 @@ fn attach_builtin(db: &mut ServerDb, e: crate::BuiltinEmbedder) {
         );
     };
     let recorded = match db {
+        ServerDb::Unbound => return,
         ServerDb::Plain(db) => db.embedder_identity(),
         ServerDb::Shared(s) => s.read(|db| db.embedder_identity()),
     };
@@ -423,6 +500,7 @@ fn attach_builtin(db: &mut ServerDb, e: crate::BuiltinEmbedder) {
         Ok(Some(_)) => {}
         Ok(None) => {
             let only_scaffold = match db {
+                ServerDb::Unbound => return,
                 ServerDb::Plain(db) => fresh(db),
                 ServerDb::Shared(s) => s.read(fresh),
             };
@@ -443,6 +521,7 @@ fn attach_builtin(db: &mut ServerDb, e: crate::BuiltinEmbedder) {
     }
     let name = e.identity().name;
     let attached = match db {
+        ServerDb::Unbound => return,
         ServerDb::Plain(db) => db.set_embedder(e),
         ServerDb::Shared(s) => s.set_embedder(e),
     };
@@ -925,6 +1004,7 @@ fn tool_claim(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcEr
 }
 
 /// The server's embedder, as chosen at start.
+#[derive(Clone)]
 enum ServerEmbedder {
     /// None: vectors (and keywords) only.
     None,
@@ -935,13 +1015,17 @@ enum ServerEmbedder {
     Builtin(Option<std::path::PathBuf>),
 }
 
-fn serve_inner<R: Read, W: Write>(
-    path: &Path,
-    reader: R,
-    mut writer: W,
+/// Per-server options kept across lazy binds and `roots/list_changed` rebinds.
+struct ServerConfig {
     choice: ServerEmbedder,
     shared: Option<SharedOptions>,
-) -> Result<()> {
+    agent: Option<String>,
+}
+
+/// Open a `.mnemo` brain with the server's secret, embedder, shared options,
+/// author and presence lock. Used both for eager startup and lazy `roots/list`
+/// binding (v0.21.2, REV-022.3).
+fn open_db(path: &Path, cfg: &ServerConfig) -> Result<ServerDb> {
     use crate::keys::{Resolution, Secret};
     let store = crate::keys::default_store();
     let waiting =
@@ -993,7 +1077,7 @@ fn serve_inner<R: Read, W: Write>(
     // is opened, so the download never holds the file's lock; and only for a
     // file of its width (RB-010.1), read from the header first.
     #[cfg(feature = "embed-candle")]
-    let builtin = match &choice {
+    let builtin = match &cfg.choice {
         ServerEmbedder::Builtin(dir) => builtin_for(path, dir.as_deref()),
         _ => None,
     };
@@ -1002,7 +1086,7 @@ fn serve_inner<R: Read, W: Write>(
         path.display(),
         found.source
     );
-    let mut db = match shared {
+    let mut db = match &cfg.shared {
         None => {
             let db = match &found.secret {
                 Secret::Passphrase(p) => Mnemo::open(path, p)?,
@@ -1015,8 +1099,8 @@ fn serve_inner<R: Read, W: Write>(
         }
         Some(opts) => {
             let s = match &found.secret {
-                Secret::Passphrase(p) => Mnemo::open_shared(path, p, opts)?,
-                Secret::Key(k) => Mnemo::open_shared_with_key(path, k, opts)?,
+                Secret::Passphrase(p) => Mnemo::open_shared(path, p, opts.clone())?,
+                Secret::Key(k) => Mnemo::open_shared_with_key(path, k, opts.clone())?,
             };
             // The notices once, at start (RB-007.8 item 9).
             for n in s.notices() {
@@ -1039,9 +1123,10 @@ fn serve_inner<R: Read, W: Write>(
         normalize,
         timeout,
         query_convention,
-    }) = choice
+    }) = cfg.choice.clone()
     {
         let dimensions = match &mut db {
+            ServerDb::Unbound => unreachable!(),
             ServerDb::Plain(db) => db.dimensions(),
             ServerDb::Shared(s) => s.read(|db| Ok(db.dimensions()))?,
         };
@@ -1053,6 +1138,7 @@ fn serve_inner<R: Read, W: Write>(
         };
         let embedder = crate::EmbedCmd::new(&cmd, identity)?.with_timeout(timeout);
         match &mut db {
+            ServerDb::Unbound => unreachable!(),
             ServerDb::Plain(db) => db.set_embedder(embedder)?,
             ServerDb::Shared(s) => s.set_embedder(embedder)?,
         }
@@ -1061,24 +1147,12 @@ fn serve_inner<R: Read, W: Write>(
             timeout.as_secs()
         );
     }
-    // 13a: this session's agent, from MNEMO_AGENT and MNEMO_ROLE (the
-    // client passes its environment to the server). What the server writes
-    // carries the agent's name.
-    let (agent, role) = (env_name("MNEMO_AGENT"), env_name("MNEMO_ROLE"));
-    match (&agent, &role) {
-        (Some(a), Some(r)) => eprintln!("mnemo mcp: agent {a} (role {r})"),
-        (Some(a), None) => eprintln!("mnemo mcp: agent {a} (no MNEMO_ROLE)"),
-        _ => eprintln!(
-            "mnemo mcp: no MNEMO_AGENT: calls without `as` are anonymous to other agents (set \
-             MNEMO_AGENT and MNEMO_ROLE before starting the client, or pass `as` and `role` per call)"
-        ),
-    }
-    SERVER_ROLE.with(|r| *r.borrow_mut() = role);
-    let named = agent.clone();
+    let named = cfg.agent.clone();
     match &mut db {
-        ServerDb::Plain(db) => db.set_author(agent),
+        ServerDb::Unbound => unreachable!(),
+        ServerDb::Plain(db) => db.set_author(cfg.agent.clone()),
         ServerDb::Shared(s) => {
-            s.set_author(agent);
+            s.set_author(cfg.agent.clone());
             // 13a (13.3): a long-lived shared server holds its agent's
             // presence lock, so `who` sees it alive and its claims can
             // lapse early once it's gone. It never touches the brain's lock.
@@ -1104,9 +1178,315 @@ fn serve_inner<R: Read, W: Write>(
             }
         }
     }
-    eprintln!("mnemo mcp: ready ({} live memories)", db.len()?);
+    Ok(db)
+}
 
-    let reader = BufReader::new(reader);
+/// Convert a `file://` URI into a local filesystem path string, percent-decoding
+/// `%XX` escapes (spaces, UTF-8, drive colons). Handles Unix (`file:///a/b`,
+/// `file://localhost/a/b`) and Windows (`file:///C:/a/b`, `file:///c%3A/a/b`,
+/// `file://host/share/a`) forms; non-`file://` schemes return `None`.
+fn file_uri_to_path_str(uri: &str, is_windows: bool) -> Option<String> {
+    if uri.len() < 7 || !uri[..7].eq_ignore_ascii_case("file://") {
+        return None;
+    }
+    let rest = uri[7..].split(['?', '#']).next()?;
+    let (host, path_part) = if let Some(p) = rest.strip_prefix('/') {
+        ("", format!("/{p}"))
+    } else if let Some(idx) = rest.find('/') {
+        (&rest[..idx], rest[idx..].to_string())
+    } else {
+        return None;
+    };
+    let decoded = context::percent_decode(&path_part);
+    if !host.is_empty() && !host.eq_ignore_ascii_case("localhost") {
+        if is_windows {
+            let unc = decoded.replace('/', "\\");
+            return Some(format!("\\\\{host}{unc}"));
+        }
+        return None;
+    }
+    if is_windows {
+        let bytes = decoded.as_bytes();
+        // `file:///C:/Users/...` -> `C:\Users\...`
+        if bytes.len() >= 3
+            && bytes[0] == b'/'
+            && bytes[1].is_ascii_alphabetic()
+            && bytes[2] == b':'
+        {
+            return Some(decoded[1..].replace('/', "\\"));
+        }
+        return Some(decoded.replace('/', "\\"));
+    }
+    Some(decoded)
+}
+
+fn parse_file_uri(uri: &str) -> Option<PathBuf> {
+    file_uri_to_path_str(uri, cfg!(windows)).map(PathBuf::from)
+}
+
+/// Locate an existing `<git-common-dir>/mnemo/project.mnemo` for workspace root
+/// `dir` without ever creating one. Mirrors the CLI's symlink refusal
+/// (RB-011.2): a symlinked `mnemo` dir or `project.mnemo` is refused.
+fn find_project_brain_in(dir: &Path) -> Option<PathBuf> {
+    if !dir.is_dir() {
+        return None;
+    }
+    let common = git_common_dir(dir)?;
+    let brain = common.join("mnemo").join("project.mnemo");
+    let parent = brain.parent().unwrap_or(&brain);
+    for p in [parent, brain.as_path()] {
+        if std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink()) {
+            eprintln!(
+                "mnemo mcp: skipping {}: symbolic link refused for project brain discovery",
+                p.display()
+            );
+            return None;
+        }
+    }
+    brain.is_file().then_some(brain)
+}
+
+fn git_common_dir(start: &Path) -> Option<PathBuf> {
+    // Fast path without spawning git when no git env overrides are set.
+    let has_git_env = [
+        "GIT_DIR",
+        "GIT_COMMON_DIR",
+        "GIT_WORK_TREE",
+        "GIT_CEILING_DIRECTORIES",
+        "GIT_DISCOVERY_ACROSS_FILESYSTEM",
+    ]
+    .iter()
+    .any(|v| std::env::var_os(v).is_some());
+    if !has_git_env {
+        let mut d = Some(start);
+        while let Some(cur) = d {
+            if cur.join("HEAD").is_file()
+                && cur.join("objects").is_dir()
+                && cur.join("refs").is_dir()
+            {
+                break;
+            }
+            let dot = cur.join(".git");
+            match std::fs::symlink_metadata(&dot) {
+                Ok(m) if m.is_dir() => return std::fs::canonicalize(&dot).ok().or(Some(dot)),
+                Ok(m) if m.is_file() => {
+                    if let Ok(text) = std::fs::read_to_string(&dot) {
+                        if let Some(gitdir) = text.trim_end().strip_prefix("gitdir: ") {
+                            let gd = cur.join(gitdir);
+                            let common = match std::fs::read_to_string(gd.join("commondir")) {
+                                Ok(c) => gd.join(c.trim_end()),
+                                Err(e) if e.kind() == std::io::ErrorKind::NotFound => gd,
+                                Err(_) => break,
+                            };
+                            return std::fs::canonicalize(&common).ok().or(Some(common));
+                        }
+                    }
+                    break;
+                }
+                Ok(_) => break,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => d = cur.parent(),
+                Err(_) => break,
+            }
+        }
+    }
+    let out = std::process::Command::new("git")
+        .args(["rev-parse", "--git-common-dir"])
+        .current_dir(start)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8(out.stdout).ok()?;
+    let line = text.trim_end_matches(['\n', '\r']);
+    if line.is_empty() {
+        return None;
+    }
+    let common = start.join(line);
+    std::fs::canonicalize(&common).ok().or(Some(common))
+}
+
+/// Send a server-to-client JSON-RPC `roots/list` request and read lines until
+/// the matching response arrives. Any pipelined client requests or
+/// notifications arriving before the response are queued in `pending` so they
+/// are processed in order afterwards.
+fn query_roots<R: BufRead, W: Write>(
+    reader: &mut R,
+    writer: &mut W,
+    pending: &mut VecDeque<String>,
+    next_id: &mut u64,
+) -> Result<Option<Vec<String>>> {
+    let req_id = format!("mnemo-roots-{}", *next_id);
+    *next_id += 1;
+    let req = json!({
+        "jsonrpc": "2.0",
+        "id": req_id,
+        "method": "roots/list",
+    });
+    let line = serde_json::to_string(&req).map_err(|e| MnemoError::Serialize(e.to_string()))?;
+    writeln!(writer, "{line}").map_err(MnemoError::Io)?;
+    writer.flush().map_err(MnemoError::Io)?;
+
+    let mut buf = String::new();
+    loop {
+        buf.clear();
+        let n = reader.read_line(&mut buf).map_err(MnemoError::Io)?;
+        if n == 0 {
+            return Ok(None);
+        }
+        let trimmed = buf.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if let Ok(v) = serde_json::from_str::<Value>(trimmed) {
+            if v.get("method").is_none() && v.get("id").and_then(Value::as_str) == Some(&req_id) {
+                if let Some(err) = v.get("error") {
+                    eprintln!("mnemo mcp: roots/list failed: {err}");
+                    return Ok(None);
+                }
+                let uris = v
+                    .get("result")
+                    .and_then(|r| r.get("roots"))
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|r| {
+                                r.get("uri").and_then(Value::as_str).map(str::to_string)
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default();
+                return Ok(Some(uris));
+            }
+        }
+        pending.push_back(trimmed.to_string());
+    }
+}
+
+/// Bind (or rebind / unbind) the server's brain from a `roots/list` reply.
+fn bind_from_roots(
+    uris: &[String],
+    db: &mut ServerDb,
+    cfg: &ServerConfig,
+    bound_path: &mut Option<PathBuf>,
+    last_bind_err: &mut Option<String>,
+    notices_shown: &mut usize,
+) {
+    *last_bind_err = None;
+    let found = uris
+        .iter()
+        .filter_map(|u| parse_file_uri(u))
+        .find_map(|p| find_project_brain_in(&p));
+    match found {
+        Some(brain) => {
+            let canon = std::fs::canonicalize(&brain).unwrap_or(brain);
+            if bound_path.as_ref() == Some(&canon) && !matches!(db, ServerDb::Unbound) {
+                return;
+            }
+            db.close_if_plain();
+            *bound_path = None;
+            *notices_shown = 0;
+            match open_db(&canon, cfg) {
+                Ok(mut new_db) => {
+                    let count = new_db.len().unwrap_or(0);
+                    *notices_shown = new_db.notices().len();
+                    *db = new_db;
+                    *bound_path = Some(canon.clone());
+                    eprintln!(
+                        "mnemo mcp: bound via roots/list to {} ({count} live memories)",
+                        canon.display()
+                    );
+                }
+                Err(e) => {
+                    eprintln!("mnemo mcp: could not open {}: {e}", canon.display());
+                    *last_bind_err = Some(format!(
+                        "found project brain at {}, but could not open it: {e}",
+                        canon.display()
+                    ));
+                }
+            }
+        }
+        None => {
+            if !matches!(db, ServerDb::Unbound) {
+                db.close_if_plain();
+                *bound_path = None;
+                *notices_shown = 0;
+                eprintln!("mnemo mcp: no project brain in workspace roots; server is now unbound");
+            }
+        }
+    }
+}
+
+/// Whether a JSON-RPC request requires an open brain handle (as opposed to
+/// protocol metadata, `ping`, or the built-in `mnemo://guide` resource).
+fn needs_brain(req: &Request) -> bool {
+    match req.method.as_str() {
+        "tools/call" => true,
+        "resources/read" => req.params.get("uri").and_then(Value::as_str) != Some("mnemo://guide"),
+        "prompts/get" => match req.params.get("name").and_then(Value::as_str) {
+            Some("session-start") => true,
+            Some("session-end") => req
+                .params
+                .get("arguments")
+                .and_then(|a| a.get("thread"))
+                .and_then(Value::as_str)
+                .is_some_and(|s| !s.trim().is_empty()),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+fn serve_inner<R: Read, W: Write>(
+    path: Option<&Path>,
+    reader: R,
+    mut writer: W,
+    choice: ServerEmbedder,
+    shared: Option<SharedOptions>,
+) -> Result<()> {
+    // 13a: this session's agent, from MNEMO_AGENT and MNEMO_ROLE (the
+    // client passes its environment to the server). What the server writes
+    // carries the agent's name.
+    let (agent, role) = (env_name("MNEMO_AGENT"), env_name("MNEMO_ROLE"));
+    match (&agent, &role) {
+        (Some(a), Some(r)) => eprintln!("mnemo mcp: agent {a} (role {r})"),
+        (Some(a), None) => eprintln!("mnemo mcp: agent {a} (no MNEMO_ROLE)"),
+        _ => eprintln!(
+            "mnemo mcp: no MNEMO_AGENT: calls without `as` are anonymous to other agents (set \
+             MNEMO_AGENT and MNEMO_ROLE before starting the client, or pass `as` and `role` per call)"
+        ),
+    }
+    SERVER_ROLE.with(|r| *r.borrow_mut() = role);
+    let cfg = ServerConfig {
+        choice,
+        shared,
+        agent,
+    };
+
+    let mut bound_path: Option<PathBuf> = None;
+    let mut db = match path {
+        Some(p) => {
+            let mut db = open_db(p, &cfg)?;
+            bound_path = Some(std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()));
+            eprintln!("mnemo mcp: ready ({} live memories)", db.len()?);
+            db
+        }
+        None => {
+            eprintln!(
+                "mnemo mcp: no project brain here; starting unbound (protocol {PROTOCOL_VERSION}, \
+                 waiting for MCP roots/list)"
+            );
+            ServerDb::Unbound
+        }
+    };
+
+    let mut reader = BufReader::new(reader);
+    let mut pending: VecDeque<String> = VecDeque::new();
+    let mut client_supports_roots = false;
+    let mut roots_queried = false;
+    let mut next_server_req_id: u64 = 1;
+    let mut last_bind_err: Option<String> = None;
     // RB-011.1: a panic inside one request answers that request with an
     // internal error instead of ending the server. After one inside a tool
     // call the handle may hold a half-made change, so the server stops
@@ -1116,23 +1496,78 @@ fn serve_inner<R: Read, W: Write>(
     // RB-015.1: notices the handle meets during a call (a damaged index on
     // the first recall) are logged once, like the ones at start.
     let mut notices_shown = db.notices().len();
-    for line in reader.lines() {
-        let line = line.map_err(MnemoError::Io)?;
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
+    let mut line_buf = String::new();
+    loop {
+        let trimmed = if let Some(queued) = pending.pop_front() {
+            queued
+        } else {
+            line_buf.clear();
+            let n = reader.read_line(&mut line_buf).map_err(MnemoError::Io)?;
+            if n == 0 {
+                break;
+            }
+            let t = line_buf.trim();
+            if t.is_empty() {
+                continue;
+            }
+            t.to_string()
+        };
 
-        let (id, out) = match serde_json::from_str::<Request>(trimmed) {
+        let (id, out) = match serde_json::from_str::<Request>(&trimmed) {
             Ok(req) => {
                 let id = req.id.clone();
                 let is_notification = id.is_none();
+                if req.method == "initialize" {
+                    if let Some(roots_cap) = req
+                        .params
+                        .get("capabilities")
+                        .and_then(|c| c.get("roots"))
+                        .filter(|v| !v.is_null())
+                    {
+                        client_supports_roots = true;
+                        let list_changed = roots_cap
+                            .get("listChanged")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false);
+                        eprintln!("mnemo mcp: client supports roots (listChanged={list_changed})");
+                    }
+                }
+                let should_query_roots = !broken
+                    && ((req.method == "notifications/initialized"
+                        && matches!(db, ServerDb::Unbound)
+                        && client_supports_roots)
+                        || req.method == "notifications/roots/list_changed"
+                        || (matches!(db, ServerDb::Unbound)
+                            && client_supports_roots
+                            && !roots_queried
+                            && needs_brain(&req)));
+                if should_query_roots {
+                    roots_queried = true;
+                    if let Some(uris) = query_roots(
+                        &mut reader,
+                        &mut writer,
+                        &mut pending,
+                        &mut next_server_req_id,
+                    )? {
+                        bind_from_roots(
+                            &uris,
+                            &mut db,
+                            &cfg,
+                            &mut bound_path,
+                            &mut last_bind_err,
+                            &mut notices_shown,
+                        );
+                    }
+                }
+
                 let result = if broken {
                     Err(RpcError::new(
                         INTERNAL_ERROR,
                         "an earlier tool call hit an internal error in mnemo, so this server \
                          stopped using the file; restart it",
                     ))
+                } else if matches!(db, ServerDb::Unbound) && needs_brain(&req) {
+                    Err(unbound_err(last_bind_err.as_deref()))
                 } else {
                     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         handle(&mut db, &req)
@@ -1239,7 +1674,9 @@ fn handle(db: &mut ServerDb, req: &Request) -> std::result::Result<Value, RpcErr
     }
     match req.method.as_str() {
         "initialize" => Ok(initialize_result(&req.params)),
-        "notifications/initialized" | "notifications/cancelled" => Ok(Value::Null),
+        "notifications/initialized"
+        | "notifications/cancelled"
+        | "notifications/roots/list_changed" => Ok(Value::Null),
         "ping" => Ok(json!({})),
         "tools/list" => Ok(tools_list()),
         // 12.2 step 3: resources and prompts (`mcp/context.rs`).
@@ -1249,6 +1686,7 @@ fn handle(db: &mut ServerDb, req: &Request) -> std::result::Result<Value, RpcErr
         "prompts/list" => Ok(context::prompts_list()),
         "prompts/get" => context::prompts_get(db, &req.params),
         "tools/call" => match db {
+            ServerDb::Unbound => Err(unbound_err(None)),
             ServerDb::Plain(db) => tools_call(db, &req.params),
             ServerDb::Shared(s) => shared_tools_call(s, &req.params),
         },
@@ -3580,4 +4018,53 @@ fn include_vector_arg(args: &Value) -> bool {
     ["include_vector", "include_vectors"]
         .iter()
         .any(|k| args.get(*k).and_then(Value::as_bool).unwrap_or(false))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_uri_parsing_handles_unix_windows_and_percent_escapes() {
+        // Unix forms.
+        assert_eq!(
+            file_uri_to_path_str("file:///Users/me/repo", false).as_deref(),
+            Some("/Users/me/repo")
+        );
+        assert_eq!(
+            file_uri_to_path_str("file:///Users/me/My%20Project/caf%C3%A9", false).as_deref(),
+            Some("/Users/me/My Project/café")
+        );
+        assert_eq!(
+            file_uri_to_path_str("file://localhost/Users/me/repo", false).as_deref(),
+            Some("/Users/me/repo")
+        );
+        // Remote authority rejected on Unix.
+        assert_eq!(
+            file_uri_to_path_str("file://otherhost/share/repo", false),
+            None
+        );
+
+        // Windows forms.
+        assert_eq!(
+            file_uri_to_path_str("file:///C:/Users/me/My%20Repo", true).as_deref(),
+            Some(r"C:\Users\me\My Repo")
+        );
+        assert_eq!(
+            file_uri_to_path_str("file:///c%3A/Users/me/repo", true).as_deref(),
+            Some(r"c:\Users\me\repo")
+        );
+        assert_eq!(
+            file_uri_to_path_str("file://server/share/my%20repo", true).as_deref(),
+            Some(r"\\server\share\my repo")
+        );
+
+        // Non-file schemes and malformed URIs rejected.
+        assert_eq!(
+            file_uri_to_path_str("https://example.com/repo", false),
+            None
+        );
+        assert_eq!(file_uri_to_path_str("/Users/me/repo", false), None);
+        assert_eq!(file_uri_to_path_str("file://", false), None);
+    }
 }

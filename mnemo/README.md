@@ -44,12 +44,17 @@ local scope, `.claude/settings.local.json`, and Cursor's files listed in
 team where everyone runs `onboard`. `--plugin` installs the Claude Code
 plugin (`integrations/claude-code/`) in place of the hooks and the skill.
 
-Antigravity reads MCP servers from one file for every project,
-`~/.gemini/config/mcp_config.json`, so in either scope its entry names the
-binary's full path and serves whichever project a session runs in. `--undo`
-takes the entry out and leaves the file. If you installed the Antigravity
-plugin (`integrations/antigravity/`), it brings its own server: wire
-Antigravity with one or the other.
+Antigravity gets a workspace plugin under `.agents/plugins/mnemo/`
+(`plugin.json` and `mcp_config.json`, with `-C <repo>` and the binary's full
+path in the local scope or bare `mnemo` pathless in the project scope, left out
+of git in the local scope), the always-on rule `.agents/rules/mnemo.md`, and
+`agy` CLI allow rules in `~/.gemini/antigravity-cli/settings.json` (never
+touching `~/.gemini/config/config.json`). `--undo` removes them along with any
+legacy onboard entry in `~/.gemini/config/mcp_config.json`. If you also
+installed the global Antigravity plugin (`integrations/antigravity/`), the
+workspace plugin takes priority inside this repository; pathless `mnemo serve
+--mcp` also supports lazy startup and MCP `roots/list` binding for global
+plugins and non-MNemo workspaces.
 
 ## For AI agents
 

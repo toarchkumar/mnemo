@@ -201,19 +201,30 @@ fn shift_get_args(cmd: &mut Command) -> std::result::Result<(), String> {
 
 /// Fill in a brain argument that was left out with the project brain.
 /// `init` creates the brain's directory (0700); every other command needs
-/// the brain to exist. Returns whether it was left out.
+/// the brain to exist, except pathless `serve --mcp` without `-C` (v0.21.2,
+/// REV-022.3), which falls back to lazy startup when no brain is found here so
+/// the MCP handshake succeeds and binds via `roots/list`. Returns whether it
+/// was left out.
 fn resolve_brain_arg(cmd: &mut Command, moved: bool) -> std::result::Result<bool, String> {
     let creating = matches!(cmd, Command::Init { .. });
+    let lazy_serve = matches!(cmd, Command::Serve { mcp: true, .. }) && !moved;
     let Some(path) = brain_arg(cmd) else {
         return Ok(false);
     };
     if !path.is_empty() {
         return Ok(false);
     }
-    let brain = project::find(moved, false)?;
+    let brain = match project::find(moved, false) {
+        Ok(b) => b,
+        Err(e) if lazy_serve && !e.contains("symbolic link") => return Ok(true),
+        Err(e) => return Err(e),
+    };
     if creating {
         project::create_dir(&brain)?;
     } else if !brain.is_file() {
+        if lazy_serve {
+            return Ok(true);
+        }
         return Err(format!(
             "no project brain at {} yet; create it with `mnemo init` in this repository",
             brain.display()
@@ -2535,6 +2546,20 @@ fn serve_builtin(
     #[cfg(not(feature = "embed-candle"))]
     {
         mnemo_engine::mcp::serve_stdio_with_spec(p, None, shared)
+    }
+}
+
+/// v0.21.2 (REV-022.3): [`serve_builtin`] for pathless `serve --mcp` when no
+/// project brain exists at startup (starts unbound and binds via `roots/list`).
+fn serve_builtin_lazy(shared: Option<mnemo_engine::SharedOptions>) -> mnemo_engine::Result<()> {
+    #[cfg(feature = "embed-candle")]
+    {
+        let dir = MODEL_DIR.get().and_then(Option::as_deref);
+        mnemo_engine::mcp::serve_stdio_lazy_builtin(dir, shared)
+    }
+    #[cfg(not(feature = "embed-candle"))]
+    {
+        mnemo_engine::mcp::serve_stdio_lazy(None, shared)
     }
 }
 
@@ -6443,16 +6468,23 @@ fn run() -> std::result::Result<(), String> {
             // chain with no prompt (12.3) — passing `passphrase()` here would
             // open a TTY prompt and break the
             // stdio JSON-RPC handshake. Stderr is safe for diagnostics.
-            let resolved = serve_path(&path)?;
-            let p = resolved.as_path();
+            // v0.21.2 (REV-022.3): when `path` is empty here, `resolve_brain_arg`
+            // found no project brain for a pathless `serve --mcp` (no `-C`):
+            // start in Unbound (lazy) state so the handshake succeeds and
+            // binds via MCP `roots/list`.
+            let resolved = if path.is_empty() {
+                None
+            } else {
+                Some(serve_path(&path)?)
+            };
             // v0.20 (step 8): shared unless `--exclusive`.
             let shared = (!exclusive).then(|| {
                 let mut o = wait_opts();
                 o.allow_network_fs = allow_network_fs;
                 o
             });
-            match (embed_cmd, embed_name) {
-                (Some(c), Some(n)) => {
+            match (resolved.as_deref(), embed_cmd, embed_name) {
+                (Some(p), Some(c), Some(n)) => {
                     let spec = mnemo_engine::mcp::EmbedSpec {
                         command: c,
                         name: n,
@@ -6462,7 +6494,18 @@ fn run() -> std::result::Result<(), String> {
                     };
                     mnemo_engine::mcp::serve_stdio_with_spec(p, Some(spec), shared)
                 }
-                (None, None) => serve_builtin(p, shared),
+                (None, Some(c), Some(n)) => {
+                    let spec = mnemo_engine::mcp::EmbedSpec {
+                        command: c,
+                        name: n,
+                        normalize: embed_normalize,
+                        timeout: std::time::Duration::from_secs(embed_timeout),
+                        query_convention: embed_query.unwrap_or_default(),
+                    };
+                    mnemo_engine::mcp::serve_stdio_lazy(Some(spec), shared)
+                }
+                (Some(p), None, None) => serve_builtin(p, shared),
+                (None, None, None) => serve_builtin_lazy(shared),
                 _ => return Err("--embed-cmd and --embed-name go together".into()),
             }
             .map_err(|e| {

@@ -20,13 +20,31 @@ Pre-1.0, the minor component carries the breaking-change signal.
   `remember`, `update` and `essence` accept optional `as` for the author
   stamp only (no `role`). Messages that refuse or narrow for want of an
   agent now name `as`, and the guide documents the shared-server path.
+- **Lazy unbound startup and MCP `roots/list` binding for pathless
+  `mnemo serve --mcp`** (v0212-4, REV-022.3): when started with no path
+  argument and no `-C` outside a git repository (such as a global plugin
+  launched from its `pluginRoot`) or in a repository without a brain yet,
+  the server now starts in an unbound state so the MCP handshake, `ping`,
+  listing methods and `resources/read` of `mnemo://guide` succeed cleanly
+  while brain-backed calls return an actionable error (`mnemo onboard` /
+  `mnemo init`). If the client advertises `capabilities.roots`, the server
+  queries `roots/list` (percent-decoding Unix and Windows `file://` URIs),
+  binds to the first root with an existing `.git/mnemo/project.mnemo`
+  (never creating one), and rebinds or unbinds cleanly on
+  `notifications/roots/list_changed`. Explicit paths and `-C` keep
+  fail-fast startup.
 - **`mnemo onboard` sets up Antigravity** (`--client antigravity`, or found
-  by `~/.gemini/antigravity`): the MCP server in Antigravity's one MCP file,
-  `~/.gemini/config/mcp_config.json` (global, so the binary's full path and
-  no `-C`, in either scope; `--undo` takes the entry out and leaves the
-  file), and the guide's card as an always-on rule, `.agents/rules/mnemo.md`
-  (left out of git in the local scope). No hooks and no allow rules yet
-  (v0212-2).
+  by `~/.gemini/antigravity` or `agy`): a workspace plugin under
+  `.agents/plugins/mnemo/` (`plugin.json` and `mcp_config.json`, with
+  `-C <repo>` and the binary's full path in local scope or bare `mnemo`
+  pathless in project scope), the guide's card as an always-on rule
+  (`.agents/rules/mnemo.md`), and `agy` CLI `permissions.allow` rules for
+  `mnemo wait`, `inbox`, `ack` and `mcp(mnemo/*)` / `mcp(mnemo_mnemo/*)` in
+  `~/.gemini/antigravity-cli/settings.json` (never touching
+  `~/.gemini/config/config.json`). Local scope leaves the three workspace
+  files out of git via `.git/info/exclude`; `--undo` removes them along
+  with any legacy onboard entry in `~/.gemini/config/mcp_config.json`
+  (v0212-2, v0212-4, REV-022.3, REV-022.4).
 - **`mnemo claim renew|release|check` take the token as `--token <TOKEN>`
   too**, the way agents first try it. The token after the topic keeps
   working; giving neither or both is refused (v0212-1).
