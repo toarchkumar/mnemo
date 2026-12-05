@@ -10,6 +10,16 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ### Added
 
+- **MCP coordination tools accept per-call `as` and `role`** (REV-022.2,
+  v0212-3): `task`, `inbox`, `claim` and `finding` take optional string
+  arguments `as` and `role` that override `MNEMO_AGENT` and `MNEMO_ROLE`
+  for that call (with the same validation, presence update and author
+  stamp as the CLI's `--as` and `--role`), so clients that share one MCP
+  server across conversations (such as Antigravity) can identify each
+  caller per call without changing Claude Code's per-process behaviour.
+  `remember`, `update` and `essence` accept optional `as` for the author
+  stamp only (no `role`). Messages that refuse or narrow for want of an
+  agent now name `as`, and the guide documents the shared-server path.
 - **`mnemo onboard` sets up Antigravity** (`--client antigravity`, or found
   by `~/.gemini/antigravity`): the MCP server in Antigravity's one MCP file,
   `~/.gemini/config/mcp_config.json` (global, so the binary's full path and

@@ -112,11 +112,15 @@ which would leak into shell history and process listings). Tools exposed:
 `about`, `remember`, `recall`, `forget`, `list`, `snapshot_list`, `stats`,
 `cache_put`, `cache_get`, `cache_stats`, `cache_put_semantic`,
 `cache_get_semantic`, and since v0.17 `inbox` (messages between agents:
-`list`, `read`, `post`, `ack`, as the server's `MNEMO_AGENT` and
-`MNEMO_ROLE`; `visibility` for private ones), `task` (the shared work queue: `next`, `update`, `add`,
+`list`, `read`, `post`, `ack`, as `as`/`role` or the server's `MNEMO_AGENT` and
+`MNEMO_ROLE`; `visibility` for private ones), `task` (the shared work queue: `next`, `take`, `update`, `add`,
 `list`, `get`), `claim` (`take`, `renew`, `release`, `check`, `who`) and,
 since v0.18, `finding` (review findings: `add`, `triage`, `verify`, `list`,
-`get`). A
+`get`). Since v0.21.2, `task`, `inbox`, `claim` and `finding` accept optional
+`as` and `role` arguments per call (and `remember`, `update` and `essence`
+accept `as` for the author stamp), so clients that share one MCP server across
+conversations (such as Antigravity) can name each caller without per-process
+environment variables; `as` is a label, like `--as` on the CLI, not a login. A
 `serve --mcp --shared` with `MNEMO_AGENT` holds that agent's presence lock
 in the sidecar directory for its life, and since v0.17.2 writes its
 presence record at start, so `who` sees it alive before its first call; it

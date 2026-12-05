@@ -808,7 +808,7 @@ impl Mnemo {
     fn claim_agent(&self) -> Result<String> {
         self.author.clone().ok_or_else(|| {
             MnemoError::Invalid(
-                "a claim needs an agent: set MNEMO_AGENT (or --as), or call set_author".into(),
+                "a claim needs an agent: set MNEMO_AGENT, pass `as` (--as on the CLI), or call set_author".into(),
             )
         })
     }
