@@ -2151,3 +2151,202 @@ fn explicit_path_and_dash_c_keep_fail_fast() {
         "-C git repo without brain must fail fast"
     );
 }
+
+/// v0.21.2 (v0212-5, REV-023.1): MCP `boot` tool returns a budgeted, framed
+/// persona packet, respects per-call `as`/`role` and env fallback, rejects
+/// invalid inputs with INVALID_PARAMS, and stays strictly read-only (unread
+/// inbox stays unread and delivery stays `sent`, no presence mutation).
+#[test]
+fn mcp_boot_tool_persona_budget_validation_and_readonly() {
+    let b = Brain::new();
+    let msg_id;
+    {
+        use mnemo_engine::{EssenceScope, EssenceSection};
+        let mut db = Mnemo::open(b.path(), PASS).unwrap();
+        db.essence_add(
+            EssenceScope::Project,
+            EssenceSection::Decisions,
+            "MCP_PROJECT_ESSENCE_ONLY",
+            None,
+        )
+        .unwrap();
+        db.set_author(Some("planner-a".into()));
+        let msg = db
+            .post(
+                "worker-a",
+                "READ: mcp-boot-check",
+                "details",
+                &["REV-023.1".into()],
+                None,
+                None,
+                Some("planner"),
+            )
+            .unwrap();
+        msg_id = msg.id;
+        let make_task = |slug: &str, title: &str, role: &str| {
+            let mut s = mnemo_engine::TaskSpec::default();
+            s.slug = Some(slug.into());
+            s.title = title.into();
+            s.role = Some(role.into());
+            s
+        };
+        db.task_add(&make_task("mcp-active", "Active MCP task", "worker"))
+            .unwrap();
+        db.task_add(&make_task("mcp-queued", "Queued MCP task", "worker"))
+            .unwrap();
+        db.task_add(&make_task("mcp-ready", "Ready for planner", "worker"))
+            .unwrap();
+        db.set_author(Some("worker-a".into()));
+        db.task_take("mcp-active", Some("worker")).unwrap();
+        let tr = db.task_take("mcp-ready", Some("worker")).unwrap();
+        db.task_update(
+            "mcp-ready",
+            Some(mnemo_engine::task_status::READY),
+            Some("done"),
+            Some(&tr.token),
+        )
+        .unwrap();
+        db.claim("tree:checkout", Some(600)).unwrap();
+        db.essence_add(
+            EssenceScope::Thread("mcp-t1".into()),
+            EssenceSection::Next,
+            "MCP_THREAD_ONE",
+            None,
+        )
+        .unwrap();
+        db.essence_add(
+            EssenceScope::Thread("mcp-t2".into()),
+            EssenceSection::Next,
+            &format!("MCP_THREAD_TWO {}", "é".repeat(80)),
+            None,
+        )
+        .unwrap();
+        db.close().unwrap();
+    }
+
+    // Shared-mode session with no MNEMO_AGENT / MNEMO_ROLE: anonymous, per-call
+    // persona override, explicit thread, planner review view, tight UTF-8 budget,
+    // and invalid argument validation.
+    let (rs, _) = b.session_env(
+        true,
+        false,
+        &[],
+        &[
+            ("tools/list", json!({})),
+            tool("boot", json!({})),
+            tool("boot", json!({"as": "worker-a", "role": "worker"})),
+            tool(
+                "boot",
+                json!({"as": "worker-a", "role": "worker", "thread": "mcp-t1"}),
+            ),
+            tool("boot", json!({"as": "planner-a", "role": "planner"})),
+            tool(
+                "boot",
+                json!({"as": "worker-a", "role": "worker", "budget": 300}),
+            ),
+            tool("boot", json!({"as": "bad name"})),
+            tool("boot", json!({"role": ""})),
+            tool("boot", json!({"budget": 0})),
+            tool("boot", json!({"budget": "big"})),
+            tool("boot", json!({"thread": "   "})),
+            tool("boot", json!({"unknown_arg": true})),
+        ],
+    );
+
+    // Schema check.
+    let tools = rs[1]["result"]["tools"].as_array().unwrap();
+    let schema = tools.iter().find(|t| t["name"] == "boot").unwrap();
+    assert_eq!(schema["inputSchema"]["additionalProperties"], json!(false));
+    for prop in ["as", "role", "budget", "thread"] {
+        assert!(
+            schema["inputSchema"]["properties"].get(prop).is_some(),
+            "{prop}"
+        );
+    }
+
+    // Anonymous boot.
+    let anon = rs[2]["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(anon.starts_with(mnemo_engine::guide::FRAMING), "{anon}");
+    assert!(anon.contains("agent: anonymous  role: none"), "{anon}");
+    assert!(anon.contains("MCP_PROJECT_ESSENCE_ONLY"), "{anon}");
+    assert!(!anon.contains("READ: mcp-boot-check"), "{anon}");
+
+    // Named worker-a boot.
+    let worker = rs[3]["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(worker.contains("agent: worker-a  role: worker"), "{worker}");
+    assert!(worker.contains("READ: mcp-boot-check"), "{worker}");
+    assert!(worker.contains("REV-023.1"), "{worker}");
+    assert!(worker.contains("mcp-active [active]"), "{worker}");
+    assert!(worker.contains("mcp-queued"), "{worker}");
+    assert!(worker.contains("tree:checkout"), "{worker}");
+    assert!(worker.contains("MCP_THREAD_TWO"), "{worker}");
+    assert!(!worker.contains("MCP_THREAD_ONE"), "{worker}");
+    assert_eq!(worker.matches("MCP_PROJECT_ESSENCE_ONLY").count(), 1);
+
+    // Explicit thread override.
+    let worker_t1 = rs[4]["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(worker_t1.contains("MCP_THREAD_ONE"), "{worker_t1}");
+    assert!(!worker_t1.contains("MCP_THREAD_TWO"), "{worker_t1}");
+
+    // Planner sees ready task awaiting review.
+    let planner = rs[5]["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(planner.contains("Ready for your review"), "{planner}");
+    assert!(planner.contains("mcp-ready"), "{planner}");
+
+    // Tight UTF-8 budget.
+    let tight = rs[6]["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(tight.len() <= 300, "len={}: {tight}", tight.len());
+
+    // Invalid params -> -32602.
+    for (idx, resp) in rs.iter().enumerate().take(13).skip(7) {
+        assert_eq!(resp["error"]["code"], json!(-32602), "req {idx}: {resp}");
+    }
+
+    // Strictly read-only guarantee after per-call `boot` calls (before any
+    // session starts with MNEMO_AGENT): unread inbox stays unread/sent and no
+    // presence record was created.
+    {
+        let mut db = Mnemo::open_read_only(b.path(), PASS).unwrap();
+        let raw = db.get(&msg_id).unwrap();
+        let after = mnemo_engine::Message::from_memory(&raw).unwrap();
+        assert_eq!(after.status, mnemo_engine::MESSAGE_UNREAD);
+        assert_eq!(after.delivery, mnemo_engine::delivery::SENT);
+        assert!(db.who().unwrap().is_empty(), "boot must not write presence");
+    }
+
+    // Server env fallback (MNEMO_AGENT / MNEMO_ROLE) + per-call override doesn't leak.
+    let (rs2, _) = b.session_env(
+        true,
+        false,
+        &[("MNEMO_AGENT", "worker-a"), ("MNEMO_ROLE", "worker")],
+        &[
+            tool("boot", json!({})),
+            tool("boot", json!({"as": "planner-a", "role": "planner"})),
+            tool("boot", json!({})),
+        ],
+    );
+    assert!(rs2[1]["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("agent: worker-a  role: worker"));
+    assert!(rs2[2]["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("agent: planner-a  role: planner"));
+    assert!(rs2[3]["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("agent: worker-a  role: worker"));
+
+    // Still strictly read-only after env-backed `boot` calls: unread inbox
+    // stays unread/sent, and per-call `planner-a` still has no presence record.
+    let mut db = Mnemo::open_read_only(b.path(), PASS).unwrap();
+    let raw = db.get(&msg_id).unwrap();
+    let after = mnemo_engine::Message::from_memory(&raw).unwrap();
+    assert_eq!(after.status, mnemo_engine::MESSAGE_UNREAD);
+    assert_eq!(after.delivery, mnemo_engine::delivery::SENT);
+    assert!(
+        !db.who().unwrap().iter().any(|p| p.agent == "planner-a"),
+        "boot with as=planner-a must not write presence"
+    );
+}

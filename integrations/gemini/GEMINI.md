@@ -30,6 +30,7 @@ one brain. `onboard` starts it for your client. The tools you'll use most:
 | Tool | What it does |
 |---|---|
 | `about` | The brain's briefing: what it is, its conventions, the project essence |
+| `boot` | Single-call read-only cold start for a persona: project essence, unread inbox, tasks, claims and latest thread essence |
 | `recall` | The memories most relevant to a question |
 | `remember` | Store a memory. With `key`, replace the earlier version |
 | `get` | One memory, by `id`, or a key's current version by `key` |

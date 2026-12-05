@@ -272,6 +272,7 @@ fn is_read_tool(name: &str) -> bool {
     matches!(
         name,
         "about"
+            | "boot"
             | "history"
             | "get"
             | "thread_export"
@@ -1744,6 +1745,20 @@ fn tools_list() -> Value {
                 }
             },
             {
+                "name": "boot",
+                "description": "Single-call budgeted cold-start packet for a persona (v0.21.2): identity and live memory counts, project essence, unread inbox count and items (without marking seen), open owned tasks, queued tasks for the role, ready tasks awaiting review by the creator, active claims, and the explicit or latest thread's own essence. Strictly read-only.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "as": { "type": "string", "description": "Agent id to boot as (defaults to server MNEMO_AGENT)." },
+                        "role": { "type": "string", "description": "Role to boot as (defaults to server MNEMO_ROLE)." },
+                        "budget": { "type": "integer", "minimum": 1, "maximum": 16384, "default": 6000, "description": "Maximum UTF-8 bytes for the packet (default 6000, max 16384)." },
+                        "thread": { "type": "string", "description": "Explicit thread id whose own essence to include (defaults to the agent's latest thread essence)." }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            {
                 "name": "remember",
                 "description": "Insert, overwrite, or UPSERT a memory. The server embeds `content` with its embedder; pass `text` only when the embedded text should differ, or `vector` for an explicit embedding. Phase 12.1: when `key` is set, this becomes a keyed upsert — if a live memory already holds this `(agent + key)` slot the prior record is marked `_mnemo.superseded_by` and a new one is inserted, and an identical re-write is a no-op. **PREFER `key` for any fact that replaces an earlier one** (versions, current status, user preferences, plan outcomes). Persists to disk before returning. Returns `{id, outcome}` where `outcome` is `added`, `superseded`, `unchanged`, or (no key) `inserted`. `as` is a label, like the CLI's --as, not a login.",
                 "inputSchema": {
@@ -2248,13 +2263,13 @@ fn tools_call(db: &mut Mnemo, params: &Value) -> std::result::Result<Value, RpcE
     // clients (Antigravity). Absent, the server's MNEMO_AGENT/MNEMO_ROLE apply
     // unchanged.
     let call_as = match name {
-        "task" | "inbox" | "claim" | "finding" | "remember" | "update" | "essence" => {
+        "boot" | "task" | "inbox" | "claim" | "finding" | "remember" | "update" | "essence" => {
             parse_ident_arg(name, args, "as")?
         }
         _ => None,
     };
     let call_role = match name {
-        "task" | "inbox" | "claim" | "finding" => parse_ident_arg(name, args, "role")?,
+        "boot" | "task" | "inbox" | "claim" | "finding" => parse_ident_arg(name, args, "role")?,
         _ => None,
     };
     let server_role = SERVER_ROLE.with(|r| r.borrow().clone());
@@ -2296,6 +2311,7 @@ fn tools_call(db: &mut Mnemo, params: &Value) -> std::result::Result<Value, RpcE
 
     let text = match name {
         "about" => tool_about(guard.db, args)?,
+        "boot" => tool_boot(guard.db, args, effective_role.as_deref())?,
         "remember" => tool_remember(guard.db, args)?,
         "update" => tool_update(guard.db, args)?,
         "history" => tool_history(guard.db, args)?,
@@ -2519,6 +2535,71 @@ fn visibility_arg(args: &Value) -> std::result::Result<crate::VisibilitySet, Rpc
         }
     };
     crate::VisibilitySet::parse(&levels).map_err(|e| RpcError::new(INVALID_PARAMS, e.to_string()))
+}
+
+fn tool_boot(
+    db: &mut Mnemo,
+    args: &Value,
+    role: Option<&str>,
+) -> std::result::Result<String, RpcError> {
+    if let Some(obj) = args.as_object() {
+        for k in obj.keys() {
+            if !matches!(k.as_str(), "as" | "role" | "budget" | "thread") {
+                return Err(RpcError::new(
+                    INVALID_PARAMS,
+                    format!("boot: unknown parameter '{k}'"),
+                ));
+            }
+        }
+    }
+    let budget = match args.get("budget") {
+        None | Some(Value::Null) => None,
+        Some(v) => {
+            let n = v.as_u64().ok_or_else(|| {
+                RpcError::new(INVALID_PARAMS, "boot: 'budget' must be a positive integer")
+            })?;
+            if n == 0 {
+                return Err(RpcError::new(
+                    INVALID_PARAMS,
+                    "boot: 'budget' must be at least 1",
+                ));
+            }
+            let clamped = usize::try_from(n)
+                .unwrap_or(crate::boot::MAX_BUDGET)
+                .min(crate::boot::MAX_BUDGET);
+            Some(clamped)
+        }
+    };
+    let thread = match args.get("thread") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(s)) if !s.trim().is_empty() => Some(s.clone()),
+        Some(Value::String(_)) => {
+            return Err(RpcError::new(
+                INVALID_PARAMS,
+                "boot: 'thread' must not be empty",
+            ));
+        }
+        Some(_) => {
+            return Err(RpcError::new(
+                INVALID_PARAMS,
+                "boot: 'thread' must be a string",
+            ));
+        }
+    };
+    let packet = crate::boot::build(
+        db,
+        &crate::boot::BootOptions {
+            agent: db.author().map(str::to_string),
+            role: role.map(str::to_string),
+            budget,
+            thread,
+        },
+    )
+    .map_err(|e| match e {
+        MnemoError::Invalid(msg) => RpcError::new(INVALID_PARAMS, msg),
+        other => mnemo_err(other),
+    })?;
+    Ok(packet.text)
 }
 
 fn tool_about(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcError> {

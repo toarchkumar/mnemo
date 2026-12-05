@@ -114,14 +114,17 @@ mnemo serve --mcp path/to/agent.mnemo
 The secret comes from the key sources (`MNEMO_PASSPHRASE`, `MNEMO_KEY`,
 `MNEMO_KEY_FILE`, `MNEMO_KEY_COMMAND`, or the keychain; never a CLI flag,
 which would leak into shell history and process listings). Tools exposed:
-`about`, `remember`, `recall`, `forget`, `list`, `snapshot_list`, `stats`,
+`about`, `boot`, `remember`, `recall`, `forget`, `list`, `snapshot_list`, `stats`,
 `cache_put`, `cache_get`, `cache_stats`, `cache_put_semantic`,
 `cache_get_semantic`, and since v0.17 `inbox` (messages between agents:
 `list`, `read`, `post`, `ack`, as `as`/`role` or the server's `MNEMO_AGENT` and
 `MNEMO_ROLE`; `visibility` for private ones), `task` (the shared work queue: `next`, `take`, `update`, `add`,
 `list`, `get`), `claim` (`take`, `renew`, `release`, `check`, `who`) and,
 since v0.18, `finding` (review findings: `add`, `triage`, `verify`, `list`,
-`get`). Since v0.21.2, `task`, `inbox`, `claim` and `finding` accept optional
+`get`). Since v0.21.2, `boot` returns a single-call, strictly read-only,
+UTF-8 byte-budgeted persona cold-start packet (identity, live counts, project
+essence, unread inbox without marking seen, owned/queued/awaiting-review
+tasks, active claims, and explicit or latest thread's own essence), and `boot`, `task`, `inbox`, `claim` and `finding` accept optional
 `as` and `role` arguments per call (and `remember`, `update` and `essence`
 accept `as` for the author stamp), so clients that share one MCP server across
 conversations (such as Antigravity) can name each caller without per-process
@@ -1124,6 +1127,7 @@ cargo run --bin mnemo -- <command>
 | `thread ingest` | Save a transcript into a thread's archive (idempotent per turn). `--tool-results omit` keeps only `[tool_result ok|error, N bytes]` markers, and `--redact` replaces known secret shapes (private keys, cloud and API tokens, JWTs, recovery codes, secret-looking `NAME=value`s) with `[redacted: <kind>]` (v0.16). A turn of nothing but markers (`[thinking]`, a tool call) is kept, but not embedded or recalled (v0.16.1) |
 | `onboard` | Set up the project's memory for Claude Code, Cursor and (since v0.21.2) Antigravity (`--client antigravity`, or found by `~/.gemini/antigravity`): the brain (a generated key in the keychain), the model, the MCP server, the hooks and a skill or rule. Since v0.20.2, for Claude Code, `permissions.allow` rules in the hooks' settings file for `mnemo wait`, `inbox` and `ack` (bare `mnemo`, `~/...` when it's under the home directory, and in the local scope its absolute path) and `mcp__mnemo__*`, beside the file's other rules in their order; `--undo` removes only those. Shows the plan and asks once (`--yes`, `--print`); safe to re-run; `--undo` removes what it wrote. `--guide` prints the guide (v0.16). At a terminal (v0.17.1), each item is one line tagged like a boot log (`[  OK   ]`, `[ ADDED ]`, `[UPDATED]`, ...), after a plan in the future tense when it asks first, and the guide is a pointer; run by an agent, the output is unchanged. Since v0.17 it writes the per-turn hook too, and `--wake stop` adds the Stop continuation (`--wake off` removes it; a re-run keeps what an earlier one chose). For Antigravity: the server in `~/.gemini/config/mcp_config.json` (global: the absolute binary, no `-C`; `--undo` leaves the file) and the card in `.agents/rules/mnemo.md` (`trigger: always_on`); no hooks, no allow rules |
 | `hook`    | The hooks `onboard` installs for Claude Code and Cursor (v0.16): `session-start` adds the guide's card, the project's notes and essence, and a short recall to the context (8,000 bytes by default, `--budget` up to 9,000); `pre-compact` and `session-end` save the transcript without tool output and with secrets redacted. Since v0.17, `user-prompt` (Claude Code's `UserPromptSubmit`, Cursor's `postToolUse` at most once a minute) shows what's new for `MNEMO_AGENT`/`MNEMO_ROLE`: unread messages, tasks ready for the role, its task claims about to lapse, after the framing line and escaped, at most 600 bytes, then marks them seen; an unchanged turn reads only the file's first page (no key, no open). `stop` (written by `onboard --wake stop`) keeps an agent going for a pre-approved task or a message to it by id, within the wake-up guardrails, never twice in a row. Always exits 0, never prompts or downloads |
+| `boot [--as A] [--role R] [--budget N] [--thread ID] [--format text\|json] [PATH]` | v0.21.2: single-call, strictly read-only persona cold-start packet under the brain framing line (default 6,000 bytes, max 16,384): identity and live record counts, project essence, unread inbox count and compact items (without calling `mark_seen`), open owned tasks, queued tasks for the role, `ready` tasks awaiting review by the creator, active claims, and the explicit or agent's latest thread's own essence via `essence_own`. `--format json` returns the same structured fields (`agent`, `role`, `counts`, `project_essence`, `inbox`, `tasks`, `claims`, `thread_essence`, `truncated`); takes only a shared read lock |
 | `wait` | Wait until the brain has work that may wake `MNEMO_AGENT` (a pre-approved task for its role, or a message to it by id, within the wake-up guardrails), mark it delivered, print its ids, senders and task names (never a message's text; `--json` for one object) and exit 0 (v0.20.1). Run it as a background command in Claude Code or Google Antigravity: its exit starts a turn in an idle session, so start it again after every exit 0. It checks the file's first page once a second, holding no lock between checks. Exit 1: it can't wait (no agent, `MNEMO_WAKE=off`, no usable key, an old format, a refused network or synced folder, a missing file); 3: `--timeout` passed; 4: a newer `mnemo wait` for the agent took over, or the process that started it is gone. Delivery is at most once |
 | `wake pause\|resume\|status` | The wake-up kill switch for every session of the brain (on the manifest). Paused, nothing wakes an agent (`MNEMO_WAKE=off` does it for one session); the per-turn hook and the brief still show its work. `status` also shows the `crossSessionInbound` settings it finds (keep `accept`). The guardrails: 12 wake-ups per agent an hour, 60 s apart, none for a burst of 8 messages between two agents in 10 minutes or an explicit reply past 8 hops (v0.17) |
 | `demo`    | Self-contained end-to-end demonstration              |
@@ -1135,7 +1139,7 @@ take no path, and use the repository's brain,
 `recall`, `history`, `serve`, `mcp install`, `thread ingest|export|forget`
 and `essence render|add|append`. Since v0.16.1 `get <ID>`, `search` and
 `snapshots` do too, and since v0.17 `update <ID>`, `thread start <NEW>`,
-`essence update|resolve|remove <ID>`, `default-agent`, `post`, `inbox`, `ack <ID>`, `task` and `claim`. Every worktree of the repository shares
+`essence update|resolve|remove <ID>`, `default-agent`, `post`, `inbox`, `ack <ID>`, `task`, `claim` and (since v0.21.2) `boot`. Every worktree of the repository shares
 it, git never tracks it, and `init` creates its directory with mode 0700.
 It's found from `-C <dir>`, else `CLAUDE_PROJECT_DIR` (when Claude Code
 sets it), else the working directory. Outside a git repository, give the

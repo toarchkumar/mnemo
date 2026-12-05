@@ -73,6 +73,7 @@ fn brain_arg(cmd: &mut Command) -> Option<&mut String> {
         | Command::Backup { path, .. }
         | Command::Remember { path, .. }
         | Command::About { path, .. }
+        | Command::Boot { path, .. }
         | Command::List { path, .. }
         | Command::Export { path, .. }
         | Command::Inspect { path, .. }
@@ -724,6 +725,35 @@ enum Command {
         /// or `all` (comma-separated; default public and team).
         #[arg(long, value_name = "LEVELS", value_delimiter = ',')]
         visibility: Vec<String>,
+        /// Unlock with a raw key (32 bytes, or 64 hex digits) instead of a
+        /// passphrase.
+        #[arg(long, value_name = "PATH", conflicts_with = "passphrase")]
+        key_file: Option<String>,
+        #[arg(long)]
+        passphrase: Option<String>,
+    },
+    /// v0.21.2 (REV-023.1): single-call budgeted cold-start packet for a
+    /// persona (identity, live memory counts, project essence, unread inbox
+    /// without marking seen, tasks, active claims, and latest thread essence).
+    /// Strictly read-only.
+    Boot {
+        /// Path to the `.mnemo` file. Leave it out for this project's brain,
+        /// `<git-common-dir>/mnemo/project.mnemo` (12.2), found from `-C`,
+        /// else `CLAUDE_PROJECT_DIR`, else the working directory.
+        #[arg(default_value = "", hide_default_value = true)]
+        path: String,
+        /// Maximum UTF-8 bytes for the rendered packet (default 6000, max 16384).
+        #[arg(long, value_name = "BYTES")]
+        budget: Option<usize>,
+        /// Explicit thread id whose own essence to include (defaults to the
+        /// agent's latest thread essence).
+        #[arg(long, value_name = "ID")]
+        thread: Option<String>,
+        /// Output format (`text` or `json`).
+        #[arg(long, value_enum, default_value_t = BootFormat::Text)]
+        format: BootFormat,
+        #[command(flatten)]
+        who: AsArgs,
         /// Unlock with a raw key (32 bytes, or 64 hex digits) instead of a
         /// passphrase.
         #[arg(long, value_name = "PATH", conflicts_with = "passphrase")]
@@ -3518,6 +3548,16 @@ fn parse_metric(s: &str) -> std::result::Result<Metric, String> {
     }
 }
 
+/// Output format for `mnemo boot`.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
+#[clap(rename_all = "lowercase")]
+enum BootFormat {
+    /// Framed, escaped, budgeted Markdown text (default).
+    Text,
+    /// Structured JSON object with the same fields.
+    Json,
+}
+
 /// Output format shared by the exploration commands.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
 #[clap(rename_all = "lowercase")]
@@ -4621,6 +4661,46 @@ fn run() -> std::result::Result<(), String> {
             }
             for (m, sim) in hits {
                 println!("{sim:.4}  [{}]  {}", m.memory_type.as_str(), m.content);
+            }
+        }
+        Command::Boot {
+            path,
+            budget,
+            thread,
+            format,
+            who,
+            key_file,
+            passphrase: pp,
+        } => {
+            // Strictly validate non-empty `--as`/`--role` and `MNEMO_AGENT`/`MNEMO_ROLE`
+            // with `valid_agent_id` (CLI error on invalid values), without writing anything.
+            let (agent, role) = who.resolve_for_write()?;
+            let secret = secret_for(&path, &pp, &key_file)?;
+            let mut db = open_ro(&path, &secret).map_err(fmt)?;
+            let packet = mnemo_engine::boot::build(
+                &mut db,
+                &mnemo_engine::boot::BootOptions {
+                    agent,
+                    role,
+                    budget,
+                    thread,
+                },
+            )
+            .map_err(fmt)?;
+            match format {
+                BootFormat::Text => {
+                    if packet.text.ends_with('\n') {
+                        print!("{}", packet.text);
+                    } else {
+                        println!("{}", packet.text);
+                    }
+                }
+                BootFormat::Json => {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&packet).unwrap_or_else(|_| "{}".into())
+                    );
+                }
             }
         }
         Command::About {

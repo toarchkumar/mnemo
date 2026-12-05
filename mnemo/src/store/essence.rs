@@ -395,21 +395,87 @@ impl Mnemo {
     /// twice), with its continuation prelude. `None` when the thread has
     /// no items of its own and no prelude.
     pub fn essence_own(&mut self, thread: &str, max_bytes: usize) -> Result<Option<String>> {
-        let (out, items) =
-            self.render_essence(EssenceScope::Thread(thread.into()), max_bytes, false, true)?;
-        Ok((items > 0).then_some(out))
+        Ok(self.essence_own_checked(thread, max_bytes)?.map(|(s, _)| s))
     }
 
-    /// The render, and how many items it had to show (its own sections'
-    /// items, plus one for a continuation prelude). `own_only` leaves the
-    /// project items out of a thread render.
+    /// v0.21.2 (REV-023.1): project-scope essence render when at least one
+    /// visible project essence item exists, plus whether any item was cut to
+    /// fit `max_bytes`.
+    pub(crate) fn essence_project_checked(
+        &mut self,
+        max_bytes: usize,
+    ) -> Result<Option<(String, bool)>> {
+        let (out, items, cut) =
+            self.render_essence(EssenceScope::Project, max_bytes, false, false)?;
+        Ok((items > 0).then_some((out, cut)))
+    }
+
+    /// v0.21.2 (REV-023.1): [`Mnemo::essence_own`] plus whether any item was
+    /// cut to fit `max_bytes`.
+    pub(crate) fn essence_own_checked(
+        &mut self,
+        thread: &str,
+        max_bytes: usize,
+    ) -> Result<Option<(String, bool)>> {
+        let (out, items, cut) =
+            self.render_essence(EssenceScope::Thread(thread.into()), max_bytes, false, true)?;
+        Ok((items > 0).then_some((out, cut)))
+    }
+
+    /// v0.21.2 (REV-023.1): the most recently written/updated visible thread
+    /// that has at least one thread-scope essence item authored by `agent`.
+    /// Strictly read-only.
+    pub fn latest_essence_thread(&mut self, agent: &str) -> Result<Option<String>> {
+        let entries = self.essence_entries()?;
+        let mut best: Option<((i64, u64, Ulid), String)> = None;
+        for e in &entries {
+            let m = self.read_memory(e)?;
+            if m.metadata.get(MNEMO_META_KIND).and_then(Value::as_str)
+                != Some(MNEMO_META_KIND_ESSENCE)
+            {
+                continue;
+            }
+            if !crate::memory::VisibilitySet::DEFAULT.shows(&m) {
+                continue;
+            }
+            let Some(thread) = m.metadata.get(MNEMO_META_THREAD).and_then(Value::as_str) else {
+                continue;
+            };
+            let author = m.metadata.get(MNEMO_META_AUTHOR).and_then(Value::as_str);
+            let matches_agent = author == Some(agent) || (author.is_none() && m.agent_id == agent);
+            if !matches_agent {
+                continue;
+            }
+            let ts = m
+                .metadata
+                .get(MNEMO_META_UPDATED_AT)
+                .and_then(Value::as_i64)
+                .unwrap_or(m.created_at)
+                .max(m.created_at);
+            let hlc = m
+                .metadata
+                .get(crate::memory::MNEMO_META_HLC)
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            let key = (ts, hlc, m.id);
+            if best.as_ref().is_none_or(|(k, _)| key > *k) {
+                best = Some((key, thread.to_string()));
+            }
+        }
+        Ok(best.map(|(_, t)| t))
+    }
+
+    /// The render, how many items it had to show (its own sections' items,
+    /// plus one for a continuation prelude), and whether any item was cut to
+    /// fit `max_bytes`. `own_only` leaves the project items out of a thread
+    /// render.
     fn render_essence(
         &mut self,
         scope: EssenceScope,
         max_bytes: usize,
         ids: bool,
         own_only: bool,
-    ) -> Result<(String, usize)> {
+    ) -> Result<(String, usize, bool)> {
         let max_bytes = if max_bytes == 0 {
             ESSENCE_DEFAULT_RENDER_BYTES
         } else {
@@ -529,16 +595,16 @@ impl Mnemo {
         // only when it doesn't fit do the sections get shares, so a render
         // within its budget never leaves an item out.
         let room = max_bytes.saturating_sub(pointer.len());
-        let (whole, cut) = render_sections(out.clone(), &by_section, None, room, now, ids);
-        let mut out = if cut {
-            render_sections(out, &by_section, Some(body_budget), max_bytes, now, ids).0
+        let (whole, whole_cut) = render_sections(out.clone(), &by_section, None, room, now, ids);
+        let (mut out, cut) = if whole_cut {
+            render_sections(out, &by_section, Some(body_budget), max_bytes, now, ids)
         } else {
-            whole
+            (whole, false)
         };
         if out.len() + pointer.len() <= max_bytes {
             out.push_str(&pointer);
         }
-        Ok((out, items))
+        Ok((out, items, cut))
     }
 
     // --- essence internal helpers ----------------------------------
