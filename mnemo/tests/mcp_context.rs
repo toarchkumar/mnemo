@@ -1316,3 +1316,467 @@ fn the_task_tool_takes_a_named_task_and_reorders() {
         );
     });
 }
+
+/// v0.21.2 (v0212-3, REV-022.2): on one shared server with no MNEMO_AGENT or
+/// MNEMO_ROLE, two callers passing different `as`/`role` see their own inbox
+/// and claims; a call without `as` narrows/refuses and names `as`.
+#[test]
+fn shared_server_as_and_role_isolate_inbox_and_claims() {
+    both_modes(|shared| {
+        let b = Brain::new();
+        let (rs, stderr) = b.session_env(
+            shared,
+            false,
+            &[],
+            &[
+                tool(
+                    "inbox",
+                    json!({"op": "post", "as": "planner-a", "role": "planner", "to": "worker-a", "subject": "for worker-a only"}),
+                ),
+                tool(
+                    "inbox",
+                    json!({"op": "post", "as": "planner-a", "role": "planner", "to": "role:worker", "subject": "for all workers"}),
+                ),
+                tool(
+                    "inbox",
+                    json!({"op": "post", "as": "planner-a", "role": "planner", "to": "all", "subject": "for everyone"}),
+                ),
+                tool("inbox", json!({"op": "list", "as": "worker-a", "role": "worker"})),
+                tool("inbox", json!({"op": "list", "as": "worker-b", "role": "worker"})),
+                tool("inbox", json!({"op": "list"})),
+                tool(
+                    "claim",
+                    json!({"op": "take", "as": "worker-a", "role": "worker", "topic": "shared-topic"}),
+                ),
+                tool(
+                    "claim",
+                    json!({"op": "take", "as": "worker-b", "role": "worker", "topic": "shared-topic"}),
+                ),
+                tool("claim", json!({"op": "take", "topic": "no-agent-topic"})),
+                tool("claim", json!({"op": "who"})),
+            ],
+        );
+        assert!(stderr.contains("no MNEMO_AGENT"), "{stderr}");
+
+        let framed_json = |r: &Value| -> Value {
+            let txt = ok(r)["content"][0]["text"].as_str().unwrap();
+            assert!(txt.starts_with(guide::FRAMING), "{txt}");
+            serde_json::from_str(txt.split_once("\n\n").unwrap().1).unwrap()
+        };
+
+        // worker-a sees direct + role + all.
+        let wa = framed_json(&rs[4]);
+        assert_eq!(wa["agent"], "worker-a", "{wa}");
+        assert_eq!(wa["role"], "worker", "{wa}");
+        let wa_subs: Vec<&str> = wa["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["subject"].as_str().unwrap())
+            .collect();
+        assert!(wa_subs.contains(&"for worker-a only"), "{wa_subs:?}");
+        assert!(wa_subs.contains(&"for all workers"), "{wa_subs:?}");
+        assert!(wa_subs.contains(&"for everyone"), "{wa_subs:?}");
+        assert_eq!(wa["messages"][0]["from"], "planner-a", "{wa}");
+
+        // worker-b sees role + all, never worker-a's direct message.
+        let wb = framed_json(&rs[5]);
+        assert_eq!(wb["agent"], "worker-b", "{wb}");
+        assert_eq!(wb["role"], "worker", "{wb}");
+        let wb_subs: Vec<&str> = wb["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["subject"].as_str().unwrap())
+            .collect();
+        assert!(!wb_subs.contains(&"for worker-a only"), "{wb_subs:?}");
+        assert!(wb_subs.contains(&"for all workers"), "{wb_subs:?}");
+        assert!(wb_subs.contains(&"for everyone"), "{wb_subs:?}");
+
+        // Call without `as`/`role` sees only `all`, and its note names `as`.
+        let anon = framed_json(&rs[6]);
+        assert!(anon["agent"].is_null(), "{anon}");
+        assert!(anon["role"].is_null(), "{anon}");
+        let note = anon["note"].as_str().unwrap();
+        assert!(
+            note.contains("only messages to `all`") && note.contains("`as`"),
+            "{note}"
+        );
+        let anon_subs: Vec<&str> = anon["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["subject"].as_str().unwrap())
+            .collect();
+        assert_eq!(anon_subs, vec!["for everyone"]);
+
+        // worker-a claims; worker-b sees held_by worker-a; anonymous is refused naming `as`.
+        let taken: Value =
+            serde_json::from_str(ok(&rs[7])["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(taken["status"], "claimed", "{taken}");
+        let token = taken["token"].as_str().unwrap().to_string();
+        let held = framed_json(&rs[8]);
+        assert_eq!(held["status"], "held_by", "{held}");
+        assert_eq!(held["agent"], "worker-a", "{held}");
+
+        let err_msg = rs[9]["error"]["message"].as_str().unwrap_or("");
+        assert!(
+            err_msg.contains("needs an agent") && err_msg.contains("`as`"),
+            "{}",
+            rs[9]
+        );
+
+        // `who` shows presence written under each caller's `as` and `role`.
+        let who = framed_json(&rs[10]);
+        let agents = who["agents"].as_array().unwrap();
+        let find = |name: &str| agents.iter().find(|a| a["agent"] == name).unwrap();
+        assert_eq!(find("planner-a")["role"], "planner", "{who}");
+        assert_eq!(find("worker-a")["role"], "worker", "{who}");
+        assert_eq!(find("worker-a")["claims"], json!(["shared-topic"]), "{who}");
+        assert_eq!(find("worker-a")["tool"], "mcp", "{who}");
+        assert_eq!(find("worker-a")["alive"], "unknown", "{who}");
+        assert_eq!(find("worker-b")["role"], "worker", "{who}");
+
+        // Release as worker-a, then worker-b can claim on the same server.
+        let (rs, _) = b.session_env(
+            shared,
+            false,
+            &[],
+            &[
+                tool(
+                    "claim",
+                    json!({"op": "release", "as": "worker-a", "role": "worker", "topic": "shared-topic", "token": token}),
+                ),
+                tool(
+                    "claim",
+                    json!({"op": "take", "as": "worker-b", "role": "worker", "topic": "shared-topic"}),
+                ),
+            ],
+        );
+        let rel: Value =
+            serde_json::from_str(ok(&rs[1])["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(rel["status"], "released", "{rel}");
+        let wb_claim: Value =
+            serde_json::from_str(ok(&rs[2])["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(wb_claim["status"], "claimed", "{wb_claim}");
+    });
+}
+
+/// v0.21.2 (v0212-3, REV-022.2): `task` and `finding` honour per-call `as` and
+/// `role`, and `remember`, `update` and `essence` honour `as` for the author
+/// stamp without leaking to subsequent calls or clobbering presence role.
+#[test]
+fn shared_server_as_and_role_for_task_finding_and_writes() {
+    both_modes(|shared| {
+        let b = Brain::new();
+        let (rs, _) = b.session_env(
+            shared,
+            true,
+            &[],
+            &[
+                // Task lifecycle on one anonymous server.
+                tool(
+                    "task",
+                    json!({"op": "add", "as": "planner-a", "title": "Shared task", "role": "worker"}),
+                ),
+                tool("task", json!({"op": "next", "role": "worker"})),
+                tool(
+                    "task",
+                    json!({"op": "next", "as": "worker-a", "role": "worker"}),
+                ),
+                tool(
+                    "task",
+                    json!({"op": "update", "as": "worker-b", "slug": "shared-task", "status": "done"}),
+                ),
+                tool(
+                    "task",
+                    json!({"op": "update", "as": "worker-a", "role": "worker", "slug": "shared-task", "status": "ready"}),
+                ),
+                tool(
+                    "task",
+                    json!({"op": "update", "as": "planner-a", "slug": "shared-task", "status": "done"}),
+                ),
+                tool("task", json!({"op": "get", "slug": "shared-task"})),
+                // Finding lifecycle on the same server.
+                tool(
+                    "finding",
+                    json!({"op": "add", "id": "RB-099.1", "category": "CORRECTNESS", "priority": "HIGH", "title": "Missing as"}),
+                ),
+                tool(
+                    "finding",
+                    json!({"op": "add", "as": "reviewer-b", "role": "reviewer", "id": "RB-099.1", "category": "CORRECTNESS", "priority": "HIGH", "title": "Found it"}),
+                ),
+                tool(
+                    "finding",
+                    json!({"op": "triage", "as": "planner-a", "role": "planner", "id": "RB-099.1", "status": "accepted", "text": "Fix it"}),
+                ),
+                tool(
+                    "finding",
+                    json!({"op": "verify", "as": "reviewer-b", "role": "reviewer", "id": "RB-099.1", "ref": "abc1234"}),
+                ),
+                tool("finding", json!({"op": "get", "id": "RB-099.1"})),
+                // `remember`, `update` and `essence` with `as` (author stamp only).
+                tool(
+                    "remember",
+                    json!({"content": "authored fact", "memory_type": "semantic", "as": "worker-a"}),
+                ),
+                tool(
+                    "remember",
+                    json!({"content": "anonymous fact", "memory_type": "semantic"}),
+                ),
+                tool(
+                    "essence",
+                    json!({"op": "add", "project": true, "section": "decisions", "text": "Use per-call as", "as": "planner-a"}),
+                ),
+                tool("claim", json!({"op": "who"})),
+            ],
+        );
+        let framed_json = |r: &Value| -> Value {
+            let txt = ok(r)["content"][0]["text"].as_str().unwrap();
+            serde_json::from_str(txt.split_once("\n\n").unwrap().1).unwrap()
+        };
+
+        // task next without `as` fails naming `as`.
+        let err = rs[2]["error"]["message"].as_str().unwrap_or("");
+        assert!(
+            err.contains("needs an agent") && err.contains("`as`"),
+            "{}",
+            rs[2]
+        );
+        // worker-a took it; worker-b cannot mark it done; worker-a -> ready; planner-a -> done.
+        let taken = framed_json(&rs[3]);
+        assert_eq!(taken["task"]["owner"], "worker-a", "{taken}");
+        assert!(rs[4]["error"].is_object(), "stranger refused: {}", rs[4]);
+        assert!(ok(&rs[5])["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("\"ready\""));
+        assert!(ok(&rs[6])["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("\"done\""));
+        let task = framed_json(&rs[7]);
+        assert_eq!(task["creator"], "planner-a", "{task}");
+        assert_eq!(task["owner"], "worker-a", "{task}");
+        assert_eq!(task["role"], "worker", "{task}");
+
+        // finding add without `as` fails naming `as`.
+        let err = rs[8]["error"]["message"].as_str().unwrap_or("");
+        assert!(
+            err.contains("needs its author") && err.contains("`as`"),
+            "{}",
+            rs[8]
+        );
+        let f = framed_json(&rs[12]);
+        assert_eq!(f["author"], "reviewer-b", "{f}");
+        assert_eq!(f["triaged_by"], "planner-a", "{f}");
+        assert_eq!(f["verified_by"], "reviewer-b", "{f}");
+
+        // Author stamps on `remember` and `essence`, and no leak to the next call.
+        let mem1_id: String =
+            serde_json::from_str::<Value>(ok(&rs[13])["content"][0]["text"].as_str().unwrap())
+                .unwrap()["id"]
+                .as_str()
+                .unwrap()
+                .to_string();
+        let mem2_id: String =
+            serde_json::from_str::<Value>(ok(&rs[14])["content"][0]["text"].as_str().unwrap())
+                .unwrap()["id"]
+                .as_str()
+                .unwrap()
+                .to_string();
+        let ess_id: String =
+            serde_json::from_str::<Value>(ok(&rs[15])["content"][0]["text"].as_str().unwrap())
+                .unwrap()["id"]
+                .as_str()
+                .unwrap()
+                .to_string();
+
+        // `remember` with `as` must not erase worker-a's presence role.
+        let who = framed_json(&rs[16]);
+        let wa = who["agents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["agent"] == "worker-a")
+            .unwrap();
+        assert_eq!(wa["role"], "worker", "{who}");
+        // `task add` with `role: "worker"` must not stamp planner-a as role "worker".
+        let pa = who["agents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["agent"] == "planner-a")
+            .unwrap();
+        assert_eq!(pa["role"], "planner", "{who}");
+
+        // `update` accepts `as` cleanly.
+        let (rs, _) = b.session_env(
+            shared,
+            true,
+            &[],
+            &[tool(
+                "update",
+                json!({"id": mem1_id, "importance": 0.9, "as": "worker-a"}),
+            )],
+        );
+        assert!(ok(&rs[1])["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("\"updated\""));
+
+        let mut db = Mnemo::open(b.path(), PASS).unwrap();
+        let m1 = db
+            .get(&mnemo_engine::Ulid::from_string(&mem1_id).unwrap())
+            .unwrap();
+        let m2 = db
+            .get(&mnemo_engine::Ulid::from_string(&mem2_id).unwrap())
+            .unwrap();
+        let ess = db
+            .get(&mnemo_engine::Ulid::from_string(&ess_id).unwrap())
+            .unwrap();
+        assert_eq!(m1.metadata["_mnemo.author"], json!("worker-a"));
+        assert!(
+            m2.metadata.get("_mnemo.author").is_none(),
+            "{:?}",
+            m2.metadata
+        );
+        assert_eq!(ess.metadata["_mnemo.author"], json!("planner-a"));
+        db.close().unwrap();
+    });
+}
+
+/// v0.21.2 (v0212-3, REV-022.2): on a server with MNEMO_AGENT and MNEMO_ROLE,
+/// calls without `as`/`role` keep using them unchanged, and a single call with
+/// `as`/`role` neither leaks to later calls nor claims the server's presence
+/// lock for the overridden agent.
+#[test]
+fn server_env_defaults_still_apply_and_per_call_as_does_not_leak() {
+    both_modes(|shared| {
+        let b = Brain::new();
+        let (rs, _) = b.session_env(
+            shared,
+            false,
+            &[("MNEMO_AGENT", "planner-a"), ("MNEMO_ROLE", "planner")],
+            &[
+                tool("inbox", json!({"op": "list"})),
+                tool(
+                    "claim",
+                    json!({"op": "take", "as": "worker-a", "role": "worker", "topic": "override-topic"}),
+                ),
+                tool("inbox", json!({"op": "list"})),
+                tool("claim", json!({"op": "take", "topic": "planner-topic"})),
+                tool("claim", json!({"op": "who"})),
+            ],
+        );
+        let framed_json = |r: &Value| -> Value {
+            let txt = ok(r)["content"][0]["text"].as_str().unwrap();
+            serde_json::from_str(txt.split_once("\n\n").unwrap().1).unwrap()
+        };
+
+        let first = framed_json(&rs[1]);
+        assert_eq!(
+            (first["agent"].as_str(), first["role"].as_str()),
+            (Some("planner-a"), Some("planner"))
+        );
+        let after = framed_json(&rs[3]);
+        assert_eq!(
+            (after["agent"].as_str(), after["role"].as_str()),
+            (Some("planner-a"), Some("planner"))
+        );
+
+        let who = framed_json(&rs[5]);
+        let agents = who["agents"].as_array().unwrap();
+        let find = |name: &str| agents.iter().find(|a| a["agent"] == name).unwrap();
+        assert_eq!(
+            find("planner-a")["claims"],
+            json!(["planner-topic"]),
+            "{who}"
+        );
+        assert_eq!(
+            find("planner-a")["alive"],
+            if shared { "yes" } else { "unknown" },
+            "{who}"
+        );
+        assert_eq!(
+            find("worker-a")["claims"],
+            json!(["override-topic"]),
+            "{who}"
+        );
+        // Even on a shared server holding planner-a's presence lock, worker-a
+        // has no presence lock of its own and stays "unknown" (never "no" or "yes").
+        assert_eq!(find("worker-a")["alive"], "unknown", "{who}");
+    });
+}
+
+/// v0.21.2 (v0212-3, REV-022.2): invalid `as` and `role` values are refused
+/// like the CLI, and tool schemas document `as` as a label, not a login.
+#[test]
+fn per_call_as_and_role_validation_and_schemas() {
+    let b = Brain::new();
+    let long = "a".repeat(65);
+    let (rs, _) = b.session_env(
+        true,
+        false,
+        &[],
+        &[
+            ("tools/list", json!({})),
+            tool("inbox", json!({"op": "list", "as": "bad name"})),
+            tool("inbox", json!({"op": "list", "as": ""})),
+            tool("inbox", json!({"op": "list", "as": long})),
+            tool("inbox", json!({"op": "list", "as": 123})),
+            tool("inbox", json!({"op": "list", "role": "bad role"})),
+            tool("task", json!({"op": "list", "as": "a/b"})),
+            tool("task", json!({"op": "list", "role": "a/b"})),
+            tool("claim", json!({"op": "who", "as": "bad name"})),
+            tool("claim", json!({"op": "who", "role": 42})),
+            tool("finding", json!({"op": "list", "as": "bad name"})),
+            tool("finding", json!({"op": "list", "role": ""})),
+            tool(
+                "remember",
+                json!({"content": "x", "memory_type": "semantic", "vector": [1.0, 0.0, 0.0, 0.0], "as": "bad name"}),
+            ),
+            tool(
+                "update",
+                json!({"id": "01ARZ3NDEKTSV4RRFFQ69G5FAV", "as": "bad name"}),
+            ),
+            tool(
+                "essence",
+                json!({"op": "render", "project": true, "as": "bad name"}),
+            ),
+        ],
+    );
+
+    // Schema checks.
+    let tools = rs[1]["result"]["tools"].as_array().unwrap();
+    let schema = |name: &str| tools.iter().find(|t| t["name"] == name).unwrap();
+    let label_line = "`as` is a label, like the CLI's --as, not a login";
+    for name in ["task", "inbox", "claim", "finding"] {
+        let t = schema(name);
+        let desc = t["description"].as_str().unwrap();
+        assert!(desc.contains(label_line), "{name} description: {desc}");
+        let props = &t["inputSchema"]["properties"];
+        assert_eq!(props["as"]["type"], "string", "{name}");
+        assert!(
+            props["as"]["description"]
+                .as_str()
+                .unwrap()
+                .contains(label_line),
+            "{name} as prop"
+        );
+        assert_eq!(props["role"]["type"], "string", "{name}");
+    }
+    for name in ["remember", "update", "essence"] {
+        let t = schema(name);
+        let desc = t["description"].as_str().unwrap();
+        assert!(desc.contains(label_line), "{name} description: {desc}");
+        let props = &t["inputSchema"]["properties"];
+        assert_eq!(props["as"]["type"], "string", "{name}");
+        assert!(props.get("role").is_none(), "{name} should not take role");
+    }
+
+    // Every invalid `as` / `role` call is rejected with INVALID_PARAMS (-32602).
+    for (idx, r) in rs.iter().enumerate().skip(2) {
+        assert_eq!(r["error"]["code"], json!(-32602), "req {idx}: {r}");
+    }
+}

@@ -421,6 +421,13 @@ alias claude-worker='MNEMO_AGENT=worker-a MNEMO_ROLE=worker claude'
 From a shell, or a session without the hooks, `--as` and `--role` say the
 same thing: `mnemo inbox --as reviewer-a`.
 
+In a client that shares one MCP server across conversations (such as
+Antigravity), environment variables can't name each conversation on its
+own. Pass `as` and `role` on each `task`, `inbox`, `claim` and `finding`
+call, and `as` on `remember`, `update` and `essence` to stamp the author.
+When omitted, the server's `MNEMO_AGENT` and `MNEMO_ROLE` apply. `as` is
+a label, like `--as` on the CLI, not a login.
+
 A fact's agent and its author can differ. The agent is the fact's slot
 (`--agent`, else the brain's default agent), and the author is the
 session that wrote it (`MNEMO_AGENT`). With the default agent `worker-a`

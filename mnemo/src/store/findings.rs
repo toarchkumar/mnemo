@@ -274,7 +274,7 @@ impl Mnemo {
         }
         if self.author.as_deref().is_none_or(|a| a.trim().is_empty()) {
             return Err(MnemoError::Invalid(
-                "a finding needs its author: name the agent (MNEMO_AGENT, or --as on the CLI)"
+                "a finding needs its author: name the agent (MNEMO_AGENT, `as` on MCP, or --as on the CLI)"
                     .into(),
             ));
         }

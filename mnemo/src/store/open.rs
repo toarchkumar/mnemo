@@ -1315,6 +1315,28 @@ impl Mnemo {
         self.author.as_deref()
     }
 
+    /// v0.21.2 (REV-022.2): temporarily override this handle's author for one
+    /// MCP tool call, returning `(previous_author, previous_presence_held)` for
+    /// [`Self::restore_author_after_call`]. When the call names a different
+    /// agent than the handle's own, `presence_held` is cleared for that call so
+    /// claims and presence records written under `as` never claim to hold this
+    /// server's presence lock.
+    pub(crate) fn swap_author_for_call(&mut self, author: String) -> (Option<String>, bool) {
+        let prev = (self.author.clone(), self.presence_held);
+        if self.author.as_deref() != Some(author.as_str()) {
+            self.author = Some(author);
+            self.presence_held = false;
+        }
+        prev
+    }
+
+    /// Restore the author and presence-lock flag saved by
+    /// [`Self::swap_author_for_call`].
+    pub(crate) fn restore_author_after_call(&mut self, prev: (Option<String>, bool)) {
+        self.author = prev.0;
+        self.presence_held = prev.1;
+    }
+
     /// FMT-9e: compress v9 thread-turn records once they're older than
     /// `secs` (by their `created_at`). The default,
     /// [`DEFAULT_TURN_COMPRESS_AFTER_SECS`], is 7 days: recent turns stay
