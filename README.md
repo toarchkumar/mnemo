@@ -185,7 +185,7 @@ with mnemo_engine.open("agent.mnemo") as db:   # the key comes from the keychain
         print(round(hit["score"], 3), hit["content"])
 
     # A fact that changes: the key replaces the old version, and history is kept
-    db.remember_text("the current release is v0.21.1", "semantic", key="current-release")
+    db.remember_text("the current release is v0.21.2", "semantic", key="current-release")
 ```
 
 To create a file from Python, pass a passphrase and the width:
@@ -206,6 +206,33 @@ the keychain.
 The full Rust API, every CLI command, the cache, the file format, durability
 and the security model are documented in [`mnemo/README.md`](mnemo/README.md).
 The Python API is in [`mnemo-python/README.md`](mnemo-python/README.md).
+
+## What's new in v0.21.2: Antigravity setup, shared MCP servers, and one-call boot
+
+- **`mnemo boot` and the MCP `boot` tool cold-start a session in one
+  call.** Strictly read-only and byte-budgeted (default 6,000 bytes,
+  `--format text|json`), it returns your persona's identity and brain
+  counts, the project essence, unread inbox count and items (without
+  marking them seen), open owned/queued/ready tasks, active claims, and
+  your latest thread's own essence.
+- **Per-call `as` and `role` on MCP coordination tools.** Clients that
+  share one MCP server across conversations (such as Antigravity) can pass
+  `as` and `role` on `task`, `inbox`, `claim` and `finding` (and `as` on
+  `remember`, `update` and `essence`) without leaking identity across
+  calls.
+- **Lazy startup and MCP `roots/list` binding.** Pathless `mnemo serve
+  --mcp` now starts cleanly outside a git repo or in a non-MNemo workspace,
+  queries MCP `roots/list` (and `notifications/roots/list_changed`) to bind
+  to the active project's brain, and returns an actionable message when no
+  brain is present.
+- **One-command Antigravity setup.** `mnemo onboard` writes a
+  workspace-scoped Antigravity plugin (`.agents/plugins/mnemo/`), an
+  always-on rule (`.agents/rules/mnemo.md`), and narrow `agy` CLI allow
+  rules in `~/.gemini/antigravity-cli/settings.json` (never touching
+  `config.json`). `mnemo claim release` and `claim check` also accept
+  `--token`.
+- There's no format change. The Swift and Android libraries stay at
+  0.20.0.
 
 ## What's new in v0.21.1: backups, and plugins for more agents
 
