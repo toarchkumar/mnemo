@@ -8,6 +8,20 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ## [Unreleased]
 
+## [0.21.2] — 2026-12-05
+
+A patch on 0.21.1 focused on multi-agent Antigravity ergonomics and
+single-call persona cold starts. `mnemo boot` and the MCP `boot` tool
+return a strictly read-only, UTF-8 byte-budgeted persona packet (identity,
+counts, project essence, unread inbox without marking seen, tasks, claims,
+and latest thread essence). MCP coordination tools accept per-call `as`
+and `role` for shared-server clients; pathless `mnemo serve --mcp` starts
+lazily and binds via MCP `roots/list`; `mnemo onboard` sets up Antigravity
+(workspace plugin, always-on rule, and `agy` CLI allow rules); `mnemo
+claim` accepts `--token`; and `AGENTS.md` is split under Antigravity's
+24 KB rule cap. No format change. The Swift and Android packages aren't
+published in this release: they stay at 0.20.0.
+
 ### Added
 
 - **Single-call persona boot (`mnemo boot` and MCP `boot`)** (v0212-5,
@@ -5546,7 +5560,8 @@ bindings via PyO3 (released as `mnemo` on PyPI; renamed in 0.2.0). CLI
 binary with `init`, `info`, `import`, `index`, `search`, `verify`,
 `rekey`, `compact`, `snapshots`, `restore`, `demo` subcommands.
 
-[Unreleased]: https://github.com/toarchkumar/mnemo/compare/v0.21.1...HEAD
+[Unreleased]: https://github.com/toarchkumar/mnemo/compare/v0.21.2...HEAD
+[0.21.2]: https://github.com/toarchkumar/mnemo/compare/v0.21.1...v0.21.2
 [0.21.1]: https://github.com/toarchkumar/mnemo/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/toarchkumar/mnemo/compare/v0.20.2...v0.21.0
 [0.20.2]: https://github.com/toarchkumar/mnemo/compare/v0.20.1...v0.20.2
