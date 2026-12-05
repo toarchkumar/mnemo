@@ -1192,10 +1192,9 @@ fn file_uri_to_path_str(uri: &str, is_windows: bool) -> Option<String> {
     let rest = uri[7..].split(['?', '#']).next()?;
     let (host, path_part) = if let Some(p) = rest.strip_prefix('/') {
         ("", format!("/{p}"))
-    } else if let Some(idx) = rest.find('/') {
-        (&rest[..idx], rest[idx..].to_string())
     } else {
-        return None;
+        let idx = rest.find('/')?;
+        (&rest[..idx], rest[idx..].to_string())
     };
     let decoded = context::percent_decode(&path_part);
     if !host.is_empty() && !host.eq_ignore_ascii_case("localhost") {
