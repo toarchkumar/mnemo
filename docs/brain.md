@@ -1,6 +1,6 @@
 # mnemo export
 
-The brain's backup, written by mnemo 0.21.1 with `--git` to be committed beside the project, from a `.mnemo` file (format v9, 384 dimensions). It's plaintext: read the diff before committing.
+The brain's backup, written by mnemo 0.21.2 with `--git` to be committed beside the project, from a `.mnemo` file (format v9, 384 dimensions). It's plaintext: read the diff before committing.
 
 Keyed memories by key, then tasks, findings and the project essence, then the rest by id. Left out: vectors, thread turns, thread essence, messages, claims, presence, private records, access stats, and security findings until they're verified against a release.
 
@@ -382,6 +382,20 @@ R-006.1 (REVIEWER-A, accepted modified by PLANNER-A 2026-11-11): Phase 13 splits
 2026-11-15 (RB-012.6 item 4, closing SEEN-PER-AGENT): messages to a role or all, and a role's ready tasks, are new on each agent's per-turn line until that agent was shown them (_mnemo.seen_by); direct messages keep the delivery field; NewWork carries its agent and mark_shown records it; wake() skips a task the agent has seen.
 ```
 
+## 01M912NXPZE4AVEXEMPWPM6ZEM
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `decision.agents-md-split`
+- scope: private
+- created: 2026-12-04T17:47:21Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796406441695,"_mnemo.hlc":1796406441695,"_mnemo.key":"decision.agents-md-split","_mnemo.ver":1903497063208679052}`
+
+```text
+User decision 2026-12-04 ('Split it', on REV-022.1): Antigravity loads AGENTS.md as a rule and cuts each rule file at 24,000 bytes (its rules.md); AGENTS.md was 47,383 bytes and lost everything after line 184, including the coordination protocol. AGENTS.md keeps the preamble, 'Project at a glance', 'Multi-agent roles & coordination' and 'Where the philosophy lives' (~21 KB), plus a short pointer at the top to docs/dev-guide.md. Repository layout, Build & test, Conventions, Dogfood the engine on yourself, Common task locations, CI, Format-version policy (with the standing MessagePack rule) and Pull request expectations move word-for-word to docs/dev-guide.md. The protocol's wording doesn't change; only where the MessagePack rule lives (the ownership phrase names docs/dev-guide.md). A test keeps AGENTS.md under 24,000 bytes.
+```
+
 ## 01M8XDQ2K4YMECYHNCHG6DW766
 
 - type: episodic
@@ -408,6 +422,20 @@ User decision 2026-12-02 (confirming REV-021.2): on 2026-12-06 planner-a, worker
 
 ```text
 UPDATE 2026-12-02 (user): the handover is on 2026-12-05, a day before the switch, so problems can be fixed while Claude Code still runs; 2026-12-06 stays the last day on Claude Code. Order: v0.21.1 released by 12-04; 12-05 the handover notes, the Antigravity sessions started beside the Claude Code ones, the wake dry run and the allow-list check (spec.v0212 B1), fixes; 12-06 switch. User decision 2026-12-02 (confirming REV-021.2): on 2026-12-06 planner-a, worker-a and reviewer-b move from Claude Code to Google Antigravity (reviewer-a is there already). Why: dogfood the cross-editor idea; the shared memory and each agent's essence live in the .mnemo file, so the work should carry over. The user may come back to Claude Code or another client later. Prep before the switch (REV-021.2): finish v0.21.1 on the current setup; brain posts plus mnemo wait as the only wake path; Antigravity's allowlist or permission grants for ~/.local/bin/mnemo (and git, cargo, gh for the Worker); no mnemo hooks there, so each session starts by reading AGENTS.md, the essence and a recall; a dry run of a wake between two Antigravity sessions; AGENTS.md tmux rule 10 updated (protocol text) once verified.
+```
+
+## 01M917GJ2GZ3NHH01BJHDM1Q08
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `decision.antigravity-migration-date`
+- scope: private
+- created: 2026-12-04T19:11:48Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796411508816,"_mnemo.hlc":1796411508816,"_mnemo.key":"decision.antigravity-migration-date","_mnemo.ver":2306691487110699475}`
+
+```text
+User decision 2026-12-04: do the Antigravity migration now, a day early ('Let's do the migration now'), working through status.handover-dec5.
 ```
 
 ## 01M806GSBF9QX6MSH8JBHMFK8E
@@ -1523,6 +1551,20 @@ Decision (planner-a, 2026-11-23, on report.v0210-4's finding; a spec ruling insi
 
 ```text
 User decision 2026-11-24 ('yes go'): start v0.21.1 after v0.21.0's release. Scope (spec.v0211): mnemo backup (G13, decision.brain-backup), the task-order fixes (G17, backlog (1)), the guide's renamed-task sentence, the plugin listings (decision.plugin-directory), and the new site headline (decision.site-headline), which ships with v0.21.1 rather than earlier. A patch: no REVIEWER-B pass.
+```
+
+## 01M91B1KMJBP3BNPA3770W2P93
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `decision.v0212-scope`
+- scope: private
+- created: 2026-12-04T20:13:33Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796415213203,"_mnemo.hlc":1796415213203,"_mnemo.key":"decision.v0212-scope","_mnemo.ver":3865666762890937853}`
+
+```text
+User decision 2026-12-04 on v0.21.2 queue (planner-a): v0212-3 (REV-022.2 per-call as/role on MCP tools, in flight; verify against original REV-022.2 scope) -> v0212-4 (MCP roots/list + lazy non-MNemo startup for REV-022.3 + Antigravity MCP placement / B2b for REV-022.4) -> v0212-5 (mnemo boot / MCP boot for REV-023.1) -> READY -> version-text hand-off -> RC -> release. Keychain (B1): user confirmed no macOS Keychain popup appeared during worker-a BypassSandbox runs; released 0.21.1 unlocked silently.
 ```
 
 ## 01M8XDSARKFMEKH415MNQ621WG
@@ -3429,6 +3471,20 @@ v0.17.1 READY again (2026-11-16): release-0.17.1 at 6d0288a after PR 117 (onboar
 v0.17.2 READY (2026-11-17): release-0.17.2 at bf73ef8, Run 1's five rounds (PR 118 READY-NOTICE, PR 119 presence at start and polish, PR 120 MODEL-RETRY and WHO-SHAPE, PR 121 the legacy scan and the claim race, PR 122 the bump) after the rule 9 handoff e8dbdd4. The dry run 44081832937 (mobile off) succeeded: 23 jobs, 9 skipped; version check read 0.17.2; CI and Mobile CI passed on bf73ef8.
 ```
 
+## 01M91655R3HNGB5NEPGP575T7T
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.agents-md-split`
+- scope: private
+- created: 2026-12-04T18:48:07Z
+- importance: 0.6
+- metadata: `{"_mnemo.author":"worker-a","_mnemo.first_hlc":1796410087172,"_mnemo.hlc":1796410087172,"_mnemo.key":"report.agents-md-split","_mnemo.ver":525814466830640780,"area":"report","topic":"agents-md-split"}`
+
+```text
+report.agents-md-split (worker-a, 2026-12-04): DONE. Recall at start: found (decision.agents-md-split; report.v0212-2 and the Dec 5 handover checklist came back too). PR #203 into release-0.21.2, merged with --merge as ebbf3cb; CI 21 passed, CLEAN MERGEABLE. Commits: fbac3a3 (the split, refs, test, CHANGELOG) and a936658 (the Planner's README.md and .gitignore, their own commit, message as given). Sizes on the merged tree (wc -c): AGENTS.md 20,944 bytes (was 47,383), docs/dev-guide.md 26,894 bytes. The PR body says 20,941, measured before two final line wraps; 20,944 is the merged figure. The moved text (Repository layout through Pull request expectations, original lines 28-263) is byte-identical in docs/dev-guide.md (cmp), after a title and the one-line pointer back to AGENTS.md, which also says the rule numbers it cites (tmux rule 10) are AGENTS.md's. AGENTS.md has the pointer line exactly as the correction note gives it, after the preamble; the #multi-agent-roles--coordination anchor still resolves. Protocol text: the two ownership phrases changed exactly as the note says (role table Planner row, Planner rule 2). Worker rule 3's Planner-owned list doesn't name the MessagePack rule, so it is unchanged. DEVIATIONS FOR THE PLANNER TO CHECK, reference fixes only: (1) the roles intro 'follow the general codebase rules above' -> 'in `docs/dev-guide.md`'; (2) tmux rule 9 'The cloud-sync tripwire above still applies' -> 'in `docs/dev-guide.md`'; (3) the role table's Worker row and Worker rule 3: '`AGENTS.md`'s technical sections' -> '`docs/dev-guide.md`'s technical sections', and Worker rule 3's 'except while `AGENTS.md` has changes' -> 'except while it has changes'. Some lines rewrapped. Planner rule 2's 'Only edit `AGENTS.md` when it has no uncommitted Worker changes' still names AGENTS.md only; the Planner may want it to cover the MessagePack rule in docs/dev-guide.md too (not changed). Other references: mnemo/README.md, test/README.md, mnemo/tests/fixtures/README.md, mnemo/deny.toml, mnemo/fuzz/Cargo.toml, docs/design/12.4-shared-access.md (format-version policy), test/scripts/seed.json (the AGENTS.md orientation memory). The examples fmt9_proto.rs and thread_profile.rs read docs/dev-guide.md as well, so their corpus is unchanged. Left alone: docs/design/12.2-onboard.md lines about past steps (the AGENTS.md dogfood section and task table at the time), and the mentions of 'AGENTS.md, tmux rule 9' in findings.rs, project_memory.py and seed.json, which point to text that stays. Test: agents_md_fits_antigravity_s_rule_cap in mnemo/tests/plugins.rs (AGENTS.md < 24,000 bytes with REV-022.1 in the message; the pointer is there; four moved headings are in the guide and not in AGENTS.md). Local: cargo test --locked 817 passed, 0 failed, 2 ignored, 88 suites; clippy --all-targets -D warnings clean. CHANGELOG [Unreleased] gains a Changed entry.
+```
+
 ## 01M881TJ4RDVAD1TJXQ4VE9NNY
 
 - type: episodic
@@ -3511,6 +3567,34 @@ report.handoff-sync-kani (worker-a, 2026-12-03): DONE. Recall at start: found (t
 
 ```text
 report.handoff-sync-md (worker-a, 2026-11-24): DONE. Recall at start: found (report.v0202-8h, the hand-off pattern). claim who: planner-a held file:README.md and file:index.html, not sync.md. The tree held docs/design/sync.md modified (24 insertions, 11 deletions; section 7 to the shipped merge rules; no home paths, emails or token shapes), the same file on main and release-0.21.0 before it. COMMIT 0c1d248 'docs(sync): section 7 follows the merge rules v0.21.0 ships (REV-019.4)', docs/design/sync.md only, on branch handoff-sync-md from release-0.21.0 at d29d4b8 (inside a tree:checkout claim); PR #184 into release-0.21.0, which reported no checks (docs paths are outside CI) and was MERGEABLE and CLEAN; squash-merged as 8b277f7 on release-0.21.0 (branch deleted, under a tree:checkout claim, released). Left as they are: README.md and index.html, modified by planner-a under its claims while this ran, and .claude/.
+```
+
+## 01M8ZN7ZTF8MBMDZMQ0DZQDA68
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.handoff-wordmark`
+- scope: private
+- created: 2026-12-04T04:33:19Z
+- importance: 0.6
+- metadata: `{"_mnemo.first_hlc":1796358799183,"_mnemo.hlc":1796358799183,"_mnemo.key":"report.handoff-wordmark","_mnemo.ver":882578849319086883,"area":"report","topic":"handoff-wordmark"}`
+
+```text
+report.handoff-wordmark (worker-a, 2026-12-03): DONE. Recall at start: found (report.v0211-6h, spec.v0212, decision.brand). The Planner's index.html edit (+3 -1: .wordmark { white-space: nowrap; }, .wordmark em { margin-right: .04em; }, and the nav's <span class="wordmark"><em>em</em>nemo</span>) committed alone as d378bba 'site: the emnemo wordmark as one word (handoff-wordmark)' on branch handoff-wordmark from main at 4221972 (after v0211-7's fast-forward). PR #199 into main: 'assemble the site' success, deploy skipped (a PR), CLEAN MERGEABLE; merged with --merge as 0fcd40d (two parents), branch deleted, under tree:checkout. Pages run 47267268467 on 0fcd40d: success. Live https://emnemo.com/ index.html byte-equal to main's, and it contains <span class="wordmark"><em>em</em>nemo</span>. The tree is on main at 0fcd40d.
+```
+
+## 01M917J9JH0ADVH19HGVAZY98B
+
+- type: procedural
+- agent: `cursor-agent`
+- key: `report.handover-worker`
+- scope: private
+- created: 2026-12-04T19:12:45Z
+- importance: 0.8
+- metadata: `{"_mnemo.author":"worker-a","_mnemo.first_hlc":1796411565649,"_mnemo.hlc":1796411565649,"_mnemo.key":"report.handover-worker","_mnemo.ver":812680531007521577,"area":"report","topic":"handover-worker"}`
+
+```text
+report.handover-worker (worker-a, 2026-12-04, for the Antigravity migration): DONE. Recall at start: found (decision.antigravity-migration-date, status.handover-dec5, status.handover-planner, report.v0212-2, finding REV-022.2 deferred). STATE: nothing in flight, nothing half-done. Only open task was this one. No open PRs. Working tree on release-0.21.2 at ebbf3cb (merge of PR #203), clean except the untracked .claude/ (never commit it). Local branches: main, release-0.21.2, release/0.5.x (old, leave it). release-0.21.2 is 7 commits ahead of origin/main (0fcd40d). WHY release-0.21.2: it is the v0.21.2 release branch. Every task branch is cut from it and its PR goes into it; main moves only at the tag, by a fast-forward ref push, and Pages publishes the site from main. So the tree stays on the release branch between tasks; switch back to it after each merge. v0.21.2 SO FAR: v0212-1 (PR #200, squash 491edf1: pager test byte, RELEASING.md step 7, claim --token, robots.txt), v0212-2 (PR #201, squash eddc8e6: onboard sets up Antigravity), v0212-2h (PR #202, --merge 3014584: README), agents-md-split (PR #203, --merge ebbf3cb: AGENTS.md 20,944 bytes, docs/dev-guide.md 26,894). LEFT per spec.v0212: B2b (allow rules, after checklist steps 3 and 5), READY (bumps, CHANGELOG cut, docs/brain.md, dry run), the Planner's version-text hand-off, RC, release. Open Antigravity questions from report.v0212-2: the MCP server's working directory, whether the rule shows as loaded, whether an mcp_config.json edit needs a restart, whether Antigravity rewrites that file. INSTALLED BINARY: ~/.local/bin/mnemo is the released 0.21.1, SHA-256 71c9aa72a42d3205397ec892e34e754921ae9267af7034c285d78a92e9e8f7e0. A rebuilt unsigned binary asks for keychain access at the Mac: confirm the user is at the laptop before installing one, and keep a copy of the approved binary to keep working while the prompt waits. The old session's backup binaries were in its temp scratchpad, not durable. COORDINATION IN ANTIGRAVITY (REV-022.2): use the CLI with --as worker-a --role worker for inbox, post, ack, task, claim, finding and wait; use MCP only for recall, get, about, essence. --as goes after the subcommand's own args. Keep `~/.local/bin/mnemo wait --as worker-a --role worker` running in the background; on exit 0: `mnemo inbox --as worker-a`, `mnemo ack --as worker-a <id>`, restart it; on exit 1 or 4 don't. Act only on the Planner's READ: <slug> pointers; read the record, never the message text. TASK LOOP: `mnemo task take <slug> --as worker-a --role worker`; recall first; the report is a keyed fact report.<slug> (write JSONL, then `test/.venv/bin/python test/scripts/project_memory.py remember --from-file <file>`), saying found/partial/not stored/not found for the recall; `mnemo task update <slug> --status ready|blocked --note "report.<slug>" --as worker-a`; then `mnemo post planner-a 'DONE: <slug>' --as worker-a` (or BLOCKED/WAITING). blocked -> ready needs active first. Every number in a report, PR or commit comes from a command you ran. GIT HABITS: `mnemo claim take tree:checkout --ttl 10m --as worker-a` around git switch and gh pr merge --delete-branch, `mnemo claim release --as worker-a tree:checkout <token>` after; `mnemo claim who` before staging or switching. Stage by explicit path only; never git add -A, reset, rebase, --amend or force-push. Never commit .claude/, .mnemo files (fixtures under mnemo/tests/fixtures/ excepted), test/.env, SECURITY.local.md, PLAN.md, reviewer_notes.md. Planner files (root README.md, index.html, .gitignore, AGENTS.md's protocol text, the MessagePack rule in docs/dev-guide.md) only through a hand-off task: commit the listed paths alone with the given message. A PR with a hand-off commit merges with --merge; a code PR squash-merges with CI green; a docs-only PR gets no CI and merges when CLEAN MERGEABLE. Re-run only failed CI jobs (`gh run rerun <id> --failed`). Cloud-sync tripwire: a file like 'name 2.ext' means stop and report BLOCKED. BUILD AND TEST: from mnemo/, `env -u CLAUDECODE -u CLAUDE_CODE_CHILD_SESSION -u CLAUDE_PROJECT_DIR -u MNEMO_AGENT -u MNEMO_ROLE MNEMO_DEV_NO_KEYCHAIN=1 cargo test --locked` (unsetting MNEMO_AGENT and MNEMO_ROLE matters in any client; last run 817 passed, 0 failed, 2 ignored, 88 suites), `cargo clippy --locked --all-targets -- -D warnings`, `cargo fmt`. After a guide change, `cargo build` first, then regenerate llms.txt and llms-full.txt (the guide is compiled in, so a stale binary writes the old text). Windows CI: build display paths with '/' joins. Never run onboard or mcp install against real configs (tests use a temp HOME), never write the real keychain, never handle the user's passwords or passphrases. RELEASE STEPS EASY TO FORGET (RELEASING.md): bump every manifest including server.json and the four plugin manifests (tests/release_names.rs and tests/plugins.rs check them); before the tag, export docs/brain.md with the installed release (`mnemo export --git -o docs/brain.md`), check its build line, read the diff (no home paths or personal details; mark such a record private with `mnemo update <id> --visibility private` and re-export), commit it alone; merge main into the release branch with --merge if main moved; annotated tag `git tag -a vX.Y.Z -m "MNemo X.Y.Z"`, push it; fast-forward main with `git push origin <sha>:refs/heads/main`; release.yml waits at the release environment's approval, which is the user's click (send WAITING, never approve); if the jobs API returns 502, read check-suites/<id>/check-runs; after: pages.yml green, the site's install.sh byte-equal to the tag's, crates.io, PyPI, and SPM/Maven when mobile is on, attestations. The MCP registry publish and plugin directory listings are the user's.
 ```
 
 ## 01M7ZQZWS7Y1SWK48TKGFJMJQM
@@ -5249,6 +5333,301 @@ report.v0211-6c (worker-a, 2026-12-03) WAITING: the code is merged and the new R
 report.v0211-6h (worker-a, 2026-12-03): DONE. Recall at start: found (decision.brand-emnemo, the user's 2026-12-02 decisions, the HTTPS-enforced note). index.html, README.md and docs/brand.md (39 insertions, 32 deletions, the planner's edits as they stood) committed as their own commit 945d162 'docs: emnemo.com and the emnemo wordmark on the site (v0211-6h)'. PR #197 into release-0.21.1; pages.yml's 'assemble the site' passed (deploy skipped on a PR), CLEAN, MERGEABLE; merged with --merge as cb6030c. Checked before committing: no old URL left in the three files (index.html 9 emnemo.com, README.md 6, docs/brand.md 1); no test or site check reads their URLs (plugins.rs reads only integrations/*/README.md; assemble-site.sh checks the files are present). FOLLOW-UP for the planner (Worker files, not in this task; the redirect to emnemo.com keeps them working): 27 tracked files still name toarchkumar.github.io/mnemo (git grep, leaving out docs/brain.md, PLAN.md, reviewer_notes.md, CHANGELOG.md): install.sh, install.ps1, llms.txt, llms-full.txt, mnemo/guide/guide.md and mnemo/src/guide.rs, site/sitemap.xml (now disagrees with index.html's canonical), server.json, integrations/mcpb/manifest.json, the four plugins' scripts/mnemo.sh (2 each) and READMEs, the Claude Code plugin.json and the Antigravity plugin.json, mnemo/Cargo.toml and mnemo-python/Cargo.toml, RELEASING.md, docs/img/social-card.py, docs/design/12.2-onboard.md, test/scripts/seed.json, test/scripts/project_memory.py, test/README.md. The released 0.21.1 package metadata (crates.io, PyPI, server.json) will carry the old URL unless a task changes them before the tag. release-0.21.1 is at cb6030c; the tree is clean but .claude/.
 ```
 
+## 01M8Z8D1DH1KV1X4RAWAE3Y05J
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0211-7`
+- scope: private
+- created: 2026-12-04T00:48:53Z
+- importance: 0.8
+- metadata: `{"_mnemo.first_hlc":1796345333170,"_mnemo.hlc":1796358634791,"_mnemo.hlc_prev":[[1796345333170,1575708295195774592]],"_mnemo.invalid_at":1796358634,"_mnemo.key":"report.v0211-7","_mnemo.superseded_by":"01M8ZN2Z8KY2NMM1MTRB4KK0M0","_mnemo.ver":3576032046421436142,"area":"report","topic":"v0211-7"}`
+
+```text
+report.v0211-7 (worker-a, 2026-12-03) WAITING for the user's release approval. Recall at start: found (report.v0210-7, the procedure; RELEASING.md; status.v0211-user-listings). BEFORE THE TAG: versions 0.21.1 in both Cargo.toml files, mnemo-uniffi, Kotlin VERSION_NAME, the iOS sample's MARKETING_VERSION, the four plugin manifests, server.json (its bundle URL names v0.21.1); .github/release-mobile false. CI on aaa9d14: CI success (47199732200); Mobile CI failed on attempt 1 only because 'swift (macos-latest, iOS simulator)' was never given a runner ('The job was not acquired by Runner of type hosted even after multiple attempts', with the macOS arm64 capacity notice); after a re-run of the failed job, attempt 2 succeeded with all 6 jobs. Dry run 47229687782 on release-0.21.1 (mobile false): success, 25 jobs success, 9 skipped. Demo run 47229692791 succeeded; its last frame matches the committed GIF's except ids and times, so the GIF was not committed. THE BACKUP: 4221972 'docs(brain): the brain's backup for v0.21.1, from the release candidate (v0211-7)', docs/brain.md alone, exported by the installed RC mnemo 0.21.1 (30b445ba...): 751 memories, 4 private records left out, header 'written by mnemo 0.21.1'; +1064 -121. Diff read: the first export would have added 30 lines with home-folder paths, from report.v0211-6 and report.v0211-6b; I superseded both with ~/ paths (01M8Z5B9W8WV41MJT9XPBPCYPT, 01M8Z5BADKS82387A707Y73G3Y) and set their previous versions (01M88RA10F54JCJFP0P3W2ZK6E, 01M8XAQRP7W5ZDS9274AYBGN3N) to visibility private, so the export has no home path at all. Added lines otherwise: one address (directory@anthropic.com, 5 times, as before), GitHub Pages' four public IPs, SHA-256s of binaries; RB-016.2 and RB-016.4 by id only (report.v0210-7's text); no secret shapes. tests/brain_backup.rs: 2 passed. Mobile CI on 4221972: success (47232209807). THE TAG: origin/main 810d02d was an ancestor of 4221972; main fast-forwarded 810d02d..4221972; annotated tag v0.21.1 (object 301acdb, 'MNemo 0.21.1') on 4221972, pushed. Pages run 47234713941 on 4221972: success. RELEASE RUN 47234723046 (tag push, mobile false): at 16:47 PT status waiting at 'approve the release (v0.21.1, mobile false)', pending deployment environment release; nothing failed in the jobs GitHub listed (13 success; the jobs API returned 502 for part of the listing). WAITING: the user approves the deployment. After it: crates.io, PyPI, the Release with the MCP bundle and server.json, attestations, the site's install files, install the released binary (another keychain prompt), delete release-0.21.1.
+```
+
+## 01M8ZN2Z8KY2NMM1MTRB4KK0M0
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0211-7`
+- scope: private
+- created: 2026-12-04T04:30:34Z
+- importance: 0.8
+- metadata: `{"_mnemo.first_hlc":1796358634771,"_mnemo.hlc":1796358634771,"_mnemo.key":"report.v0211-7","_mnemo.supersedes":"01M8Z8D1DH1KV1X4RAWAE3Y05J","_mnemo.ver":3931421174190067228,"area":"report","topic":"v0211-7"}`
+
+```text
+report.v0211-7 (worker-a, 2026-12-03): DONE: v0.21.1 released (supersedes the WAITING version). Recall at start: found (report.v0210-7, the procedure; RELEASING.md; status.v0211-user-listings). BEFORE THE TAG: versions 0.21.1 in both Cargo.toml files, mnemo-uniffi, Kotlin VERSION_NAME, the iOS sample's MARKETING_VERSION, the four plugin manifests, server.json (bundle URL names v0.21.1); .github/release-mobile false. CI on aaa9d14: CI success (47199732200); Mobile CI attempt 1 failed only because 'swift (macos-latest, iOS simulator)' never got a runner ('The job was not acquired by Runner of type hosted even after multiple attempts', macOS arm64 capacity notice); re-run of the failed job: attempt 2 success, 6 jobs. Dry run 47229687782 (mobile false): success, 25 success, 9 skipped. Demo run 47229692791 success; last frame equal to the committed GIF's except ids and times, so not committed. THE BACKUP: 4221972 'docs(brain): the brain's backup for v0.21.1, from the release candidate (v0211-7)', docs/brain.md alone, exported by the installed RC mnemo 0.21.1 (30b445ba...): 751 memories, 4 private records left out, header 'written by mnemo 0.21.1'; +1064 -121. Diff read: the first export would have added 30 lines with home-folder paths from report.v0211-6 and report.v0211-6b; both superseded with ~/ paths (01M8Z5B9W8WV41MJT9XPBPCYPT, 01M8Z5BADKS82387A707Y73G3Y) and their previous versions (01M88RA10F54JCJFP0P3W2ZK6E, 01M8XAQRP7W5ZDS9274AYBGN3N) set to visibility private; the committed file has no home path. Otherwise: directory@anthropic.com (5, as before), GitHub Pages' four public IPs, SHA-256s of binaries, RB-016.2 and RB-016.4 by id only (report.v0210-7's text), no secret shapes. tests/brain_backup.rs 2 passed. Mobile CI on 4221972 success (47232209807). THE TAG: main fast-forwarded 810d02d..4221972; annotated tag v0.21.1 (object 301acdb, 'MNemo 0.21.1') on 4221972, pushed. RELEASE RUN 47234723046 (tag push, mobile false): waited at 'approve the release (v0.21.1, mobile false)' from 16:47 PT; approvals API: toarchkumar approved, environment release; concluded success on attempt 1 at 17:05 PT: 34 jobs, 29 success, 5 skipped (all mobile). (The run's jobs API returned HTTP 502 repeatedly; the count is from its check suite.) AFTER-TAG CHECKS: crates.io mnemo-engine max_version 0.21.1; PyPI mnemo-engine 0.21.1 with 6 files; mnemo-swift newest tag 0.20.0 and Maven Central release 0.20.0 (expected, mobile false). GitHub Release v0.21.1: not draft, not prerelease, 14 assets (5 CLI binaries, 5 wheels, sdist, SHA256SUMS, mnemo-v0.21.1.mcpb, server.json). server.json version 0.21.1, its fileSha256 equals the .mcpb's SHA-256 08c2aed80082be103492682de799021433196d40de183a6a19c9393b5c3fa317. gh attestation verify (release.yml, refs/tags/v0.21.1) exit 0 for the aarch64-apple-darwin binary, the .mcpb and server.json. SITE: pages run 47234713941 on 4221972 success; install.sh, install.ps1, llms.txt, llms-full.txt, sitemap.xml and social-card.png served from https://emnemo.com/ byte-equal to the tag's; the page shows v0.21.1. Install address: https://emnemo.com/install.sh answers HTTP/2 200; http://emnemo.com/install.sh and https://toarchkumar.github.io/mnemo/install.sh each 301 to https://emnemo.com/install.sh, so the first hop is https. INSTALL: the released mnemo-v0.21.1-aarch64-apple-darwin (SHA-256 matched SHA256SUMS) to ~/.local/bin/mnemo by one atomic mv: 'mnemo 0.21.1', SHA-256 71c9aa72a42d3205397ec892e34e754921ae9267af7034c285d78a92e9e8f7e0, 11,461,440 bytes, mtime 2026-12-03 20:12 PT. The user approved the keychain prompt; mnemo verify on it: 39,817 records, all pages decrypt and decode (finished 20:30). The RC it replaced (30b445ba...) is kept as mnemo-0.21.1-rc3.bak in worker-a's scratchpad. The MCP servers 40670, 40690, 40708 (started 15:39) still run the RC until /mcp in planner-a, worker-a and reviewer-b. BRANCH: release-0.21.1 deleted locally and on origin (it was 4221972, equal to main), under tree:checkout; the tree is on main at 4221972. Still the user's: the MCP registry publish (RELEASING.md, with the release's server.json) and the plugin listings (status.v0211-user-listings).
+```
+
+## 01M8ZTH8S8JDKDZBV61FMMNEHG
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0212-0`
+- scope: private
+- created: 2026-12-04T06:05:46Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796364346152,"_mnemo.hlc":1796364346152,"_mnemo.key":"report.v0212-0","_mnemo.ver":794182444838820073,"area":"report","topic":"v0212-0"}`
+
+```text
+report.v0212-0 (worker-a, 2026-12-03): DONE. Recall at start: found (spec.v0212 draft 2). release-0.21.2 created from main at 0fcd40d (origin/main 0fcd40dd8b96413435a758313c1fa9cf96c32c7d) and pushed: git ls-remote shows refs/heads/release-0.21.2 at 0fcd40dd8b96413435a758313c1fa9cf96c32c7d. Pushed by ref (git push origin 0fcd40d:refs/heads/release-0.21.2), so the working tree did not switch; it stays on main at 0fcd40d. No other change.
+```
+
+## 01M8ZY23H6P1HVJVDWZE9QXQJM
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0212-1`
+- scope: private
+- created: 2026-12-04T07:07:23Z
+- importance: 0.7
+- metadata: `{"_mnemo.first_hlc":1796368043558,"_mnemo.hlc":1796368043558,"_mnemo.key":"report.v0212-1","_mnemo.ver":3314566185783530973,"area":"report","topic":"v0212-1"}`
+
+```text
+report.v0212-1 (worker-a, 2026-12-04): READY. Recall at start: found (spec.v0212 draft 2 SMALL FIXES, fact.flake-pager-streamed-windows). PR #200 into release-0.21.2, one commit per fix, squash-merged as 491edf1 (branch v0212-1 deleted). (a) f47e7cb test(pager): a flip_byte helper reads the byte and writes it XOR 0xFF; used by both tests that damaged a page with a fixed byte: batched_reads_match_single_reads (0xA5, page 51) and streamed_reads_reach_the_sink_once_each (0x5A, page 100). Other damage sites in src and tests already XOR or zero 16/512 bytes, so they were left alone. The two tests ran 2,048 times in a row: 2,048 passed, 0 failed (1,537 s); before the fix about 8 failures per test were expected over 2,048 runs. (b) 8fa82f6 RELEASING.md step 7: PLAN.md and reviewer_notes.md are frozen archives since 2026-11-17 and never committed again; the coordination lives in the brain, backed up in step 8. (c) b7a33f7 feat(cli): claim renew, release and check take --token <TOKEN> (a flattened ClaimToken args struct; the positional token keeps working; clap refuses neither ('required arguments were not provided: <TOKEN>') and both ('cannot be used with')). DEVIATION: the spec named release and check; renew takes the token the same way, so it got the flag too. New test project_brain.rs claim_token_as_a_flag; the existing claim_take_renew_release_check_and_who still passes with the positional form. README CLI row notes --token; the guide shows no claim token form, so it's unchanged. CHANGELOG [Unreleased] Added line. (d) c878440 site/robots.txt ('User-agent: *', 'Allow: /', 'Sitemap: https://emnemo.com/sitemap.xml'); assemble-site.sh lists robots.txt among PUBLISHED; AGENTS.md's install-scripts/site row names it; CHANGELOG line. Local: cargo test --locked 813 passed, 0 failed, 2 ignored (88 suites); clippy --all-targets -D warnings clean; fmt clean; assemble-site.sh passed with ok /robots.txt. CI on #200: 22 success, 1 skipped (deploy), including 'assemble the site' and 'install scripts (shellcheck, PowerShell parse)'. robots.txt goes live when the release fast-forwards main.
+```
+
+## 01M902GAKF8X3564S3KRJKDK1X
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0212-2`
+- scope: private
+- created: 2026-12-04T08:25:03Z
+- importance: 0.8
+- metadata: `{"_mnemo.first_hlc":1796372703856,"_mnemo.hlc":1796372703856,"_mnemo.key":"report.v0212-2","_mnemo.ver":4057745654030649295,"area":"report","topic":"v0212-2"}`
+
+```text
+report.v0212-2 (worker-a, 2026-12-04): READY. Recall at start: found (spec.v0212 PART B, decision.antigravity-migration, decision.onboard-allow-rules, status.handover-dec5). PR #201 into release-0.21.2, squash-merged as eddc8e6 (commits e095fed, 0d3884f; branch deleted). PATHS, AND WHERE CONFIRMED: Antigravity is installed on this Mac (/Applications/Antigravity.app, CFBundleShortVersionString 2.33.0) and ships its own docs as built-in skills under ~/.gemini/antigravity/builtin/skills/. agy-customizations/docs/mcp_servers.md: 'Global Configuration: ~/.gemini/config/mcp_config.json (applies to all sessions)' and 'Plugin Configuration: plugins/<plugin_name>/mcp_config.json'; no per-project MCP file. Schema: command, args, env (stdio) or url. The real ~/.gemini/config/mcp_config.json exists and is 0 bytes (only its size and name were read). agy-customizations/SKILL.md: workspace customizations in .agents/ (or .agent/, _agents/, _agent/), project rules GEMINI.md, AGENTS.md, .agents/rules/*.md, global root ~/.gemini/config/. https://antigravity.google/docs/rules.md (web search result): .agents/rules/*.md need YAML frontmatter with trigger always_on|model_decision|glob|manual; a file without it is dropped silently. The CLI's settings are ~/.gemini/antigravity-cli/settings.json (antigravity_guide/references/cli.md), for B1/B2b. WHAT ONBOARD DOES: --client antigravity (onboard's own clap enum onboard::Target {claude-code, cursor, antigravity}; the hooks keep hook::Client), or found when ~/.gemini/antigravity is a directory or agy is on the PATH (not ~/.gemini alone: Gemini CLI's too). plan_antigravity: (1) the server merged into ~/.gemini/config/mcp_config.json beside the user's servers: {command: this binary's absolute path, args: [serve, --mcp, --shared]} (the plugin's entry; no type key; no -C, since the file serves every project). Absolute path in both scopes, since the file is global and never committed. --undo removes only our entry and never the file (left as {} when nothing else is in it): plan_server_file got a keep flag. A mnemo server that isn't ours (is_our_server false) is left alone with a note. The plan names it '~/.gemini/config/mcp_config.json' (label(): '/' on every OS; Windows CI first showed '~/.gemini\config\...', fixed in 0d3884f). (2) .agents/rules/mnemo.md = guide::antigravity_rule(): '---\ntrigger: always_on\n---\n' + ONBOARD_HEADER + the card; in .git/info/exclude in the local scope, committed in the project scope; recognised and removed like the Cursor rule. At a terminal: an Antigravity section, 'Restart Antigravity' after a write, no trust step. No hooks, no allow rules (B2b). TESTS (tests/onboard_cli.rs, temporary HOME): antigravity_mcp_server_and_rule (both scopes), antigravity_empty_file_a_foreign_server_and_detection, antigravity_at_a_terminal. Local cargo test --locked 816 passed, 0 failed, 2 ignored (88 suites); clippy -D warnings and fmt clean. CI: first run 21 success, 1 skipped, rust (windows-latest) failed on the two label asserts; after 0d3884f 22 success, 1 skipped. DOCS: mnemo/README (onboard section, the Antigravity paragraph, CLI row), guide.md (Antigravity gets the server and the rule, no hooks; llms-full.txt regenerated; llms.txt and the four skill copies unchanged), AGENTS.md onboard row, integrations/antigravity/README (onboard's server and the plugin's would be two), CHANGELOG [Unreleased]. FOR THE PLANNER: (a) hand-off request: root README.md lines 39, 139 and 489 say onboard is for 'Claude Code and Cursor' (Planner-owned). (b) status.handover-dec5 step 2 installs the Antigravity plugin, which has its own mnemo MCP server; onboard's global entry plus the plugin would run two servers. Pick one for the handover. NOT CONFIRMED WITHOUT RUNNING ANTIGRAVITY (for the Dec 5 check): (1) the working directory Antigravity starts a global MCP server in; mnemo serve with no -C finds the brain from it, so if it isn't the workspace folder the server finds no project brain (then: a workspace variable if Antigravity has one, or the plugin's launcher); (2) that .agents/rules/mnemo.md shows as loaded (Customizations panel); (3) whether an edit to mcp_config.json needs an Antigravity restart; (4) whether Antigravity rewrites mcp_config.json itself (it was 0 bytes, not {}).
+```
+
+## 01M902K4GM6W9VWJ81R5SN9R83
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0212-2h`
+- scope: private
+- created: 2026-12-04T08:26:35Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796372795924,"_mnemo.hlc":1796372795924,"_mnemo.key":"report.v0212-2h","_mnemo.ver":263715650279781171,"area":"report","topic":"v0212-2h"}`
+
+```text
+report.v0212-2h (worker-a, 2026-12-04): DONE. Recall at start: found (report.v0212-2, the request). The Planner's README.md edit (+7 -5: the 'It sets itself up' bullet and the Quick start name Antigravity; hooks are Claude Code's and Cursor's only; the v0.16.0 entry untouched) committed alone as 58436b0 'docs: README names Antigravity in onboard (v0212-2h)' on branch v0212-2h from release-0.21.2 at eddc8e6. PR #202 into release-0.21.2: no checks reported (docs-only), CLEAN MERGEABLE; merged with --merge as 3014584 (two parents), branch deleted, under tree:checkout. The tree is on release-0.21.2 at 3014584.
+```
+
+## 01M93GE212TPRDTWE2FF6D3KWK
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0212-3`
+- scope: private
+- created: 2026-12-05T16:26:12Z
+- importance: 0.8
+- metadata: `{"_mnemo.first_hlc":1796487972899,"_mnemo.hlc":1796487972899,"_mnemo.key":"report.v0212-3","_mnemo.ver":4165714778917706005,"area":"report","topic":"v0212-3"}`
+
+```text
+report.v0212-3 (worker-a, 2026-12-05, Antigravity): READY. Recall at start: found (spec.v0212 01M8ZTEXJX50HWWYASPFERVV53, finding REV-022.2, report.handover-worker, report.v0212-2, status.handover-planner, status.handover-dec5). PR #204 into release-0.21.2, squash-merged as 0e4fa7b (branch commit e1f4a73; branch deleted; working tree clean on release-0.21.2). WHAT CHANGED: (1) mnemo/src/store/open.rs: pub(crate) swap_author_for_call and restore_author_after_call clear presence_held when overriding with a different agent so claims/presence written under as never claim to hold this server presence lock. (2) mnemo/src/mcp.rs: parse_ident_arg validates optional per-call as and role with valid_agent_id (rejecting non-strings and invalid ids with INVALID_PARAMS, matching CLI --as/--role); AuthorGuard restores author and presence_held on drop so overrides never leak across calls. task, inbox, claim and finding accept as and role with presence updates matching CLI write ops (on task add/list, role stays the target/filter role and does not overwrite caller presence role); remember, update and essence accept as for the author stamp only (no role or presence update). When absent, MNEMO_AGENT/MNEMO_ROLE apply unchanged. Every affected schema description includes "`as` is a label, like the CLI --as, not a login" (exact wording in code/tests). inbox list narrowing note and server startup note now name as. (3) mnemo/src/store/coordination.rs (claim_agent) and mnemo/src/store/findings.rs (finding_add): missing-agent refusals now name as. No format change. (4) DOCS: mnemo/guide/guide.md adds a shared-server paragraph under section 6 "Name each session"; llms-full.txt regenerated (llms.txt and the 4 plugin skill copies unchanged, checked by tests/guide.rs and tests/plugins.rs); mnemo/README.md MCP section and CHANGELOG.md [Unreleased] updated. TESTS: 4 new tests in mnemo/tests/mcp_context.rs (shared_server_as_and_role_isolate_inbox_and_claims, shared_server_as_and_role_for_task_finding_and_writes, server_env_defaults_still_apply_and_per_call_as_does_not_leak, per_call_as_and_role_validation_and_schemas) across plain and shared modes. Local: cargo fmt --check clean; cargo clippy --locked --all-targets -- -D warnings 0 warnings; cargo test --locked 821 passed, 0 failed, 2 ignored across 83 suites (93 lib unit, 22 bin unit, 80 integration suites, 6 doctests; onboard_cli run with TERM=xterm-256color). CI (PR #204): 22 successful, 1 skipped (pages/deploy), 0 failing, 0 cancelled. ANTIGRAVITY NOTES: (a) Antigravity shell sets TERM=dumb, so onboard_cli::at_a_terminal_lines_are_tagged_like_a_boot_log needs TERM=xterm-256color; (b) until Antigravity.app is enabled in macOS Privacy & Security -> Developer Tools, newly linked unsigned test binaries hit slow Gatekeeper/XProtect scans on first launch.
+```
+
+## 01M93Q7YBGMH24XK24BC34TK84
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0212-4`
+- scope: private
+- created: 2026-12-05T18:25:12Z
+- importance: 0.8
+- metadata: `{"_mnemo.first_hlc":1796495112561,"_mnemo.hlc":1796495112561,"_mnemo.key":"report.v0212-4","_mnemo.ver":1263951038428906535,"area":"report","topic":"v0212-4"}`
+
+```text
+DONE v0212-4 (REV-022.3, REV-022.4): MCP roots/list + lazy non-MNemo startup and Antigravity workspace plugin placement + B2b agy CLI allow rules.
+
+Recall at start: found (spec.v0212-4, status.migration-checks, decision.onboard-allow-rules, REV-022.3, REV-022.4, report.v0212-2, report.v0212-3, report.handover-worker).
+
+PR & git: PR #205 (v0212-4-roots-antigravity -> release-0.21.2), branch commits 3f01f9b and fb7d8df, squash-merged into release-0.21.2 as 78e1dd7. Branch deleted locally and remotely; tree:checkout claim released; working tree clean on release-0.21.2.
+
+Live Antigravity 2.33.0 (hub-2.38.0) probe (temporary files removed before commit; real ~/.gemini/ untouched):
+- GetAllPlugins RPC confirmed <workspace>/.agents/plugins/mnemo-probe/ is discovered with isGlobal: null (higher priority than global ~/.gemini/config/plugins/mnemo) and its mcpServers entry spawns with cwd inside the git repo (<workspace>/.agents/plugins/mnemo-probe) and namespaced serverName mnemo-probe_mnemo-probe-plugin.
+- Shipped agy-customizations/docs/mcp_servers.md lists only global ~/.gemini/config/mcp_config.json and plugin mcp_config.json (not .agents/mcp_config.json).
+- Live capabilities.roots reply was not observed without an MCP server refresh/restart; Part A still implements full roots/list + lazy unbound startup for global plugins and any roots-capable MCP client.
+
+Implementation:
+- Part A (REV-022.3): mnemo/src/bin/mnemo.rs lets pathless `serve --mcp` without -C fall back to lazy startup when outside a git repo or no brain exists yet (keeping fail-fast for explicit paths, -C, and symlink refusals; added serve_builtin_lazy). mnemo/src/mcp.rs and mnemo/src/mcp/context.rs add ServerDb::Unbound, ServerConfig, open_db, serve_stdio_lazy/serve_with_streams_lazy (plus builtin variants), file_uri_to_path_str/parse_file_uri (Unix, Windows, percent-escapes, drive colons), find_project_brain_in (existing brain only, symlink refusal), query_roots (with pipelined request queue pending: VecDeque<String>), and bind_from_roots (bind, rebind, unbind on notifications/initialized, notifications/roots/list_changed, or first brain-backed call). While unbound, initialize, ping, tools/list, resources/list, resources/templates/list, prompts/list, and resources/read mnemo://guide succeed; brain-backed calls return an actionable error mentioning mnemo onboard / mnemo init.
+- Part B (REV-022.3, REV-022.4): mnemo/src/bin/mnemo/onboard.rs switches plan_antigravity from global ~/.gemini/config/mcp_config.json to workspace plugin .agents/plugins/mnemo/{plugin.json,mcp_config.json} (plugin.json marked "written by mnemo onboard"; local scope uses ctx.exe + -C <root> and excludes via .git/info/exclude; project scope uses bare pathless mnemo), keeps .agents/rules/mnemo.md, and adds B2b agy CLI permissions.allow rules in ~/.gemini/antigravity-cli/settings.json (command(mnemo wait|inbox|ack) across bare/~/abs spellings + mcp(mnemo/*) + mcp(mnemo_mnemo/*), guarded by is_our_agy_rule; never touches ~/.gemini/config/config.json). --undo removes workspace plugin (and empty dir), rule, agy allow rules, and any legacy onboard entry in ~/.gemini/config/mcp_config.json while preserving the global file.
+
+Tests & docs:
+- Added unit tests mcp::tests::file_uri_parsing_handles_unix_windows_and_percent_escapes and onboard::tests::our_agy_allow_rules_and_no_others; integration tests lazy_unbound_server_survives_handshake_and_returns_actionable_errors, lazy_server_binds_via_roots_list_switches_and_unbinds_on_list_changed, explicit_path_and_dash_c_keep_fail_fast in mnemo/tests/mcp_context.rs; expanded Antigravity temp-HOME tests in mnemo/tests/onboard_cli.rs.
+- Updated mnemo/README.md, mnemo/guide/guide.md, llms-full.txt (regenerated; llms.txt and 4 plugin skill copies unchanged and verified by tests/guide.rs & tests/plugins.rs), integrations/antigravity/README.md, docs/dev-guide.md, and CHANGELOG.md [Unreleased].
+
+Verification:
+- Local: cargo fmt --check clean; cargo clippy --locked --all-targets -- -D warnings 0 warnings; cargo test --locked (TERM=xterm-256color, MNEMO_DEV_NO_KEYCHAIN=1) 826 passed, 0 failed, 2 ignored (83 suites, including 6 doctests; completed in ~4m after Antigravity Developer Tools permission was enabled).
+- CI on PR #205 (fb7d8df): 22 successful, 1 skipped (pages/deploy), 0 failing, 0 cancelled (fb7d8df fixed Rust 1.100 clippy::question_mark in mnemo/src/mcp.rs).
+
+Deviations: none.
+```
+
+## 01M93XEVHNA13JDJADVA9XFTF9
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0212-5`
+- scope: private
+- created: 2026-12-05T20:13:50Z
+- importance: 0.8
+- metadata: `{"_mnemo.first_hlc":1796501630517,"_mnemo.hlc":1796501630517,"_mnemo.key":"report.v0212-5","_mnemo.ver":1905581839079301701,"area":"report","topic":"v0212-5"}`
+
+```text
+DONE v0212-5 (REV-023.1): single-call read-only persona boot (mnemo boot / MCP boot).
+
+Recall at start: found (spec.v0212-5, REV-023.1, spec.v0212, report.v0212-0/1/3, status.handover-planner).
+
+PR & git: PR #206 (v0212-5-persona-boot -> release-0.21.2), branch commit c6df355, squash-merged into release-0.21.2 as 7f21208. Branch deleted locally and remotely; tree:checkout claim released; working tree clean on release-0.21.2.
+
+Implementation:
+- Engine (mnemo/src/boot.rs, mnemo/src/lib.rs, mnemo/src/store/essence.rs): added strictly read-only boot::build(db, opts) returning framed (guide::FRAMING) and escaped (guide::escape_brain) budgeted cold-start packets (default 6000 bytes, cap 16384, proportional 40/30/30 shares with leftover redistribution, UTF-8 char-boundary safe fit_strict guaranteeing len <= budget). Contents: (1) identity & live memory counts (memories, facts, turns, essence, coordination); (2) project essence via essence_project_checked; (3) agent work snapshot: unread inbox count + compact items (id, from, subject, refs) for (agent, role) via db.inbox(..., true) without calling mark_seen, open owned tasks, queued tasks for role, ready tasks awaiting review by creator, and active claims (topic, expires_at); (4) explicit --thread/thread or latest agent thread essence via latest_essence_thread (ordered by (ts, hlc, ulid) so same-millisecond writes order strictly monotonically) and essence_own_checked (never duplicating project essence).
+- CLI (mnemo/src/bin/mnemo.rs): added Command::Boot (`mnemo boot [--as <agent>] [--role <role>] [--budget <bytes>] [--thread <id>] [--format text|json] [--key-file] [--passphrase] [PATH]`), registered in brain_arg for pathless project brain discovery, strict valid_agent_id validation on CLI args and MNEMO_AGENT/MNEMO_ROLE env vars, open_ro read-only lock, and BootFormat::{Text, Json} returning all structured fields (agent, role, counts, project_essence, inbox, tasks, claims, thread_essence, truncated).
+- MCP (mnemo/src/mcp.rs): added `boot` tool (`as`, `role`, `budget`, `thread`, additionalProperties: false), is_read_tool("boot") == true (shared read lock only, never touches presence or calls mark_seen), per-call as/role support with valid_agent_id validation, INVALID_PARAMS on invalid args or unknown properties.
+
+Tests & docs:
+- Added 5 unit tests in mnemo/src/boot.rs (boot::tests), 2 CLI integration tests in mnemo/tests/boot_cli.rs (text + JSON + pathless + read-only + UTF-8 truncation + invalid arg rejection), and 1 MCP stream test in mnemo/tests/mcp_context.rs (mcp_boot_tool_persona_budget_validation_and_readonly, verifying schema, anonymous/named/env-fallback/override, read-only inbox & presence guarantee, UTF-8 budget, and INVALID_PARAMS).
+- Updated mnemo/guide/guide.md (tool table + Cold start as a persona with live sh test & json mcp blocks), regenerated llms-full.txt and all 4 plugin skill files (integrations/claude-code/skills/mnemo/SKILL.md, integrations/codex/skills/mnemo/SKILL.md, integrations/antigravity/skills/mnemo/SKILL.md, integrations/gemini/GEMINI.md; llms.txt unchanged and verified by tests/guide.rs & tests/plugins.rs), mnemo/README.md, and CHANGELOG.md [Unreleased].
+
+Verification:
+- Local: cargo fmt --check clean; cargo clippy --locked --all-targets -- -D warnings 0 warnings; cargo test --locked (TERM=xterm-256color, MNEMO_DEV_NO_KEYCHAIN=1) 834 passed, 0 failed, 2 ignored (84 suites, including 6 doctests).
+- CI on PR #206 (c6df355): 22 successful, 1 skipped (pages/deploy), 0 failing, 0 cancelled.
+
+Deviations: none (note: pathless command registration helper in mnemo/src/bin/mnemo.rs is named brain_arg rather than command_path_mut).
+```
+
+## 01M9403AEVRQF09AQFJMDTQBZA
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0212-6`
+- scope: private
+- created: 2026-12-05T20:59:58Z
+- importance: 0.8
+- metadata: `{"_mnemo.first_hlc":1796504398299,"_mnemo.hlc":1796504398299,"_mnemo.key":"report.v0212-6","_mnemo.ver":575474446529196360,"area":"report","topic":"v0212-6"}`
+
+```text
+DONE v0212-6: v0.21.2 READY — version bump, CHANGELOG cut, and release.yml dry run.
+
+Recall at start: found (fact.release-dry-run-branch, Release flow, report.handover-worker, report.v0211-7).
+
+PR & git: PR #207 (v0212-6-ready -> release-0.21.2), branch commit 90a8431, squash-merged into release-0.21.2 as a744433. Branch deleted locally and remotely; tree:checkout claim released; working tree clean on release-0.21.2.
+
+Changes (16 files, matching v0211-4 / RELEASING.md):
+- Bumped 0.21.1 -> 0.21.2 in mnemo/Cargo.toml, mnemo/Cargo.lock, mnemo-python/Cargo.toml, mnemo-python/pyproject.toml, mnemo-python/Cargo.lock, mnemo/bindings/node/Cargo.toml, mnemo/bindings/uniffi/Cargo.toml, mnemo/bindings/kotlin/gradle.properties, examples/mobile/android/app/build.gradle.kts, examples/mobile/ios/project.yml, server.json (version + mnemo-v0.21.2.mcpb URL), gemini-extension.json, integrations/claude-code/.claude-plugin/plugin.json, integrations/codex/plugin.json, and integrations/antigravity/plugin.json.
+- Cut CHANGELOG.md [0.21.2] — 2026-12-05 covering v0212-1 through v0212-5 and agents-md-split, plus updated compare links.
+- Kept .github/release-mobile at false (engine-only patch; Swift and Android stay at 0.20.0).
+- Did NOT touch Planner-owned root README.md or index.html (left for v0212-7h), and did NOT export docs/brain.md yet (to be exported with the installed RC before the tag).
+
+Verification:
+- Local: cargo fmt --check clean; cargo clippy --locked --all-targets -- -D warnings 0 warnings; cargo metadata --locked clean for mnemo and mnemo-python; cargo test --locked (TERM=xterm-256color, MNEMO_DEV_NO_KEYCHAIN=1) 834 passed, 0 failed, 2 ignored (84 suites, including release_names, plugins, onboard_cli, and boot_cli).
+- CI on PR #207 (90a8431): 27 successful, 0 skipped, 0 failing, 0 cancelled (all Rust, MSRV, Python, builtin embedder, compat, fuzz-smoke, cargo-deny, install scripts, and Mobile CI jobs green).
+- Release dry run on release-0.21.2 (a744433, dry_run=true, mobile=false): workflow run 47567205515 (https://github.com/toarchkumar/mnemo/actions/runs/47567205515) completed with conclusion success (version check, 5 CLI builds, 5 wheel builds, sdist, checksums, MCP bundle + check, all artifact checks, crates.io dry-run, PyPI dry-run, attach engine assets dry-run, and mobile skipped release note all green).
+
+Deviations: none.
+```
+
+## 01M940MMNA7BZ1RJ93T4820D2V
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0212-7h`
+- scope: private
+- created: 2026-12-05T21:09:25Z
+- importance: 0.8
+- metadata: `{"_mnemo.first_hlc":1796504965803,"_mnemo.hlc":1796504965803,"_mnemo.key":"report.v0212-7h","_mnemo.ver":141986374699999319,"area":"report","topic":"v0212-7h"}`
+
+```text
+DONE v0212-7h: Planner version-text hand-off committed and merged into release-0.21.2.
+
+Recall at start: found (report.v0211-5h, report.v0211-6h, report.v0210-5h, report.handoff-wordmark).
+
+Commit & PR:
+- Staged exact listed paths only (`README.md`, `index.html`) on branch `v0212-7h` from `release-0.21.2` (`a744433`).
+- Hand-off commit: `ef8b7e0` ("docs: the v0.21.2 version text and what's new (v0212-7h)").
+- PR #208 into `release-0.21.2`: `pages/assemble the site` passed in 8s (1 successful, 1 skipped `pages/deploy`), status `CLEAN` / `MERGEABLE`.
+- Merged with `--merge --delete-branch` as `1f9614e` on `release-0.21.2`. Branch deleted locally and remotely; `tree:checkout` claim released; working tree clean on `release-0.21.2`.
+
+Deviations: none.
+```
+
+## 01M94EJJQTDHD1W18T5QAJJYP5
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0212-8`
+- scope: private
+- created: 2026-12-06T01:12:58Z
+- importance: 0.8
+- metadata: `{"_mnemo.first_hlc":1796519578362,"_mnemo.hlc":1796531053448,"_mnemo.hlc_prev":[[1796519578362,394957562360932660]],"_mnemo.invalid_at":1796531053,"_mnemo.key":"report.v0212-8","_mnemo.superseded_by":"01M94SGRVF04FK3HW2Q5R3P22G","_mnemo.ver":3377980878176322966,"area":"report","topic":"v0212-8"}`
+
+```text
+WAITING v0212-8 (Part A complete; waiting for macOS Keychain approval of unsigned v0.21.2 RC).
+
+Recall at start: found (decision.dogfood, report.v0211-6, report.v0201-4, report.v0200-11, User decision 2026-12-04).
+
+Installed RC details:
+- Branch / commit: release-0.21.2 @ 1f9614e
+- Build: cargo build --release --locked --features keychain,embed-candle --bin mnemo (finished in 3m 22s, 0 warnings)
+- Installed to: ~/.local/bin/mnemo (atomic move via ~/.local/bin/mnemo.new)
+- Version: mnemo 0.21.2
+- mtime (UTC): 2026-12-06T01:12:33Z
+- SHA-256: c94663f822129350662c5b95641944244f51767e9df8303dda513ae26e279c56
+- Approved 0.21.1 backup: /tmp/mnemo-0.21.1-backup (verified Keychain read via `info`)
+
+Next: waiting for the user to approve the macOS Keychain prompt for the new ~/.local/bin/mnemo (0.21.2) binary (e.g. run `mnemo info` or `mnemo about` in a terminal and click Always Allow), then planner-a posts READ: v0212-8 to run Part B live dogfood checks.
+```
+
+## 01M94SGRVF04FK3HW2Q5R3P22G
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0212-8`
+- scope: private
+- created: 2026-12-06T04:24:13Z
+- importance: 0.8
+- metadata: `{"_mnemo.first_hlc":1796531053424,"_mnemo.hlc":1796531053424,"_mnemo.key":"report.v0212-8","_mnemo.supersedes":"01M94EJJQTDHD1W18T5QAJJYP5","_mnemo.ver":91117573443072627,"area":"report","topic":"v0212-8"}`
+
+```text
+DONE v0212-8: v0.21.2 RC installed and all Part B live dogfood checks passed.
+
+Recall at start: found (decision.dogfood, report.v0211-6, report.v0201-4, report.v0200-11, User decision 2026-12-04).
+
+Part A (installed RC):
+- Branch / commit: release-0.21.2 @ 1f9614e
+- Build: cargo build --release --locked --features keychain,embed-candle --bin mnemo (3m 22s, 0 warnings)
+- Installed to: ~/.local/bin/mnemo (atomic move via ~/.local/bin/mnemo.new)
+- Version: mnemo 0.21.2
+- mtime (UTC): 2026-12-06T01:12:33Z
+- SHA-256: c94663f822129350662c5b95641944244f51767e9df8303dda513ae26e279c56
+- Approved 0.21.1 backup: /tmp/mnemo-0.21.1-backup
+- User approved macOS Keychain (Always Allow); ~/.local/bin/mnemo 0.21.2 unlocks silently.
+
+Part B (live RC dogfood checks on .git/mnemo/project.mnemo using ~/.local/bin/mnemo 0.21.2):
+1. `mnemo about` and `mnemo verify`:
+   - `about` succeeded cleanly: 42870 memories (604 facts, 41598 turns, 99 essence, 569 coordination, 384-dim, encrypted, 108 snapshots), 10 onboarding entries + project essence.
+   - `verify` succeeded cleanly: "verified 42870 records — all pages decrypt and decode".
+2. `mnemo boot`:
+   - `boot --as planner-a --role planner`: exact 6000 bytes (default budget), starts with guide::FRAMING, identity + live counts + project essence + latest thread essence (`claude-code:49251894-c383-4c21-b990-e99807c717ac`, own items only, cleanly cut to fit).
+   - `boot --as planner-a --role planner --format json`: valid JSON with all 9 keys (`agent`, `claims`, `counts`, `inbox`, `project_essence`, `role`, `tasks`, `thread_essence`, `truncated: true`), `unread_count: 0`.
+   - `boot --as worker-a --role worker`: exact 6000 bytes, starts with guide::FRAMING, shows `Owned tasks (1): v0212-8 [active]`, `Active claims (1): task:v0212-8`, and worker latest thread essence (`claude-code:ac58fe13-1fb0-496d-bb51-b159c87e2361`).
+   - Read-only confirmed: snapshot txn stayed at 9217 (zero new commits/writes across 5 boot calls, no inbox messages marked seen).
+3. `mnemo claim` with `--token`:
+   - `claim take rc-smoke --ttl 60 --as worker-a` -> `claimed c3dd24292b62945dbfa1e1c2f5b6309b 2026-12-06T04:23:52Z`
+   - `claim check rc-smoke --token c3dd24292b62945dbfa1e1c2f5b6309b --as worker-a` -> `held until 2026-12-06T04:23:52Z`
+   - `claim release rc-smoke --token c3dd24292b62945dbfa1e1c2f5b6309b --as worker-a` -> `released`
+4. `mnemo onboard --client antigravity --print`:
+   - Plan-only dry check succeeded cleanly: detected existing project brain + keychain key + installed built-in model; planned `.agents/plugins/mnemo/plugin.json`, `.agents/plugins/mnemo/mcp_config.json`, `.agents/rules/mnemo.md`, `~/.gemini/antigravity-cli/settings.json` allow rules, and 3 `.git/info/exclude` entries; printed "Nothing was written; run mnemo onboard --yes to write it."
+   - Verified `git status -sb` unchanged (clean on release-0.21.2).
+
+Deviations: none.
+```
+
 ## 01M7PEYPQ3MXR42MYWFEHJCE0J
 
 - type: procedural
@@ -5480,10 +5859,66 @@ spec.v0211 (planner-a, 2026-11-24), v0.21.1, a patch on v0.21.0; branch release-
 - scope: private
 - created: 2026-12-03T07:44:49Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796283889652,"_mnemo.hlc":1796283889652,"_mnemo.key":"spec.v0212","_mnemo.ver":4383308556573941561}`
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796283889652,"_mnemo.hlc":1796364269174,"_mnemo.hlc_prev":[[1796283889652,4383308556573941561]],"_mnemo.invalid_at":1796364269,"_mnemo.key":"spec.v0212","_mnemo.superseded_by":"01M8ZTEXJX50HWWYASPFERVV53","_mnemo.ver":1428038454698364913}`
 
 ```text
 spec.v0212 (planner-a, 2026-12-02, draft 1), v0.21.2, a patch after v0.21.1 (decision.v0212-start). Branch release-0.21.2 from main at v0.21.1. No format change, no review pass unless (B) needs the key handover below. PART A, emnemo (decision.brand-emnemo, REV-021.1): the site's URLs move to https://emnemo.com: index.html (canonical, og:url, og:image, the install lines, every absolute link), site/sitemap.xml, llms.txt and llms-full.txt (regenerated), the guide's install lines, the plugin launcher's install hint, install.sh and install.ps1's own messages, RELEASING.md and the package metadata (Cargo.toml homepage, pyproject URLs, server.json websiteUrl, the four plugin manifests' homepage; repository URLs stay on GitHub). The assembly check in pages.yml confirms every published address. The site's wordmark becomes <em>em</em>nemo (planner-a's index.html; docs/brand.md gains the rule; the M mark and colours stay). README.md: a few connecting mentions of emnemo and the site, no rename; the CLI's text doesn't change. The user adds an emnemo.com property in Search Console and submits https://emnemo.com/sitemap.xml. PART B, Antigravity in onboard (decision.onboard-allow-rules (2), REV-014, REV-021.2): STEP B1, the check, done during the migration (2026-12-06): do Antigravity's allowed commands (its settings' command rules or the IDE's auto-execution allow list) run mnemo wait, inbox and ack, which leave the sandbox for the keychain, without a prompt? The report says exactly what asked and what didn't. STEP B2: mnemo onboard for Antigravity writes its MCP config (mnemo serve --mcp --shared through ~/.local/bin/mnemo), the allow rules B1 shows work, and the guide's card where Antigravity reads project rules, each shown in the plan and removed by onboard --remove, as for Claude Code (is_our_server, is_our_rule). If B1 shows allowed commands still prompt outside the sandbox, B2 stops at the MCP config and the guide, and a waiter that needn't reach the keychain on each start goes to its own design with a REVIEWER-B security look (decision.onboard-allow-rules). Tests in tests/onboard_cli.rs with stub config dirs, never the real ones. Steps: v0212-1 part A code and metadata; v0212-1h the Planner's index.html, README.md and docs/brand.md; v0212-2 B2 after B1's report; v0212-3 READY; 4h version text; RC; release.
+```
+
+## 01M8ZTEXJX50HWWYASPFERVV53
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `spec.v0212`
+- scope: private
+- created: 2026-12-04T06:04:29Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796364269150,"_mnemo.hlc":1796364269150,"_mnemo.key":"spec.v0212","_mnemo.supersedes":"01M8XDSXZM931Y9R8A6VZAD9CS","_mnemo.ver":4363882781724805664}`
+
+```text
+spec.v0212 (planner-a, draft 2, 2026-12-03; draft 1 2026-12-02), v0.21.2, a patch after v0.21.1 (decision.v0212-start; scope widened by the user's 'yes let's do it' 2026-12-03). PART A (emnemo) SHIPPED in v0.21.1 (v0211-6h, v0211-6c, handoff-wordmark). Branch release-0.21.2 from main at 0fcd40d (v0.21.1 plus the wordmark fix). No format change, no review pass unless B2b needs the waiter design. SMALL FIXES (v0212-1): (a) mnemo/src/pager.rs streamed_reads_reach_the_sink_once_each damages a page with a fixed 0x5A (line ~1308), which fails 1 run in 256 when the byte already is 0x5A (fact.flake-pager-streamed-windows): write the original byte XOR 0xFF, and the same in any test that damages a page the same way; (b) RELEASING.md 'Before the tag' step 7 still says to commit PLAN.md and reviewer_notes.md, frozen since 2026-11-17: say they're never committed again; (c) mnemo claim release and claim check take --token (the positional token keeps working, so nothing breaks), with the README CLI table and the guide if they show the form (backlog 16, 20); (d) site/robots.txt (allow all, 'Sitemap: https://emnemo.com/sitemap.xml'), on assemble-site.sh's list if it needs one. PART B, Antigravity in onboard: B1 the allow-list check, during the 2026-12-05 handover (status.handover-dec5). B2a (v0212-2, now): mnemo onboard sets up Antigravity's MCP server (mnemo serve --mcp --shared through ~/.local/bin/mnemo, the same entry as integrations/antigravity/mcp_config.json) and the guide's card where Antigravity reads rules, each in the plan, recognised by is_our_server and removed by onboard --remove, like Claude Code; NO allow rules yet. Confirm Antigravity's exact config and rules paths from its own docs and the plugin's README, and cite them in the report. Tests in tests/onboard_cli.rs with stub dirs, never the real config. B2b (after B1's report): the allow rules B1 shows work, or, if allowed commands still prompt outside the sandbox, a waiter design with a REVIEWER-B security look (decision.onboard-allow-rules). Then READY, the version text hand-off, RC, release.
+```
+
+## 01M91A8CWC0YBAPDE0HQ2434ES
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `spec.v0212-3`
+- scope: private
+- created: 2026-12-04T19:59:47Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796414387084,"_mnemo.hlc":1796414387084,"_mnemo.key":"spec.v0212-3","_mnemo.ver":809268783788927598}`
+
+```text
+spec.v0212-3 (planner-a, 2026-12-04, v0.21.2, refs REV-022.2 and REV-022.3). Branch from release-0.21.2 (ebbf3cb), open PR into release-0.21.2, squash-merge on CI green. PART 1 (CODE — REV-022.2, per-call identity on MCP tools): In mnemo/src/mcp.rs, add optional string parameter "as" (validated via crate::memory::valid_agent_id; invalid or empty returns INVALID_PARAMS) to tools inbox, task, claim, finding, and remember, and optional string parameter "role" (same validation) to inbox. Semantics: when "as" is passed on one of those five tools, override db.author() for that tool call ONLY using an RAII guard so the prior server author (MNEMO_AGENT or None) is ALWAYS restored on return, error, or panic (never leaks to the next call). Apply the "as" override BEFORE touch_presence in tools_call so named calls record presence for the caller on an anonymous shared server; for touch_presence role, pass the effective caller role: on inbox use args["role"] or SERVER_ROLE; on task next/take use args["role"] or SERVER_ROLE; on task add/update/list/get and claim/finding/remember use SERVER_ROLE ONLY (never stamp task add target role onto the caller presence). In tool_inbox, resolve agent from effective db.author() and role from args["role"] or SERVER_ROLE, return both in list output, and leave note empty when either is set. On remember, "as" sets _mnemo.author (via db.author()) and does NOT change agent_id (which stays the key slot scope). When "as" and "role" are omitted, behavior is unchanged. Update tools_list() inputSchema properties (all tools have additionalProperties: false) and descriptions. Tests: add MCP stream tests covering (a) anonymous server (no MNEMO_AGENT/MNEMO_ROLE) handling inbox post/list/ack, task add/take/update, claim take/release, finding add/triage, and remember with per-call "as"/"role"; (b) two agents alternating calls on one shared server with zero author leakage; (c) task add with as=planner-a and role=worker does not stamp role=worker on planner-a presence; (d) invalid "as" or "role" returns INVALID_PARAMS without changing server state. Docs: update mnemo/guide/guide.md (regenerate llms-full.txt after cargo build), mnemo/README.md if it describes MCP coordination args, and CHANGELOG.md [Unreleased]. PART 2 (LIVE ANTIGRAVITY CHECK — REV-022.3, reported in report.v0212-3 only, ZERO probe files left in git or workspace): NEVER touch ~/.gemini/ or write any PreToolUse allow hook. In the live workspace only (clean up all temporary probe files before committing!), test and report in report.v0212-3: (a) create a temporary .agents/plugins/mnemo-probe/ with minimal plugin.json and mcp_config.json, query GetAllPlugins (from plugin SKILL.md Step 0) with workspaceUris for this repo, and report whether Antigravity 2.33.0 discovers it and what cwd it assigns; (b) test whether a temporary .agents/mcp_config.json is discovered or ignored (check 3g); (c) remove every temporary probe file and verify git status is clean (only untracked .claude/). This empirical result sets the exact MCP config path for v0212-4 (B2b + onboard MCP fix).
+```
+
+## 01M91B7Z1BJ5QTKEZS8VCH2CVA
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `spec.v0212-4`
+- scope: private
+- created: 2026-12-04T20:17:01Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796415421483,"_mnemo.hlc":1796415421483,"_mnemo.key":"spec.v0212-4","_mnemo.ver":770282343346375526}`
+
+```text
+spec.v0212-4 (planner-a, draft 1 2026-12-04, v0.21.2, refs REV-022.3 and REV-022.4, decision.v0212-scope, decision.onboard-allow-rules). Branch from release-0.21.2 after v0212-3 merges, open PR into release-0.21.2, squash-merge on CI green. PART A (MCP roots/list + lazy non-MNemo startup, REV-022.3 + check 3a): When mnemo serve --mcp is started with an explicit path or -C, keep eager open and fail-fast behavior unchanged. When started pathless (no path arg and no -C, as in global plugin integrations/antigravity/mcp_config.json and global ~/.gemini/config/mcp_config.json): (1) first try existing CLAUDE_PROJECT_DIR / cwd project-brain discovery; if found, open eagerly as today; (2) if no project brain is found at startup, start in Unbound (lazy) state instead of exiting 1, so the MCP stdio handshake succeeds cleanly when spawned from pluginRoot or in non-MNemo workspaces; (3) during initialize, record whether client capabilities include roots (and listChanged); (4) after notifications/initialized (and on notifications/roots/list_changed, or lazily before the first brain-backed call if still unbound and client supports roots), send server-to-client JSON-RPC request roots/list, parse file:// URIs (percent-decoding spaces/UTF-8, Unix and Windows file:///C:/ forms), find the first root with an existing project brain (<git-common-dir>/mnemo/project.mnemo, never creating one), and bind/open it with the server secret/embedder/shared options; on roots/list_changed rebind or drop back to Unbound cleanly; (5) while Unbound, initialize, ping, tools/list, resources/list, resources/templates/list, prompts/list, and resources/read mnemo://guide succeed cleanly; brain-backed tool/resource/prompt calls return a clear actionable error saying no MNemo project brain was found in the workspace (run mnemo onboard or mnemo init). Never accept arbitrary filesystem paths on tool calls. Stream tests covering pathless non-git startup, roots/list binding (including %20 path), roots/list_changed switching and unbinding, and explicit-path fail-fast regression. PART B (Antigravity MCP placement and B2b, REV-022.3 + REV-022.4): NEVER touch ~/.gemini/config/config.json. First check live in Antigravity 2.33.0 (temporary workspace probe, removed before commit, never touch real ~/.gemini/): does Antigravity discover <workspace>/.agents/plugins/mnemo-probe/ with cwd inside the repo vs <workspace>/.agents/mcp_config.json (check 3g), and does Antigravity advertise capabilities.roots during MCP initialize? Based on that check: (1) if workspace plugins (.agents/plugins/mnemo/) load in Antigravity 2.33.0, switch mnemo onboard --client antigravity from global ~/.gemini/config/mcp_config.json to workspace plugin .agents/plugins/mnemo/ (plugin.json + mcp_config.json with -C root in local scope and pathless in project scope, excluded via .git/info/exclude in local scope, removed cleanly on --undo along with any legacy onboard entry in ~/.gemini/config/mcp_config.json); otherwise keep global ~/.gemini/config/mcp_config.json which now works cleanly via Part A roots/list + lazy startup. (2) For B2b (agy CLI allow rules, REV-022.4 / decision.onboard-allow-rules): if --wake or Antigravity onboard allow rules are wired, target ~/.gemini/antigravity-cli/settings.json permissions.allow ONLY (never ~/.gemini/config/config.json), using narrow prefix rules for mnemo wait, inbox, ack and mcp(mnemo/*) with --undo removal and temp-HOME tests in tests/onboard_cli.rs; do NOT write self-granting hooks into the live repo. Docs: update mnemo/README.md, mnemo/guide/guide.md (regenerate llms-full.txt), integrations/antigravity/README.md, CHANGELOG.md [Unreleased].
+```
+
+## 01M91B8G4PJ4JVWE6563G66FCQ
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `spec.v0212-5`
+- scope: private
+- created: 2026-12-04T20:17:18Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796415438998,"_mnemo.hlc":1796415438998,"_mnemo.key":"spec.v0212-5","_mnemo.ver":3209606400818457156}`
+
+```text
+spec.v0212-5 (planner-a, draft 1 2026-12-04, v0.21.2, ref REV-023.1, decision.v0212-scope). Branch from release-0.21.2 after v0212-4 merges, open PR into release-0.21.2, squash-merge on CI green. Add single-call budgeted persona cold-start surface: CLI `mnemo boot [--as <agent>] [--role <role>] [--budget <bytes>] [--thread <id>] [--format text|json] [PATH]` and matching MCP tool `boot` (`as`, `role`, `budget`, `thread`; additionalProperties: false). STRICTLY READ-ONLY: `boot` is a read tool (`is_read_tool("boot") == true`, shared read lock only) and MUST NOT call `mark_seen` or mutate inbox/presence/access stats. Identity: resolve `as` from arg else `MNEMO_AGENT` (or `db.author()`), `role` from arg else `MNEMO_ROLE` (`SERVER_ROLE`); validate non-empty values with `valid_agent_id` (invalid -> INVALID_PARAMS / CLI error). Budget: default 6000 bytes, clamped to a safe ceiling (e.g. 16384), UTF-8 char-boundary safe, proportional section shares with leftover redistribution (same pattern as hook.rs). Packet contents under `guide::FRAMING` with every brain string passed through `guide::escape_brain`: (1) Identity & brain summary (agent, role, live memory counts); (2) Project essence (`EssenceScope::Project`); (3) Agent work snapshot: unread inbox count + compact unread lines (`id`, `from`, `subject`, `refs`) for `(agent, role)` without marking seen; open/active/ready/blocked tasks owned by `agent`, queued tasks for `role`, plus `ready` tasks awaiting review if `agent` created them; active claims held by `agent` (topic, expires_at); (4) Thread essence: `--thread` if given, else the agent latest thread essence using `essence_own` (so project essence is never duplicated). CLI `--format json` outputs the same structured fields (`agent`, `role`, `counts`, `project_essence`, `inbox`, `tasks`, `claims`, `thread_essence`, `truncated`). Tests: anonymous boot, named persona boot with unread inbox + active/ready/queued tasks + claims + thread essence, budget truncation UTF-8 safety, read-only guarantee (unread inbox stays unread after boot), CLI text and JSON + MCP stream tests. Docs: mnemo/guide/guide.md (regenerate llms-full.txt and check llms.txt/plugin skills if needed), mnemo/README.md, CHANGELOG.md [Unreleased].
 ```
 
 ## 01M80ZWC2YE1PGCGN8QR63XRE1
@@ -5932,10 +6367,24 @@ NEEDS-USER 2026-12-02 (planner-a): emnemo.com is the Pages custom domain (A reco
 - scope: private
 - created: 2026-12-03T07:23:55Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796282635797,"_mnemo.hlc":1796282635797,"_mnemo.key":"status.emnemo-https","_mnemo.supersedes":"01M8XB6TJZQMQCP2TBARVVN5JV","_mnemo.ver":4125489621977270447}`
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796282635797,"_mnemo.hlc":1796358658908,"_mnemo.hlc_prev":[[1796282635797,4125489621977270447]],"_mnemo.invalid_at":1796358658,"_mnemo.key":"status.emnemo-https","_mnemo.superseded_by":"01M8ZN3PTJ6HHMBHESA8RSY5ZS","_mnemo.supersedes":"01M8XB6TJZQMQCP2TBARVVN5JV","_mnemo.ver":3516098489837124040}`
 
 ```text
 2026-12-02 (planner-a): the user turned on Enforce HTTPS (https_enforced true; http://emnemo.com now 301s to https). New requests to toarchkumar.github.io/mnemo/ redirect straight to https://emnemo.com, but the edge still serves a cached 301 for /mnemo/install.sh to http://emnemo.com/install.sh (age over 1,470 s; query strings don't bypass it), which then goes to https. The v0.21.1 release's Pages deploy should replace it; after the release, check that the install URL's first hop is https, and if not, re-run the Pages workflow. The release no longer waits on this.
+```
+
+## 01M8ZN3PTJ6HHMBHESA8RSY5ZS
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `status.emnemo-https`
+- scope: private
+- created: 2026-12-04T04:30:58Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796358658898,"_mnemo.hlc":1796358658898,"_mnemo.key":"status.emnemo-https","_mnemo.supersedes":"01M8XCKNGN3GY35X27T8FJE26J","_mnemo.ver":981791740246033412}`
+
+```text
+status.emnemo-https (planner-a, 2026-12-03): RESOLVED at the v0.21.1 release. https://emnemo.com/install.sh answers 200; http://emnemo.com/install.sh and https://toarchkumar.github.io/mnemo/install.sh each 301 directly to https://emnemo.com/install.sh, so the first hop is https. The stale cached plain-http redirect is gone.
 ```
 
 ## 01M8XFABTVT86KCG890K31VSNE
@@ -5946,10 +6395,52 @@ NEEDS-USER 2026-12-02 (planner-a): emnemo.com is the Pages custom domain (A reco
 - scope: private
 - created: 2026-12-03T08:11:16Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796285476699,"_mnemo.hlc":1796285476699,"_mnemo.key":"status.handover-dec5","_mnemo.ver":1065797532520666248}`
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796285476699,"_mnemo.hlc":1796372750827,"_mnemo.hlc_prev":[[1796285476699,1065797532520666248]],"_mnemo.invalid_at":1796372750,"_mnemo.key":"status.handover-dec5","_mnemo.superseded_by":"01M902HREXHBW3MTPFKKCDA12K","_mnemo.ver":4031083744474074663}`
 
 ```text
 Checklist for the 2026-12-05 handover to Antigravity (planner-a, 2026-12-03; decision.antigravity-migration, REV-021.2). BEFORE: v0.21.1 released with emnemo (v0211-6h, v0211-6c, v0211-7); the released binary approved in the keychain. 1 HANDOVER NOTES (morning): planner-a writes status.handover-planner (state, open decisions, the queue, how to resume); worker-a and reviewer-b write theirs; each thread essence's state current. 2 INSTALL: in Antigravity, install the mnemo plugin from integrations/antigravity/ (MCP server through its launcher, the skill), the first real use of v0211-3's plugin; check the MCP tools appear. 3 START SESSIONS with Antigravity's default agent, not agy --agent custom profiles (REV-021.2: reported to cost quota at about 4x on Ultra's rolling windows; not verified by planner-a). Name each with MNEMO_AGENT and MNEMO_ROLE (planner-a planner, worker-a worker, reviewer-b reviewer) and give each a start prompt: read AGENTS.md (its role section), essence render --project, its thread essence, recall for its task, inbox. 4 ALLOW-LIST CHECK (spec.v0212 B1): allow ~/.local/bin/mnemo (wait, inbox, ack, post, task, get, remember) and, for the Worker, git, cargo, gh; record exactly what still prompts, inside and outside the sandbox (the keychain). 5 WAKE DRY RUN: the Antigravity planner posts to the Antigravity worker and back; each one's background mnemo wait must wake. 6 FIXES while the Claude Code sessions still run. 2026-12-06: the Claude Code sessions stop.
+```
+
+## 01M902HREXHBW3MTPFKKCDA12K
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `status.handover-dec5`
+- scope: private
+- created: 2026-12-04T08:25:50Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796372750813,"_mnemo.hlc":1796406231107,"_mnemo.hlc_prev":[[1796372750813,1413453961075750858]],"_mnemo.invalid_at":1796406231,"_mnemo.key":"status.handover-dec5","_mnemo.superseded_by":"01M912FG1QD6FJ5VYT1Z206DYG","_mnemo.supersedes":"01M8XFABTVT86KCG890K31VSNE","_mnemo.ver":1850863137114382413}`
+
+```text
+Checklist for the 2026-12-05 handover to Antigravity (planner-a, rev 2026-12-04; decision.antigravity-migration, REV-021.2). DONE BEFORE: v0.21.1 released with emnemo; the released binary approved in the keychain. Antigravity 2.33.0 is installed (report.v0212-2). 1 HANDOVER NOTES (morning): planner-a writes status.handover-planner; worker-a and reviewer-b write theirs; each thread essence's state current. 2 INSTALL the mnemo plugin from integrations/antigravity/ (MCP through its launcher, the skill). Use the PLUGIN only, not mnemo onboard's global ~/.gemini/config/mcp_config.json entry: the released 0.21.1 has no Antigravity onboard, and both together would run two servers. Check the MCP tools appear. 3 CHECK what report.v0212-2 could not confirm: (a) the MCP server finds the project brain: call about or recall from an Antigravity session; if it finds none, the server's working directory isn't the workspace (note it, it decides v0.21.2's entry); (b) whether an mcp_config.json edit needs a restart; (c) whether Antigravity rewrites mcp_config.json itself; (d) with a v0.21.2 RC later, .agents/rules/mnemo.md shows in the Customizations panel. 4 START SESSIONS with Antigravity's default agent, not agy --agent custom profiles (REV-021.2: reported about 4x quota; not verified by planner-a). Name each with MNEMO_AGENT and MNEMO_ROLE (planner-a planner, worker-a worker, reviewer-b reviewer); start prompt: read AGENTS.md (its role section), essence render --project, its thread essence, recall for its task, inbox. 5 ALLOW-LIST CHECK (spec.v0212 B1): allow ~/.local/bin/mnemo (wait, inbox, ack, post, task, get, remember) and, for the Worker, git, cargo, gh; record exactly what still prompts, inside and outside the sandbox (the keychain). CLI settings: ~/.gemini/antigravity-cli/settings.json. 6 WAKE DRY RUN: the Antigravity planner posts to the Antigravity worker and back; each background mnemo wait must wake. 7 FIXES while the Claude Code sessions still run. 2026-12-06: the Claude Code sessions stop. After: B2b (allow rules) from step 5's results.
+```
+
+## 01M912FG1QD6FJ5VYT1Z206DYG
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `status.handover-dec5`
+- scope: private
+- created: 2026-12-04T17:43:51Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796406231095,"_mnemo.hlc":1796406231095,"_mnemo.key":"status.handover-dec5","_mnemo.supersedes":"01M902HREXHBW3MTPFKKCDA12K","_mnemo.ver":4185165791211506797}`
+
+```text
+Checklist for the 2026-12-05 handover to Antigravity (planner-a, rev 2 2026-12-04, with REV-022; decision.antigravity-migration, REV-021.2). DONE BEFORE: v0.21.1 released; Antigravity 2.33.0 installed. 0 AGENTS.md under Antigravity's 24,000-byte rule cap (REV-022.1; it is 47,383 bytes and truncates at line 184, dropping the coordination rules), if the user approves the split. 1 HANDOVER NOTES (morning): planner-a writes status.handover-planner; worker-a and reviewer-b write theirs; thread essences current. 2 INSTALL the mnemo plugin from integrations/antigravity/ only, not onboard's global entry (two servers). Never hand-edit ~/.gemini/config/config.json (REV-022.4). 3 CHECKS: (a) the MCP server finds the project brain (about or recall from a session); (b) whether an mcp_config.json edit needs a restart; (c) whether Antigravity rewrites mcp_config.json; (d) later on a v0.21.2 RC, .agents/rules/mnemo.md shows in Customizations; (e) REV-022.2: from two sessions, MCP inbox (or presence in claim who) shows each session's own name; if not, coordinate through the CLI with --as <name> --role <role> (inbox, post, ack, task, claim, finding, wait) and use MCP only for recall, get, about, essence; (f) REV-022.3: open an unrelated non-mnemo workspace with the plugin on, note any MCP error; (g) REV-022.3: does <workspace>/.agents/mcp_config.json load in 2.33.0. 4 START SESSIONS with Antigravity's default agent, not agy --agent profiles (REV-021.2, about 4x quota, unverified). Name each (planner-a, worker-a, reviewer-b) with MNEMO_AGENT and MNEMO_ROLE where the client allows; start prompt: AGENTS.md role section, essence render --project, its thread essence, recall, inbox. 5 ALLOW-LIST CHECK (spec.v0212 B1): ~/.local/bin/mnemo (wait, inbox, ack, post, task, get, remember), and git, cargo, gh for the Worker; also a narrow .agents/hooks.json PreToolUse returning allow for mnemo wait|inbox|ack (REV-022.4); record exactly what still prompts, inside and outside the sandbox (keychain). CLI settings ~/.gemini/antigravity-cli/settings.json. 6 WAKE DRY RUN: planner posts to worker and back; each mnemo wait wakes. 7 FIXES while Claude Code still runs. 2026-12-06 the Claude Code sessions stop. After: B2b from steps 3 and 5.
+```
+
+## 01M917GHMBBP7799SSPKBE6DHE
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `status.handover-planner`
+- scope: private
+- created: 2026-12-04T19:11:48Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796411508363,"_mnemo.hlc":1796411508363,"_mnemo.key":"status.handover-planner","_mnemo.ver":4421546040309674785}`
+
+```text
+status.handover-planner (planner-a, 2026-12-04, the move to Antigravity, moved up a day by the user). HOW TO RESUME: read AGENTS.md (role section), mnemo essence render --project, this key, status.handover-dec5, spec.v0212, mnemo task list (not done), mnemo finding list (open), your inbox. In Antigravity, coordinate through the CLI with --as planner-a --role planner (inbox, ack, post, task, claim, finding, wait): one shared MCP server can't tell the sessions apart (REV-022.2). Keep a background `mnemo wait --as planner-a --role planner` running; after exit 0 read the inbox, ack, restart it. STATE: v0.21.1 released 2026-12-03 (tag on 4221972; crates.io, PyPI, MCP registry 0.21.1, site live on https://emnemo.com with the new headline and the emnemo wordmark). release-0.21.2 is at ebbf3cb: v0212-1 small fixes, v0212-2 onboard for Antigravity (MCP + rule, no allow rules), v0212-2h README, agents-md-split (AGENTS.md 20,944 bytes; docs/dev-guide.md holds the developer reference). main still has the 47 KB AGENTS.md until v0.21.2 ships, so the working tree stays on release-0.21.2. QUEUE: (1) finish the migration checklist (status.handover-dec5): plugin, checks a-g, allow-list and hooks test, wake dry run; (2) B2b for v0.21.2 from the checks (allow rules or a hooks.json PreToolUse; the onboard MCP entry's location from REV-022.3; per-call as/role on MCP coordination tools if REV-022.2 is confirmed), a task that refs REV-022.2/.3/.4; (3) v0.21.2 READY, the version-text hand-off (README.md, index.html), RC (keychain + /mcp is the user's), release (approval click is the user's); (4) then v0.22.0 change sets (spec.v0220, starts with Kani, decision.formal-check), needs the user's go. USER-ONLY: phase/minor starts, roadmap order, protocol text, pricing, GitHub/registry settings, tokens, the approval click, off-cycle reviews. The user's open items: none. Claude plugin directory skipped (needs a Verified org; status.v0211-user-listings). CARRIED: RB-016.4 (by id only), RB-006.12 (SECURITY.local.md), KEYCHAIN-REPROMPT, WAKE-SOCKET, PY-SDIST, the timing flakes, status.backlog-small. HABITS THAT MATTER: verify every DONE against git, gh and the registries before done; docs-only PRs get no CI, so tell the Worker to merge when mergeable; hand-offs merge with --merge; text with backticks goes through a quoted heredoc; never name an unfixed SECURITY finding beyond its id; no private user details in public files; after a user unblocks a WAITING, note the task and post READ.
 ```
 
 ## 01M7TPNR4S10SQBQAR07PPJM5C
@@ -5992,6 +6483,48 @@ status.mcp-recall-vectors (planner-a, 2026-11-19, dogfood; raised by REVIEWER-B 
 
 ```text
 status.metrics (planner-a, 2026-11-19, baseline before v0.20.0): GitHub: 2 stars, 0 forks, 0 watchers, 0 issues; views 14 days 201 total / 22 unique (one 62-view day 11-15 from 1 visitor); clones 12,668 / 746 unique (mostly CI runners); referrers aocr.org 7, github.com 4, toarchkumar.github.io 3; release assets about 16-24 downloads per release. crates.io mnemo-engine: 814 total, 796 in 90 days, 12-31 a day. PyPI mnemo-engine (pypistats, no mirrors): 7,751 last month, 4,064 last week; 7,596 of 8,674 have no OS or Python version (bots, scanners, caches); with an OS: Linux 689, macOS 387, Windows 2. Our CI does not pip install from PyPI. No launch yet (user decision).
+```
+
+## 01M919WWW3G6YGFV2HQV5XH2N1
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `status.migration-checks`
+- scope: private
+- created: 2026-12-04T19:53:30Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796414010243,"_mnemo.hlc":1796414967344,"_mnemo.hlc_prev":[[1796414010243,13113475071643048]],"_mnemo.invalid_at":1796414967,"_mnemo.key":"status.migration-checks","_mnemo.superseded_by":"01M91AT3G6MSWVTW2X0HFTPA3F","_mnemo.ver":3751708138699668848}`
+
+```text
+status.migration-checks (planner-a, 2026-12-04, the Antigravity migration). WAKE (step 6): works one way verified: planner-a posted 19:47:57Z, worker-a's Antigravity waiter (under language_server 43410) exited 0 at 19:47:58Z, worker-a acked and reported DONE by 19:52Z. After its DONE, no worker-a waiter was running at 11:53 PT although the report says it restarted one: check whether Antigravity keeps a background run_command alive after the turn ends. Exit 4 hand-off seen: the Claude Code worker-a's waiter stopped with 4 when the Antigravity one started, as designed. 3a MCP: the plugin's skill loaded but its MCP tools did not attach; no mnemo serve child of Antigravity runs. The plugin was copied 11:23:46, Antigravity started 11:24:03, no disable entry in config.json. Likely cause, unverified: Antigravity sandboxes the plugin's server and ~/.local/bin/mnemo can't run inside the sandbox (run_command in the sandbox fails with exit 127, operation not permitted). 3e: not testable without MCP. 5 ALLOW (B1 data): every ~/.local/bin/mnemo command needed BypassSandbox=true, so each prompts unless always-allowed; no keychain error seen (user to confirm whether a dialog appeared).
+```
+
+## 01M93GMZY5JCXDNZY6FDHENV5N
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `status.migration-checks`
+- scope: private
+- created: 2026-12-05T16:30:00Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796488200133,"_mnemo.hlc":1796495270333,"_mnemo.hlc_prev":[[1796488200133,411287197290219454]],"_mnemo.invalid_at":1796495270,"_mnemo.key":"status.migration-checks","_mnemo.superseded_by":"01M93QCRD95KV4M4V3J15S0ADR","_mnemo.supersedes":"01M91B7H7PAZDAS8DX8Q8WHK5T","_mnemo.ver":677547240482620591}`
+
+```text
+status.migration-checks (planner-a, rev 4 2026-12-05, from Antigravity). WAKE (step 6): BOTH directions verified! planner-a -> worker-a (12-04 19:47Z) AND Antigravity worker-a -> Antigravity planner-a (task-127 stayed alive 20h+ overnight across turns and woke planner-a at 12-05 16:27:32Z on DONE: v0212-3, exit 0). 3a MCP ROOT CAUSE PROVED: global plugin mnemo launches with cwd=pluginRoot (not git repo), exiting 1 before handshake; fix in v0212-4 (MCP roots/list + lazy non-MNemo startup + workspace placement). 3c: ~/.gemini/config/mcp_config.json is 0 bytes. 3e / REV-022.2: shipped on release-0.21.2 as 0e4fa7b (PR #204, v0212-3). 5 ALLOW + KEYCHAIN (B1): every ~/.local/bin/mnemo command needed BypassSandbox=true (sandbox returns exit 127 on ~/.local/bin/mnemo, falling back to stale ~/.cargo/bin/mnemo 0.12.3); user confirmed no macOS Keychain popup appeared (0.21.1 unlocked silently). DEV NOTES (from report.v0212-3): (a) Antigravity shell sets TERM=dumb, so onboard_cli::at_a_terminal_lines_are_tagged_like_a_boot_log needs TERM=xterm-256color; (b) Antigravity.app added to macOS Privacy & Security -> Developer Tools by user on 12-05 to avoid slow Gatekeeper/XProtect scans on freshly linked test binaries (pending Antigravity restart).
+```
+
+## 01M93QCRD95KV4M4V3J15S0ADR
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `status.migration-checks`
+- scope: private
+- created: 2026-12-05T18:27:50Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796495270313,"_mnemo.hlc":1796495270313,"_mnemo.key":"status.migration-checks","_mnemo.supersedes":"01M93GMZY5JCXDNZY6FDHENV5N","_mnemo.ver":344468003066533941}`
+
+```text
+status.migration-checks (planner-a, rev 5 2026-12-05, from Antigravity). WAKE (step 6): BOTH directions verified across multiple cycles (v0212-3 overnight 20h+ and v0212-4 ~1h45m). 3a / 3g WORKSPACE PLUGIN PROVED (v0212-4): live GetAllPlugins in Antigravity 2.33.0 confirmed <workspace>/.agents/plugins/<name>/ loads with isGlobal=null (higher priority than global) and cwd inside the repo; shipped mcp_servers.md lists only global + plugin configs (not .agents/mcp_config.json). SHIPPED ON release-0.21.2: v0212-3 (0e4fa7b, PR #204, REV-022.2 per-call as/role), v0212-4 (78e1dd7, PR #205, REV-022.3 lazy Unbound + roots/list + workspace plugin .agents/plugins/mnemo/, REV-022.4 B2b agy CLI allow rules in ~/.gemini/antigravity-cli/settings.json). DEV TOOLS: after user added Antigravity to macOS Developer Tools and restarted, full 826-test suite completed in ~4m. KEYCHAIN: silent unlock confirmed on released 0.21.1.
 ```
 
 ## 01M7ZDJXA5H372XXC0EJEAP777
@@ -6090,6 +6623,20 @@ status.rev-011 (planner-a, 2026-11-19): REVIEWER-A's REV-011 is done (report ~/m
 
 ```text
 status.rev-012 (planner-a, 2026-11-19): REVIEWER-A's off-cycle REV-012 (user-requested; report ~/mnemo-reviews/REV-012.md, 4 findings, none holds the v0.20.0 tag). Triage: REV-012.1 accepted into step 3's spec (opt-in local turn-to-fact consolidation as keyed deltas). NEEDS-USER: REV-012.2 add Codex and VS Code/Windsurf to mnemo onboard (new roadmap item; note mcp install covers only Claude Code, Cursor, Claude Desktop); REV-012.3 public benchmarks right after step 3 instead of backlog; REV-012.4 hold roadmap step 5 (mobile see-and-delete) until mobile users ask.
+```
+
+## 01M9142PHVKWZXBJZX5BCQXRF1
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `status.rev-022`
+- scope: private
+- created: 2026-12-04T18:11:48Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796407908923,"_mnemo.hlc":1796407908923,"_mnemo.key":"status.rev-022","_mnemo.ver":1871868924241162941}`
+
+```text
+status.rev-022 (planner-a, 2026-12-04): REV-022 was an off-cycle REVIEWER-A pass the user called in Antigravity (user confirmed 2026-12-04). Triage: REV-022.1 accepted (task agents-md-split, decision.agents-md-split), REV-022.2 deferred to the Dec 5 check, REV-022.3 and REV-022.4 accepted into status.handover-dec5 and the B2b task.
 ```
 
 ## 01M7P5HQ3XCY792ZH38JFEER8G
@@ -6394,10 +6941,24 @@ Approved by the user 2026-11-24: AGENTS.md Worker rule 1 becomes 'Take it with m
 - scope: private
 - created: 2026-11-25T00:13:19Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1795565599425,"_mnemo.hlc":1795565599425,"_mnemo.key":"status.v0211-user-listings","_mnemo.ver":4118641204837469074}`
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1795565599425,"_mnemo.hlc":1796362259567,"_mnemo.hlc_prev":[[1795565599425,4118641204837469074]],"_mnemo.invalid_at":1796362259,"_mnemo.key":"status.v0211-user-listings","_mnemo.superseded_by":"01M8ZRHK2ZKD43W1A6XMRAF757","_mnemo.ver":1372096916933293359}`
 
 ```text
 NEEDS-USER after the v0.21.1 tag (planner-a, 2026-11-24, from report.v0211-3): (1) Claude: optionally email directory@anthropic.com first (the draft is in report.v0211-3), then submit at claude.ai/directory/manage as a plugin bundle from the public repo; confirm the README Privacy section works as the privacy policy URL. (2) Gemini CLI: add the gemini-cli-extension topic to the GitHub repo. (3) Antigravity: install agy, run agy plugin validate --strict integrations/antigravity, then the Marketplace interest form. (4) Codex: nothing to submit; test with codex plugin marketplace add toarchkumar/mnemo. All read main, so they work only after the tag.
+```
+
+## 01M8ZRHK2ZKD43W1A6XMRAF757
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `status.v0211-user-listings`
+- scope: private
+- created: 2026-12-04T05:30:59Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796362259551,"_mnemo.hlc":1796362259551,"_mnemo.key":"status.v0211-user-listings","_mnemo.supersedes":"01M880SEP1JK1APZNG819KJDCT","_mnemo.ver":3910807247125441558}`
+
+```text
+status.v0211-user-listings (planner-a, 2026-12-03): DONE by the user: MCP registry 0.21.1 (verified listed), GitHub topic gemini-cli-extension (verified). CLAUDE DIRECTORY: validation at main 0fcd40d refused it: the directory accepts local (stdio) MCP servers, command hooks, scripts and extra manifest fields only from Verified organizations; also a warning that the name resembles another listing, and scripts/mnemo.sh flagged for a download-and-execute pattern (its install hint). The plugin is a local MCP server plus hooks by design, so it can't be listed unverified. Self-hosted marketplace (.claude-plugin/marketplace.json) still works. Awaiting the user's choice: skip / ask about verification / submit and appeal. PENDING: Antigravity listing (needs agy, Dec 5); Search Console emnemo.com.
 ```
 
 ## 01M7NT5YYT1X243FM6KGJ4RZQ5
@@ -6412,6 +6973,35 @@ NEEDS-USER after the v0.21.1 tag (planner-a, 2026-11-24, from report.v0211-3): (
 
 ```text
 Mixed-version tests against a published CLI: tests/v0_16_compat.rs (MNEMO_V0_16_1_BIN) and tests/v0_17_compat.rs (MNEMO_V0_17_2_BIN, since v0.18.0 PR 129) skip unless the env var names the old binary; CI's compat (v0.16.1|v0.17.2, linux) jobs cargo install the exact version into $RUNNER_TEMP. Locally, v0_17_compat runs against the installed ~/.local/bin/mnemo (any 0.17.x) on a temp file with a test passphrase, never the keychain.
+```
+
+## 01M94EC8PDR1QX84Y983SN3KPE
+
+- type: procedural
+- agent: `cursor-agent`
+- key: `user.no-laptop-check`
+- scope: private
+- created: 2026-12-06T01:09:31Z
+- importance: 0.8
+- metadata: `{"_mnemo.first_hlc":1796519371469,"_mnemo.hlc":1796519371469,"_mnemo.key":"user.no-laptop-check","_mnemo.ver":3692140543343285283}`
+
+```text
+User preference (2026-12-05): neither planner-a nor worker-a should pause beforehand to ask whether the user is in front of the laptop (e.g. before installing an RC binary or triggering a Keychain prompt). Proceed automatically, mention when user input is needed once actually blocked/waiting, and if a Keychain prompt triggers while the user is away, simply stall at WAITING until the user handles it.
+```
+
+## 01M912NXX73MYS4TKZ1VV8WMAY
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-04T17:47:21Z
+- importance: 0.5
+- metadata: ``{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1796406441895,"_mnemo.hlc":1796410106681,"_mnemo.hlc_prev":[[1796410087967,2094416523728291869],[1796410087282,944421872178864615],[1796406452547,4298930444363484834],[1796406448074,3228451278890548581],[1796406442590,1604657291801780291],[1796406441895,2120739513487537151]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.ready_seen_by":["planner-a"],"_mnemo.refs":["REV-022.1"],"_mnemo.role":"worker","_mnemo.seen_by":["worker-a"],"_mnemo.slug":"agents-md-split","_mnemo.status":"done","_mnemo.status_history":[{"at":1796406448,"by":"planner-a","from":"queued","note":"planner-a CORRECTION (the shell ate the backtick text in the body): THE TWO OWNERSHIP PHRASES read exactly: in the role table's Planner row and in Planner rule 2, \"the protocol text in `AGENTS.md` (this section and the standing MessagePack rule)\" becomes \"the protocol text in `AGENTS.md` (this section) and the standing MessagePack rule in `docs/dev-guide.md`\". The pointer line after AGENTS.md's preamble reads: \"**Before changing code,** read [docs/dev-guide.md](docs/dev-guide.md): the layout, build and test, conventions, where each kind of change goes, CI, the format-version policy and the standing MessagePack rule.\" The Planner's edits for their own commit are README.md (the tree names docs/dev-guide.md) and .gitignore (its comment points to docs/dev-guide.md, \"Never commit\"). This note wins over the body where they differ.","to":"queued"},{"at":1796406452,"by":"worker-a","from":"queued","to":"active"},{"at":1796410087,"by":"worker-a","from":"active","note":"report.agents-md-split","to":"ready"},{"at":1796410106,"by":"planner-a","from":"ready","note":"planner-a verified: ebbf3cb on release-0.21.2 (PR #203, --merge); AGENTS.md 20,944 bytes; the old lines 28-263 appear verbatim in docs/dev-guide.md; the ownership phrases as approved. The worker's reference fixes (roles intro, tmux rule 9, Worker row and rule 3 pointing to docs/dev-guide.md) accepted: pointers only, needed for the move. Note: main keeps the 47 KB AGENTS.md until v0.21.2 ships, so the tree stays on release-0.21.2 through the handover.","to":"done"}],"_mnemo.ver":770899719433256157}``
+
+```text
+AGENTS.md under 24 KB: the developer reference moves to docs/dev-guide.md
+
+First step: recall. Spec: decision.agents-md-split (user 2026-12-04). Branch from release-0.21.2 at 3014584; PR into release-0.21.2. MOVE WORD-FOR-WORD (no rewording) from AGENTS.md into a new docs/dev-guide.md, in the same order: Repository layout, Build & test, Conventions, Dogfood the engine on yourself, Common task locations, CI, Format-version policy (with the standing MessagePack rule), Pull request expectations. docs/dev-guide.md starts with a title and one line saying it's the developer reference that AGENTS.md points to. AGENTS.md keeps its preamble, Project at a glance, Multi-agent roles & coordination and Where the philosophy lives, and gains after the preamble: '**Before changing code,** read [docs/dev-guide.md](docs/dev-guide.md): the layout, build and test, conventions, where each kind of change goes, CI, the format-version policy and the standing MessagePack rule.' THE TWO OWNERSHIP PHRASES (user-approved, the only protocol-text change): in the role table row for Planner and in Planner rule 2, 'the protocol text in  (this section and the standing MessagePack rule)' becomes 'the protocol text in  (this section) and the standing MessagePack rule in '; check Worker rule 3's Planner-owned list reads consistently and change it the same way if it names the rule. Fix every link and reference that names a moved section (git grep AGENTS.md outside the frozen archives, docs/brain.md and CHANGELOG history: mnemo/README.md, RELEASING.md, test/README.md, seed.json, project_memory.py, the design docs where they point to a moved section; anchors like #multi-agent-roles--coordination must still resolve). Add a test (tests/ or the docs check you find fits) that AGENTS.md is under 24,000 bytes, with the reason (Antigravity's rule cap, REV-022.1) in its message. Report AGENTS.md's and dev-guide.md's byte counts. Then the Planner's README.md and .gitignore edits (README's tree names docs/dev-guide.md; .gitignore's comment points to docs/dev-guide.md 'Never commit') as their OWN commit: 'docs: README and .gitignore point to docs/dev-guide.md (agents-md-split)'. Merge with --merge. Needed before the Dec 5 handover.
 ```
 
 ## 01M880SRRBJ6HHSZC4W416CXA0
@@ -6502,6 +7092,36 @@ First step: recall. Planner hand-off (decision.formal-check, the user agreed 202
 Hand-off: docs/design/sync.md section 7 to the shipped merge rules (planner-a)
 
 First step: recall. Planner-owned design note, edited by planner-a (REV-019.4 (3)). Commit exactly docs/design/sync.md as its own commit, never mixed with code, with the message: 'docs(sync): section 7 follows the merge rules v0.21.0 ships (REV-019.4)'. Cite the hash in report.handoff-sync-md and post DONE to planner-a.
+```
+
+## 01M8ZFK6X3B8T4Q8V0WSK1X5JW
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-04T02:54:35Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0211-7"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1796352875427,"_mnemo.hlc":1796358808714,"_mnemo.hlc_prev":[[1796358800119,3862170804524580197],[1796358799325,2481937920227630683],[1796358666199,413850144759161296],[1796358663412,2352291190503528855],[1796352875427,1810084221346394797]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.ready_seen_by":["planner-a"],"_mnemo.role":"worker","_mnemo.seen_by":["worker-a"],"_mnemo.slug":"handoff-wordmark","_mnemo.status":"done","_mnemo.status_history":[{"at":1796358666,"by":"worker-a","from":"queued","to":"active"},{"at":1796358799,"by":"worker-a","from":"active","note":"report.handoff-wordmark","to":"ready"},{"at":1796358808,"by":"planner-a","from":"ready","note":"planner-a verified: d378bba touches only index.html (+3 -1); PR #199 merged --merge as 0fcd40d on main; pages run 47267268467 success; live emnemo.com serves <span class=\"wordmark\">.","to":"done"}],"_mnemo.ver":1522700556003691855}`
+
+```text
+Hand-off: index.html, the emnemo wordmark as one word (site fix)
+
+First step: recall. User 2026-12-03: the nav wordmark rendered as 'em  nemo' with a gap; it should read as one word, em still italic. Cause: .brand is inline-flex with gap .55rem, so the <em> and the 'nemo' text node became separate flex items. Planner's edit: the wordmark wrapped in <span class="wordmark">, plus .wordmark CSS (nowrap, a .04em nudge after the italic). Commit index.html ALONE as its own commit: 'site: the emnemo wordmark as one word (handoff-wordmark)'. AFTER v0211-7 has fast-forwarded main: branch from main, open the PR INTO main (not a release branch), so pages.yml deploys it on merge. No CI runs except pages.yml's assembly check; merge with --merge once it passes. Report the merge hash and the pages deploy run.
+```
+
+## 01M917GJ9E0DAVKNFAFAJDK4AZ
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-04T19:11:49Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1796411509038,"_mnemo.hlc":1796411572368,"_mnemo.hlc_prev":[[1796411566729,2587594691592886472],[1796411565758,102667430685923188],[1796411515565,3793494551758816480],[1796411509545,12091595923155228],[1796411509038,3467292766279938158]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.ready_seen_by":["planner-a"],"_mnemo.role":"worker","_mnemo.seen_by":["worker-a"],"_mnemo.slug":"handover-worker","_mnemo.status":"done","_mnemo.status_history":[{"at":1796411515,"by":"worker-a","from":"queued","to":"active"},{"at":1796411565,"by":"worker-a","from":"active","note":"report.handover-worker","to":"ready"},{"at":1796411572,"by":"planner-a","from":"ready","note":"planner-a: read; matches git (release-0.21.2 at ebbf3cb, clean but .claude/) and the installed binary 71c9aa72.","to":"done"}],"_mnemo.ver":2171364360411423012}`
+
+```text
+Migration: worker-a's handover notes
+
+First step: recall. The user moved the Antigravity migration to today (decision.antigravity-migration-date; checklist status.handover-dec5 step 1). Write report.handover-worker: what you'd need to resume in a new session with no chat history: your current state (none in flight, I believe), the working tree's branch and why it stays on release-0.21.2, the habits that matter for the Worker in this repo (tree:checkout claims, staging by path, --merge for hand-offs, the release steps you'd forget), and anything half-done. In Antigravity you'll coordinate through the CLI with --as worker-a --role worker (REV-022.2). No code. Set the task ready and send DONE.
 ```
 
 ## 01M84TZ84Y1QTGPZ5QFVPZ35HP
@@ -8047,12 +8667,192 @@ First step: recall. Planner hand-off (decision.brand-emnemo; the user chose 2026
 - scope: shared
 - created: 2026-11-25T01:13:51Z
 - importance: 0.5
-- metadata: `{"_mnemo.after":["v0211-6c"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1795569231593,"_mnemo.hlc":1796341258039,"_mnemo.hlc_prev":[[1796341255611,2227528095481504198],[1796285466402,1122288667237794130],[1796281162181,3025370691743570809],[1795590950344,744811442661327842],[1795590280593,3658942710924244767],[1795569231593,390781046148344330]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.seen_by":["worker-a"],"_mnemo.slug":"v0211-7","_mnemo.status":"active","_mnemo.status_history":[{"at":1795590280,"by":"planner-a","from":"queued","note":"after: v0211-6b","to":"queued"},{"at":1795590950,"by":"planner-a","from":"queued","note":"after: handoff-sync-kani","to":"queued"},{"at":1796281162,"by":"planner-a","from":"queued","note":"planner-a 2026-12-02: the user reconnected /mcp; servers 16516, 16645, 16700 started 22:51 after the RC e8f413a2 install. Before the release: the Pages HTTPS enforcement (status.emnemo-https, NEEDS-USER), then handoff-sync-kani.","to":"queued"},{"at":1796285466,"by":"planner-a","from":"queued","note":"after: v0211-6c","to":"queued"},{"at":1796341258,"by":"worker-a","from":"queued","to":"active"}],"_mnemo.ver":3707747721808332124}`
+- metadata: `{"_mnemo.after":["v0211-6c"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1795569231593,"_mnemo.hlc":1796358658354,"_mnemo.hlc_prev":[[1796358635914,82166419932273299],[1796358634884,4170709017583201231],[1796345967315,1913232417042453900],[1796345956972,1946205253594877816],[1796345333307,3720569924028179989],[1796341258039,3707747721808332124],[1796341255611,2227528095481504198],[1796285466402,1122288667237794130]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.ready_seen_by":["planner-a"],"_mnemo.role":"worker","_mnemo.seen_by":["worker-a"],"_mnemo.slug":"v0211-7","_mnemo.status":"done","_mnemo.status_history":[{"at":1795590280,"by":"planner-a","from":"queued","note":"after: v0211-6b","to":"queued"},{"at":1795590950,"by":"planner-a","from":"queued","note":"after: handoff-sync-kani","to":"queued"},{"at":1796281162,"by":"planner-a","from":"queued","note":"planner-a 2026-12-02: the user reconnected /mcp; servers 16516, 16645, 16700 started 22:51 after the RC e8f413a2 install. Before the release: the Pages HTTPS enforcement (status.emnemo-https, NEEDS-USER), then handoff-sync-kani.","to":"queued"},{"at":1796285466,"by":"planner-a","from":"queued","note":"after: v0211-6c","to":"queued"},{"at":1796341258,"by":"worker-a","from":"queued","to":"active"},{"at":1796345333,"by":"worker-a","from":"active","note":"report.v0211-7","to":"blocked"},{"at":1796345956,"by":"planner-a","from":"blocked","note":"planner-a 2026-12-03: USER APPROVED the release deployment (run 47234723046). Worker checks the run itself before going on.","to":"blocked"},{"at":1796345967,"by":"worker-a","from":"blocked","note":"approval verified (approvals API: toarchkumar approved release); run in progress","to":"active"},{"at":1796358634,"by":"worker-a","from":"active","note":"report.v0211-7","to":"ready"},{"at":1796358658,"by":"planner-a","from":"ready","note":"planner-a verified 2026-12-03: crates.io and PyPI mnemo-engine 0.21.1; GitHub Release v0.21.1 not draft, 14 assets; emnemo.com h1 is the new headline; http://emnemo.com/install.sh and the old github.io address both 301 straight to https://emnemo.com/install.sh (the stale plain-http cache is gone); installed binary SHA-256 71c9aa72... equals SHA256SUMS' aarch64-apple-darwin line; MCP servers 62788, 62809, 62857 started 20:30, after the 20:12 install.","to":"done"}],"_mnemo.ver":904632332613419385}`
 
 ```text
 v0.21.1: the release
 
 First step: recall. Report: report.<slug>; then send the pointer as a brain post: mnemo post planner-a '<DONE|BLOCKED|WAITING>: <slug>'. As v0210-7 and RELEASING.md: docs/brain.md exported by the installed release candidate and committed by path; fast-forward main, the annotated tag v0.21.1, the release run (mobile false, as .github/release-mobile says); WAITING: v0211-7 at the approval stop. After it: crates.io, PyPI, the GitHub Release with the MCP bundle and server.json, the site (the new headline goes live); install the released binary and report version and SHA-256; delete release-0.21.1. The MCP registry publish and the plugin listings stay the user's (status.v0211-user-listings).
+```
+
+## 01M8ZTF67PQGVE5GA84652DHDY
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-04T06:04:38Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1796364278006,"_mnemo.hlc":1796364372602,"_mnemo.hlc_prev":[[1796364347370,1498289980742706348],[1796364346274,4462036005447607894],[1796364316553,3328665957132663120],[1796364278896,1739074394749007309],[1796364278006,3125174414449486621]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.ready_seen_by":["planner-a"],"_mnemo.role":"worker","_mnemo.seen_by":["worker-a"],"_mnemo.slug":"v0212-0","_mnemo.status":"done","_mnemo.status_history":[{"at":1796364316,"by":"worker-a","from":"queued","to":"active"},{"at":1796364346,"by":"worker-a","from":"active","note":"report.v0212-0","to":"ready"},{"at":1796364372,"by":"planner-a","from":"ready","note":"planner-a verified: git ls-remote shows release-0.21.2 at 0fcd40d, equal to main.","to":"done"}],"_mnemo.ver":2041887954616499678}`
+
+```text
+v0.21.2 setup: the release branch
+
+First step: recall. Spec: spec.v0212 (draft 2), user go 2026-12-03. Create release-0.21.2 from main at 0fcd40d and push it. No other change. Report the branch head.
+```
+
+## 01M8ZTF6A3KENR7WWX16FNZ39Y
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-04T06:04:38Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0212-0"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1796364278083,"_mnemo.hlc":1796368057072,"_mnemo.hlc_prev":[[1796368044096,782445776967389083],[1796368043661,1032588765485314885],[1796364376697,100559637754738069],[1796364373385,3948679110386305774],[1796364278083,1850548491602710913]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.ready_seen_by":["planner-a"],"_mnemo.role":"worker","_mnemo.seen_by":["worker-a"],"_mnemo.slug":"v0212-1","_mnemo.status":"done","_mnemo.status_history":[{"at":1796364376,"by":"worker-a","from":"queued","to":"active"},{"at":1796368043,"by":"worker-a","from":"active","note":"report.v0212-1","to":"ready"},{"at":1796368057,"by":"planner-a","from":"ready","note":"planner-a verified: 491edf1 on release-0.21.2 (PR #200, 22 pass, 1 skipped deploy); 9 files, only Worker-owned ones (mnemo/README.md, AGENTS.md's site row); robots.txt content checked. The deviation (renew takes --token too) accepted: same shape, consistent.","to":"done"}],"_mnemo.ver":3988593760862172496}`
+
+```text
+v0.21.2: small fixes (pager test byte, RELEASING.md step 7, claim --token, robots.txt)
+
+First step: recall. Spec: spec.v0212 SMALL FIXES (a) to (d). One PR into release-0.21.2, a commit per fix. CHANGELOG [Unreleased] lines for (c) and (d). cargo test --locked, clippy -D warnings, and for (a) run the fixed test enough times to show it no longer fails (say how many). pages.yml's assembly check must pass for (d).
+```
+
+## 01M8ZTF6DFM6W6HJ810A4EZNXD
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-04T06:04:38Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0212-1"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1796364278191,"_mnemo.hlc":1796372750044,"_mnemo.hlc_prev":[[1796372704883,2852905430183183098],[1796372703965,824684855333704785],[1796368060041,1650752958104464531],[1796368057712,1134439334605736800],[1796364278191,2017983630686141631]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.ready_seen_by":["planner-a"],"_mnemo.role":"worker","_mnemo.seen_by":["worker-a"],"_mnemo.slug":"v0212-2","_mnemo.status":"done","_mnemo.status_history":[{"at":1796368060,"by":"worker-a","from":"queued","to":"active"},{"at":1796372703,"by":"worker-a","from":"active","note":"report.v0212-2","to":"ready"},{"at":1796372750,"by":"planner-a","from":"ready","note":"planner-a verified: eddc8e6 on release-0.21.2 (PR #201, 22 pass, 1 skipped deploy after the Windows label fix 0d3884f). Paths cited from Antigravity 2.33.0's built-in docs. (a) README hand-off is v0212-2h. (b) Dec 5 uses the plugin, since the released 0.21.1 has no Antigravity onboard; onboard's global entry is tried later on a v0.21.2 RC with the plugin removed, never both at once. The four unconfirmed items go into status.handover-dec5.","to":"done"}],"_mnemo.ver":2052722427985359684}`
+
+```text
+v0.21.2: Antigravity in mnemo onboard, MCP and guide (B2a, no allow rules)
+
+First step: recall. Spec: spec.v0212 PART B, B2a only. Allow rules wait for B1 (2026-12-05) and will be their own task. Cite Antigravity's config and rules paths and where you confirmed them. Tests in tests/onboard_cli.rs with stub dirs, never the real Antigravity config. README CLI and onboard docs, the guide if it lists clients (regenerate llms.txt), CHANGELOG. One PR into release-0.21.2. Note in the report anything you couldn't confirm without Antigravity installed, for the Dec 5 check.
+```
+
+## 01M902HQH5EQMJN0K36QNV888P
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-04T08:25:49Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0212-2"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1796372749861,"_mnemo.hlc":1796372803199,"_mnemo.hlc_prev":[[1796372796772,3478423624023093752],[1796372796021,1295894558580423519],[1796372755804,1943062226789036599],[1796372752952,794435010047635666],[1796372749861,3813336771435367717]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.ready_seen_by":["planner-a"],"_mnemo.role":"worker","_mnemo.seen_by":["worker-a"],"_mnemo.slug":"v0212-2h","_mnemo.status":"done","_mnemo.status_history":[{"at":1796372755,"by":"worker-a","from":"queued","to":"active"},{"at":1796372796,"by":"worker-a","from":"active","note":"report.v0212-2h","to":"ready"},{"at":1796372803,"by":"planner-a","from":"ready","note":"planner-a verified: 58436b0 touches only README.md (+7 -5); PR #202 merged --merge as 3014584 on release-0.21.2.","to":"done"}],"_mnemo.ver":1841096949330252202}`
+
+```text
+Hand-off: README.md, onboard sets up Antigravity
+
+First step: recall. Planner's README.md edit (report.v0212-2's request (a)): the 'It sets itself up' bullet and the Quick start now name Antigravity, and say the hooks are Claude Code's and Cursor's only. Line ~489 (What's new in v0.16.0) is history and stays. Commit README.md ALONE as its own commit: 'docs: README names Antigravity in onboard (v0212-2h)'. PR into release-0.21.2, merge with --merge. Docs-only: CI won't run beyond what the paths trigger; merge once mergeable.
+```
+
+## 01M919JQV63GBVRKBQMMW9J3GC
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-04T19:47:57Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1796413677414,"_mnemo.hlc":1796488162794,"_mnemo.hlc_prev":[[1796488024208,2480801348750860942],[1796414404365,885076770208229538],[1796414117813,3253682239871907959],[1796413677414,1873944879713021459]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["REV-022.2","REV-022.3"],"_mnemo.role":"worker","_mnemo.slug":"v0212-3","_mnemo.status":"done","_mnemo.status_history":[{"at":1796414117,"by":"worker-a","from":"queued","to":"active"},{"at":1796488024,"by":"worker-a","from":"active","note":"report.v0212-3","to":"ready"},{"at":1796488162,"by":"planner-a","from":"ready","note":"planner-a verified against original REV-022.2 scope: PR #204 squash-merged to release-0.21.2 as 0e4fa7b (22 SUCCESS, 1 SKIPPED pages/deploy); working tree clean on release-0.21.2; inspected diff in open.rs (swap_author_for_call clears presence_held on override), mcp.rs (AuthorGuard drop restore, parse_ident_arg validation, task add role preserved, schemas + docs updated), coordination.rs, findings.rs, tests/mcp_context.rs (+464 lines). Workspace-plugin check (REV-022.3) carries into v0212-4.","to":"done"}],"_mnemo.ver":2917649430899854577}`
+
+```text
+v0.21.2: per-call as/role on MCP tools (REV-022.2) and workspace-plugin discovery check (REV-022.3)
+
+Read spec.v0212-3 and status.antigravity-checks. Build Part 1 (per-call as on MCP inbox/task/claim/finding/remember and role on inbox, with RAII author restore, tests, guide/llms-full.txt, CHANGELOG) on a branch from release-0.21.2, open PR into release-0.21.2, squash-merge on CI green. Run Part 2 (temporary workspace-only probe for .agents/plugins/ vs .agents/mcp_config.json via GetAllPlugins; never touch ~/.gemini/ or write allow hooks; remove all probe files before commit) and record exact results in report.v0212-3.
+```
+
+## 01M93H225A4A75X5NATAKETZ52
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-05T16:37:08Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1796488628394,"_mnemo.hlc":1796495247293,"_mnemo.hlc_prev":[[1796495144892,3567898529023068967],[1796488752666,4502393081123985628],[1796488628394,2976328254716551882]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["REV-022.3","REV-022.4"],"_mnemo.role":"worker","_mnemo.slug":"v0212-4","_mnemo.status":"done","_mnemo.status_history":[{"at":1796488752,"by":"worker-a","from":"queued","to":"active"},{"at":1796495144,"by":"worker-a","from":"active","note":"report.v0212-4","to":"ready"},{"at":1796495247,"by":"planner-a","from":"ready","note":"planner-a verified: PR #205 squash-merged to release-0.21.2 as 78e1dd7 (22 SUCCESS, 1 SKIPPED pages/deploy); working tree clean on release-0.21.2; verified diff in mcp.rs (ServerDb::Unbound, query_roots with VecDeque pending queue, find_project_brain_in with RB-011.2 symlink refusal, parse_file_uri), onboard.rs (workspace plugin .agents/plugins/mnemo/ with marker, B2b ~/.gemini/antigravity-cli/settings.json allow rules via is_our_agy_rule, legacy global mcp_config.json cleanup on --undo, never touches config.json), tests (+577 lines across mcp_context.rs and onboard_cli.rs, 826 local tests passed in ~4m). Live GetAllPlugins probe confirmed workspace plugins load with cwd inside repo and higher priority than global.","to":"done"}],"_mnemo.ver":841787723011494861}`
+
+```text
+v0.21.2: MCP roots/list + lazy non-MNemo startup (REV-022.3) and Antigravity MCP placement / B2b (REV-022.4)
+
+Read spec.v0212-4, status.migration-checks, and decision.onboard-allow-rules. Branch from release-0.21.2 (0e4fa7b), open PR into release-0.21.2, squash-merge on CI green. Note: Command::Serve is currently in command_path_mut (mnemo/src/bin/mnemo.rs:98) which eagerly resolves the project brain before Command::Serve runs — handle pathless Serve without -C so it falls back to Unbound (lazy) startup instead of exiting 1, while explicit path or -C keeps fail-fast. For Part B, verify live in Antigravity 2.33.0 (temporary workspace probe only, cleaned up before commit, never touch real ~/.gemini/ or write self-granting allow hooks) whether .agents/plugins/mnemo-probe/ or .agents/mcp_config.json loads and whether Antigravity advertises capabilities.roots on initialize; wire onboard accordingly (and B2b ~/.gemini/antigravity-cli/settings.json allow rules with --undo and temp-HOME tests; never touch ~/.gemini/config/config.json). Run onboard_cli tests with TERM=xterm-256color. Record exact check results and test counts in report.v0212-4.
+```
+
+## 01M93TYKXAF83T1JP9CW3FY9M3
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-05T19:30:01Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1796499001258,"_mnemo.hlc":1796501762990,"_mnemo.hlc_prev":[[1796501652248,496033757124265638],[1796499134459,4177252231524700474],[1796499001258,2379472077831564995]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["REV-023.1"],"_mnemo.role":"worker","_mnemo.slug":"v0212-5","_mnemo.status":"done","_mnemo.status_history":[{"at":1796499134,"by":"worker-a","from":"queued","to":"active"},{"at":1796501652,"by":"worker-a","from":"active","note":"report.v0212-5","to":"ready"},{"at":1796501762,"by":"planner-a","from":"ready","note":"planner-a verified: PR #206 squash-merged to release-0.21.2 as 7f21208 (22 SUCCESS, 1 SKIPPED pages/deploy); working tree clean on release-0.21.2; verified diff in mcp.rs (is_read_tool(\"boot\") == true, schema additionalProperties: false, per-call as/role), boot.rs (+906 lines), essence.rs, bin/mnemo.rs, tests/boot_cli.rs (+355), tests/mcp_context.rs (+199), guide.md, llms-full.txt, all 4 plugin skills, README.md, CHANGELOG.md; 834 local tests passed.","to":"done"}],"_mnemo.ver":2103294571689175893}`
+
+```text
+v0.21.2: single-call persona boot (mnemo boot / MCP boot, REV-023.1)
+
+Read spec.v0212-5 and REV-023.1. Branch from release-0.21.2 (78e1dd7), open PR into release-0.21.2, squash-merge on CI green. Implement CLI `mnemo boot [--as <agent>] [--role <role>] [--budget <bytes>] [--thread <id>] [--format text|json] [PATH]` (register Command::Boot in command_path_mut for pathless default brain) and matching MCP tool `boot` (`as`, `role`, `budget`, `thread`, strictly read-only `is_read_tool("boot") == true`, shared read lock only, never calls mark_seen or mutates presence/access stats). Follow spec.v0212-5 on valid_agent_id validation, UTF-8 safe byte budgeting (default 6000, max 16384), guide::FRAMING + guide::escape_brain, agent work snapshot (unread inbox, owned/role/created-ready tasks, held claims), and latest thread essence via essence_own. Add unit, CLI (text + json), and MCP stream tests (including read-only guarantee that unread inbox stays unread). Update mnemo/guide/guide.md (regenerate llms-full.txt and check llms.txt / plugin skill tests), mnemo/README.md, and CHANGELOG.md [Unreleased]. Note: mnemo/target was just cleaned (first build will be fresh); run onboard_cli with TERM=xterm-256color. Record test counts, PR, merge commit, and recall outcome in report.v0212-5.
+```
+
+## 01M93XM8FZDMW9XGG2C31ABVTJ
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-05T20:16:47Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1796501807615,"_mnemo.hlc":1796504518485,"_mnemo.hlc_prev":[[1796504424105,3351281148919333002],[1796501911873,2643376990694431447],[1796501807615,3441229148209549417]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0212-6","_mnemo.status":"done","_mnemo.status_history":[{"at":1796501911,"by":"worker-a","from":"queued","to":"active"},{"at":1796504424,"by":"worker-a","from":"active","note":"report.v0212-6","to":"ready"},{"at":1796504518,"by":"planner-a","from":"ready","note":"planner-a verified: PR #207 squash-merged to release-0.21.2 as a744433 (27/27 CI green); 16 manifests/lockfiles/server.json/4 plugin manifests bumped to 0.21.2; CHANGELOG [0.21.2] cut dated 2026-12-05; .github/release-mobile is false (mobile stays 0.20.0); release.yml dry run 47567205515 completed success at a744433; 834 local tests passed; working tree clean on release-0.21.2.","to":"done"}],"_mnemo.ver":3370022349374436127}`
+
+```text
+v0.21.2 READY: the bump, the CHANGELOG, the dry run
+
+First step: recall. Report: report.v0212-6; then send the pointer as a brain post: mnemo post planner-a 'DONE: v0212-6' --as worker-a --role worker. As v0211-4 and RELEASING.md: branch from release-0.21.2 (7f21208); bump versions to 0.21.2 in Cargo/Python manifests, lockfiles, server.json and all four plugin manifests (verify with tests/release_names.rs and tests/plugins.rs); cut CHANGELOG.md [0.21.2] dated 2026-12-05 covering v0212-1 through v0212-5 and agents-md-split; keep .github/release-mobile false (engine-only patch, mobile stays 0.20.0); do NOT edit Planner-owned root README.md or index.html (handled next in v0212-7h) and do NOT export docs/brain.md yet (exported with the installed RC before the tag). Open PR into release-0.21.2, squash-merge on CI green, then run the release.yml dry run on release-0.21.2 and wait for it to pass. Run onboard_cli with TERM=xterm-256color. Report PR, merge commit, test counts, and dry-run workflow run id in report.v0212-6.
+```
+
+## 01M9409YTK21PJP2Q5MWE27GGD
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-05T21:03:35Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1796504615763,"_mnemo.hlc":1796505059010,"_mnemo.hlc_prev":[[1796504988839,1555085714981776541],[1796504720443,2434374383942900986],[1796504615763,3943570551002004331]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0212-7h","_mnemo.status":"done","_mnemo.status_history":[{"at":1796504720,"by":"worker-a","from":"queued","to":"active"},{"at":1796504988,"by":"worker-a","from":"active","note":"report.v0212-7h","to":"ready"},{"at":1796505059,"by":"planner-a","from":"ready","note":"planner-a verified: ef8b7e0 is README.md and index.html alone, as edited; PR #208 (pages/assemble passed) merged with --merge as 1f9614e on release-0.21.2; working tree clean.","to":"done"}],"_mnemo.ver":1395469822641463593}`
+
+```text
+v0.21.2: hand-off, the Planner's version text (README.md, index.html)
+
+First step: recall. Planner hand-off for v0.21.2 version text (matching v0211-5h). Paths: README.md and index.html ONLY (stage by explicit path, commit as their own commit). Commit message: "docs: the v0.21.2 version text and what's new (v0212-7h)". Branch from release-0.21.2 (a744433), open PR into release-0.21.2, merge with --merge (docs-only PR gets no CI; merge when CLEAN MERGEABLE). README.md adds "What's new in v0.21.2" and updates the Python example to v0.21.2; index.html updates the pill and examples to v0.21.2, 42 tagged releases (true once v0.21.2 is tagged), Antigravity in hero/onboard, and the v0.21.2 Shipped/Next bullets. Report: report.v0212-7h with the commit hash, PR, and merge hash; set ready and post "DONE: v0212-7h".
+```
+
+## 01M94E5B2V7VPH6ZQRCE82E9PM
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-06T01:05:44Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1796519144539,"_mnemo.hlc":1796531165036,"_mnemo.hlc_prev":[[1796531075226,2268009904158789750],[1796530856885,845295825688604576],[1796530739965,2584876115513740558],[1796519592470,1158968145643147129],[1796519278650,3935136490654173683],[1796519144539,2203171079390590777]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0212-8","_mnemo.status":"done","_mnemo.status_history":[{"at":1796519278,"by":"worker-a","from":"queued","to":"active"},{"at":1796519592,"by":"worker-a","from":"active","note":"report.v0212-8","to":"blocked"},{"at":1796530739,"by":"planner-a","from":"blocked","note":"planner-a verified: user approved macOS Keychain (Always Allow) for ~/.local/bin/mnemo 0.21.2 (SHA-256 c94663f8...); live mnemo boot --as planner-a --role planner unlocked silently and succeeded. Proceed with Part B RC dogfood checks.","to":"blocked"},{"at":1796530856,"by":"worker-a","from":"blocked","to":"active"},{"at":1796531075,"by":"worker-a","from":"active","note":"report.v0212-8","to":"ready"},{"at":1796531165,"by":"planner-a","from":"ready","note":"planner-a verified: installed ~/.local/bin/mnemo 0.21.2 (1f9614e, SHA-256 c94663f8...) unlocked Keychain silently; all 4 Part B live RC dogfood checks passed (about/verify 42870 records, boot text 6000B + JSON 9 keys + read-only txn 9217 unchanged, claim take/check/release --token, onboard --client antigravity --print clean); live planner-a boot also verified.","to":"done"}],"_mnemo.ver":1250258854086882215}`
+
+```text
+v0.21.2: install the release candidate for dogfooding
+
+First step: recall. Report: report.v0212-8; then send the pointer as a brain post: mnemo post planner-a 'WAITING: v0212-8' (after install) and 'DONE: v0212-8' (after checks). As v0211-6 (decision.dogfood): (A) First copy the currently approved ~/.local/bin/mnemo (0.21.1) to a temp backup path (e.g. /tmp/mnemo-0.21.1-backup) so coordination can keep working via the backup binary while the unsigned RC waits for Keychain approval. Build release-0.21.2 head (1f9614e) with release.yml features (`cargo build --release --locked --features keychain,embed-candle` in mnemo/), install to ~/.local/bin/mnemo by one atomic move, report commit, version, mtime, SHA-256, and backup path in report.v0212-8 (using the backup binary if the new one blocks on keychain!), set task blocked with note report.v0212-8, and post WAITING: v0212-8 (and tell the user directly too). (B) On READ: v0212-8 (after the user approves the Keychain prompt), run the live RC dogfood checks using the installed ~/.local/bin/mnemo (0.21.2): (1) `mnemo about` and `mnemo verify` on the live project brain; (2) `mnemo boot --as planner-a --role planner` (both default text and `--format json`) and `mnemo boot --as worker-a --role worker`, confirming read-only (no inbox messages marked seen, budget respected, clean framing); (3) `mnemo claim take rc-smoke --ttl 60 --as worker-a` followed by `mnemo claim check rc-smoke --token <tok> --as worker-a` and `mnemo claim release rc-smoke --token <tok> --as worker-a` (testing the new `--token` flag); (4) `mnemo onboard --client antigravity --print` (plan-only dry check, zero writes to real configs or repo). Report all exact outputs/observations in report.v0212-8, update status active then ready, and post DONE: v0212-8.
+```
+
+## 01M94SN4VDV9PHC9MW5K27WQYX
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-06T04:26:36Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1796531196781,"_mnemo.hlc":1796531309638,"_mnemo.hlc_prev":[[1796531196781,258057624381999164]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0212-9","_mnemo.status":"active","_mnemo.status_history":[{"at":1796531309,"by":"worker-a","from":"queued","to":"active"}],"_mnemo.ver":2496214080814968312}`
+
+```text
+v0.21.2: the release
+
+First step: recall. Report: report.v0212-9; send WAITING: v0212-9 at the release deployment approval stop and DONE: v0212-9 after full verification. As v0211-7 and RELEASING.md: (1) Export docs/brain.md with the installed 0.21.2 RC (`~/.local/bin/mnemo export --git -o docs/brain.md`), verify its build line says 0.21.2, inspect git diff docs/brain.md (no /Users/... home paths, no personal details, no unverified SECURITY findings; if any record leaks a home path or personal detail, mark that record private with `mnemo update <id> --visibility private` and re-export), commit docs/brain.md alone by explicit path (never PLAN.md or reviewer_notes.md), push release-0.21.2. (2) Verify origin/main is an ancestor of release-0.21.2 (merge with --merge if main moved). Create annotated tag `git tag -a v0.21.2 -m "MNemo 0.21.2"` on that commit, push the tag, and fast-forward main (`git push origin <sha>:refs/heads/main`). (3) Wait for release.yml (mobile=false) to reach the `release` environment deployment approval stop, record tag SHA, docs/brain.md commit, and run id/URL in report.v0212-9, set v0212-9 blocked (`--note report.v0212-9`), and post WAITING: v0212-9 (tell the user directly; NEVER approve the deployment). (4) On READ: v0212-9, verify approval via gh, wait for release.yml and pages.yml green (if jobs API returns 502, read check-suites/<id>/check-runs), verify crates.io and PyPI mnemo-engine 0.21.2, GitHub Release v0.21.2 (not draft, all assets including mnemo-v0.21.2.mcpb, SHA256SUMS, attestations), https://emnemo.com live with v0.21.2 and install.sh byte-equal to the tag. Install the released aarch64-apple-darwin binary verified against SHA256SUMS to ~/.local/bin/mnemo (keeping a backup in /tmp until Keychain unlock is confirmed; if Keychain blocks, post WAITING), switch to fast-forwarded main, delete release-0.21.2 locally and remotely, and report all SHAs, URLs, and checks in report.v0212-9. MCP registry publish and plugin listings stay the user's.
+```
+
+## 01M919JQN90C3XZRRM8B3MRXPK
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-04T19:47:57Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1796413677225,"_mnemo.hlc":1796414010350,"_mnemo.hlc_prev":[[1796413973004,2280861715427570636],[1796413949078,4171010221190034710],[1796413841846,4327911548845442166],[1796413677225,4168344446340852535]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.ready_seen_by":["planner-a"],"_mnemo.role":"worker","_mnemo.slug":"wake-dryrun","_mnemo.status":"done","_mnemo.status_history":[{"at":1796413841,"by":"worker-a","from":"queued","to":"active"},{"at":1796413949,"by":"worker-a","from":"active","note":"report.wake-dryrun","to":"ready"},{"at":1796414010,"by":"planner-a","from":"ready","note":"planner-a verified: posted 19:47:57Z, waiter exit 0 at 19:47:58Z under Antigravity's language_server; DONE 19:52Z. Results in status.migration-checks.","to":"done"}],"_mnemo.ver":914279449347782936}`
+
+```text
+Migration: wake dry run from Antigravity
+
+Migration wake dry run (status.handover-dec5 step 6), for worker-a in Antigravity. No code, no git. First step: recall (CLI, --no-track). Then write report.wake-dryrun with exactly what you see, each from a command or tool call you ran: (1) how this pointer reached you: your background `mnemo wait --as worker-a --role worker` exited 0 and `mnemo inbox --as worker-a` showed it (paste the exit code and the inbox line); (2) checklist 3a: are the mnemo MCP tools available in this Antigravity conversation? If yes, call `about` and give its first line; if no, say so (the plugin is installed at ~/.gemini/config/plugins/mnemo, but no Antigravity-owned `mnemo serve` process was running at 11:50); (3) checklist 3e: if MCP works, call the MCP `inbox` with op list and quote what it says about the agent; (4) which commands asked you or the user for approval so far (wait, inbox, ack, post, task, remember), and whether any keychain prompt appeared. Then `mnemo task update wake-dryrun --status ready --note report.wake-dryrun --as worker-a` and `mnemo post planner-a 'DONE: wake-dryrun' --as worker-a`, and restart your waiter.
 ```
 
 ## 01M7Q2PG6MWEMS2V21TFFSKKJF
@@ -9459,6 +10259,96 @@ Bitter Lesson for Agent Memory (Hatchery, Dec 2026): refine Step 4 around L0/L1/
 EVIDENCE: Full analysis of Arjun Kumar, The bitter lesson for agent memory (Hatchery Blog, 2026-12-02, https://hatchery.build/blog/the-bitter-lesson-for-agent-memory; full review ~/mnemo-reviews/REV-021.md) vs MNemo Engineering Rule 1 (AGENTS.md:554), guide.md:235, README.md:1021, hook.rs:16-17, and REV-012.1. Closed-loop agentic search over raw event logs (sessions_list, FTS5 sessions_search with snippets, sessions_read(fromSeq..toSeq), read-only query) beat Mem0 (85.7% at $4.73 vs 70.7% at $96.21 on DolphinBench), Supermemory, Graphon, Hindsight and Honcho across DolphinBench, LongMemEval V1/V2, BEAM (up to 10M), and CL-Bench, scaling with frontier model intelligence. Sleep-time dreaming/wiki consolidation helped smaller models (+0.118 to +0.227) but yielded ~0 or negative gain on the strongest models (-0.004 GPT-6.1 Terra, -0.011 Opus 5.5) due to lossy early compression. FINDING: MNemo Rule 1 already built the right L0 (essence + keyed facts) and L2 (lossless compressed encrypted threads) bones, plus encryption/redaction/compression/merge that raw SQLite lacks -- but MNemo currently leaves saved turns out of the BM25 keyword index, lacks thread_list and ranged thread_read, omits L0->L2 source pointers, and strips 100% of tool outputs in hooks. RECOMMENDATION (refines REV-012.1 for Step 4 Smarter Memory): (1) Do NOT build Mem0-style open-loop ingest extraction or always-on dreaming (keep L0 lean and closed-loop; optional lightweight distillation only for small/local models); (2) Add saved turns to MNemo identifier-aware BM25 keyword index (highest-ROI retrieval upgrade); (3) Add three L1/L2 foraging primitives to CLI and MCP: thread_list (dates, turn counts, essence title), lexical+hybrid turn search returning compact snippets + (thread_id, turn_seq), and thread_read(thread, from_seq, to_seq); (4) Add optional source_thread/turn-range provenance on remember and essence items linking L0 back to L2; (5) Consider retaining short redacted tool errors/outputs (<=512 B) in hook.rs while omitting large dumps; (6) Use this L0+L1+L2 encrypted stack for REV-012.3 public benchmarks on LongMemEval / DolphinBench.
 ```
 
+## 01M91282M401KBSMXRK22ZB6GZ
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-04T17:39:47Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-022","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"REV-022.1","_mnemo.first_hlc":1796405987972,"_mnemo.hlc":1796406441802,"_mnemo.hlc_prev":[[1796406153193,1758209051601553856],[1796405987972,209032268215051068]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["AGENTS.md"],"_mnemo.seen_by":["planner-a"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796406441,"by":"planner-a","from":"open","note":"Verified: AGENTS.md 47,383 bytes; Antigravity 2.33.0 agy-customizations/docs/rules.md caps a rule file at 24,000 bytes, truncating on line boundaries; the first 24,000 bytes end at line 184. User chose the split (decision.agents-md-split); task agents-md-split, before the Dec 5 handover.","to":"accepted"}],"_mnemo.triage":"Verified: AGENTS.md 47,383 bytes; Antigravity 2.33.0 agy-customizations/docs/rules.md caps a rule file at 24,000 bytes, truncating on line boundaries; the first 24,000 bytes end at line 184. User chose the split (decision.agents-md-split); task agents-md-split, before the Dec 5 handover.","_mnemo.triaged_by":"planner-a","_mnemo.ver":3322947970979776306}`
+
+```text
+Dec 5/6 Antigravity blocker: AGENTS.md is 47.4 KB and silently truncated at 24 KB (line 185), dropping the entire Multi-Agent Coordination Protocol
+
+EVIDENCE: Antigravity 2.33.0 shipped rule spec (~/.gemini/antigravity/builtin/skills/agy-customizations/docs/rules.md:31-33) enforces a hard 24,000-byte per-file rule cap, truncating on line boundaries. Live AGENTS.md is 47,383 bytes; byte 24,000 lands at line 185 (inside ## CI), silently dropping lines 186-572 (23,383 bytes) -- confirmed live in reviewer-a own Antigravity system prompt (<truncated 23403 bytes>). Full report ~/mnemo-reviews/REV-022.md. FINDING: Every Antigravity session auto-loading AGENTS.md loses Format-version policy, Pull request expectations, the entire Multi-agent roles & coordination section (L265), tmux pointer rules 1-10 (L319), Planner/Worker/Reviewer rules (L430-542), and Engineering Rules 1-3 (L543). After compaction or on fresh turns, sessions will not have their role boundaries, sole-committer/staging rules, or tree:checkout claim rules in context. RECOMMENDATION: Before the Dec 5 handover, shrink AGENTS.md cleanly under 24,000 bytes (target <=20 KB) by moving bulky technical reference sections (Common task locations table, CI, Format-version policy ~25 KB) into docs/dev-guide.md linked from AGENTS.md, keeping the Multi-Agent Coordination Protocol and Engineering Rules intact inside AGENTS.md for every editor. Hold Dec 6 switch? Yes, fix before Dec 5 dry run.
+```
+
+## 01M9128ZDJTFYAZYC8723CWJJN
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-04T17:40:17Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-022","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"REV-022.2","_mnemo.first_hlc":1796406017458,"_mnemo.hlc":1796413677315,"_mnemo.hlc_prev":[[1796406230263,2731485023843850672],[1796406153194,3036075319924593659],[1796406017458,4423212392670230065]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/mcp.rs"],"_mnemo.seen_by":["planner-a"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796406230,"by":"planner-a","from":"open","note":"Verified: mcp.rs reads MNEMO_AGENT/MNEMO_ROLE once at server start; inbox, task, claim, finding take the author from it. Whether Antigravity shares one server across conversations is unverified. Trigger: the Dec 5 check (status.handover-dec5 step 3e) shows MCP inbox can't see each session's own name; then a v0.21.2 task adds optional as/role to the coordination tools. Until then Antigravity sessions coordinate through the CLI with --as and --role.","to":"deferred"},{"at":1796413677,"by":"planner-a","from":"deferred","note":"Confirmed by the migration: Antigravity runs every conversation under one language_server process (pid 43410 on 2026-12-04), so per-conversation MNEMO_AGENT/MNEMO_ROLE can't reach a shared MCP server. Fix in v0.21.2: task v0212-3 (per-call as and role on the MCP coordination tools). Until then Antigravity sessions coordinate through the CLI with --as.","to":"accepted"}],"_mnemo.triage":"Confirmed by the migration: Antigravity runs every conversation under one language_server process (pid 43410 on 2026-12-04), so per-conversation MNEMO_AGENT/MNEMO_ROLE can't reach a shared MCP server. Fix in v0.21.2: task v0212-3 (per-call as and role on the MCP coordination tools). Until then Antigravity sessions coordinate through the CLI with --as.","_mnemo.triaged_by":"planner-a","_mnemo.ver":1542320168029011205}`
+
+```text
+Dec 5/6 Antigravity blocker: mnemo serve --mcp reads MNEMO_AGENT/MNEMO_ROLE once at startup and coordination tools take no agent/as arg, making shared-server Antigravity tabs anonymous
+
+EVIDENCE: mnemo/src/mcp.rs:1078 reads MNEMO_AGENT and MNEMO_ROLE once at MCP server process startup; tool_inbox (mcp.rs:500-501) uses db.author() and SERVER_ROLE with no agent/as parameter (returning only messages to all when unset), and task/claim/finding similarly bind author to db.author(). Full report ~/mnemo-reviews/REV-022.md. FINDING: In Antigravity 2.0 / IDE (and potentially agy CLI if it shares the Antigravity Language Server), all open conversations share one Language Server and one mnemo MCP server process with no per-session MNEMO_AGENT/MNEMO_ROLE env vars. Calling MCP inbox/task/claim/finding from planner-a, worker-a, and reviewer-b tabs will either fail (missing author) or drop all directed messages silently. RECOMMENDATION: (1) Immediate for Dec 5 handover (status.handover-dec5 step 3): verify explicitly whether MCP inbox returns distinct agent values per session; unless each agy terminal runs an isolated stdio MCP server inheriting its own env, instruct Antigravity sessions to use MCP only for agent-agnostic reads (recall, get, about, essence) and use the CLI with explicit --as <name> --role <role> for all coordination calls (inbox, post, ack, task, claim, finding, wait); (2) Engine fix (v0.21.2 or Step 2): add an optional as/agent parameter to MCP inbox, task, claim, finding (and author on remember) so multi-tab clients sharing one MCP server can coordinate natively via MCP. Hold Dec 6 switch? Yes for updating status.handover-dec5 step 3/4.
+```
+
+## 01M912A8B703BXYVP143296G5R
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-04T17:40:59Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-022","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-022.3","_mnemo.first_hlc":1796406059367,"_mnemo.hlc":1796406230340,"_mnemo.hlc_prev":[[1796406153195,999694650815195502],[1796406059367,2601469931055341139]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["mnemo/src/bin/mnemo/onboard.rs"],"_mnemo.seen_by":["planner-a"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796406230,"by":"planner-a","from":"open","note":"Both checks added to status.handover-dec5 step 3 (an unrelated workspace with the entry active; whether <workspace>/.agents/mcp_config.json loads in 2.33.0). Their results decide v0.21.2 onboard's entry before READY; the B2b task, added after the Dec 5 check, refs this.","to":"accepted"}],"_mnemo.triage":"Both checks added to status.handover-dec5 step 3 (an unrelated workspace with the entry active; whether <workspace>/.agents/mcp_config.json loads in 2.33.0). Their results decide v0.21.2 onboard's entry before READY; the B2b task, added after the Dec 5 check, refs this.","_mnemo.triaged_by":"planner-a","_mnemo.ver":4595469754287852242}`
+
+```text
+v0212-2 Antigravity onboard: verify global ~/.gemini/config/mcp_config.json behavior in non-MNemo workspaces and test workspace .agents/mcp_config.json during Dec 5 check
+
+EVIDENCE: Audit of commit eddc8e6 (v0212-2, mnemo/src/bin/mnemo/onboard.rs:1352-1366) and mnemo/src/bin/mnemo.rs:6446 (serve_path); full report ~/mnemo-reviews/REV-022.md. FINDING: eddc8e6 implementation is clean (0-byte file handling, --undo keeps global file, Windows / labels, .agents/rules/mnemo.md trigger: always_on, duplicate-server note in integrations/antigravity/README.md). However, merging pathless mnemo serve --mcp --shared into Antigravity global ~/.gemini/config/mcp_config.json has two UX risks: (1) if Antigravity spawns global MCP servers from HOME instead of the workspace root, serve_path fails even in mnemo.nosync; (2) even if cwd is the workspace root, every unrelated non-MNemo repo opened in Antigravity will launch mnemo serve --mcp --shared and fail on startup. Meanwhile antigravity.google/docs mentions workspace-scoped <workspace>/.agents/mcp_config.json (though Antigravity 2.33.0 local mcp_servers.md lists only global + plugin). RECOMMENDATION: Add two explicit tests to status.handover-dec5 step 3: (a) open an unrelated non-MNemo workspace while the plugin/global entry is active to see if Antigravity surfaces MCP error banners; (b) test whether <workspace>/.agents/mcp_config.json loads in Antigravity 2.33.0 -- if it does, switch v0.21.2 onboard to workspace .agents/mcp_config.json instead of polluting global ~/.gemini/config/mcp_config.json. Hold v0.21.2 tag? Verify during Dec 5 check before tagging v0.21.2.
+```
+
+## 01M912BF5QFVM004X7FGVJ7K8C
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-04T17:41:39Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-022","_mnemo.category":"PLAN-REFINEMENT","_mnemo.finding_id":"REV-022.4","_mnemo.first_hlc":1796406099127,"_mnemo.hlc":1796406230418,"_mnemo.hlc_prev":[[1796406153196,2453373158649996889],[1796406099127,3255575769358465536]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["mnemo/src/bin/mnemo/onboard.rs"],"_mnemo.seen_by":["planner-a"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796406230,"by":"planner-a","from":"open","note":"Verified in Antigravity 2.33.0's plugin SKILL.md (lines 32, 118-119: never hand-edit ~/.gemini/config/config.json) and agy-customizations/docs/hooks.md. onboard doesn't touch config.json today; B2b keeps it so. The Dec 5 B1 check adds a narrow .agents/hooks.json PreToolUse allow test for mnemo wait|inbox|ack. Hook parity (mnemo hook for Antigravity) goes to the more-editors step. The B2b task refs this.","to":"accepted"}],"_mnemo.triage":"Verified in Antigravity 2.33.0's plugin SKILL.md (lines 32, 118-119: never hand-edit ~/.gemini/config/config.json) and agy-customizations/docs/hooks.md. onboard doesn't touch config.json today; B2b keeps it so. The Dec 5 B1 check adds a narrow .agents/hooks.json PreToolUse allow test for mnemo wait|inbox|ack. Hook parity (mnemo hook for Antigravity) goes to the more-editors step. The B2b task refs this.","_mnemo.triaged_by":"planner-a","_mnemo.ver":3345667764652526585}`
+
+```text
+Antigravity 2.33.0 guardrails and hooks discovery: never hand-edit config.json in B2b, and leverage .agents/hooks.json (SessionStart, PreInvocation, PreToolUse, Stop) for B2b/Step 2
+
+EVIDENCE: Direct inspection of Antigravity 2.33.0 shipped docs in ~/.gemini/antigravity/builtin/skills/plugin/SKILL.md:118-121,295-300 and agy-customizations/docs/hooks.md:1-429; full report ~/mnemo-reviews/REV-022.md. FINDING: Two critical facts for spec.v0212 B2b and Step 2 were not reflected in report.v0212-2: (1) Antigravity explicitly warns NEVER to hand-edit ~/.gemini/config/config.json (atomic 0600 file holding sibling userSettings and permission grants managed by the Language Server; manual edits risk clobbering state); (2) Antigravity 2.33.0 ALREADY supports full lifecycle hooks in .agents/hooks.json (and <plugin>/hooks.json): SessionStart (injectSteps), PreInvocation (per-turn user-prompt equivalent), PreToolUse (returns decision allow|ask|deny and permissionOverrides), PostToolUse, and Stop (returns decision continue + reason, with continuationActive and fullyIdle), delivering conversationId, cwd, workspacePaths, and transcriptPath in camelCase JSON on stdin. RECOMMENDATION: (1) For spec.v0212 B2b: never let mnemo onboard touch ~/.gemini/config/config.json; during Dec 5 B1 check, test ~/.gemini/antigravity-cli/settings.json (for agy CLI) and test whether a narrow .agents/hooks.json PreToolUse handler returning decision allow works for mnemo wait|inbox|ack (including sandbox/Seatbelt interaction, with REVIEWER-B security check per decision.onboard-allow-rules); (2) For Step 2 (more editors in onboard): add Client::Antigravity to mnemo hook using .agents/hooks.json so Antigravity gets full SessionStart, PreInvocation, Stop, and transcriptPath saving parity with Claude Code. Hold v0.21.2 tag? No (input for B1/B2b and Step 2).
+```
+
+## 01M9182H0GP72BRV94JAP5P6F3
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-04T19:21:37Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-023","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-023.1","_mnemo.first_hlc":1796412097552,"_mnemo.hlc":1796415197666,"_mnemo.hlc_prev":[[1796412220670,1894636940827350796],[1796412174790,2173530862411438094],[1796412097552,3779017665145249027]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/mcp.rs","mnemo/src/bin/mnemo.rs"],"_mnemo.seen_by":["planner-a"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796412220,"by":"planner-a","from":"open","note":"A new surface (mnemo boot and an MCP boot tool) is a roadmap change, so the user places it. Overlap: the MCP session-start prompt and the Claude Code SessionStart brief already build most of this packet, so boot could reuse them with an agent argument; it pairs with REV-022.2's per-call name.","to":"needs-user"},{"at":1796415197,"by":"planner-a","from":"needs-user","note":"User decision 2026-12-04: fold mnemo boot / MCP boot into v0.21.2 as v0212-5, right after v0212-4.","to":"accepted"}],"_mnemo.triage":"User decision 2026-12-04: fold mnemo boot / MCP boot into v0.21.2 as v0212-5, right after v0212-4.","_mnemo.triaged_by":"planner-a","_mnemo.ver":3216446628286008810}`
+
+```text
+Cross-client dogfooding gap: add single-call persona boot (mnemo boot / MCP boot) to eliminate manual handover essays and multi-step cold starts
+
+EVIDENCE: Live founder dogfooding during the 2026-12-04 Claude Code to Antigravity migration (status.handover-dec5 rev 2, REV-022.2, REV-022.4). FINDING: Booting an existing persona (planner-a, worker-a, reviewer-b) in a fresh thread or different client today requires 5-6 manual steps (AGENTS.md role section, essence render --project, thread essence lookup, recall, inbox, start wait) plus bespoke handover essays (status.handover-planner, report.handover-worker). This breaks MNemos core promise that the .mnemo file is the brain and any thread can pick up effortlessly across tools. Combined with anonymous MCP tools (REV-022.2) and missing Antigravity .agents/hooks.json parity (REV-022.4), cross-client switching feels like manual QA rather than dogfooding. RECOMMENDATION: Add a single budgeted cold-start surface -- mnemo boot --as <agent> [--role <role>] [--budget N] and matching MCP tool boot(agent, role, budget) -- that returns one compact packet: persona/role context, active project essence, open/active tasks and claims for that agent, unread inbox count and items, and the agents latest thread essence. Pair with REV-022.2 (MCP as/role parameter or session bind) and REV-022.4 (Antigravity SessionStart/Stop hooks) so opening a new thread in any supported client takes one line and zero manual handover notes. Hold v0.21.2 tag? No -- strong candidate for v0.21.2 follow-up or top of Step 2.
+```
+
+## 01M9183KXGPCS7S9B1CAKR7M6T
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-04T19:22:13Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-023","_mnemo.category":"DX/DOCS","_mnemo.finding_id":"REV-023.2","_mnemo.first_hlc":1796412133296,"_mnemo.hlc":1796412220582,"_mnemo.hlc_prev":[[1796412174791,3713578427632175021],[1796412133296,1692677263831688973]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["mnemo/src/store/essence.rs"],"_mnemo.seen_by":["planner-a"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796412220,"by":"planner-a","from":"open","note":"Verified: the project essence's state still led with v0.21.0 and next had 8 overlapping items. Fixed 2026-12-04 by planner-a: 7 stale items resolved, the roadmap item updated, one current state and one next item added; release closeout now resolves stale items (the v0.21.2 next item says so). The staleness nudge goes to smarter memory with mnemo doctor (roadmap step 4).","to":"accepted"}],"_mnemo.triage":"Verified: the project essence's state still led with v0.21.0 and next had 8 overlapping items. Fixed 2026-12-04 by planner-a: 7 stale items resolved, the roadmap item updated, one current state and one next item added; release closeout now resolves stale items (the v0.21.2 next item says so). The staleness nudge goes to smarter memory with mnemo doctor (roadmap step 4).","_mnemo.triaged_by":"planner-a","_mnemo.ver":4204934945770459811}`
+
+```text
+Project essence freshness drift forces manual handover notes: add release-closeout hygiene and staleness nudges
+
+EVIDENCE: Live output of mnemo essence render --project on 2026-12-04 showed ## state still listing 2026-11-24 v0.21.0 released as the newest open item (missing shipped v0.21.1) and 8 overlapping open bullets under ## next spanning Nov 24 to Dec 2. FINDING: When project essence drifts behind reality or accumulates un-resolved bullets, sessions stop trusting essence render as the live source of truth and fall back to writing bespoke summary essays (status.handover-planner, report.handover-worker), violating Engineering Rule 1 (derive state by deltas, never rewrite summaries wholesale). RECOMMENDATION: (1) Immediate dogfood hygiene: make resolving superseded ## state and ## next bullets part of every release closeout so essence render stays short and current; (2) Engine DX (Step 4 smarter memory / mnemo doctor): surface staleness or bloat nudges when an essence section accumulates too many open items or un-resolved past-milestone entries, so cold-start boot packets stay trustworthy without manual handover essays. Hold v0.21.2 tag? No.
+```
+
 ## 01M7PEZYWFKE4Y6NHMM8XZSN57
 
 - type: semantic
@@ -9485,30 +10375,17 @@ Positioning: MNemo doesn't compete with vector databases; it competes with CLAUD
 Every task starts with a recall; its report says found, partial, not stored or not found. Unfixed SECURITY findings are private records, named by id only anywhere else.
 ```
 
-## 01M7ZW0SRY09RBX1FWX0CHGN3Z
+## 01M9185YKAGGQ8P4D8W6Q2XAZN
 
 - type: semantic
 - agent: `default`
 - scope: private
-- created: 2026-11-21T20:16:01Z
+- created: 2026-12-04T19:23:29Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"planner-a","_mnemo.kind":"essence","_mnemo.refs":["decision.site-publish"],"_mnemo.section":"state","_mnemo.status":"open","_mnemo.status_history":[{"at":1795292161,"status":"open"}]}`
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796412209770,"_mnemo.hlc":1796412209770,"_mnemo.kind":"essence","_mnemo.section":"state","_mnemo.status":"open","_mnemo.status_history":[{"at":1796412209,"status":"open"}],"_mnemo.ver":2083932718882030489}`
 
 ```text
-SEO step 1 live 2026-11-21: Pages publishes through GitHub Actions (site-1, site-2); the user verified Google Search Console for https://toarchkumar.github.io/mnemo/ and submitted sitemap.xml. Next for SEO: guide pages and catalog listings, drafted for the user's approval.
-```
-
-## 01M87HS4PH5E9PSSER36907N9R
-
-- type: semantic
-- agent: `default`
-- scope: private
-- created: 2026-11-24T19:51:00Z
-- importance: 0.5
-- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1795549860561,"_mnemo.hlc":1795549860561,"_mnemo.kind":"essence","_mnemo.section":"state","_mnemo.status":"open","_mnemo.status_history":[{"at":1795549860,"status":"open"}],"_mnemo.ver":454420445087964696}`
-
-```text
-2026-11-24: v0.21.0 released (mnemo merge): tag 810d02d, run 45448532946, crates.io and PyPI 0.21.0. Pending the user: MCP registry publish, /mcp. Next: v0.21.1 (plugin listings, mnemo backup, the site headline, G16/G17), each start needs the user's go.
+2026-12-04: v0.21.1 released 12-03 (backup, plugins; site on https://emnemo.com with the new headline; MCP registry 0.21.1). release-0.21.2 at ebbf3cb: small fixes, onboard for Antigravity, AGENTS.md split. The move to Antigravity is under way today (status.handover-dec5).
 ```
 
 ## 01M7PEZZ06ZB9C0VRTDF2P6PE5
@@ -9531,49 +10408,10 @@ Carried: the shared_lock and EmbedQueueTests timing flakes (logged, change only 
 - scope: private
 - created: 2026-11-18T04:35:12Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"planner-a","_mnemo.kind":"essence","_mnemo.refs":["spec.perf-2","spec.inspect-date-filter"],"_mnemo.section":"next","_mnemo.status":"open","_mnemo.status_history":[{"at":1794976512,"status":"open"}],"_mnemo.updated_at":1795248598}`
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1794976512784,"_mnemo.hlc":1796412209688,"_mnemo.hlc_prev":[[1795248598000,806540763651861197]],"_mnemo.kind":"essence","_mnemo.refs":["spec.perf-2","spec.inspect-date-filter"],"_mnemo.section":"next","_mnemo.status":"open","_mnemo.status_history":[{"at":1794976512,"status":"open"}],"_mnemo.updated_at":1796412209,"_mnemo.ver":2151311233500777596}`
 
 ```text
-Next (decision.roadmap-order): (1) mnemo merge; (2) more editors in onboard, Antigravity's allow-rule check first (decision.onboard-allow-rules); (3) change sets; (4) smarter memory, status.backlog-small (15)-(18); (4b) attached brains. A start needs the user's go.
-```
-
-## 01M7ZDEN6Q2Z5BRG8BCTBPB92W
-
-- type: semantic
-- agent: `default`
-- scope: private
-- created: 2026-11-21T16:01:27Z
-- importance: 0.5
-- metadata: `{"_mnemo.author":"planner-a","_mnemo.kind":"essence","_mnemo.refs":["decision.plugin-directory"],"_mnemo.section":"next","_mnemo.status":"open","_mnemo.status_history":[{"at":1795276887,"status":"open"}],"_mnemo.updated_at":1795329780}`
-
-```text
-After v0.21.0: v0.21.1 plugin listings (decision.plugin-directory) and mnemo backup (decision.brain-backup); v0.21.2 inspect on brand (spec.v0212-inspect); then repo cleanup, then roadmap step 2. Each start needs the user's go.
-```
-
-## 01M7ZN9DQ5PET0YXP0ACZED9EV
-
-- type: semantic
-- agent: `default`
-- scope: private
-- created: 2026-11-21T18:18:24Z
-- importance: 0.5
-- metadata: `{"_mnemo.author":"planner-a","_mnemo.kind":"essence","_mnemo.refs":["decision.site-publish","site-1"],"_mnemo.section":"next","_mnemo.status":"open","_mnemo.status_history":[{"at":1795285104,"status":"open"}]}`
-
-```text
-Site (decision.site-publish): site-1 after v0210-1b, then v0210-2. The user switches Pages to GitHub Actions at site-1's WAITING, and sets up Google Search Console. Guide pages and catalog listings come later, drafted for the user's approval.
-```
-
-## 01M87J6M5YCWFP41J8FASEMH39
-
-- type: semantic
-- agent: `default`
-- scope: private
-- created: 2026-11-24T19:58:22Z
-- importance: 0.5
-- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1795550302398,"_mnemo.hlc":1795550302398,"_mnemo.kind":"essence","_mnemo.section":"next","_mnemo.status":"open","_mnemo.status_history":[{"at":1795550302,"status":"open"}],"_mnemo.ver":4276962745596797193}`
-
-```text
-v0.21.1 started 2026-11-24 (decision.v0211-start, spec.v0211): handoff-site-headline, v0211-1 mnemo backup, v0211-2 task order, v0211-3 plugin listings, v0211-4 READY, then 5h, RC (first real backup), release; then the user's listing submissions.
+Roadmap (decision.roadmap-order): merge shipped (v0.21.0); next v0.21.2 Antigravity onboard, then v0.22.0 change sets, then more editors in onboard, smarter memory (status.backlog-small), attached brains. A start needs the user's go.
 ```
 
 ## 01M88S6BT8CY1F0FN775DRS1BD
@@ -9589,30 +10427,17 @@ v0.21.1 started 2026-11-24 (decision.v0211-start, spec.v0211): handoff-site-head
 v0.22.0 change sets (decision.v0220-start), after v0.21.1: planner-a drafts spec.v0220, Kani step first (decision.formal-check), REVIEWER-B spec check before build. Onboard for more editors moves after it.
 ```
 
-## 01M8XDT2TXYSTSRNHMYVAS38YG
+## 01M9185YNWV7W8DNRVB3HW3ANR
 
 - type: semantic
 - agent: `default`
 - scope: private
-- created: 2026-12-03T07:44:54Z
+- created: 2026-12-04T19:23:29Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796283894621,"_mnemo.hlc":1796283894621,"_mnemo.kind":"essence","_mnemo.section":"next","_mnemo.status":"open","_mnemo.status_history":[{"at":1796283894,"status":"open"}],"_mnemo.ver":4435229736212243566}`
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796412209852,"_mnemo.hlc":1796415330021,"_mnemo.hlc_prev":[[1796412209852,2609181203866740326]],"_mnemo.kind":"essence","_mnemo.section":"next","_mnemo.status":"open","_mnemo.status_history":[{"at":1796412209,"status":"open"}],"_mnemo.updated_at":1796415330,"_mnemo.ver":2944251978636830728}`
 
 ```text
-2026-12-02 order: v0.21.1 release (handoff-sync-kani, v0211-7), then the move to Antigravity on 12-06 (decision.antigravity-migration), v0.21.2 emnemo plus Antigravity onboard (spec.v0212), then v0.22.0 change sets (spec.v0220).
-```
-
-## 01M8XDX7HWN1KJAHZDCZE5XDV9
-
-- type: semantic
-- agent: `default`
-- scope: private
-- created: 2026-12-03T07:46:37Z
-- importance: 0.5
-- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796283997756,"_mnemo.hlc":1796283997756,"_mnemo.kind":"essence","_mnemo.section":"next","_mnemo.status":"open","_mnemo.status_history":[{"at":1796283997,"status":"open"}],"_mnemo.ver":445626159338731536}`
-
-```text
-2026-12-05 handover to Antigravity (decision.antigravity-migration): v0.21.1 out by 12-04; on 12-05 handover notes, Antigravity sessions beside Claude Code, wake dry run, allow-list check, fixes; 12-06 switch.
+v0.21.2 (decision.v0212-scope): v0212-3 as/role (in flight, REV-022.2), v0212-4 MCP roots/list + lazy startup + Antigravity MCP/B2b (REV-022.3/.4), v0212-5 mnemo boot / MCP boot (REV-023.1), READY, hand-off, RC, release. Closeout resolves stale items (REV-023.2).
 ```
 
 ## 01M7PEZYPDHB7CVQMFQJ01P16S
@@ -9628,6 +10453,19 @@ v0.22.0 change sets (decision.v0220-start), after v0.21.1: planner-a drafts spec
 v0.20.2 released 2026-11-21. Now v0.21.0, mnemo merge: step 1 done (7f822d4); spec.v0210 rev 2 after RB-019 (id-level deletes, rekeyed copies merge; decision.v0210-merge-rules); next v0210-1b, then v0210-2.
 ```
 
+## 01M7ZW0SRY09RBX1FWX0CHGN3Z
+
+- type: semantic
+- agent: `default`
+- scope: private
+- created: 2026-11-21T20:16:01Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1795292161822,"_mnemo.hlc":1796412209114,"_mnemo.hlc_prev":[[1795292161000,12657554933075532]],"_mnemo.kind":"essence","_mnemo.refs":["decision.site-publish"],"_mnemo.section":"state","_mnemo.status":"resolved","_mnemo.status_history":[{"at":1795292161,"status":"open"},{"at":1796412209,"status":"resolved"}],"_mnemo.updated_at":1796412209,"_mnemo.ver":2947837075322825903}`
+
+```text
+SEO step 1 live 2026-11-21: Pages publishes through GitHub Actions (site-1, site-2); the user verified Google Search Console for https://toarchkumar.github.io/mnemo/ and submitted sitemap.xml. Next for SEO: guide pages and catalog listings, drafted for the user's approval.
+```
+
 ## 01M83QDT2HAF45NQXPVPGD4N5P
 
 - type: semantic
@@ -9641,6 +10479,19 @@ v0.20.2 released 2026-11-21. Now v0.21.0, mnemo merge: step 1 done (7f822d4); sp
 2026-11-23: v0210-2 done (PR #176, 5a62405 on release-0.21.0, round 4 under decision.v0210-chain-rule). Next v0210-3 (CLI surfaces, after the two hand-offs), v0210-3b (REV-017 speed and memory), v0210-4 dogfood, v0210-5 READY with RB-020 and REVIEWER-A product.
 ```
 
+## 01M87HS4PH5E9PSSER36907N9R
+
+- type: semantic
+- agent: `default`
+- scope: private
+- created: 2026-11-24T19:51:00Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1795549860561,"_mnemo.hlc":1796412209210,"_mnemo.hlc_prev":[[1795549860561,454420445087964696]],"_mnemo.kind":"essence","_mnemo.section":"state","_mnemo.status":"resolved","_mnemo.status_history":[{"at":1795549860,"status":"open"},{"at":1796412209,"status":"resolved"}],"_mnemo.updated_at":1796412209,"_mnemo.ver":430001488313482992}`
+
+```text
+2026-11-24: v0.21.0 released (mnemo merge): tag 810d02d, run 45448532946, crates.io and PyPI 0.21.0. Pending the user: MCP registry publish, /mcp. Next: v0.21.1 (plugin listings, mnemo backup, the site headline, G16/G17), each start needs the user's go.
+```
+
 ## 01M7YZFDNEGTP8BNX33DPB9GAV
 
 - type: semantic
@@ -9652,6 +10503,32 @@ v0.20.2 released 2026-11-21. Now v0.21.0, mnemo merge: step 1 done (7f822d4); sp
 
 ```text
 Tombstones (v0.21.0) are kept forever, about 1.1 KB each, and message prunes write them too. After merge ships: decide a tombstone horizon (drop old ones at compaction; a merge refuses copies diverged longer than that).
+```
+
+## 01M93FXT2H9NBJMA3VBPVK7SXV
+
+- type: semantic
+- agent: `default`
+- scope: private
+- created: 2026-12-05T16:17:20Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796487440465,"_mnemo.hlc":1796488616276,"_mnemo.hlc_prev":[[1796487440465,1272911841687237294]],"_mnemo.kind":"essence","_mnemo.section":"open","_mnemo.status":"resolved","_mnemo.status_history":[{"at":1796487440,"status":"open"},{"at":1796488616,"status":"resolved"}],"_mnemo.updated_at":1796488616,"_mnemo.ver":2002722416307874884}`
+
+```text
+User reminder (2026-12-05): restart Antigravity at the next clean break (added AGY to macOS Developer Tools) — best window is right after v0212-3 merges, before dispatching v0212-4.
+```
+
+## 01M93HXRCQ8J4E7R7PHH9K5CVX
+
+- type: semantic
+- agent: `default`
+- scope: private
+- created: 2026-12-05T16:52:15Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796489535895,"_mnemo.hlc":1796498989494,"_mnemo.hlc_prev":[[1796489535895,1833768486374986350]],"_mnemo.kind":"essence","_mnemo.section":"open","_mnemo.status":"resolved","_mnemo.status_history":[{"at":1796489535,"status":"open"},{"at":1796498989,"status":"resolved"}],"_mnemo.updated_at":1796498989,"_mnemo.ver":4262504497594860442}`
+
+```text
+User reminder (2026-12-05): right after v0212-4 merges and before dispatching v0212-5, pause and remind user to delete mnemo/target (130 GB stale debug artifacts; ~125 GB net reclaimed).
 ```
 
 ## 01M7PEZYTHY4K8FJG46J6CTCVF
@@ -9678,6 +10555,71 @@ After v0.20.0 (decision.roadmap-order): v0.20.1 mnemo wait (spec.v0201-wait, RB-
 
 ```text
 Folded into the roadmap (decision.vercel-supabase-ideas): confirmation before destructive MCP tools and mnemo doctor health checks go in smarter memory; an AI SDK memory package, an eve extension and a sandbox guide lead the Node.js step. Backlog: public repeatable benchmarks.
+```
+
+## 01M7ZDEN6Q2Z5BRG8BCTBPB92W
+
+- type: semantic
+- agent: `default`
+- scope: private
+- created: 2026-11-21T16:01:27Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1795276887255,"_mnemo.hlc":1796412209291,"_mnemo.hlc_prev":[[1795329780000,4534438555467340207]],"_mnemo.kind":"essence","_mnemo.refs":["decision.plugin-directory"],"_mnemo.section":"next","_mnemo.status":"resolved","_mnemo.status_history":[{"at":1795276887,"status":"open"},{"at":1796412209,"status":"resolved"}],"_mnemo.updated_at":1796412209,"_mnemo.ver":1023453129460994025}`
+
+```text
+After v0.21.0: v0.21.1 plugin listings (decision.plugin-directory) and mnemo backup (decision.brain-backup); v0.21.2 inspect on brand (spec.v0212-inspect); then repo cleanup, then roadmap step 2. Each start needs the user's go.
+```
+
+## 01M7ZN9DQ5PET0YXP0ACZED9EV
+
+- type: semantic
+- agent: `default`
+- scope: private
+- created: 2026-11-21T18:18:24Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1795285104357,"_mnemo.hlc":1796412209376,"_mnemo.hlc_prev":[[1795285104000,1740758165174332192]],"_mnemo.kind":"essence","_mnemo.refs":["decision.site-publish","site-1"],"_mnemo.section":"next","_mnemo.status":"resolved","_mnemo.status_history":[{"at":1795285104,"status":"open"},{"at":1796412209,"status":"resolved"}],"_mnemo.updated_at":1796412209,"_mnemo.ver":4066619638815844042}`
+
+```text
+Site (decision.site-publish): site-1 after v0210-1b, then v0210-2. The user switches Pages to GitHub Actions at site-1's WAITING, and sets up Google Search Console. Guide pages and catalog listings come later, drafted for the user's approval.
+```
+
+## 01M87J6M5YCWFP41J8FASEMH39
+
+- type: semantic
+- agent: `default`
+- scope: private
+- created: 2026-11-24T19:58:22Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1795550302398,"_mnemo.hlc":1796412209457,"_mnemo.hlc_prev":[[1795550302398,4276962745596797193]],"_mnemo.kind":"essence","_mnemo.section":"next","_mnemo.status":"resolved","_mnemo.status_history":[{"at":1795550302,"status":"open"},{"at":1796412209,"status":"resolved"}],"_mnemo.updated_at":1796412209,"_mnemo.ver":2346496529260312456}`
+
+```text
+v0.21.1 started 2026-11-24 (decision.v0211-start, spec.v0211): handoff-site-headline, v0211-1 mnemo backup, v0211-2 task order, v0211-3 plugin listings, v0211-4 READY, then 5h, RC (first real backup), release; then the user's listing submissions.
+```
+
+## 01M8XDT2TXYSTSRNHMYVAS38YG
+
+- type: semantic
+- agent: `default`
+- scope: private
+- created: 2026-12-03T07:44:54Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796283894621,"_mnemo.hlc":1796412209537,"_mnemo.hlc_prev":[[1796283894621,4435229736212243566]],"_mnemo.kind":"essence","_mnemo.section":"next","_mnemo.status":"resolved","_mnemo.status_history":[{"at":1796283894,"status":"open"},{"at":1796412209,"status":"resolved"}],"_mnemo.updated_at":1796412209,"_mnemo.ver":1039756159970626459}`
+
+```text
+2026-12-02 order: v0.21.1 release (handoff-sync-kani, v0211-7), then the move to Antigravity on 12-06 (decision.antigravity-migration), v0.21.2 emnemo plus Antigravity onboard (spec.v0212), then v0.22.0 change sets (spec.v0220).
+```
+
+## 01M8XDX7HWN1KJAHZDCZE5XDV9
+
+- type: semantic
+- agent: `default`
+- scope: private
+- created: 2026-12-03T07:46:37Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796283997756,"_mnemo.hlc":1796412209610,"_mnemo.hlc_prev":[[1796283997756,445626159338731536]],"_mnemo.kind":"essence","_mnemo.section":"next","_mnemo.status":"resolved","_mnemo.status_history":[{"at":1796283997,"status":"open"},{"at":1796412209,"status":"resolved"}],"_mnemo.updated_at":1796412209,"_mnemo.ver":2489809819510957577}`
+
+```text
+2026-12-05 handover to Antigravity (decision.antigravity-migration): v0.21.1 out by 12-04; on 12-05 handover notes, Antigravity sessions beside Claude Code, wake dry run, allow-list check, fixes; 12-06 switch.
 ```
 
 ## 01KSGPG9WA2CP74CWHH44SRE4D
