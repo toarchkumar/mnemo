@@ -191,10 +191,13 @@ pub use store::{
     DEFAULT_TURN_COMPRESS_AFTER_SECS, DEFAULT_VECTOR_CACHE_BUDGET, INDEX_PERSIST_EVERY_CHANGES,
     INDEX_PERSIST_EVERY_COMMITS, V9_ANN_MIN_FACTS, V9_RERANK_PER_HIT,
 };
-/// v0.22.0 step 2: encrypted sync lifecycle, state info, and chunked export.
+/// v0.22.0 step 2–3: encrypted sync lifecycle, state info, chunked export,
+/// incremental in-place import, folder sync, and status.
 pub use store::{
-    ExportedEnvelopeInfo, SyncCloneOptions, SyncCloneReport, SyncExportOptions, SyncExportReport,
-    SyncInitOptions, SyncInitReport, SyncNewReplicaOptions, SyncReplicaReport, SyncSince,
+    ExportedEnvelopeInfo, SequenceGap, SyncCloneOptions, SyncCloneReport, SyncExportOptions,
+    SyncExportReport, SyncFolderOptions, SyncFolderReport, SyncImportOptions, SyncImportReport,
+    SyncInitOptions, SyncInitReport, SyncKeptKey, SyncNewReplicaOptions, SyncReplicaReport,
+    SyncSince, SyncStatusReport,
 };
 /// v0.21.0 (13.7): `mnemo merge`.
 pub use store::{
@@ -208,6 +211,7 @@ pub use sync::envelope::{
     ENVELOPE_MAX_DECOMPRESSED_BYTES, ENVELOPE_MIN_BYTES, ENVELOPE_PAYLOAD_SCHEMA_VERSION,
     ENVELOPE_TARGET_UNCOMPRESSED_BYTES, ENVELOPE_VERSION,
 };
+pub use sync::folder::{ConflictCopyWarning, FolderScan, PendingFileNotice, ScannedEnvelope};
 pub use sync::state::{
     PeerMeta, SyncOriginStatus, SyncStateInfo, INITIAL_KEY_EPOCH, SYNC_STATE_SCHEMA_VERSION,
 };

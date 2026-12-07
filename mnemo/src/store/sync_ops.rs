@@ -749,7 +749,7 @@ impl Mnemo {
 
     /// Collect all live syncable records that need to be exported under `state`
     /// and `full_export`.
-    fn collect_export_records(
+    pub(super) fn collect_export_records(
         &mut self,
         state: &SyncState,
         full_export: bool,
@@ -892,7 +892,7 @@ pub(crate) fn validate_sync_dir(dir: &Path, allow_git_repo: bool) -> Result<Path
     Ok(norm)
 }
 
-fn path_contains_dot_git(p: &Path) -> bool {
+pub(super) fn path_contains_dot_git(p: &Path) -> bool {
     p.components()
         .any(|c| matches!(c, Component::Normal(name) if name == ".git"))
 }

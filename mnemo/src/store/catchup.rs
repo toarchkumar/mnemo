@@ -135,6 +135,7 @@ impl Mnemo {
             && self.pending_free.is_empty()
             && !self.dirty_keys
             && !self.catalog_rewrite
+            && self.purge_merged_ids.is_empty()
             && !self.index_rebase
             && self.index_delta_ops.is_none()
             && self.commit_failed.is_none()

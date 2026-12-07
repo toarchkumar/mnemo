@@ -375,6 +375,7 @@ impl Mnemo {
         if ctx.cat_bytes.is_some() {
             self.dirty_rows.clear();
             self.catalog_rewrite = false;
+            self.purge_merged_ids.clear();
         }
         self.dirty_catalog = false;
         if persist_index {

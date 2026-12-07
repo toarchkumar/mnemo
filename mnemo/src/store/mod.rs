@@ -105,6 +105,7 @@ mod recall;
 mod records;
 mod shared;
 mod snapshots;
+mod sync_import;
 mod sync_ops;
 mod threads;
 use crud::*;
@@ -116,6 +117,10 @@ pub(crate) use open::wal_header_salts;
 pub(crate) use records::plain_record;
 use records::*;
 pub use shared::SharedMnemo;
+pub use sync_import::{
+    SequenceGap, SyncFolderOptions, SyncFolderReport, SyncImportOptions, SyncImportReport,
+    SyncKeptKey, SyncStatusReport,
+};
 pub use sync_ops::{
     ExportedEnvelopeInfo, SyncCloneOptions, SyncCloneReport, SyncExportOptions, SyncExportReport,
     SyncInitOptions, SyncInitReport, SyncNewReplicaOptions, SyncReplicaReport, SyncSince,
@@ -1493,6 +1498,11 @@ pub struct Mnemo {
     /// FMT-9c.2: the next commit writes a whole base catalog (after a
     /// restore, or when the chain has grown too long).
     catalog_rewrite: bool,
+    /// Deleted catalog row IDs eliminated by merge without a live tombstone
+    /// naming them (e.g. deduplicated tombstones or settled conflict copies);
+    /// purged from the catalog base on the next flush so markerless-delete
+    /// detection never mistakes them for pre-v0.21 deletes.
+    purge_merged_ids: std::collections::HashSet<u128>,
     /// FMT-9c: the snapshot count was set explicitly (config or
     /// `set_max_snapshots`), which replaces v9's default retention policy.
     snapshot_cap_explicit: bool,
