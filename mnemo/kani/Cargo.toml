@@ -1,0 +1,26 @@
+[package]
+# Standalone Kani formal-verification crate for MNemo's zero-dependency pure
+# sync/merge transition core (`v0.22.0` step 1, `REV-020.1`, `RB-021.6`).
+#
+# Not a member of the parent workspace and excluded from the published crate
+# so `kani-compiler` never builds C `zstd-sys` and never touches
+# `mnemo/Cargo.toml` features/dependencies, `mnemo/Cargo.lock`, `deny.toml`,
+# `dev-hooks`, or `mobile-ci.yml`.
+#
+# Run locally with:
+#   cd mnemo/kani && cargo kani
+name = "mnemo-kani"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[dependencies]
+
+# Standalone workspace root.
+[workspace]
+
+[profile.dev]
+opt-level = 0
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }

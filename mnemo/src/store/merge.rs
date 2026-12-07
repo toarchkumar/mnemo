@@ -28,9 +28,9 @@ use crate::memory::{
     finding_status, task_status, MNEMO_META_FINDING_ID, MNEMO_META_FIRST_HLC,
     MNEMO_META_MERGE_CONFLICT, MNEMO_META_MERGE_HEADS, MNEMO_META_MERGE_LINKED,
     MNEMO_META_MERGE_NAME, MNEMO_META_MERGE_SETTLED, MNEMO_META_MERGE_SOURCE,
-    MNEMO_META_MERGE_STATUS_CONFLICT, MNEMO_META_OWNER, MNEMO_META_READY_SEEN_BY,
-    MNEMO_META_SEEN_BY, MNEMO_META_SLUG, MNEMO_META_STATUS, MNEMO_META_STATUS_HISTORY,
-    MNEMO_META_TOMBSTONE_AFTER, MNEMO_META_TOMBSTONE_SUPERSEDES,
+    MNEMO_META_MERGE_STATUS_CONFLICT, MNEMO_META_MERGE_STATUS_HEADS, MNEMO_META_OWNER,
+    MNEMO_META_READY_SEEN_BY, MNEMO_META_SEEN_BY, MNEMO_META_SLUG, MNEMO_META_STATUS,
+    MNEMO_META_STATUS_HISTORY, MNEMO_META_TOMBSTONE_AFTER, MNEMO_META_TOMBSTONE_SUPERSEDES,
 };
 
 /// One input of the rules: its live records (with vectors and access
@@ -260,35 +260,6 @@ fn history_of(m: &Memory) -> Vec<Value> {
         .unwrap_or_default()
 }
 
-/// Whether a status history entry moved the status (a note-only entry, or
-/// a task taken again by its owner, has `from == to`).
-fn changes_status(e: &Value) -> bool {
-    e.get("from") != e.get("to")
-}
-
-/// decision.v0210-task-status: the latest status change `m` holds that
-/// `other` doesn't (a change since they diverged), by `at`, then its bytes.
-/// `None` when it made none. An input's own status is its own history's
-/// last change, in the order it was written; the union of two histories
-/// can't give that order back when two entries share a second.
-fn own_last_change(m: &Memory, other: &Memory) -> Option<(i64, Vec<u8>)> {
-    let theirs: BTreeSet<Vec<u8>> = history_of(other)
-        .iter()
-        .map(|e| serde_json::to_vec(e).unwrap_or_default())
-        .collect();
-    history_of(m)
-        .iter()
-        .filter(|e| changes_status(e))
-        .map(|e| {
-            (
-                e.get("at").and_then(Value::as_i64).unwrap_or(0),
-                serde_json::to_vec(e).unwrap_or_default(),
-            )
-        })
-        .filter(|(_, bytes)| !theirs.contains(bytes))
-        .max()
-}
-
 /// Two status histories as one: each entry once, by `at`, then its bytes.
 fn union_history(a: &Memory, b: &Memory) -> Vec<Value> {
     let mut seen: BTreeMap<(i64, Vec<u8>), Value> = BTreeMap::new();
@@ -335,9 +306,10 @@ fn set_or_remove(m: &mut Memory, key: &str, v: Option<Value>) {
 
 fn delivery_rank(s: Option<&str>) -> u8 {
     match s {
-        Some(crate::memory::delivery::DONE) => 3,
-        Some(crate::memory::delivery::SEEN) => 2,
-        Some(crate::memory::delivery::DELIVERED) => 1,
+        Some(crate::memory::delivery::DONE) => 4,
+        Some(crate::memory::delivery::SEEN) => 3,
+        Some(crate::memory::delivery::DELIVERED) => 2,
+        Some(crate::memory::delivery::SENT) => 1,
         _ => 0,
     }
 }
@@ -525,6 +497,121 @@ fn set_flag(body: &mut Memory, hs: &BTreeSet<Head>) -> bool {
     on
 }
 
+type StatusChangeKey = (i64, Vec<u8>);
+type StatusHeadMap = BTreeMap<(u64, u64), (String, BTreeSet<StatusChangeKey>)>;
+
+fn history_entry_key(e: &Value) -> StatusChangeKey {
+    let at = e.get("at").and_then(Value::as_i64).unwrap_or(0);
+    let bytes = serde_json::to_vec(e).unwrap_or_default();
+    (at, bytes)
+}
+
+/// Canonical `(at, json_bytes)` keys of every status-changing entry (`from != to`)
+/// in `m`'s `_mnemo.status_history`.
+fn own_status_changes(m: &Memory) -> BTreeSet<StatusChangeKey> {
+    history_of(m)
+        .into_iter()
+        .filter(|e| e.get("from") != e.get("to"))
+        .map(|e| history_entry_key(&e))
+        .collect()
+}
+
+/// Surviving-head status map stored in `_mnemo.merge_status_heads`:
+/// `(stamp, ver) -> (status, set of status-changing history entry keys)`.
+fn status_heads(m: &Memory) -> StatusHeadMap {
+    let hist_keys: Vec<StatusChangeKey> = history_of(m).iter().map(history_entry_key).collect();
+    m.metadata
+        .get(MNEMO_META_MERGE_STATUS_HEADS)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|e| {
+            let a = e.as_array()?;
+            let s = a.first()?.as_u64()?;
+            let v = a.get(1)?.as_u64()?;
+            let st = a.get(2)?.as_str()?.to_string();
+            let changes: BTreeSet<StatusChangeKey> = a
+                .get(3)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|idx| {
+                    idx.as_u64()
+                        .and_then(|i| hist_keys.get(i as usize))
+                        .cloned()
+                })
+                .collect();
+            Some(((s, v), (st, changes)))
+        })
+        .collect()
+}
+
+/// Compute `(winning_status, conflict)` purely from the non-dominated surviving
+/// mover heads in `sh`.
+///
+/// A head `i` is strictly dominated by head `j` when every status change in `i`
+/// is already in `j` and `j` has strictly more changes (`ch_i ⊂ ch_j`), which
+/// happens when `i` only added a note on an ancestor that `j` moved forward.
+/// Among the non-dominated movers, the one with the latest status-change entry
+/// `(max_change, pair)` wins the merged status, and `conflict` is true iff two
+/// or more non-dominated movers hold distinct statuses.
+fn status_heads_outcome(sh: &StatusHeadMap) -> (Option<String>, bool) {
+    let movers: Vec<((u64, u64), &str, &BTreeSet<StatusChangeKey>)> = sh
+        .iter()
+        .filter(|(_, (_, ch))| !ch.is_empty())
+        .map(|(p, (st, ch))| (*p, st.as_str(), ch))
+        .collect();
+    let mut distinct: BTreeSet<&str> = BTreeSet::new();
+    let mut best: Option<(&StatusChangeKey, (u64, u64), &str)> = None;
+    for (i, &(p_i, st_i, ch_i)) in movers.iter().enumerate() {
+        let dominated = movers
+            .iter()
+            .enumerate()
+            .any(|(j, (_, _, ch_j))| j != i && ch_i.len() < ch_j.len() && ch_i.is_subset(ch_j));
+        if !dominated {
+            distinct.insert(st_i);
+            if let Some(max_ch) = ch_i.iter().next_back() {
+                let better = match best {
+                    None => true,
+                    Some((b_ch, b_p, _)) => (max_ch, p_i) > (b_ch, b_p),
+                };
+                if better {
+                    best = Some((max_ch, p_i, st_i));
+                }
+            }
+        }
+    }
+    (best.map(|(_, _, st)| st.to_string()), distinct.len() >= 2)
+}
+
+/// Encode `sh` into `_mnemo.merge_status_heads` using indices into `history`.
+fn encode_status_heads(sh: &StatusHeadMap, history: &[Value]) -> Option<Value> {
+    if sh.is_empty() {
+        return None;
+    }
+    let idx_of: BTreeMap<StatusChangeKey, usize> = history
+        .iter()
+        .enumerate()
+        .map(|(i, e)| (history_entry_key(e), i))
+        .collect();
+    Some(Value::Array(
+        sh.iter()
+            .map(|((s, v), (st, ch))| {
+                let mut idxs: Vec<usize> =
+                    ch.iter().filter_map(|k| idx_of.get(k).copied()).collect();
+                idxs.sort_unstable();
+                idxs.dedup();
+                Value::Array(vec![
+                    (*s).into(),
+                    (*v).into(),
+                    st.clone().into(),
+                    Value::Array(idxs.into_iter().map(|i| Value::from(i as u64)).collect()),
+                ])
+            })
+            .collect(),
+    ))
+}
+
 /// The merged record's version: an input's when the merge left it as that
 /// input had it; else one of the merge's own, named by its hash and marked
 /// as made by a merge.
@@ -650,6 +737,28 @@ fn resolve(a: &Memory, b: &Memory) -> Resolved {
                 MNEMO_META_MERGE_HEADS,
                 (hs.len() >= 2).then(|| heads_value(&hs)),
             );
+            if matches!(kind(d), Kind::Task | Kind::Finding)
+                && body.metadata.contains_key(MNEMO_META_MERGE_STATUS_HEADS)
+            {
+                let surviving: BTreeSet<(u64, u64)> = hs.iter().map(pair).collect();
+                let mut sh = status_heads(&body);
+                sh.retain(|p, _| surviving.contains(p));
+                if hs.len() < 2 {
+                    sh.clear();
+                }
+                let hist = history_of(&body);
+                let (_, moved_apart) = status_heads_outcome(&sh);
+                set_or_remove(
+                    &mut body,
+                    MNEMO_META_MERGE_STATUS_HEADS,
+                    encode_status_heads(&sh, &hist),
+                );
+                set_or_remove(
+                    &mut body,
+                    MNEMO_META_MERGE_STATUS_CONFLICT,
+                    moved_apart.then_some(Value::Bool(true)),
+                );
+            }
         }
         if flag_follows_heads(d) {
             set_flag(&mut body, &hs);
@@ -745,27 +854,61 @@ fn resolve(a: &Memory, b: &Memory) -> Resolved {
             };
             let st = |m: &Memory| meta_str(m, MNEMO_META_STATUS).map(str::to_string);
             let history = union_history(a, b);
-            // decision.v0210-task-status: the status from the last change;
-            // a note-only entry never sets it. An input that changed it since
-            // they diverged keeps its own status; when both did, the later
-            // change's input does.
-            let (ca, cb) = (own_last_change(a, b), own_last_change(b, a));
+            // Both moved it, to different statuses: track each surviving mover
+            // head's status and status-change set in `_mnemo.merge_status_heads`
+            // so both the winning status and the conflict flag are pure
+            // commutative/associative functions of the surviving heads
+            // (v0220-1 counterexample fixes: covers causal convergence AND
+            // same-second history chains where `own_last_change` was
+            // order-dependent).
+            let hs_task = joined_heads(a, &ha, b, &hb);
+            let surviving: BTreeSet<(u64, u64)> = hs_task.iter().map(pair).collect();
+            let sha = status_heads(a);
+            let shb = status_heads(b);
+            let mut merged_sh: StatusHeadMap = BTreeMap::new();
+            let mut collect_side = |m: &Memory, hm: &BTreeSet<Head>, own_sh: &StatusHeadMap| {
+                if !own_sh.is_empty() {
+                    for (p, val) in own_sh {
+                        if surviving.contains(p) && !val.1.is_empty() {
+                            merged_sh.insert(*p, val.clone());
+                        }
+                    }
+                } else {
+                    let ch = own_status_changes(m);
+                    if !ch.is_empty() {
+                        if let Some(s) = st(m) {
+                            for h in hm {
+                                let p = pair(h);
+                                if surviving.contains(&p) {
+                                    merged_sh.insert(p, (s.clone(), ch.clone()));
+                                }
+                            }
+                        }
+                    }
+                }
+            };
+            collect_side(a, &ha, &sha);
+            collect_side(b, &hb, &shb);
+            if hs_task.len() < 2 {
+                merged_sh.clear();
+            }
+            let (sh_winner, sh_conflict) = status_heads_outcome(&merged_sh);
+            // decision.v0210-task-status: `done` / `verified` is final; else
+            // the non-dominated surviving mover with the latest status-change
+            // entry wins, falling back to `st(w)` when neither side has any
+            // status-changing history.
             let status = if st(a).as_deref() == Some(fin) || st(b).as_deref() == Some(fin) {
                 Some(fin.to_string())
             } else {
-                match (&ca, &cb) {
-                    (Some(x), Some(y)) if y > x => st(b),
-                    (Some(_), _) => st(a),
-                    (None, Some(_)) => st(b),
-                    (None, None) => st(w),
-                }
+                sh_winner.or_else(|| st(w))
             };
-            // Both moved it, to different statuses: flagged, and the mark
-            // keeps the flag through later merges (set_flag).
-            let moved_apart = [a, b]
-                .iter()
-                .any(|m| m.metadata.contains_key(MNEMO_META_MERGE_STATUS_CONFLICT))
-                || (ca.is_some() && cb.is_some() && st(a) != st(b));
+            let legacy_conflict = [a, b].iter().any(|m| {
+                m.metadata.contains_key(MNEMO_META_MERGE_STATUS_CONFLICT)
+                    && !m.metadata.contains_key(MNEMO_META_MERGE_STATUS_HEADS)
+            });
+            let moved_apart = sh_conflict || (merged_sh.is_empty() && legacy_conflict);
+            let sh_val = encode_status_heads(&merged_sh, &history);
+            set_or_remove(&mut body, MNEMO_META_MERGE_STATUS_HEADS, sh_val);
             set_or_remove(
                 &mut body,
                 MNEMO_META_MERGE_STATUS_CONFLICT,
@@ -871,8 +1014,6 @@ fn resolve(a: &Memory, b: &Memory) -> Resolved {
 /// (1)); an input keeps its own copy only of a record the later passes
 /// compare with or read (`held`).
 struct Side {
-    /// The ids this input holds after the delete rule.
-    ids: HashSet<u128>,
     /// This input's version of each record a later pass may change
     /// ([`changed_later`]), and of each the inputs hold differently. Two
     /// inputs holding the same version: the first input's only.
@@ -898,6 +1039,7 @@ pub(crate) fn merge_core(a: MergeInput, b: MergeInput, now_ms: u64) -> (Vec<Memo
     let mut kept: [Vec<Memory>; 2] = [Vec::new(), Vec::new()];
     let mut deleted: [Vec<Ulid>; 2] = [Vec::new(), Vec::new()];
     let mut dropped: BTreeSet<u128> = BTreeSet::new();
+    let mut input_dims: Option<usize> = None;
     for (i, input) in [a, b].into_iter().enumerate() {
         report.lead_ms[i] = input
             .records
@@ -918,6 +1060,9 @@ pub(crate) fn merge_core(a: MergeInput, b: MergeInput, now_ms: u64) -> (Vec<Memo
             .min();
         deleted[i] = input.deleted;
         for m in input.records {
+            if input_dims.is_none() && !m.vector.is_empty() {
+                input_dims = Some(m.vector.len());
+            }
             if m.is_expired(now_s) || super::coordination::compact_drops(&m, now_s) {
                 dropped.insert(m.id.0);
             } else {
@@ -1065,7 +1210,6 @@ pub(crate) fn merge_core(a: MergeInput, b: MergeInput, now_ms: u64) -> (Vec<Memo
             }
         }
         sides.push(Side {
-            ids: records.keys().copied().collect(),
             held: BTreeMap::new(),
             marks,
         });
@@ -1219,8 +1363,8 @@ pub(crate) fn merge_core(a: MergeInput, b: MergeInput, now_ms: u64) -> (Vec<Memo
     relink_slots(&mut out, &sides, &mut conflicts, &mut conflict_ids);
     report.renamed = rename_names(&mut out, &sides, &mut conflict_ids);
     report.after_cycles = after_cycles(&out);
-    keep_one_turn_copy(&mut out, &sides);
-    report.older_deletes = mark_older_deletes(&mut out, &deleted);
+    keep_one_turn_copy(&mut out);
+    report.older_deletes = mark_older_deletes(&mut out, &deleted, input_dims);
     keep_one_tombstone(&mut out);
     name_final_versions(&mut out, &sides);
 
@@ -1811,44 +1955,31 @@ fn after_cycles(out: &BTreeMap<u128, Memory>) -> Vec<Vec<String>> {
     cycles
 }
 
-/// A turn saved in both inputs under different ids: every part from the
-/// input whose first part has the earlier id.
-fn keep_one_turn_copy(out: &mut BTreeMap<u128, Memory>, sides: &[Side]) {
-    let mut turns: BTreeMap<(String, String), Vec<u128>> = BTreeMap::new();
+/// A turn saved in both inputs under different ids: one record per
+/// `(thread, turn_id, part)` — the earliest id — so disjoint part numbers
+/// of the same turn are never dropped as competing copies (RB-021.4) and
+/// multi-way or split-envelope merges stay associative and commutative.
+fn keep_one_turn_copy(out: &mut BTreeMap<u128, Memory>) {
+    let mut parts: BTreeMap<(String, String, u64), Vec<u128>> = BTreeMap::new();
     for (id, m) in out.iter() {
         if kind(m) == Kind::Turn {
-            if let Some(t) = turn_of(m) {
-                turns.entry(t).or_default().push(*id);
+            if let Some((th, tu)) = turn_of(m) {
+                let part = m
+                    .metadata
+                    .get(crate::memory::MNEMO_META_PART)
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0);
+                parts.entry((th, tu, part)).or_default().push(*id);
             }
         }
     }
-    for ids in turns.into_values() {
-        let only = |s: usize| -> Vec<u128> {
-            ids.iter()
-                .copied()
-                .filter(|id| sides[s].ids.contains(id) && !sides[1 - s].ids.contains(id))
-                .collect()
-        };
-        let (oa, ob) = (only(0), only(1));
-        if oa.is_empty() || ob.is_empty() {
+    for ids in parts.into_values() {
+        if ids.len() < 2 {
             continue;
         }
-        let first = |s: usize| -> Option<u128> {
-            ids.iter()
-                .copied()
-                .filter(|id| sides[s].ids.contains(id))
-                .min_by_key(|id| {
-                    let part = out[id]
-                        .metadata
-                        .get(crate::memory::MNEMO_META_PART)
-                        .and_then(Value::as_u64)
-                        .unwrap_or(0);
-                    (part, *id)
-                })
-        };
-        let drop = if first(0) <= first(1) { ob } else { oa };
-        for id in drop {
-            out.remove(&id);
+        // `out` is a BTreeMap, so `ids` is already in ascending id order.
+        for id in &ids[1..] {
+            out.remove(id);
         }
     }
 }
@@ -2059,13 +2190,22 @@ pub(crate) mod link_hook {
 /// stamp and no time (created when the deleted record was, by its id), so
 /// a tombstone a delete wrote always wins over it. Returns how many the
 /// output gained.
-fn mark_older_deletes(out: &mut BTreeMap<u128, Memory>, deleted: &[Vec<Ulid>; 2]) -> usize {
+fn mark_older_deletes(
+    out: &mut BTreeMap<u128, Memory>,
+    deleted: &[Vec<Ulid>; 2],
+    input_dims: Option<usize>,
+) -> usize {
     let named: HashSet<u128> = out
         .values()
         .filter(|m| kind(m) == Kind::Tombstone)
         .filter_map(|m| ulid_at(m, MNEMO_META_TOMBSTONE_OF))
         .collect();
-    let Some(dims) = out.values().map(|m| m.vector.len()).find(|&n| n > 0) else {
+    let Some(dims) = out
+        .values()
+        .map(|m| m.vector.len())
+        .find(|&n| n > 0)
+        .or(input_dims)
+    else {
         return 0;
     };
     let mut added = 0;
