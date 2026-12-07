@@ -34,7 +34,8 @@ cli = ["uniffi/cli"]
 [dependencies]
 mnemo_engine = { package = "mnemo-engine", path = "../.." }
 uniffi = { version = "=0.32.2", default-features = false }
-serde_json = "=1.0.128"
+# Bumped `=1.0.128` -> `=1.0.157` (MSRV 1.71) for RUSTSEC-2026-0650.
+serde_json = "=1.0.157"
 thiserror = "=1.0.64"
 zeroize = "=1.8.1"
 

@@ -8,6 +8,7 @@
 
 pub mod core;
 pub mod envelope;
+pub mod folder;
 pub mod state;
 
 use std::cmp::Ordering;

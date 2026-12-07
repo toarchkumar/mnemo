@@ -917,10 +917,21 @@ impl Mnemo {
     /// Runs inside a flush, after packing, when nothing is waiting.
     pub(super) fn compact_tombstones(&mut self) {
         let dead = self.catalog.iter().filter(|e| e.deleted).count();
-        if dead == 0 || dead * 4 <= self.catalog.len() {
+        if dead == 0 {
             return;
         }
-        self.catalog.retain(|e| !e.deleted);
+        if dead * 4 > self.catalog.len() {
+            self.catalog.retain(|e| !e.deleted);
+        } else if !self.purge_merged_ids.is_empty() {
+            let before = self.catalog.len();
+            self.catalog
+                .retain(|e| !(e.deleted && self.purge_merged_ids.contains(&e.id)));
+            if self.catalog.len() == before {
+                return;
+            }
+        } else {
+            return;
+        }
         self.catalog.shrink_to_fit();
         self.index = build_id_index(&self.catalog);
         self.col = VecColumn::from_catalog(&self.catalog);
@@ -2048,7 +2059,7 @@ pub(super) fn version_hash(m: &Memory) -> u64 {
 pub(super) const VER_MERGED: u64 = 1 << 62;
 
 /// v0.21.0 (13.7): the notice for a stamp `lead_ms` ahead of the clock.
-fn clock_ahead_notice(lead_ms: u64) -> String {
+pub(super) fn clock_ahead_notice(lead_ms: u64) -> String {
     let hours = lead_ms / 3_600_000;
     let lead = if hours >= 48 {
         format!("{} days", hours / 24)
