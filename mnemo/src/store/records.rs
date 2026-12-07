@@ -1568,16 +1568,17 @@ impl Mnemo {
 
     /// Serialize and store a memory (insert or overwrite by ID).
     pub(super) fn put(&mut self, m: Memory) -> Result<Ulid> {
-        self.put_checked(m, true, true)
+        self.put_checked(m, true, true, true)
     }
 
     /// [`Mnemo::put`] for a record already in a file: the compaction copy
     /// (and so the rekeyed exports and the import). It keeps the dimension
     /// check but skips the zero-vector check, which is a write-time rule:
     /// a file written before that rule can hold an all-zero vector, and
-    /// compaction must still carry it.
+    /// compaction must still carry it. Preserves `m.metadata` verbatim
+    /// without stamping `_mnemo.author` or `_mnemo.hlc` (`RB-022.1`).
     pub(super) fn put_existing(&mut self, m: Memory) -> Result<Ulid> {
-        self.put_checked(m, false, false)
+        self.put_checked(m, false, false, false)
     }
 
     /// v0.21.0 (13.7): the next clock stamp: now in unix milliseconds, or
@@ -1628,7 +1629,16 @@ impl Mnemo {
 
     /// `stamp`: a write from this build (not a copy of a record already in
     /// a file), so it gets a fresh `_mnemo.hlc`.
-    fn put_checked(&mut self, mut m: Memory, refuse_zero: bool, stamp: bool) -> Result<Ulid> {
+    /// `stamp_author`: stamp `self.author` on newly inserted records (`true`
+    /// on `put`, `false` on `put_existing` so imported/copied records keep
+    /// their metadata verbatim; `RB-022.1`).
+    fn put_checked(
+        &mut self,
+        mut m: Memory,
+        refuse_zero: bool,
+        stamp: bool,
+        stamp_author: bool,
+    ) -> Result<Ulid> {
         let stamp = stamp && !self.hlc_clock.older_build;
         if m.vector.len() != self.dimensions {
             return Err(MnemoError::DimensionMismatch {
@@ -1657,15 +1667,20 @@ impl Mnemo {
         // 13a: a new record (an id the catalog doesn't hold live) carries
         // its handle's author; an overwrite in place keeps its own. Before the
         // version's hash, so `_mnemo.ver` is the hash of what is stored.
-        if let Some(a) = &self.author {
-            let live = self
-                .index
-                .get(id_u, &self.catalog)
-                .is_some_and(|i| !self.catalog[i].deleted);
-            if !live {
-                m.metadata
-                    .entry(MNEMO_META_AUTHOR.to_string())
-                    .or_insert_with(|| Value::String(a.clone()));
+        // RB-022.1: skip on `put_existing` so imported peer records, pristine
+        // conflict copies, and materialized `older_delete_id` tombstones are
+        // never mutated to carry the importer's `_mnemo.author`.
+        if stamp_author {
+            if let Some(a) = &self.author {
+                let live = self
+                    .index
+                    .get(id_u, &self.catalog)
+                    .is_some_and(|i| !self.catalog[i].deleted);
+                if !live {
+                    m.metadata
+                        .entry(MNEMO_META_AUTHOR.to_string())
+                        .or_insert_with(|| Value::String(a.clone()));
+                }
             }
         }
         if stamp {

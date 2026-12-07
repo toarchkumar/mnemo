@@ -11,11 +11,12 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use mnemo_engine::{
-    open_envelope_bytes, read_envelope_bounded, visibility_of, CachePutOpts, KdfParams, Memory,
-    MemoryType, MergeOptions, MergeSecret, Mnemo, MnemoConfig, RecallRequest, SharedMnemo,
-    SharedOptions, SyncCloneOptions, SyncExportOptions, SyncInitOptions, SyncNewReplicaOptions,
-    SyncOriginStatus, SyncSince, TaskSpec, ThreadTurn, TurnPolicy, Ulid, MNEMO_META_KEY,
-    MNEMO_META_KIND, MNEMO_META_KIND_TOMBSTONE, MNEMO_META_TOMBSTONE_OF, MNEMO_META_TURN_ID,
+    open_envelope_bytes, read_envelope_bounded, visibility_of, CachePutOpts, Embedder,
+    EmbedderIdentity, KdfParams, Memory, MemoryPatch, MemoryType, MergeOptions, MergeSecret, Mnemo,
+    MnemoConfig, RecallRequest, SharedMnemo, SharedOptions, SyncCloneOptions, SyncExportOptions,
+    SyncImportOptions, SyncInitOptions, SyncNewReplicaOptions, SyncOriginStatus, SyncSince,
+    TaskSpec, ThreadTurn, TurnPolicy, Ulid, MNEMO_META_KEY, MNEMO_META_KIND,
+    MNEMO_META_KIND_TOMBSTONE, MNEMO_META_TOMBSTONE_OF, MNEMO_META_TURN_ID, MNEMO_META_VISIBILITY,
     THREAD_TURN_CHUNK_BYTES,
 };
 use serde_json::Value;
@@ -1242,4 +1243,320 @@ fn fuzz_sync_envelope_entries_never_panic_on_adversarial_inputs() {
     }
     // Also exercise SharedMnemo type import & Path/Ulid/TurnPolicy unused checks cleanly.
     let _: Option<(&Path, &SharedMnemo, Ulid, TurnPolicy)> = None;
+}
+
+/// RB-022.2: `compact_file` creates a fresh file whose `wal_seq` restarts at 1;
+/// resetting `export_cursor = 0` (while keeping `exported`/`imported`) ensures
+/// unchanged records are not re-exported AND subsequent in-place `update` /
+/// `task_update` calls are neither hidden from `sync_status` nor skipped by
+/// `sync_export`.
+#[test]
+fn rb022_2_compact_file_then_inplace_update_and_task_update_still_export() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a_path = tmp.path().join("a.mnemo");
+    let b_path = tmp.path().join("b.mnemo");
+    let sync_dir = tmp.path().join("sync");
+
+    let mut a = Mnemo::create(&a_path, PASS, cfg()).unwrap();
+    a.sync_init(&SyncInitOptions {
+        device_label: Some("mac-a".into()),
+        default_dir: Some(sync_dir.clone()),
+        allow_git_repo: false,
+    })
+    .unwrap();
+
+    let fact_id = a
+        .remember(Memory::new(
+            "initial fact",
+            MemoryType::Semantic,
+            vec_for(1),
+        ))
+        .unwrap();
+    let mut tspec = TaskSpec::new("Compact test task");
+    tspec.slug = Some("t-compact".into());
+    tspec.body = "Initial body".into();
+    tspec.role = Some("worker".into());
+    a.task_add(&tspec).unwrap();
+    a.flush().unwrap();
+
+    // Advance wal_seq well past 1 (so pre-compaction export_cursor >> post-compact wal_seq).
+    for i in 0..10u32 {
+        let tmp_id = a
+            .remember(Memory::new(
+                format!("churn {i}"),
+                MemoryType::Semantic,
+                vec_for(10 + i),
+            ))
+            .unwrap();
+        a.flush().unwrap();
+        a.delete(&tmp_id).unwrap();
+        a.flush().unwrap();
+    }
+
+    let exp0 = a
+        .sync_export(Some(&sync_dir), &SyncExportOptions::default())
+        .unwrap();
+    assert!(!exp0.envelopes.is_empty());
+    let pre_compact_cursor = a.sync_state_info().unwrap().unwrap().export_cursor;
+    assert!(
+        pre_compact_cursor >= 20,
+        "expected high pre-compaction export_cursor, got {pre_compact_cursor}"
+    );
+    a.sync_clone(&b_path, &SyncCloneOptions::default()).unwrap();
+    a.close().unwrap();
+
+    // Compact brain A (restarts wal_seq at 1).
+    Mnemo::compact_file(a_path.to_str().unwrap(), PASS).unwrap();
+
+    let mut a = Mnemo::open(&a_path, PASS).unwrap();
+    a.set_author(Some("planner-a".into()));
+    let info_after = a.sync_state_info().unwrap().unwrap();
+    assert_eq!(
+        info_after.export_cursor, 0,
+        "compact_file must reset export_cursor to 0"
+    );
+    // Unchanged records stay tracked in exported/imported: zero pending changes!
+    assert_eq!(
+        a.sync_status(None, false).unwrap().unwrap().pending_changes,
+        0
+    );
+
+    // Perform in-place updates whose new generations in the freshly compacted
+    // file are far smaller than `pre_compact_cursor`.
+    a.update(
+        &fact_id,
+        MemoryPatch {
+            content: Some("updated after compact".into()),
+            vector: Some(vec_for(50)),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let claim = a.task_take("t-compact", Some("worker")).unwrap();
+    a.task_update(
+        "t-compact",
+        Some("ready"),
+        Some("completed after compact"),
+        Some(&claim.token),
+    )
+    .unwrap();
+    a.flush().unwrap();
+
+    assert_eq!(
+        a.sync_status(None, false).unwrap().unwrap().pending_changes,
+        2,
+        "both in-place updates after compact_file must be visible in sync_status"
+    );
+
+    let exp1 = a
+        .sync_export(Some(&sync_dir), &SyncExportOptions::default())
+        .unwrap();
+    assert_eq!(exp1.envelopes.len(), 1);
+    assert_eq!(exp1.records_exported, 2);
+    assert_eq!(
+        a.sync_status(None, false).unwrap().unwrap().pending_changes,
+        0
+    );
+
+    // Peer B imports the envelope and receives both in-place updates.
+    let mut b = Mnemo::open(&b_path, PASS).unwrap();
+    let imp = b
+        .sync_import(Some(&sync_dir), &SyncImportOptions::default())
+        .unwrap();
+    assert_eq!(imp.envelopes_applied, 1);
+    assert_eq!(b.get(&fact_id).unwrap().content, "updated after compact");
+    let tasks = b.tasks(None, None).unwrap();
+    let task = tasks.iter().find(|t| t.slug == "t-compact").unwrap();
+    assert_eq!(task.status, "ready");
+}
+
+struct ReembedTestEmbedder {
+    seed: u32,
+}
+
+impl Embedder for ReembedTestEmbedder {
+    fn identity(&self) -> EmbedderIdentity {
+        EmbedderIdentity {
+            name: format!("test-reembed-{}", self.seed),
+            dimensions: DIMS,
+            normalize: true,
+            query_convention: String::new(),
+        }
+    }
+
+    fn embed(&self, texts: &[&str]) -> mnemo_engine::Result<Vec<Vec<f32>>> {
+        Ok(texts
+            .iter()
+            .enumerate()
+            .map(|(i, _)| vec_for(self.seed + i as u32))
+            .collect())
+    }
+}
+
+/// RB-022.2: `reembed_file` changes vectors without changing `version_hash` and
+/// creates a fresh `wal_seq == 1` file, so it must reset `export_cursor = 0`
+/// AND clear `exported`/`imported` so re-embedded vectors export.
+#[test]
+fn rb022_2_reembed_file_resets_cursor_and_exports_reembedded_vectors() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a_path = tmp.path().join("reembed.mnemo");
+    let sync_dir = tmp.path().join("sync");
+
+    let mut a = Mnemo::create(&a_path, PASS, cfg()).unwrap();
+    a.sync_init(&SyncInitOptions {
+        device_label: Some("mac-a".into()),
+        default_dir: Some(sync_dir.clone()),
+        allow_git_repo: false,
+    })
+    .unwrap();
+    let id = a
+        .remember(Memory::new(
+            "reembed target",
+            MemoryType::Semantic,
+            vec_for(1),
+        ))
+        .unwrap();
+    a.flush().unwrap();
+    let exp0 = a
+        .sync_export(Some(&sync_dir), &SyncExportOptions::default())
+        .unwrap();
+    assert_eq!(exp0.records_exported, 1);
+    assert_eq!(
+        a.sync_status(None, false).unwrap().unwrap().pending_changes,
+        0
+    );
+    let old_vec = a.get(&id).unwrap().vector;
+    a.close().unwrap();
+
+    let emb = ReembedTestEmbedder { seed: 77 };
+    Mnemo::reembed_file(a_path.to_str().unwrap(), PASS, &emb).unwrap();
+
+    let mut a = Mnemo::open(&a_path, PASS).unwrap();
+    let info = a.sync_state_info().unwrap().unwrap();
+    assert_eq!(info.export_cursor, 0);
+    assert!(
+        a.sync_status(None, false).unwrap().unwrap().pending_changes >= 1,
+        "re-embedded record must be pending export"
+    );
+    let new_vec = a.get(&id).unwrap().vector;
+    assert_ne!(old_vec, new_vec);
+
+    let exp1 = a
+        .sync_export(Some(&sync_dir), &SyncExportOptions::default())
+        .unwrap();
+    assert_eq!(exp1.envelopes.len(), 1);
+    assert!(exp1.records_exported >= 1);
+    assert_eq!(
+        a.sync_status(None, false).unwrap().unwrap().pending_changes,
+        0
+    );
+}
+
+/// RB-022.2: if a multi-visibility `sync_export` writes envelope 1 (`public`)
+/// and fails on envelope 2 (`team`), `export_cursor` must NOT have been
+/// advanced during envelope 1's flush, so retrying `sync_export` exports the
+/// unexported in-place update in envelope 2 cleanly.
+#[test]
+fn rb022_2_multi_visibility_mid_export_failure_does_not_skip_on_retry() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a_path = tmp.path().join("partial.mnemo");
+    let sync_dir = tmp.path().join("sync");
+
+    let mut a = Mnemo::create(&a_path, PASS, cfg()).unwrap();
+    let init = a
+        .sync_init(&SyncInitOptions {
+            device_label: Some("mac-a".into()),
+            default_dir: Some(sync_dir.clone()),
+            allow_git_repo: false,
+        })
+        .unwrap();
+
+    let mut pub_m = Memory::new("pub v1", MemoryType::Semantic, vec_for(1));
+    pub_m
+        .metadata
+        .insert(MNEMO_META_VISIBILITY.into(), Value::String("public".into()));
+    let pub_id = a.remember(pub_m).unwrap();
+
+    let mut team_m = Memory::new("team v1", MemoryType::Semantic, vec_for(2));
+    team_m
+        .metadata
+        .insert(MNEMO_META_VISIBILITY.into(), Value::String("team".into()));
+    let team_id = a.remember(team_m).unwrap();
+    a.flush().unwrap();
+
+    // Baseline export: seq 1 (public), seq 2 (team).
+    let exp0 = a
+        .sync_export(Some(&sync_dir), &SyncExportOptions::default())
+        .unwrap();
+    assert_eq!(exp0.envelopes.len(), 2);
+    assert_eq!(exp0.local_seq, 2);
+    let cursor_before = a.sync_state_info().unwrap().unwrap().export_cursor;
+    assert!(cursor_before > 0);
+
+    // Update BOTH records in place so both have e.gen > cursor_before.
+    a.update(
+        &pub_id,
+        MemoryPatch {
+            content: Some("pub v2".into()),
+            vector: Some(vec_for(51)),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    a.update(
+        &team_id,
+        MemoryPatch {
+            content: Some("team v2".into()),
+            vector: Some(vec_for(52)),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    a.flush().unwrap();
+
+    // Block seq 4 (the 2nd envelope, `team`) so seq 3 (`public`) succeeds and
+    // seq 4 fails mid-export.
+    let group_dir = sync_dir.join(&init.state.group_prefix);
+    let seq4_blocker = group_dir.join(format!("{}-00000004.mnsync", init.state.replica_id));
+    std::fs::write(&seq4_blocker, b"blocker").unwrap();
+
+    let err = a
+        .sync_export(Some(&sync_dir), &SyncExportOptions::default())
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("already exists"),
+        "expected blocker collision error, got: {err}"
+    );
+
+    // Envelope 3 (`public`) succeeded and persisted local_seq = 3, but
+    // export_cursor MUST still be `cursor_before` (NOT advanced!).
+    let mid_info = a.sync_state_info().unwrap().unwrap();
+    assert_eq!(mid_info.local_seq, 3);
+    assert_eq!(
+        mid_info.export_cursor, cursor_before,
+        "export_cursor must not advance on intermediate envelope flush"
+    );
+    assert_eq!(
+        a.sync_status(None, false).unwrap().unwrap().pending_changes,
+        1,
+        "unexported in-place team update must remain pending after mid-export failure"
+    );
+
+    // Remove blocker and retry: envelope 4 (`team`) exports cleanly and advances cursor.
+    std::fs::remove_file(&seq4_blocker).unwrap();
+    let retry = a
+        .sync_export(Some(&sync_dir), &SyncExportOptions::default())
+        .unwrap();
+    assert_eq!(retry.envelopes.len(), 1);
+    assert_eq!(retry.envelopes[0].seq, 4);
+    assert_eq!(retry.envelopes[0].visibility, "team");
+    assert_eq!(retry.records_exported, 1);
+    assert!(
+        a.sync_state_info().unwrap().unwrap().export_cursor > cursor_before,
+        "export_cursor must advance after full export succeeds"
+    );
+    assert_eq!(
+        a.sync_status(None, false).unwrap().unwrap().pending_changes,
+        0
+    );
 }

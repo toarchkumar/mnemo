@@ -12,8 +12,9 @@ use mnemo_engine::{
     KdfParams, Memory, MemoryPatch, MemoryType, MergeOptions, MergeSecret, Mnemo, MnemoConfig,
     RecallRequest, SharedOptions, SyncCloneOptions, SyncExportOptions, SyncFolderOptions,
     SyncImportOptions, SyncInitOptions, SyncOriginStatus, ThreadTurn, ENVELOPE_FLAGS_V1,
-    ENVELOPE_PAYLOAD_SCHEMA_VERSION, ENVELOPE_VERSION, HLC_AHEAD_NOTICE_MS, MNEMO_META_HLC,
-    MNEMO_META_KEY, MNEMO_META_TOMBSTONE_OF, THREAD_TURN_CHUNK_BYTES,
+    ENVELOPE_PAYLOAD_SCHEMA_VERSION, ENVELOPE_VERSION, HLC_AHEAD_NOTICE_MS, MNEMO_META_AUTHOR,
+    MNEMO_META_HLC, MNEMO_META_KEY, MNEMO_META_MERGE_CONFLICT, MNEMO_META_TOMBSTONE_OF,
+    THREAD_TURN_CHUNK_BYTES,
 };
 use serde_json::Value;
 
@@ -1204,4 +1205,283 @@ fn sync_import_tasks_findings_turns_manifests_kept_keys_and_status_gaps() {
     let exported = a.thread_export("th-sync").unwrap();
     assert_eq!(exported.len(), 2);
     assert!(a.notices().is_empty());
+}
+
+/// RB-022.1: `put_existing` during `sync_import` must preserve `m.metadata`
+/// verbatim regardless of `self.author` (`set_author` / `MNEMO_AGENT`), so
+/// author-less peer records and pristine conflict copies never get stamped with
+/// the importer's author, replicas converge to identical metadata, and
+/// `pending_changes == 0` with zero ping-pong.
+#[test]
+fn rb022_1_set_author_does_not_mutate_imported_records_or_conflict_copies() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a_path = tmp.path().join("a.mnemo");
+    let b_path = tmp.path().join("b.mnemo");
+    let sync_dir = tmp.path().join("sync");
+
+    // Seed shared baseline with no author set.
+    let mut a = Mnemo::create(&a_path, PASS, cfg()).unwrap();
+    a.sync_init(&SyncInitOptions {
+        device_label: Some("mac-a".into()),
+        default_dir: Some(sync_dir.clone()),
+        allow_git_repo: false,
+    })
+    .unwrap();
+    let shared_id = a
+        .remember(Memory::new("base value", MemoryType::Semantic, vec_for(1)))
+        .unwrap();
+    a.flush().unwrap();
+    a.sync_export(Some(&sync_dir), &SyncExportOptions::default())
+        .unwrap();
+    a.sync_clone(&b_path, &SyncCloneOptions::default()).unwrap();
+    a.close().unwrap();
+
+    // Open both replicas with distinct `set_author` values active.
+    let mut a = Mnemo::open(&a_path, PASS).unwrap();
+    a.set_author(Some("agent-a".into()));
+    let mut b = Mnemo::open(&b_path, PASS).unwrap();
+    b.set_author(Some("agent-b".into()));
+
+    // Concurrent edits to `shared_id` (will synthesize a pristine conflict copy
+    // without `_mnemo.author`), plus an author-less record created on B and an
+    // authored record created on A.
+    a.update(
+        &shared_id,
+        MemoryPatch {
+            content: Some("edit from agent-a".into()),
+            vector: Some(vec_for(51)),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let a_authored_id = a
+        .remember(Memory::new(
+            "authored by agent-a",
+            MemoryType::Semantic,
+            vec_for(2),
+        ))
+        .unwrap();
+    a.flush().unwrap();
+
+    b.update(
+        &shared_id,
+        MemoryPatch {
+            content: Some("edit from agent-b".into()),
+            vector: Some(vec_for(52)),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    b.set_author(None);
+    let b_authorless_id = b
+        .remember(Memory::new(
+            "peer record without author",
+            MemoryType::Semantic,
+            vec_for(3),
+        ))
+        .unwrap();
+    b.set_author(Some("agent-b".into()));
+    b.flush().unwrap();
+
+    // Round-trip sync_folder with `set_author` active on both handles.
+    a.sync_folder(Some(&sync_dir), &SyncFolderOptions::default())
+        .unwrap();
+    b.sync_folder(Some(&sync_dir), &SyncFolderOptions::default())
+        .unwrap();
+    a.sync_folder(Some(&sync_dir), &SyncFolderOptions::default())
+        .unwrap();
+
+    // Both replicas report pending_changes == 0 and export 0 envelopes on re-sync.
+    assert_eq!(
+        a.sync_status(Some(&sync_dir), false)
+            .unwrap()
+            .unwrap()
+            .pending_changes,
+        0
+    );
+    assert_eq!(
+        b.sync_status(Some(&sync_dir), false)
+            .unwrap()
+            .unwrap()
+            .pending_changes,
+        0
+    );
+    let ping_a = a
+        .sync_folder(Some(&sync_dir), &SyncFolderOptions::default())
+        .unwrap();
+    let ping_b = b
+        .sync_folder(Some(&sync_dir), &SyncFolderOptions::default())
+        .unwrap();
+    assert!(ping_a.export.envelopes.is_empty());
+    assert!(ping_b.export.envelopes.is_empty());
+
+    // Exact metadata equality across every live record on A and B.
+    let mut a_mems = a.memories().unwrap();
+    let mut b_mems = b.memories().unwrap();
+    a_mems.sort_by_key(|m| m.id);
+    b_mems.sort_by_key(|m| m.id);
+    assert_eq!(a_mems.len(), b_mems.len());
+    for (ma, mb) in a_mems.iter().zip(b_mems.iter()) {
+        assert_eq!(ma.id, mb.id);
+        assert_eq!(ma.content, mb.content);
+        assert_eq!(
+            ma.metadata, mb.metadata,
+            "metadata diverged for record {}",
+            ma.id
+        );
+    }
+
+    // Verify author preservation invariants specifically:
+    // 1. Author-less peer record still has NO `_mnemo.author` on A.
+    assert!(
+        !a.get(&b_authorless_id)
+            .unwrap()
+            .metadata
+            .contains_key(MNEMO_META_AUTHOR),
+        "author-less peer record must not be stamped with importer's author"
+    );
+    // 2. Authored record from A keeps `agent-a` on B.
+    assert_eq!(
+        b.get(&a_authored_id)
+            .unwrap()
+            .metadata
+            .get(MNEMO_META_AUTHOR)
+            .and_then(Value::as_str),
+        Some("agent-a")
+    );
+    // 3. Pristine conflict copy has NO `_mnemo.author` on either replica.
+    let conflict_copies: Vec<_> = a_mems
+        .iter()
+        .filter(|m| {
+            m.id != shared_id
+                && m.metadata
+                    .get(MNEMO_META_MERGE_CONFLICT)
+                    .and_then(Value::as_bool)
+                    == Some(true)
+        })
+        .collect();
+    assert_eq!(conflict_copies.len(), 1);
+    assert!(
+        !conflict_copies[0].metadata.contains_key(MNEMO_META_AUTHOR),
+        "pristine conflict copy must not be stamped with importer's author: {:?}",
+        conflict_copies[0].metadata
+    );
+}
+
+/// RB-022.3: when Replica B has an unmaterialized older-build markerless delete
+/// of record `F` and runs `sync_import` BEFORE `sync_export` on an envelope
+/// from Replica A that edits `F`, the synthesized `older_delete_id(F)`
+/// tombstone must NOT be marked as already `imported`, so `b.sync_export()`
+/// delivers the tombstone and `a.sync_import()` converges to deleted.
+#[test]
+fn rb022_3_older_markerless_delete_sync_import_before_export_propagates_to_peer() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a_path = tmp.path().join("a.mnemo");
+    let b_path = tmp.path().join("b.mnemo");
+    let sync_dir = tmp.path().join("sync");
+
+    let mut a = Mnemo::create(&a_path, PASS, cfg()).unwrap();
+    a.sync_init(&SyncInitOptions {
+        device_label: Some("mac-a".into()),
+        default_dir: Some(sync_dir.clone()),
+        allow_git_repo: false,
+    })
+    .unwrap();
+    let target_id = a
+        .remember(Memory::new(
+            "target to delete",
+            MemoryType::Semantic,
+            vec_for(1),
+        ))
+        .unwrap();
+    // Keep >8 live records so markerless delete on B stays below compact_tombstones threshold.
+    for i in 0..10u32 {
+        a.remember(Memory::new(
+            format!("filler {i}"),
+            MemoryType::Semantic,
+            vec_for(10 + i),
+        ))
+        .unwrap();
+    }
+    a.flush().unwrap();
+    a.sync_export(Some(&sync_dir), &SyncExportOptions::default())
+        .unwrap();
+    a.sync_clone(&b_path, &SyncCloneOptions::default()).unwrap();
+
+    // B performs an older-build markerless delete of `target_id` (no live tombstone).
+    let mut b = Mnemo::open(&b_path, PASS).unwrap();
+    b.__write_as_older_build_for_testing(true);
+    b.delete(&target_id).unwrap();
+    b.__write_as_older_build_for_testing(false);
+    b.flush().unwrap();
+    assert!(b.get(&target_id).is_err());
+
+    // A concurrently edits `target_id` and exports BEFORE B exports.
+    a.update(
+        &target_id,
+        MemoryPatch {
+            content: Some("edited on A".into()),
+            vector: Some(vec_for(53)),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    a.flush().unwrap();
+    let ea = a
+        .sync_export(Some(&sync_dir), &SyncExportOptions::default())
+        .unwrap();
+    assert_eq!(ea.envelopes.len(), 1);
+
+    // B runs `sync_import` BEFORE `sync_export`!
+    let imp_b = b
+        .sync_import(Some(&sync_dir), &SyncImportOptions::default())
+        .unwrap();
+    assert_eq!(imp_b.envelopes_applied, 1);
+    assert!(
+        b.get(&target_id).is_err(),
+        "B must stay deleted after importing A's concurrent edit"
+    );
+
+    // Synthesized older_delete_id tombstone must still be pending export on B!
+    assert!(
+        b.sync_status(Some(&sync_dir), false)
+            .unwrap()
+            .unwrap()
+            .pending_changes
+            >= 1,
+        "synthesized older_delete_id tombstone must not be marked imported"
+    );
+
+    // B exports the tombstone -> A imports it -> A converges to deleted too!
+    let eb = b
+        .sync_export(Some(&sync_dir), &SyncExportOptions::default())
+        .unwrap();
+    assert_eq!(
+        eb.envelopes.len(),
+        1,
+        "B must export synthesized older_delete_id tombstone to peer"
+    );
+
+    let imp_a = a
+        .sync_import(Some(&sync_dir), &SyncImportOptions::default())
+        .unwrap();
+    assert_eq!(imp_a.envelopes_applied, 1);
+    assert!(
+        a.get(&target_id).is_err(),
+        "A must converge to deleted after importing B's tombstone"
+    );
+    assert_eq!(
+        a.sync_status(Some(&sync_dir), false)
+            .unwrap()
+            .unwrap()
+            .pending_changes,
+        0
+    );
+    assert_eq!(
+        b.sync_status(Some(&sync_dir), false)
+            .unwrap()
+            .unwrap()
+            .pending_changes,
+        0
+    );
 }

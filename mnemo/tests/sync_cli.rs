@@ -6,7 +6,10 @@
 use std::path::Path;
 use std::process::{Command, Output};
 
-use mnemo_engine::{KdfParams, Memory, MemoryPatch, MemoryType, Mnemo, MnemoConfig};
+use mnemo_engine::{
+    KdfParams, Memory, MemoryPatch, MemoryType, Mnemo, MnemoConfig, MNEMO_META_AUTHOR,
+    MNEMO_META_MERGE_CONFLICT,
+};
 use serde_json::Value;
 
 const PASS: &str = "sync-cli-test-passphrase";
@@ -363,4 +366,179 @@ fn cli_copy_guard_rebind_new_replica_bucket_notices_and_git_opt_in() {
         !dot_git_refused.status.success(),
         ".git/ must be unconditionally refused even with --allow-git-repo"
     );
+}
+
+/// RB-022.1: CLI `mnemo sync` with `MNEMO_AGENT` active in the environment
+/// must never stamp the importer's author onto imported author-less records or
+/// pristine conflict copies; both replicas must converge to identical metadata
+/// with `pending_changes == 0` and zero ping-pong.
+#[test]
+fn cli_sync_with_mnemo_agent_env_preserves_metadata_and_zero_ping_pong() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = tmp.path().join("a.mnemo");
+    let b = tmp.path().join("b.mnemo");
+    let sync_dir = tmp.path().join("folder");
+    let a_str = a.to_str().unwrap();
+    let b_str = b.to_str().unwrap();
+    let dir_str = sync_dir.to_str().unwrap();
+
+    let run_as = |agent: &str, args: &[&str]| -> Value {
+        let out = Command::new(bin())
+            .args(args)
+            .env("MNEMO_PASSPHRASE", PASS)
+            .env("MNEMO_DEV_NO_KEYCHAIN", "1")
+            .env("MNEMO_AGENT", agent)
+            .output()
+            .expect("spawn mnemo binary");
+        let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+        let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+        assert!(
+            out.status.success(),
+            "mnemo {:?} (MNEMO_AGENT={agent}) failed\nstdout:\n{stdout}\nstderr:\n{stderr}",
+            args
+        );
+        serde_json::from_str(&stdout).unwrap_or_else(|e| {
+            panic!("invalid JSON from {:?}: {e}\nstdout:\n{stdout}", args);
+        })
+    };
+
+    // Seed shared baseline fact with no author set.
+    let shared_id = {
+        let mut db = create_brain(&a);
+        let id = db
+            .remember(Memory::new("shared base", MemoryType::Semantic, vec4(1)))
+            .unwrap();
+        db.flush().unwrap();
+        db.close().unwrap();
+        id
+    };
+
+    run_as(
+        "worker-a",
+        &[
+            "sync", "--brain", a_str, "--format", "json", "init", "--label", "mac-a", "--dir",
+            dir_str,
+        ],
+    );
+    run_as(
+        "worker-a",
+        &["sync", "--brain", a_str, "--format", "json", "export"],
+    );
+    run_as(
+        "worker-a",
+        &[
+            "sync", "--brain", a_str, "--format", "json", "clone", b_str, "--label", "linux-b",
+        ],
+    );
+    run_as(
+        "worker-b",
+        &[
+            "sync", "--brain", b_str, "--format", "json", "set-dir", dir_str,
+        ],
+    );
+
+    // Concurrent edits to `shared_id` + an author-less record on B.
+    {
+        let mut da = Mnemo::open(&a, PASS).unwrap();
+        da.update(
+            &shared_id,
+            MemoryPatch {
+                content: Some("cli edit A".into()),
+                vector: Some(vec4(11)),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        da.flush().unwrap();
+        da.close().unwrap();
+    }
+    let b_authorless_id = {
+        let mut db = Mnemo::open(&b, PASS).unwrap();
+        db.update(
+            &shared_id,
+            MemoryPatch {
+                content: Some("cli edit B".into()),
+                vector: Some(vec4(12)),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let id = db
+            .remember(Memory::new(
+                "authorless peer fact",
+                MemoryType::Semantic,
+                vec4(2),
+            ))
+            .unwrap();
+        db.flush().unwrap();
+        db.close().unwrap();
+        id
+    };
+
+    // Bidirectional CLI sync with distinct `MNEMO_AGENT` values active.
+    run_as(
+        "worker-a",
+        &["sync", "--brain", a_str, "--format", "json", "sync"],
+    );
+    run_as(
+        "worker-b",
+        &["sync", "--brain", b_str, "--format", "json", "sync"],
+    );
+    run_as(
+        "worker-a",
+        &["sync", "--brain", a_str, "--format", "json", "sync"],
+    );
+
+    // Both replicas report pending_changes == 0 and export 0 envelopes on follow-up sync.
+    let st_a = run_as(
+        "worker-a",
+        &["sync", "--brain", a_str, "--format", "json", "status"],
+    );
+    let st_b = run_as(
+        "worker-b",
+        &["sync", "--brain", b_str, "--format", "json", "status"],
+    );
+    assert_eq!(st_a["pending_changes"], 0);
+    assert_eq!(st_b["pending_changes"], 0);
+
+    let ping_a = run_as(
+        "worker-a",
+        &["sync", "--brain", a_str, "--format", "json", "sync"],
+    );
+    let ping_b = run_as(
+        "worker-b",
+        &["sync", "--brain", b_str, "--format", "json", "sync"],
+    );
+    assert_eq!(ping_a["export"]["envelopes"].as_array().unwrap().len(), 0);
+    assert_eq!(ping_b["export"]["envelopes"].as_array().unwrap().len(), 0);
+
+    // Verify exact metadata equality and no spurious `_mnemo.author` stamping.
+    let mut da = Mnemo::open(&a, PASS).unwrap();
+    let mut db = Mnemo::open(&b, PASS).unwrap();
+    let mut a_mems = da.memories().unwrap();
+    let mut b_mems = db.memories().unwrap();
+    a_mems.sort_by_key(|m| m.id);
+    b_mems.sort_by_key(|m| m.id);
+    assert_eq!(a_mems.len(), b_mems.len());
+    for (ma, mb) in a_mems.iter().zip(b_mems.iter()) {
+        assert_eq!(ma.id, mb.id);
+        assert_eq!(ma.content, mb.content);
+        assert_eq!(ma.metadata, mb.metadata);
+    }
+    assert!(!da
+        .get(&b_authorless_id)
+        .unwrap()
+        .metadata
+        .contains_key(MNEMO_META_AUTHOR));
+    let conflict_copy = a_mems
+        .iter()
+        .find(|m| {
+            m.id != shared_id
+                && m.metadata
+                    .get(MNEMO_META_MERGE_CONFLICT)
+                    .and_then(Value::as_bool)
+                    == Some(true)
+        })
+        .expect("conflict copy must exist");
+    assert!(!conflict_copy.metadata.contains_key(MNEMO_META_AUTHOR));
 }
