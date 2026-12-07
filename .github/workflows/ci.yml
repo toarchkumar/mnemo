@@ -686,8 +686,9 @@ jobs:
   #     Pinned Kani / CBMC proofs over the zero-dependency pure sync/merge
   #     transition core (`mnemo/src/sync/core.rs`) compiled via the standalone
   #     `mnemo/kani` crate (never touches `mnemo/Cargo.lock`, `deny.toml`, or
-  #     C `zstd-sys`). Sharded into 3 balanced law groups so all 53 proofs
-  #     complete in ~10–15 minutes wall clock.
+  #     C `zstd-sys`). Sharded into 4 balanced law groups with `-j 2` so peak
+  #     CBMC RAM stays safely within `ubuntu-latest`'s 16 GB budget while all
+  #     53 proofs complete in ~4–9 minutes wall clock.
   kani:
     name: kani (${{ matrix.shard }}, linux)
     runs-on: ubuntu-latest
@@ -696,8 +697,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - shard: laws-1-2
-            filters: --harness law1 --harness law2
+          - shard: law-1
+            filters: --harness law1
+          - shard: law-2
+            filters: --harness law2
           - shard: laws-3-5
             filters: --harness law3 --harness law4 --harness law5 --harness lemma_
           - shard: law-6
@@ -737,5 +740,6 @@ jobs:
         working-directory: mnemo/kani
         # Unset RUSTFLAGS completely: cargo-kani forwards an empty RUSTFLAGS=""
         # as a literal '' argument to kani-compiler, which rustc rejects as a
-        # second input filename.
-        run: env -u RUSTFLAGS cargo kani --no-assertion-reach-checks -j --output-format=terse ${{ matrix.filters }}
+        # second input filename. Cap concurrency at `-j 2` so two concurrent
+        # CBMC runs never exceed `ubuntu-latest`'s 16 GB RAM budget.
+        run: env -u RUSTFLAGS cargo kani --no-assertion-reach-checks -j 2 --output-format=terse ${{ matrix.filters }}
