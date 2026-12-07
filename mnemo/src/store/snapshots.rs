@@ -135,6 +135,13 @@ impl Mnemo {
         self.dirty_catalog = true;
         self.dirty_index = true;
         self.index_persist.forced = true;
+        // v0.22.0 (RB-021.1): Snapshot excludes cache_dir so _mnemo.sync stays
+        // intact and local_seq never rolls backward; reset export_cursor and
+        // exported tracking so restored live records re-export under local_seq + 1.
+        if let Some(mut sync) = self.read_sync_state()? {
+            sync.on_snapshot_restore();
+            self.write_sync_state(&sync)?;
+        }
         self.flush()
     }
 

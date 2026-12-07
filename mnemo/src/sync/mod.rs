@@ -7,6 +7,8 @@
 //! property tests and sync replay share the exact rules of `store::merge::merge_core`.
 
 pub mod core;
+pub mod envelope;
+pub mod state;
 
 use std::cmp::Ordering;
 

@@ -105,6 +105,7 @@ mod recall;
 mod records;
 mod shared;
 mod snapshots;
+mod sync_ops;
 mod threads;
 use crud::*;
 use essence::*;
@@ -115,6 +116,10 @@ pub(crate) use open::wal_header_salts;
 pub(crate) use records::plain_record;
 use records::*;
 pub use shared::SharedMnemo;
+pub use sync_ops::{
+    ExportedEnvelopeInfo, SyncCloneOptions, SyncCloneReport, SyncExportOptions, SyncExportReport,
+    SyncInitOptions, SyncInitReport, SyncNewReplicaOptions, SyncReplicaReport, SyncSince,
+};
 
 /// Default initial size of the write-ahead log region, in pages (64 KiB).
 /// The region grows automatically when a transaction's control plane outgrows

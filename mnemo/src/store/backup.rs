@@ -227,7 +227,7 @@ impl Mnemo {
 /// as written. A `..` follows symlinks as the system does, so a path with one
 /// is resolved: its longest existing part through `canonicalize`, and the
 /// part not created yet as written.
-fn normalised(dir: &Path) -> Result<PathBuf> {
+pub(super) fn normalised(dir: &Path) -> Result<PathBuf> {
     use std::path::Component;
     // `components` drops a `.` anywhere but at the start.
     let dir: PathBuf = absolute(dir.to_path_buf())
@@ -264,7 +264,7 @@ fn normalised(dir: &Path) -> Result<PathBuf> {
 /// `p` without Windows' verbatim prefix (`\\?\C:\…`, from `canonicalize`),
 /// which a person doesn't expect to read; a path that needs it (260
 /// characters or more) keeps it.
-fn plain(p: &Path) -> PathBuf {
+pub(super) fn plain(p: &Path) -> PathBuf {
     let s = p.to_string_lossy();
     if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
         return PathBuf::from(format!(r"\\{rest}"));

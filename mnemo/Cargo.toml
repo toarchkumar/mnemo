@@ -138,6 +138,9 @@ same-file = "=1.0.6"
 # widely deployed, small. RustCrypto family, so it interops with the
 # same digest traits `argon2` and `blake2` already pull in transitively.
 sha2 = "=0.10.8"
+# v0.22.0 (RB-021.2): HKDF-SHA256 for sync envelope keys and mailbox IDs.
+# Already in Cargo.lock via transitive deps (zero new crates in Cargo.lock).
+hkdf = "=0.12.4"
 # Phase 6 speed benchmarks. Lives under `[dependencies]` (not
 # `[dev-dependencies]`) because cargo refuses `optional = true` on
 # dev-deps, and we need the whole subtree out of the dep graph on
