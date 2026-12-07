@@ -90,10 +90,13 @@ path = "src/bin/mnemo.rs"
 [dependencies]
 aes-gcm = "=0.10.3"
 argon2 = "=0.5.3"
-serde = { version = "=1.0.210", features = ["derive"] }
+# Bumped `=1.0.210` -> `=1.0.229` (MSRV 1.56) as required by `serde_json =1.0.157` (`^1.0.220`).
+serde = { version = "=1.0.229", features = ["derive"] }
 # `raw_value` (12.3 step 3): `mcp install` keeps other servers' entries in a
 # client config byte for byte. No new crate.
-serde_json = { version = "=1.0.128", features = ["raw_value"] }
+# Bumped `=1.0.128` -> `=1.0.157` (MSRV 1.71) for RUSTSEC-2026-0650
+# (`$serde_json::private::RawValue` nesting-depth stack overflow).
+serde_json = { version = "=1.0.157", features = ["raw_value"] }
 rmp-serde = "=1.3.0"
 # Pin the transitive `rmp` crate. It was pinned because 0.8.15+ is edition
 # 2024, which the old MSRV (1.75) couldn't parse; since v0.15 (MSRV 1.94)
