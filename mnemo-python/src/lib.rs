@@ -3236,6 +3236,207 @@ impl Mnemo {
         }
     }
 
+    // --- encrypted folder sync (v0.22.0) --------------------------------
+
+    /// Initialize encrypted folder sync on this brain.
+    ///
+    /// Returns a secret-free dict (`state` + `markerless_tombstones_added`);
+    /// never exposes `group_key`.
+    #[pyo3(signature = (*, label = None, dir = None, allow_git_repo = false))]
+    fn sync_init(
+        &mut self,
+        py: Python<'_>,
+        label: Option<String>,
+        dir: Option<std::path::PathBuf>,
+        allow_git_repo: bool,
+    ) -> PyResult<PyObject> {
+        let opts = mnemo_core::SyncInitOptions {
+            device_label: label,
+            default_dir: dir,
+            allow_git_repo,
+        };
+        let report = self.wr(|db| db.sync_init(&opts))?;
+        let val =
+            serde_json::to_value(&report).map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+        json_to_py(py, &val)
+    }
+
+    /// Write a checked, ready-to-transfer replica clone at `out_path`.
+    #[pyo3(signature = (out_path, *, label = None))]
+    fn sync_clone(
+        &mut self,
+        py: Python<'_>,
+        out_path: std::path::PathBuf,
+        label: Option<String>,
+    ) -> PyResult<PyObject> {
+        let opts = mnemo_core::SyncCloneOptions {
+            device_label: label,
+        };
+        let report = self.wr(|db| db.sync_clone(&out_path, &opts))?;
+        let val =
+            serde_json::to_value(&report).map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+        json_to_py(py, &val)
+    }
+
+    /// Mint a fresh replica identity for a copied brain.
+    #[pyo3(signature = (*, label = None))]
+    fn sync_new_replica(&mut self, py: Python<'_>, label: Option<String>) -> PyResult<PyObject> {
+        let opts = mnemo_core::SyncNewReplicaOptions {
+            device_label: label,
+        };
+        let report = self.wr(|db| db.sync_new_replica(&opts))?;
+        let val =
+            serde_json::to_value(&report).map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+        json_to_py(py, &val)
+    }
+
+    /// Rebind this replica's path+host origin hash after moving or renaming the file.
+    fn sync_rebind(&mut self, py: Python<'_>) -> PyResult<PyObject> {
+        let report = self.wr(|db| db.sync_rebind())?;
+        let val =
+            serde_json::to_value(&report).map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+        json_to_py(py, &val)
+    }
+
+    /// Set or clear (`dir=None`) the local-only sticky sync directory.
+    #[pyo3(signature = (dir = None, *, allow_git_repo = false))]
+    fn sync_set_dir(
+        &mut self,
+        dir: Option<std::path::PathBuf>,
+        allow_git_repo: bool,
+    ) -> PyResult<Option<String>> {
+        let saved = self.wr(|db| db.sync_set_dir(dir.as_deref(), allow_git_repo))?;
+        Ok(saved.map(|p| p.display().to_string()))
+    }
+
+    /// Return secret-free sync status (`None` if sync has not been initialized).
+    ///
+    /// Strictly read-only; never exposes `group_key`.
+    #[pyo3(signature = (dir = None, *, allow_git_repo = false))]
+    fn sync_status(
+        &mut self,
+        py: Python<'_>,
+        dir: Option<std::path::PathBuf>,
+        allow_git_repo: bool,
+    ) -> PyResult<PyObject> {
+        let status = self.rd(|db| db.sync_status(dir.as_deref(), allow_git_repo))?;
+        match status {
+            None => Ok(py.None()),
+            Some(st) => {
+                let val = serde_json::to_value(&st)
+                    .map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+                json_to_py(py, &val)
+            }
+        }
+    }
+
+    /// Export unexported local changes as chunked encrypted `MNSYNC1` envelopes.
+    ///
+    /// `since` may be `"auto"` (default), `"all"`, or a `dict[str, int]` version vector.
+    #[pyo3(signature = (dir = None, *, since = None, allow_git_repo = false, max_chunk_bytes = None))]
+    fn sync_export(
+        &mut self,
+        py: Python<'_>,
+        dir: Option<std::path::PathBuf>,
+        since: Option<&Bound<'_, PyAny>>,
+        allow_git_repo: bool,
+        max_chunk_bytes: Option<usize>,
+    ) -> PyResult<PyObject> {
+        let since_mode = match since {
+            None => mnemo_core::SyncSince::Auto,
+            Some(obj) => {
+                if let Ok(s) = obj.extract::<String>() {
+                    match s.as_str() {
+                        "auto" => mnemo_core::SyncSince::Auto,
+                        "all" => mnemo_core::SyncSince::All,
+                        _ => {
+                            return Err(PyValueError::new_err(format!(
+                                "unknown since '{s}' (expected 'auto', 'all', or dict[str, int])"
+                            )));
+                        }
+                    }
+                } else if let Ok(map) = obj.extract::<std::collections::BTreeMap<String, u64>>() {
+                    mnemo_core::SyncSince::Vector(map)
+                } else {
+                    return Err(PyTypeError::new_err(
+                        "since must be 'auto', 'all', or dict[str, int]",
+                    ));
+                }
+            }
+        };
+        let opts = mnemo_core::SyncExportOptions {
+            since: since_mode,
+            allow_git_repo,
+            max_chunk_bytes,
+        };
+        let report = self.wr(|db| db.sync_export(dir.as_deref(), &opts))?;
+        let val =
+            serde_json::to_value(&report).map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+        json_to_py(py, &val)
+    }
+
+    /// Incrementally import encrypted peer envelopes into this brain in place.
+    #[pyo3(signature = (path_or_dir = None, *, allow_git_repo = false))]
+    fn sync_import(
+        &mut self,
+        py: Python<'_>,
+        path_or_dir: Option<std::path::PathBuf>,
+        allow_git_repo: bool,
+    ) -> PyResult<PyObject> {
+        let opts = mnemo_core::SyncImportOptions {
+            allow_git_repo,
+            now_ms: None,
+        };
+        let report = self.wr(|db| db.sync_import(path_or_dir.as_deref(), &opts))?;
+        let val =
+            serde_json::to_value(&report).map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+        json_to_py(py, &val)
+    }
+
+    /// Plan an import strictly read-only without mutating the brain or burning `wal_seq`.
+    #[pyo3(signature = (path_or_dir = None, *, allow_git_repo = false))]
+    fn sync_import_dry_run(
+        &mut self,
+        py: Python<'_>,
+        path_or_dir: Option<std::path::PathBuf>,
+        allow_git_repo: bool,
+    ) -> PyResult<PyObject> {
+        let opts = mnemo_core::SyncImportOptions {
+            allow_git_repo,
+            now_ms: None,
+        };
+        let report = self.rd(|db| db.sync_import_dry_run(path_or_dir.as_deref(), &opts))?;
+        let val =
+            serde_json::to_value(&report).map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+        json_to_py(py, &val)
+    }
+
+    /// Export local changes then import peer envelopes in one call.
+    #[pyo3(signature = (dir = None, *, allow_git_repo = false, max_chunk_bytes = None))]
+    fn sync_folder(
+        &mut self,
+        py: Python<'_>,
+        dir: Option<std::path::PathBuf>,
+        allow_git_repo: bool,
+        max_chunk_bytes: Option<usize>,
+    ) -> PyResult<PyObject> {
+        let opts = mnemo_core::SyncFolderOptions {
+            export: mnemo_core::SyncExportOptions {
+                since: mnemo_core::SyncSince::Auto,
+                allow_git_repo,
+                max_chunk_bytes,
+            },
+            import: mnemo_core::SyncImportOptions {
+                allow_git_repo,
+                now_ms: None,
+            },
+        };
+        let report = self.wr(|db| db.sync_folder(dir.as_deref(), &opts))?;
+        let val =
+            serde_json::to_value(&report).map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+        json_to_py(py, &val)
+    }
+
     /// Begin a conversation `Session` for `agent_id`.
     ///
     /// The session records turns as working memory and, when closed,

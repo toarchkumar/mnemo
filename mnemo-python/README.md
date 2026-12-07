@@ -71,6 +71,31 @@ db.task_update(taken["task"]["slug"], "ready", token=taken["token"])
 The guide (`mnemo onboard --guide`, section 6) has the rules and the
 rest, and the [API](#api) table lists every method.
 
+### Encrypted folder sync (v0.22)
+
+Exchange end-to-end encrypted `MNSYNC1` change-set envelopes through any
+synced folder while keeping every `.mnemo` on local disk and preserving
+local PITR snapshots (with Kani-proved merge laws and zero `group_key`
+exposure):
+
+```python
+with mnemo.open("laptop.mnemo", "passphrase", shared=True) as a:
+    a.sync_init(label="laptop", dir="/path/to/sync-folder")
+    a.sync_clone("desktop.mnemo", label="desktop")
+    a.sync_folder()  # export local changes, then import peer envelopes
+
+with mnemo.open("desktop.mnemo", "passphrase", shared=True) as b:
+    b.sync_set_dir("/path/to/sync-folder")
+    preview = b.sync_import_dry_run()  # strictly read-only preview
+    report = b.sync_folder()
+    status = b.sync_status()
+```
+
+Available sync methods on `Mnemo` (plain and `shared=True` handles):
+`sync_init`, `sync_clone`, `sync_new_replica`, `sync_rebind`,
+`sync_set_dir`, `sync_status`, `sync_export`, `sync_import`,
+`sync_import_dry_run`, and `sync_folder`.
+
 ## Install
 
 The published wheel is the normal install path — nothing to build:

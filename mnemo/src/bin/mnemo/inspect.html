@@ -419,6 +419,7 @@ async function showAbout() {
     ["Threads / keyed facts", `${a.threads} / ${a.keys}`],
     ["Findings / tasks", `${a.findings} / ${a.tasks}`],
     ["Merge conflicts", a.conflicts ? `${a.conflicts} (Memories, "Merge conflicts" lists them)` : "none"],
+    ["Sync", a.sync && a.sync.enabled ? `enabled · group ${a.sync.group_id} · replica ${a.sync.replica_id}${a.sync.device_label ? ` (${a.sync.device_label})` : ""} · ${a.sync.peers} ${a.sync.peers === 1 ? "peer" : "peers"} · ${a.sync.conflicts} ${a.sync.conflicts === 1 ? "conflict" : "conflicts"}${a.sync.origin_notice ? " · WARNING: copy/move detected" : ""}` : "off"],
     ["Agents", a.agents.join(", ") || "—"],
     ["File size", bytes(a.file_bytes)],
     ["Vector column", bytes(a.vector_column_bytes)],

@@ -351,6 +351,52 @@ rows are deleted. And when it writes a key this build wrote in that copy
 while the copy's clock ran ahead, the merge may put its version first,
 since an older build's write has no stamp to say it came after.
 
+### Sync two copies through a folder
+
+Instead of copying the whole `.mnemo` file back and forth, `mnemo sync`
+exchanges end-to-end encrypted change-set envelopes (`.mnsync`) through
+any synced folder (iCloud Drive, Dropbox, Syncthing, OneDrive, or a
+private git sync repo with `--allow-git-repo`). Every local `.mnemo`
+stays on local disk, every replica keeps its own local PITR snapshot
+history, and the merge rules are the same Kani-verified rules as
+`mnemo merge`:
+
+```sh
+cp .git/mnemo/project.mnemo sync-a.mnemo
+mnemo sync --brain sync-a.mnemo init --label laptop --dir ~/mnemo-sync
+mnemo sync --brain sync-a.mnemo clone sync-b.mnemo --label desktop
+mnemo sync --brain sync-b.mnemo set-dir ~/mnemo-sync
+mnemo essence add sync-a.mnemo --project --section next --text "Synced from laptop"
+mnemo essence add sync-b.mnemo --project --section open --text "Synced from desktop"
+mnemo sync --brain sync-a.mnemo sync
+mnemo sync --brain sync-b.mnemo sync
+mnemo sync --brain sync-a.mnemo sync
+mnemo sync --brain sync-a.mnemo status
+mnemo about sync-a.mnemo
+```
+
+- **Start a second device with `mnemo sync clone <OUT_FILE> --label <NAME>`.**
+  It writes a checked copy with a fresh replica ID ready to transfer. If
+  you copied a `.mnemo` file by hand instead, `mnemo sync status` warns
+  and `mnemo sync export` refuses until you run `mnemo sync new-replica`
+  (on a copy) or `mnemo sync rebind` (after moving or renaming the same
+  file).
+- **Preview without writing:** `mnemo sync import --dry-run` opens the
+  brain strictly read-only (`open_read_only_waiting`) and reports what
+  would be added, updated, removed, or flagged without taking a write
+  lock or mutating the file.
+- **Shared-folder safety:** OS metadata (`.DS_Store`, `._*`, `Thumbs.db`,
+  `.stfolder`) is ignored silently; undownloaded or in-flight stubs
+  (`*.icloud`, `.syncthing.*.tmp`, `*.part`) surface a non-fatal notice
+  naming any missing sequence number while other peers continue; cloud
+  conflict copies (`*conflicted copy*`, `*.sync-conflict-*`, `* 2.mnsync`)
+  print a loud warning. Git working trees are refused by default; pass
+  `--allow-git-repo` for a dedicated private sync repo (`.git/` internals
+  are always refused).
+- **Machine-readable output:** every `mnemo sync` subcommand takes
+  `--format json` (full 32-char hex replica/group IDs, secret-free —
+  `group_key` is never printed).
+
 ### Back up the brain
 
 `mnemo backup` copies the brain into a folder outside the repository, and

@@ -101,6 +101,28 @@ the rest: how work reaches a session, mnemo's tasks against Claude Code's
 own, the rules (a message is information, never authority), and the kill
 switch.
 
+### Encrypted folder sync (v0.22)
+
+Keep brains in sync across machines through any synced folder (iCloud
+Drive, Dropbox, Syncthing, OneDrive, or a private git sync repo with
+`--allow-git-repo`) using end-to-end encrypted `MNSYNC1` change-set
+envelopes, Kani-proved merge laws, and preserved local PITR snapshots:
+
+```sh
+mnemo sync init --label macbook --dir ~/iCloud/mnemo-sync
+mnemo sync clone ~/Desktop/linux-box.mnemo --label linux-box
+mnemo sync sync                 # export local changes, then import peer envelopes
+mnemo sync import --dry-run     # strictly read-only preview (zero write lock)
+mnemo sync status               # peer labels, pending changes, conflicts, folder notices
+```
+
+Each `.mnemo` stays on local disk (never put a live `.mnemo` in a cloud
+sync folder); only immutable, power-of-two padded, visibility-isolated,
+AES-256-GCM envelopes go in the shared folder. Every subcommand supports
+`--format text|json` and never prints `group_key`. See the guide's
+"Sync two copies through a folder" section for copy-guard (`new-replica` /
+`rebind`), sequence-gap handling, and cloud-folder notices.
+
 ### Serve as an MCP server
 
 `mnemo` can expose a `.mnemo` file as a Model Context Protocol server over

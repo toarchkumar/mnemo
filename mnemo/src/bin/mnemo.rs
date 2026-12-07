@@ -19,6 +19,8 @@ mod mcp_install;
 mod onboard;
 #[path = "mnemo/project.rs"]
 mod project;
+#[path = "mnemo/sync_cmd.rs"]
+mod sync_cmd;
 #[path = "mnemo/wait.rs"]
 mod wait;
 
@@ -91,6 +93,7 @@ fn brain_arg(cmd: &mut Command) -> Option<&mut String> {
         | Command::Claim { brain: path, .. }
         | Command::Finding { brain: path, .. }
         | Command::Task { brain: path, .. }
+        | Command::Sync { brain: path, .. }
         | Command::Wake { brain: path, .. }
         | Command::Wait { path, .. }
         | Command::Search { path, .. }
@@ -1004,6 +1007,36 @@ enum Command {
         brain: String,
         #[arg(long, global = true)]
         passphrase: Option<String>,
+    },
+    /// v0.22.0: encrypted change-set sync through a shared folder (`init`,
+    /// `clone`, `new-replica`, `rebind`, `set-dir`, `export`, `import`,
+    /// `sync`, `status`). Every subcommand supports `--format text|json`.
+    Sync {
+        #[command(subcommand)]
+        cmd: sync_cmd::SyncCmd,
+        /// The brain's path. Left out, this project's brain.
+        #[arg(
+            long,
+            global = true,
+            value_name = "PATH",
+            default_value = "",
+            hide_default_value = true
+        )]
+        brain: String,
+        /// Unlock with a raw key (32 bytes, or 64 hex digits) instead of a
+        /// passphrase.
+        #[arg(
+            long,
+            global = true,
+            value_name = "PATH",
+            conflicts_with = "passphrase"
+        )]
+        key_file: Option<String>,
+        #[arg(long, global = true)]
+        passphrase: Option<String>,
+        /// Output format (`text` or `json`).
+        #[arg(long, global = true, value_enum, default_value_t = sync_cmd::SyncFormat::Text)]
+        format: sync_cmd::SyncFormat,
     },
     /// 13a (13.1): the work queue the agents share. `next` takes the oldest
     /// task for your role (or one whose owner's claim lapsed) and prints
@@ -4719,6 +4752,8 @@ fn run() -> std::result::Result<(), String> {
             let counts = db.kind_counts().map_err(fmt)?;
             // v0.21.0 (13.7): the records a merge flagged.
             let conflicts = db.merge_conflicts().map_err(fmt)?.len();
+            // v0.22.0: read-only sync summary (never exposes group_key).
+            let sync_status = db.sync_status(None, false).map_err(fmt)?;
             let now = db.coordination_now();
             let mut entries = db.about_in(vis).map_err(fmt)?;
             // 12.7d: the project essence follows the manifest and the
@@ -4754,6 +4789,18 @@ fn run() -> std::result::Result<(), String> {
                             .map(|s| s.eq_ignore_ascii_case("manifest"))
                             .unwrap_or(false)
                     });
+                    let sync_json = match &sync_status {
+                        Some(st) => serde_json::json!({
+                            "enabled": true,
+                            "group_id": st.group_id.get(..8).unwrap_or(&st.group_id),
+                            "replica_id": st.replica_id.get(..8).unwrap_or(&st.replica_id),
+                            "device_label": st.device_label,
+                            "peers": st.version_vector.len(),
+                            "pending_changes": st.pending_changes,
+                            "conflicts": st.conflict_count,
+                        }),
+                        None => serde_json::json!({ "enabled": false }),
+                    };
                     let doc = serde_json::json!({
                         "path": path,
                         "stats": {
@@ -4774,6 +4821,7 @@ fn run() -> std::result::Result<(), String> {
                             "has_index": stats.index.is_some(),
                             "merge_conflicts": conflicts,
                         },
+                        "sync": sync_json,
                         "manifest": manifest.map(|m| memory_to_json(m, false)),
                         "onboarding": entries
                             .iter()
@@ -4826,6 +4874,25 @@ fn run() -> std::result::Result<(), String> {
                              `mnemo inspect` lists them",
                             if conflicts == 1 { "" } else { "s" }
                         );
+                    }
+                    if let Some(st) = &sync_status {
+                        let label = st
+                            .device_label
+                            .as_deref()
+                            .map(|l| format!(" ({l})"))
+                            .unwrap_or_default();
+                        println!(
+                            "# Sync: enabled · group {} · replica {}{} · {} · {} conflict{}",
+                            st.group_id.get(..8).unwrap_or(&st.group_id),
+                            st.replica_id.get(..8).unwrap_or(&st.replica_id),
+                            label,
+                            n(st.version_vector.len(), "peer", "peers"),
+                            st.conflict_count,
+                            if st.conflict_count == 1 { "" } else { "s" },
+                        );
+                        if let Some(notice) = &st.origin_notice {
+                            println!("# WARNING: {notice}");
+                        }
                     }
                     if let Some(hint) = upgrade_hint(&path, stats.format_version) {
                         println!("# {hint}");
@@ -5612,6 +5679,22 @@ fn run() -> std::result::Result<(), String> {
             if code != 0 {
                 std::process::exit(code);
             }
+        }
+        Command::Sync {
+            cmd,
+            brain: path,
+            key_file,
+            passphrase: pp,
+            format,
+        } => {
+            let secret = secret_for(&path, &pp, &key_file)?;
+            sync_cmd::run(
+                cmd,
+                &path,
+                format,
+                |p| open_ro(p, &secret).map_err(fmt),
+                |p, op| open_rw(p, &secret, op).map_err(fmt),
+            )?;
         }
         Command::Wake {
             cmd,

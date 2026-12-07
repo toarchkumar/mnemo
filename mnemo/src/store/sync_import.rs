@@ -805,12 +805,27 @@ impl Mnemo {
         let mut working = state_from_memories(&local_vec, &local_deleted);
 
         // Merge each peer's contiguous ready batch via shared sync::core (RB-021.4 item 4).
+        // Use balanced pairwise reduction (valid by Kani-proved Law 2 associativity)
+        // so multi-chunk full catch-up batches (e.g. 14 chunks for 100K records)
+        // run in O(K log K) instead of O(K^2).
         for (rep_hex, batch) in &peer_batches {
-            let mut peer_state = state_from_memories(&batch[0].memories, &[]);
-            for env in &batch[1..] {
-                let next = state_from_memories(&env.memories, &[]);
-                peer_state = merge_states(&peer_state, &next, now_ms, &hasher);
+            let mut states: Vec<_> = batch
+                .iter()
+                .map(|env| state_from_memories(&env.memories, &[]))
+                .collect();
+            while states.len() > 1 {
+                let mut next_level = Vec::with_capacity(states.len().div_ceil(2));
+                let mut it = states.into_iter();
+                while let Some(left) = it.next() {
+                    if let Some(right) = it.next() {
+                        next_level.push(merge_states(&left, &right, now_ms, &hasher));
+                    } else {
+                        next_level.push(left);
+                    }
+                }
+                states = next_level;
             }
+            let peer_state = states.into_iter().next().expect("non-empty batch");
             working = merge_states(&working, &peer_state, now_ms, &hasher);
 
             let last_env = batch.last().expect("non-empty batch");
@@ -846,6 +861,23 @@ impl Mnemo {
         let mut records_removed = 0usize;
         let mut conflicts_detected = 0usize;
 
+        // Check whether any local record in the touched slice has unexported
+        // local changes (e.g. caller ran `sync_import` BEFORE `sync_export`).
+        // Records arriving verbatim from `all_incoming` are always tracked in
+        // `imported` (zero ping-pong), whereas newly synthesized merge products
+        // (merged winners, conflict copies, relinked keys) are tracked in
+        // `imported` only when every local slice record was already synced
+        // (so peers already hold both inputs); otherwise they stay unsynced so
+        // the next `sync_export` delivers this replica's local changes to peers.
+        let has_unsynced_local = local_slice.values().any(|old| {
+            if !super::sync_ops::is_syncable_memory(old) {
+                return false;
+            }
+            let id_str = old.id.to_string();
+            let v = sync_record_ver(old);
+            state.exported.get(&id_str) != Some(&v) && state.imported.get(&id_str) != Some(&v)
+        });
+
         for &id in local_slice.keys() {
             if !merged_records.contains_key(&id) {
                 records_removed += 1;
@@ -854,18 +886,31 @@ impl Mnemo {
                 next_state.imported.remove(&id_str);
             }
         }
+        let mut incoming_by_id: HashMap<u128, Vec<&Memory>> =
+            HashMap::with_capacity(all_incoming.len());
+        for &inc in &all_incoming {
+            incoming_by_id.entry(inc.id.0).or_default().push(inc);
+        }
+
         for (id, m) in &merged_records {
             let id_str = m.id.to_string();
             let ver = sync_record_ver(m);
+            let verbatim_from_incoming = incoming_by_id
+                .get(id)
+                .is_some_and(|list| list.iter().any(|inc| same_memory_for_import(inc, m)));
+            let mark_as_imported = verbatim_from_incoming || !has_unsynced_local;
             match local_slice.get(id) {
                 None => {
                     records_added += 1;
                     if is_merge_conflict(m) {
                         conflicts_detected += 1;
                     }
-                    // Track in `imported` so the next `sync_export` never
-                    // ping-pongs imported or deterministically-merged records back.
-                    next_state.imported.insert(id_str, ver);
+                    if mark_as_imported {
+                        next_state.imported.insert(id_str, ver);
+                    } else {
+                        next_state.exported.remove(&id_str);
+                        next_state.imported.remove(&id_str);
+                    }
                 }
                 Some(old) => {
                     if !same_memory_for_import(old, m) {
@@ -874,8 +919,12 @@ impl Mnemo {
                             conflicts_detected += 1;
                         }
                         next_state.exported.remove(&id_str);
-                        next_state.imported.insert(id_str, ver);
-                    } else if all_incoming.iter().any(|inc| inc.id.0 == *id) {
+                        if mark_as_imported {
+                            next_state.imported.insert(id_str, ver);
+                        } else {
+                            next_state.imported.remove(&id_str);
+                        }
+                    } else if verbatim_from_incoming {
                         // Incoming carried an identical copy of a local record;
                         // ensure it's tracked so it won't re-export unnecessarily.
                         if !next_state.exported.contains_key(&id_str) {

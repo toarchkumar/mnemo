@@ -21,13 +21,16 @@
 //! - **`project`**: `.mcp.json`, `.claude/settings.json` and Cursor's files,
 //!   meant to be committed, with bare `mnemo` commands.
 //!
-//! Antigravity (v0.21.2) gets its rule, `.agents/rules/mnemo.md`, in either
-//! scope, and its MCP server in `~/.gemini/config/mcp_config.json`, the one
-//! MCP file it reads outside a plugin. That file is global and never
-//! committed, so its entry is always the binary's absolute path, has no
-//! `-C` (it serves whichever project a session runs in), and `--undo`
-//! takes the entry out but leaves the file. No hooks and no allow rules:
-//! `mnemo hook` doesn't speak Antigravity's format.
+//! Antigravity (v0.21.2) gets a workspace plugin under
+//! `.agents/plugins/mnemo/` (`plugin.json` + `mcp_config.json`, using
+//! `-C <root>` in `local` scope and pathless `mnemo` in `project` scope,
+//! listed in `.git/info/exclude` in `local` scope), the always-on rule
+//! (`.agents/rules/mnemo.md`), and `agy` CLI allow rules in
+//! `~/.gemini/antigravity-cli/settings.json` (never touching
+//! `~/.gemini/config/config.json`). `--undo` removes them plus any legacy
+//! v0212-2 onboard entry in `~/.gemini/config/mcp_config.json` without
+//! deleting Antigravity's global file. No hooks: `mnemo hook` doesn't
+//! speak Antigravity's hook format.
 
 use std::path::{Path, PathBuf};
 
