@@ -8,6 +8,23 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ## [Unreleased]
 
+## [0.22.0] — 2026-12-07
+
+End-to-end encrypted folder sync on disk (free, Apache-2.0, no file format
+change — stays v9). Replicas exchange immutable, power-of-two padded,
+visibility-isolated, AES-256-GCM `MNSYNC1` change-set envelopes through any
+synced folder (iCloud Drive, Dropbox, Syncthing, OneDrive, or a private git
+sync repo with `--allow-git-repo`) while every `.mnemo` stays on local disk
+and preserves its own local PITR snapshot history. Merge and replay rules
+share a zero-dependency pure core formally proved with Kani (53 CBMC proofs
+covering all 6 algebraic and convergence laws, verified in CI) alongside
+6,144-case property tests and targeted mutation runs. Incremental 500-record
+delta import on a 100K-record (384-dim) brain runs in 0.18s at 120.4 MiB
+peak RSS (~8.2× lower peak RSS than whole-file `merge_bench` ~985 MB).
+Resolves `RUSTSEC-2026-0650` by bumping `serde_json` to `=1.0.157`. The
+Swift and Android packages aren't published in this release: they stay at
+0.20.0 (`.github/release-mobile` is `false`).
+
 ### Added
 
 - **End-to-end encrypted folder sync (`mnemo sync`, `Mnemo::sync_*`, and
@@ -42,14 +59,17 @@ Pre-1.0, the minor component carries the breaking-change signal.
     zero import->export ping-pong; 6,144-case `PROPTEST_CASES=2048`
     equivalence & convergence suite (`tests/proptest_sync.rs`); and
     targeted `cargo mutants` verification.
-  - **CLI, Python bindings, `about`/`inspect`, and evergreen guide**
-    (`v0220-4`): `mnemo sync` subcommands (`init`, `clone`, `new-replica`,
-    `rebind`, `set-dir`, `export`, `import [--dry-run]`, `sync`, `status`)
-    all supporting `--format text|json` (no MCP sync tool in v0.22.0);
-    10 Python `sync_*` methods on `Mnemo` in `mnemo-python`; read-only
-    sync summaries in CLI/MCP `about` and `mnemo inspect`; new
+  - **CLI, Python bindings, `about`/`inspect`, evergreen guide, and 100K
+    RSS benchmark** (`v0220-4`): `mnemo sync` subcommands (`init`, `clone`,
+    `new-replica`, `rebind`, `set-dir`, `export`, `import [--dry-run]`,
+    `sync`, `status`) all supporting `--format text|json` (no MCP sync tool
+    in v0.22.0); 10 Python `sync_*` methods on `Mnemo` in `mnemo-python`;
+    read-only sync summaries in CLI/MCP `about` and `mnemo inspect`; new
     "Sync two copies through a folder" section in `mnemo/guide/guide.md`
-    (with live `sh test` check) and regenerated `llms-full.txt`.
+    (with live `sh test` check) and regenerated `llms-full.txt`; and
+    `mnemo/examples/sync_bench.rs` (100K-record 384-dim brain: 500-record
+    incremental delta export 1.30s / 75.6 MiB RSS, import 0.18s / 120.4 MiB
+    RSS vs ~985 MB `merge_bench`; `sync_clone` 0.38s).
 
 ### Security
 
@@ -5611,7 +5631,8 @@ bindings via PyO3 (released as `mnemo` on PyPI; renamed in 0.2.0). CLI
 binary with `init`, `info`, `import`, `index`, `search`, `verify`,
 `rekey`, `compact`, `snapshots`, `restore`, `demo` subcommands.
 
-[Unreleased]: https://github.com/toarchkumar/mnemo/compare/v0.21.2...HEAD
+[Unreleased]: https://github.com/toarchkumar/mnemo/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/toarchkumar/mnemo/compare/v0.21.2...v0.22.0
 [0.21.2]: https://github.com/toarchkumar/mnemo/compare/v0.21.1...v0.21.2
 [0.21.1]: https://github.com/toarchkumar/mnemo/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/toarchkumar/mnemo/compare/v0.20.2...v0.21.0
