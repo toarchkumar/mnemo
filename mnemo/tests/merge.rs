@@ -3133,3 +3133,298 @@ fn one_essence_version_written_twice_alike_merges_alike_in_every_grouping() {
         break;
     }
 }
+
+#[test]
+fn disjoint_turn_parts_are_never_dropped_as_competing_copies() {
+    // RB-021.4 item 4: when one side holds part 0 of (thread, turn_id) and
+    // another holds part 1 (e.g., split envelopes), neither part is dropped
+    // as a competing copy. Competing copies of the *same* part number still
+    // deduplicate to the earliest id, and 3-way groupings stay associative.
+    let make_part = |id_raw: u128, part: u64, text: &str| -> Memory {
+        let mut m = Memory::new(text, MemoryType::Episodic, v(1.0));
+        m.id = Ulid(id_raw);
+        m.created_at = 1_700_000_000;
+        m.metadata.insert("_mnemo.kind".into(), "turn".into());
+        m.metadata.insert("_mnemo.thread".into(), "th1".into());
+        m.metadata.insert("_mnemo.turn_id".into(), "u1".into());
+        m.metadata.insert("_mnemo.part".into(), part.into());
+        m
+    };
+    let now = 1_700_000_100_000;
+
+    let a_p0 = make_part((1000u128 << 80) | 1, 0, "chunk 0");
+    let b_p1 = make_part((1000u128 << 80) | 5, 1, "chunk 1");
+
+    // Disjoint parts: both part 0 and part 1 survive in both directions.
+    let (ab, _) = Mnemo::__merge_records_for_testing(
+        vec![a_p0.clone()],
+        vec![],
+        vec![b_p1.clone()],
+        vec![],
+        now,
+    );
+    let (ba, _) = Mnemo::__merge_records_for_testing(
+        vec![b_p1.clone()],
+        vec![],
+        vec![a_p0.clone()],
+        vec![],
+        now,
+    );
+    assert_eq!(ab.len(), 2, "both disjoint turn parts must survive");
+    let ids = |xs: &[Memory]| -> Vec<Ulid> {
+        let mut out: Vec<Ulid> = xs.iter().map(|m| m.id).collect();
+        out.sort();
+        out
+    };
+    assert_eq!(ids(&ab), vec![a_p0.id, b_p1.id]);
+    assert_eq!(ids(&ba), ids(&ab));
+
+    // Competing same-part copy plus disjoint parts: 3-way associativity holds
+    // even when C carries both parts with id_c0 > id_a0 and id_c1 < id_b1.
+    let c_p0 = make_part((1000u128 << 80) | 3, 0, "chunk 0 from c");
+    let c_p1 = make_part((1000u128 << 80) | 2, 1, "chunk 1 from c");
+    let (ab_c, _) = Mnemo::__merge_records_for_testing(
+        ab.clone(),
+        vec![],
+        vec![c_p0.clone(), c_p1.clone()],
+        vec![],
+        now,
+    );
+    let (bc, _) = Mnemo::__merge_records_for_testing(
+        vec![b_p1.clone()],
+        vec![],
+        vec![c_p0.clone(), c_p1.clone()],
+        vec![],
+        now,
+    );
+    let (a_bc, _) = Mnemo::__merge_records_for_testing(vec![a_p0.clone()], vec![], bc, vec![], now);
+    // Earliest id per (thread, turn_id, part): a_p0 for part 0, c_p1 for part 1.
+    assert_eq!(ids(&ab_c), vec![a_p0.id, c_p1.id]);
+    assert_eq!(ids(&a_bc), ids(&ab_c));
+}
+
+#[test]
+fn task_status_conflict_clears_when_causal_descendant_converges() {
+    // v0220-1 counterexample #1 (Law 1 & Law 2 violation in live merge_core):
+    // Base task `t0` starts `active`. Replica A moves `active -> blocked` (A1),
+    // then `blocked -> queued` (A2). Concurrent replica B moves `active -> queued`.
+    // Previously `_mnemo.merge_status_conflict` was sticky: `merge(merge(A1, B), A2)`
+    // kept `merge_status_conflict = true` and `merge_conflict = true`, whereas
+    // `merge(A1, merge(B, A2))` and `merge(A2, B)` left both absent.
+    let dir = tempfile::tempdir().unwrap();
+    let base_path = dir.path().join("base.mnemo");
+    base(&base_path);
+    let mut db = open(&base_path);
+    let t = wall_ms() + 10_000;
+    db.__freeze_hlc_clock_for_testing(Some(t));
+    db.set_author(Some("planner-a".into()));
+    let mut spec = TaskSpec::new("t0");
+    spec.role = Some("worker".into());
+    let (task, _) = db.task_add(&spec).unwrap();
+    let tid = task.id;
+    db.__freeze_hlc_clock_for_testing(Some(t + 5));
+    db.set_author(Some("agent-0".into()));
+    db.task_next(Some("worker")).unwrap().unwrap();
+    db.close().unwrap();
+
+    let a1 = dir.path().join("a1.mnemo");
+    let a2 = dir.path().join("a2.mnemo");
+    let b = dir.path().join("b.mnemo");
+    copy(&base_path, &a1);
+    copy(&base_path, &b);
+
+    {
+        let mut db = open(&a1);
+        db.__freeze_hlc_clock_for_testing(Some(t + 10));
+        db.set_author(Some("agent-0".into()));
+        db.task_update("t0", Some("blocked"), None, None).unwrap();
+        db.close().unwrap();
+    }
+    copy(&a1, &a2);
+    {
+        let mut db = open(&a2);
+        db.__freeze_hlc_clock_for_testing(Some(t + 20));
+        db.set_author(Some("agent-0".into()));
+        db.task_update("t0", Some("queued"), None, None).unwrap();
+        db.close().unwrap();
+    }
+    {
+        let mut db = open(&b);
+        db.__freeze_hlc_clock_for_testing(Some(t + 15));
+        db.set_author(Some("agent-0".into()));
+        db.task_update("t0", Some("queued"), None, None).unwrap();
+        db.close().unwrap();
+    }
+
+    let out = assert_three_groupings(dir.path(), &a1, &b, &a2, t + 1_000);
+    let mut out_db = Mnemo::open_read_only(&out, PW).unwrap();
+    let rec = out_db.get(&tid).unwrap();
+    assert_eq!(
+        meta(&rec, "_mnemo.status").and_then(Value::as_str),
+        Some("queued")
+    );
+    assert!(
+        meta(&rec, "_mnemo.merge_status_conflict").is_none(),
+        "converged surviving heads must not retain merge_status_conflict"
+    );
+    assert!(
+        meta(&rec, "_mnemo.merge_conflict").is_none(),
+        "converged surviving heads must not retain merge_conflict"
+    );
+}
+
+#[test]
+fn task_same_second_causal_chain_status_is_order_independent() {
+    // v0220-1 counterexample #2 (Law 1 & Law 2 violation in live merge_core):
+    // Base task `t0` is `active`. A1 (`agent-2`: active -> blocked) and its
+    // causal descendant A2 (`agent-0`: blocked -> queued) share the same
+    // wall-clock second with concurrent C (`agent-1`: active -> ready).
+    // Previously `own_last_change` yielded `status = "blocked"` in
+    // `merge(merge(A1, C), A2)` (resurrecting superseded A1's status!) vs
+    // `status = "queued"` in `merge(A2, C)`.
+    let dir = tempfile::tempdir().unwrap();
+    let base_path = dir.path().join("base.mnemo");
+    base(&base_path);
+    let mut db = open(&base_path);
+    let t = wall_ms() + 10_000;
+    db.__freeze_hlc_clock_for_testing(Some(t));
+    db.set_author(Some("planner-a".into()));
+    let mut spec = TaskSpec::new("t0");
+    spec.role = Some("worker".into());
+    let (task, _) = db.task_add(&spec).unwrap();
+    let tid = task.id;
+    db.__freeze_hlc_clock_for_testing(Some(t + 5));
+    db.set_author(Some("agent-0".into()));
+    db.task_next(Some("worker")).unwrap().unwrap();
+    db.close().unwrap();
+
+    let read_rec = |p: &Path| {
+        let mut db = Mnemo::open_read_only(p, PW).unwrap();
+        db.get(&tid).unwrap()
+    };
+    let base_rec = read_rec(&base_path);
+
+    let a1_path = dir.path().join("a1.mnemo");
+    let a2_path = dir.path().join("a2.mnemo");
+    let c_path = dir.path().join("c.mnemo");
+    copy(&base_path, &a1_path);
+    copy(&base_path, &c_path);
+
+    {
+        let mut db = open(&a1_path);
+        db.__freeze_hlc_clock_for_testing(Some(t + 10));
+        db.set_author(Some("agent-2".into()));
+        db.task_update("t0", Some("blocked"), None, None).unwrap();
+        db.close().unwrap();
+    }
+    copy(&a1_path, &a2_path);
+    {
+        let mut db = open(&a2_path);
+        db.__freeze_hlc_clock_for_testing(Some(t + 20));
+        db.set_author(Some("agent-0".into()));
+        db.task_update("t0", Some("queued"), None, None).unwrap();
+        db.close().unwrap();
+    }
+    {
+        let mut db = open(&c_path);
+        db.__freeze_hlc_clock_for_testing(Some(t + 15));
+        db.set_author(Some("agent-1".into()));
+        db.task_update("t0", Some("ready"), None, None).unwrap();
+        db.close().unwrap();
+    }
+
+    // Pin all history entries to the exact same whole second so the test is
+    // deterministic even if wall clock crossed a second boundary.
+    let pin_at = |mut m: Memory| {
+        if let Some(arr) = m
+            .metadata
+            .get_mut("_mnemo.status_history")
+            .and_then(Value::as_array_mut)
+        {
+            for e in arr {
+                if let Some(obj) = e.as_object_mut() {
+                    obj.insert("at".into(), Value::from(base_rec.created_at));
+                }
+            }
+        }
+        m
+    };
+    let r_a1 = pin_at(read_rec(&a1_path));
+    let r_a2 = pin_at(read_rec(&a2_path));
+    let r_c = pin_at(read_rec(&c_path));
+    let now = t + 1_000;
+
+    let (a1_c, _) = Mnemo::__merge_records_for_testing(
+        vec![r_a1.clone()],
+        vec![],
+        vec![r_c.clone()],
+        vec![],
+        now,
+    );
+    let (o1, _) = Mnemo::__merge_records_for_testing(a1_c, vec![], vec![r_a2.clone()], vec![], now);
+
+    let (a1_a2, _) =
+        Mnemo::__merge_records_for_testing(vec![r_a1], vec![], vec![r_a2.clone()], vec![], now);
+    let (o2, _) = Mnemo::__merge_records_for_testing(a1_a2, vec![], vec![r_c.clone()], vec![], now);
+
+    let (c_a2, _) = Mnemo::__merge_records_for_testing(vec![r_c], vec![], vec![r_a2], vec![], now);
+
+    assert_eq!(
+        meta(&o1[0], "_mnemo.status"),
+        meta(&o2[0], "_mnemo.status"),
+        "merge(merge(A1, C), A2) and merge(merge(A1, A2), C) must pick the same status"
+    );
+    assert_eq!(
+        meta(&o1[0], "_mnemo.status"),
+        meta(&c_a2[0], "_mnemo.status"),
+        "superseded A1's status must never be resurrected"
+    );
+    assert_eq!(
+        meta(&o1[0], "_mnemo.status").and_then(Value::as_str),
+        Some("queued")
+    );
+}
+
+#[test]
+fn markerless_delete_of_sole_record_materializes_tombstone_and_stays_deleted() {
+    // v0220-1 counterexample #3 (Law 4 violation caught by Kani
+    // `law4a_delete_permanence_markerless`):
+    // When the sole record in a store with no manifest is markerless-deleted
+    // by an older build, `out` is empty after dropping the target. Previously
+    // `mark_older_deletes` bailed on `out.is_empty()` and skipped creating the
+    // deterministic older-delete tombstone, allowing a subsequent merge with
+    // the surviving peer `B` to resurrect the deleted record.
+    let mut f0 = Memory::new("sole fact", MemoryType::Semantic, v(1.0));
+    f0.created_at = 1_700_000_000;
+    let target_id = f0.id;
+    let now = 1_700_000_100_000;
+
+    // Replica A markerless-deleted `target_id` (no live records left);
+    // Replica B still holds `f0`.
+    let (ab, _) =
+        Mnemo::__merge_records_for_testing(vec![], vec![target_id], vec![f0.clone()], vec![], now);
+    let (ba, _) =
+        Mnemo::__merge_records_for_testing(vec![f0.clone()], vec![], vec![], vec![target_id], now);
+
+    assert!(
+        !ab.iter().any(|m| m.id == target_id),
+        "target must be absent after merge"
+    );
+    assert!(
+        ab.iter().any(|m| {
+            meta(m, "_mnemo.kind").and_then(Value::as_str) == Some("tombstone")
+                && meta(m, "_mnemo.tombstone_of").and_then(Value::as_str)
+                    == Some(&target_id.to_string())
+        }),
+        "older-delete tombstone must be materialized even when out was otherwise empty"
+    );
+    assert_eq!(ab.len(), ba.len());
+    assert_eq!(ab[0].id, ba[0].id);
+
+    // Re-merging with B must never resurrect `target_id`.
+    let (ab_b, _) = Mnemo::__merge_records_for_testing(ab, vec![], vec![f0], vec![], now);
+    assert!(
+        !ab_b.iter().any(|m| m.id == target_id),
+        "re-merging with peer must not resurrect markerless-deleted sole record"
+    );
+}

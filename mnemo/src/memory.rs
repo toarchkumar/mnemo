@@ -427,6 +427,13 @@ pub const MNEMO_META_MERGE_HEADS: &str = "_mnemo.merge_heads";
 /// keeps `_mnemo.merge_conflict` set through later merges; a new write of
 /// the record leaves it out.
 pub const MNEMO_META_MERGE_STATUS_CONFLICT: &str = "_mnemo.merge_status_conflict";
+/// v0.22.0 (`v0220-1` Law 1/2 counterexample fix): per-surviving-head status
+/// entries `[[stamp, ver, status], ...]` for concurrent task/finding heads
+/// that moved status since diverging, so `_mnemo.merge_status_conflict` is
+/// derived commutatively and associatively from surviving heads (clearing
+/// automatically when a causal descendant supersedes a conflicting head and
+/// converges to the peer's status). Cleared on any direct write.
+pub const MNEMO_META_MERGE_STATUS_HEADS: &str = "_mnemo.merge_status_heads";
 /// v0.21.0 (decision.v0210-chain-rule): on a key's version whose
 /// `_mnemo.supersedes` a merge set, the id it was written over (JSON null
 /// when written over none). A merge orders a key's versions from what was

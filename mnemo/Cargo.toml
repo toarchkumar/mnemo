@@ -36,6 +36,7 @@ exclude = [
     # The measurement examples share the benches' corpus generator.
     "!benches/corpus.rs",
     "fuzz/",
+    "kani/",
     "bindings/",
     "examples/gen_*",
     "examples/device_budget.rs",

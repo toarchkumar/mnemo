@@ -681,3 +681,58 @@ jobs:
       - name: Smoke ${{ matrix.target }} (60s)
         working-directory: mnemo
         run: cargo fuzz run --target x86_64-unknown-linux-gnu ${{ matrix.target }} -- -max_total_time=60
+
+  # --- Formal verification (v0.22.0 step 1, REV-020.1, RB-021.6):
+  #     Pinned Kani / CBMC proofs over the zero-dependency pure sync/merge
+  #     transition core (`mnemo/src/sync/core.rs`) compiled via the standalone
+  #     `mnemo/kani` crate (never touches `mnemo/Cargo.lock`, `deny.toml`, or
+  #     C `zstd-sys`). Sharded into 3 balanced law groups so all 53 proofs
+  #     complete in ~10–15 minutes wall clock.
+  kani:
+    name: kani (${{ matrix.shard }}, linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: laws-1-2
+            filters: --harness law1 --harness law2
+          - shard: laws-3-5
+            filters: --harness law3 --harness law4 --harness law5 --harness lemma_
+          - shard: law-6
+            filters: --harness law6
+    env:
+      # Clear workspace `-D warnings --cfg aes_armv8 --cfg polyval_armv8` so
+      # neither `kani-verifier` installation nor Kani's internal
+      # `#![feature(register_tool)]` warning fails the build.
+      RUSTFLAGS: ""
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache kani-verifier CLI (0.68.0)
+        id: kani_bin
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/kani-bin
+          key: kani-bin-0.68.0-${{ runner.os }}
+
+      - name: Install kani-verifier 0.68.0
+        if: steps.kani_bin.outputs.cache-hit != 'true'
+        run: cargo install --locked kani-verifier --version =0.68.0 --root "$RUNNER_TEMP/kani-bin"
+
+      - name: Setup Kani 0.68.0 toolchain & CBMC
+        run: |
+          echo "$RUNNER_TEMP/kani-bin/bin" >> "$GITHUB_PATH"
+          PATH="$RUNNER_TEMP/kani-bin/bin:$PATH" cargo kani setup
+
+      - name: Sanity unit tests (mnemo/kani)
+        working-directory: mnemo/kani
+        run: cargo test
+
+      - name: Verify ${{ matrix.shard }} with Kani (CBMC)
+        working-directory: mnemo/kani
+        run: cargo kani --no-assertion-reach-checks -j --output-format=terse ${{ matrix.filters }}

@@ -1716,6 +1716,8 @@ impl Mnemo {
             m.metadata.remove(crate::memory::MNEMO_META_MERGE_HEADS);
             m.metadata
                 .remove(crate::memory::MNEMO_META_MERGE_STATUS_CONFLICT);
+            m.metadata
+                .remove(crate::memory::MNEMO_META_MERGE_STATUS_HEADS);
             // REV-019.1, RB-020.4: so an essence item's, a task's or a
             // finding's flag, which follows the versions it combines, is
             // settled by it at once, unless a merge's rename of it stands.
