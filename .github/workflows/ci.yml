@@ -722,17 +722,20 @@ jobs:
 
       - name: Install kani-verifier 0.68.0
         if: steps.kani_bin.outputs.cache-hit != 'true'
-        run: cargo install --locked kani-verifier --version =0.68.0 --root "$RUNNER_TEMP/kani-bin"
+        run: env -u RUSTFLAGS cargo install --locked kani-verifier --version =0.68.0 --root "$RUNNER_TEMP/kani-bin"
 
       - name: Setup Kani 0.68.0 toolchain & CBMC
         run: |
           echo "$RUNNER_TEMP/kani-bin/bin" >> "$GITHUB_PATH"
-          PATH="$RUNNER_TEMP/kani-bin/bin:$PATH" cargo kani setup
+          env -u RUSTFLAGS PATH="$RUNNER_TEMP/kani-bin/bin:$PATH" cargo kani setup
 
       - name: Sanity unit tests (mnemo/kani)
         working-directory: mnemo/kani
-        run: cargo test
+        run: env -u RUSTFLAGS cargo test
 
       - name: Verify ${{ matrix.shard }} with Kani (CBMC)
         working-directory: mnemo/kani
-        run: cargo kani --no-assertion-reach-checks -j --output-format=terse ${{ matrix.filters }}
+        # Unset RUSTFLAGS completely: cargo-kani forwards an empty RUSTFLAGS=""
+        # as a literal '' argument to kani-compiler, which rustc rejects as a
+        # second input filename.
+        run: env -u RUSTFLAGS cargo kani --no-assertion-reach-checks -j --output-format=terse ${{ matrix.filters }}
