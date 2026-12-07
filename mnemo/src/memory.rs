@@ -755,12 +755,13 @@ pub const TASK_CLAIM_WARN_SECS: i64 = 15 * 60;
 /// 13a: `export --git` leaves out tasks done more than this ago (30 days).
 pub const TASK_DONE_EXPORT_KEEP_SECS: i64 = 30 * 86_400;
 
-/// 13a (13.1b): the wake-up guardrails. At most this many wake-ups per
-/// recipient per hour; past it, items stay `sent` and are seen at the next
-/// turn or session start.
-pub const WAKE_PER_HOUR: usize = 12;
-/// 13a (13.1b): a recipient's cooldown between wake-ups, in seconds.
-pub const WAKE_COOLDOWN_SECS: i64 = 60;
+/// 13a (13.1b), v0.22.1 (REV-024.4): the wake-up guardrails. At most this
+/// many wake-ups per recipient per hour; past it, items stay `sent` and are
+/// seen at the next turn or session start.
+pub const WAKE_PER_HOUR: usize = 30;
+/// 13a (13.1b), v0.22.1 (REV-024.4): a recipient's cooldown between wake-ups,
+/// in seconds.
+pub const WAKE_COOLDOWN_SECS: i64 = 15;
 /// 13a (13.1b): a message wakes nobody when its two agents have exchanged
 /// this many messages, either way, in the last [`PAIR_BURST_SECS`].
 pub const PAIR_BURST: usize = 8;
@@ -780,6 +781,10 @@ pub const MNEMO_META_SEEN_BY: &str = "_mnemo.seen_by";
 /// to as waiting for their `done`. Apart from [`MNEMO_META_SEEN_BY`]: a
 /// creator of the task's own role was shown it while it was queued.
 pub const MNEMO_META_READY_SEEN_BY: &str = "_mnemo.ready_seen_by";
+/// v0.22.1 (REV-024.4): 1-based `_mnemo.status_history` index of the last
+/// `ready`/`blocked` transition that already woke `task.creator`, so each
+/// transition wakes the creator at most once.
+pub const MNEMO_META_CREATOR_WAKE_LEN: &str = "_mnemo.creator_wake_len";
 /// 13a (13.1b): the claim expiry its holder was last warned about.
 pub const MNEMO_META_WARNED_EXPIRY: &str = "_mnemo.warned_expiry";
 

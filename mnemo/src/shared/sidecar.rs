@@ -420,6 +420,15 @@ pub mod notes {
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-')
     }
 
+    /// v0.22.1 (REV-024.4): deterministic sidecar note name for an agent's
+    /// `mnemo wait` process (`hook.wait.<16-hex>`).
+    pub fn wait_note_name(agent: &str) -> String {
+        use sha2::Digest;
+        let h = sha2::Sha256::digest(format!("wait:{agent}").as_bytes());
+        let hex: String = h[..8].iter().map(|b| format!("{b:02x}")).collect();
+        format!("hook.wait.{hex}")
+    }
+
     /// A note's line, if the directory and the note are there.
     pub fn read(brain: &Path, name: &str) -> Option<String> {
         if !ok_name(name) {
@@ -427,6 +436,45 @@ pub mod notes {
         }
         let brain = std::fs::canonicalize(brain).ok()?;
         open_if_present(&brain)?.read_note(name)
+    }
+
+    /// v0.22.1 (REV-024.5): read a note directly from an explicit sidecar
+    /// directory (`<brain>.mnemo-shared/`), strictly read-only (never creating
+    /// directories and never following symlinks).
+    pub fn read_in(shared_dir: &Path, name: &str) -> Option<String> {
+        if !ok_name(name) {
+            return None;
+        }
+        let dir_meta = std::fs::symlink_metadata(shared_dir).ok()?;
+        if !dir_meta.is_dir() || dir_meta.file_type().is_symlink() {
+            return None;
+        }
+        let path = shared_dir.join(name);
+        let file_meta = std::fs::symlink_metadata(&path).ok()?;
+        if !file_meta.is_file() || file_meta.file_type().is_symlink() || file_meta.len() > 1024 {
+            return None;
+        }
+        let raw = std::fs::read_to_string(&path).ok()?;
+        let line = raw.lines().next()?.trim();
+        if line.is_empty() || line.len() > 500 {
+            return None;
+        }
+        Some(line.to_string())
+    }
+
+    /// Remove a single note by name if the sidecar directory and note exist.
+    /// Best effort; returns `true` if removed.
+    pub fn remove(brain: &Path, name: &str) -> bool {
+        if !ok_name(name) {
+            return false;
+        }
+        let Some(brain) = std::fs::canonicalize(brain).ok() else {
+            return false;
+        };
+        let Some(side) = open_if_present(&brain) else {
+            return false;
+        };
+        side.remove(name).is_ok()
     }
 
     /// Remove the notes named `prefix*` last written more than `older_than`

@@ -986,6 +986,10 @@ fn tool_claim(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcEr
                             crate::Alive::Unknown => json!("unknown"),
                         },
                         "claims": p.claims,
+                        "waiter": p.waiter,
+                        "cooldown_remaining_secs": p.cooldown_remaining_secs,
+                        "wakes_in_hour": p.wakes_in_hour,
+                        "wake_per_hour": crate::WAKE_PER_HOUR,
                     })
                 })
                 .collect();

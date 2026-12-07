@@ -73,9 +73,11 @@ use crate::text;
 use crate::veccol;
 use crate::wal;
 pub use coordination::{
-    slug_of, Alive, Claim, ClaimOutcome, ClaimStatus, KindCounts, Message, NewWork, Presence,
-    Stale, Task, TaskClaim, TaskLost, TaskOutcome, TaskSpec, TaskTaken, Wake, WakeItems,
-    UNKEYED_STALE_SECS,
+    slug_of, AgentSnapshot, Alive, Claim, ClaimOutcome, ClaimStatus, CoordinationSnapshot,
+    FindingsSnapshot, InboxSnapshot, KindCounts, Message, MessageSummary, MilestoneSummary,
+    NewWork, Presence, SnapshotBrainStats, SnapshotSyncSummary, Stale, Task, TaskClaim, TaskLost,
+    TaskOutcome, TaskSpec, TaskStatusCounts, TaskSummary, TaskTaken, TasksSnapshot, WaiterInfo,
+    Wake, WakeItems, WakePauseInfo, UNKEYED_STALE_SECS,
 };
 pub use findings::{valid_finding_id, Finding, FindingFilter, FindingSpec};
 

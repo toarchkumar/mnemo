@@ -507,7 +507,7 @@ impl Mnemo {
 
     /// Count unexported local syncable records plus unmaterialized markerless
     /// deleted catalog rows strictly read-only (`REV-024.3`).
-    fn count_pending_changes_readonly(&mut self, state: &SyncState) -> Result<usize> {
+    pub(super) fn count_pending_changes_readonly(&mut self, state: &SyncState) -> Result<usize> {
         let dirty_live = self.collect_export_records(state, false)?.len();
         let unmaterialized_deletes = self.count_markerless_deletes_readonly()?;
         Ok(dirty_live + unmaterialized_deletes)

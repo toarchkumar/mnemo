@@ -85,9 +85,9 @@ impl Timing {
         let fifth = (self.tick.as_nanos() as u64 / 5).max(1);
         self.tick + Duration::from_nanos(nanos % fifth)
     }
-    /// While a guardrail holds the work: re-check every 15 s.
+    /// While a guardrail holds the work: re-check every 5 s (v0.22.1, REV-024.4).
     fn held(&self) -> Duration {
-        self.tick * 15
+        self.tick * 5
     }
     /// The floor between full checks that keep finding nothing on a file
     /// that keeps changing: 1 s, growing to 5 s.
@@ -114,12 +114,14 @@ enum Check {
 /// Run `mnemo wait`; returns the process's exit code.
 pub fn run(o: Opts) -> i32 {
     let t = Timing::new();
-    let note = note_name(&o.agent);
+    let note = mnemo_engine::sidecar_notes::wait_note_name(&o.agent);
     let token = ulid::Ulid::new().to_string();
-    let mine = format!("v1 {token} {}", std::process::id());
-    // RB-017.3: the newest waiter for an agent wins. A sidecar directory
-    // that can't be used only costs that check.
-    if let Err(e) = mnemo_engine::sidecar_notes::write(&o.path, &note, &mine) {
+    let mut sidecar_state = String::from("waiting");
+    let mut sidecar_written = Instant::now();
+    // RB-017.3 + REV-024.4: the newest waiter for an agent wins, and the
+    // sidecar carries backward-compatible live state (`v1 <token> <pid> <state>
+    // <unix_ts> [detail]`).
+    if let Err(e) = write_wait_state(&o.path, &note, &token, "waiting", None) {
         eprintln!("mnemo wait: note: can't record this waiter ({e}); an older one isn't retired");
     }
     #[cfg(unix)]
@@ -133,21 +135,20 @@ pub fn run(o: Opts) -> i32 {
     let mut held_until: Option<Instant> = None;
     let mut fails = 0u32;
     let mut fatal_once: Option<String> = None;
-    loop {
+    let code = loop {
         #[cfg(unix)]
         if std::os::unix::process::parent_id() != parent {
             eprintln!("mnemo wait: the process that started it is gone; this waiter stops");
-            return EXIT_SUPERSEDED;
+            break EXIT_SUPERSEDED;
         }
-        match mnemo_engine::sidecar_notes::read(&o.path, &note) {
-            Some(l) if l != mine => {
+        if let Some(l) = mnemo_engine::sidecar_notes::read(&o.path, &note) {
+            if sidecar_token(&l) != Some(token.as_str()) {
                 eprintln!(
                     "mnemo wait: a newer `mnemo wait` for {} took over; this one stops",
                     o.agent
                 );
                 return EXIT_SUPERSEDED;
             }
-            _ => {}
         }
         // RB-017.4: the stamp before the open, never after.
         let stamp = Mnemo::file_stamp(&o.path);
@@ -163,7 +164,7 @@ pub fn run(o: Opts) -> i32 {
         if due && now >= next_full {
             let first = last.is_none();
             match check(&o, &mut shown) {
-                Check::Woken(tasks, messages) => return print(&o, &tasks, &messages),
+                Check::Woken(tasks, messages) => break print(&o, &tasks, &messages),
                 Check::Nothing => {
                     if changed && !first {
                         floor_steps = (floor_steps + 1).min(4);
@@ -173,6 +174,14 @@ pub fn run(o: Opts) -> i32 {
                     fails = 0;
                     held_until = None;
                     fatal_once = None;
+                    if sidecar_state != "waiting"
+                        || sidecar_written.elapsed() >= Duration::from_secs(30)
+                    {
+                        let _ = write_wait_state(&o.path, &note, &token, "waiting", None);
+                        sidecar_state.clear();
+                        sidecar_state.push_str("waiting");
+                        sidecar_written = Instant::now();
+                    }
                     next_full = Instant::now() + t.floor(floor_steps);
                     dev_pause_once();
                 }
@@ -182,6 +191,14 @@ pub fn run(o: Opts) -> i32 {
                             "mnemo wait: work for {} is waiting, held by {why}; still waiting",
                             o.agent
                         );
+                    }
+                    let tag = held_state_tag(why);
+                    if sidecar_state != tag || sidecar_written.elapsed() >= Duration::from_secs(15)
+                    {
+                        let _ = write_wait_state(&o.path, &note, &token, tag, Some(why));
+                        sidecar_state.clear();
+                        sidecar_state.push_str(tag);
+                        sidecar_written = Instant::now();
                     }
                     last = Some(stamp);
                     owed = false;
@@ -206,7 +223,7 @@ pub fn run(o: Opts) -> i32 {
                     // place under a reader: look again.
                     if first || fatal_once.as_deref() == Some(line.as_str()) {
                         eprintln!("mnemo wait: {line}");
-                        return 1;
+                        break 1;
                     }
                     fatal_once = Some(line);
                     owed = true;
@@ -222,19 +239,68 @@ pub fn run(o: Opts) -> i32 {
                     "mnemo wait: --timeout passed with nothing to wake {}",
                     o.agent
                 );
-                return EXIT_TIMEOUT;
+                break EXIT_TIMEOUT;
             }
         }
         std::thread::sleep(t.jittered());
+    };
+    // Remove our sidecar note on clean exit only if we still own it (never
+    // clobbering a newer waiter).
+    if mnemo_engine::sidecar_notes::read(&o.path, &note)
+        .as_deref()
+        .and_then(sidecar_token)
+        == Some(token.as_str())
+    {
+        let _ = mnemo_engine::sidecar_notes::remove(&o.path, &note);
+    }
+    code
+}
+
+fn sidecar_token(line: &str) -> Option<&str> {
+    let mut parts = line.split_whitespace();
+    if parts.next()? != "v1" {
+        return None;
+    }
+    parts.next()
+}
+
+fn held_state_tag(why: &str) -> &'static str {
+    match why {
+        "paused" => "held:paused",
+        "the cooldown between wake-ups" => "held:cooldown",
+        "the hourly limit of wake-ups" => "held:rate_limit",
+        "a burst of messages between two agents" => "held:pair_burst",
+        "the thread reached its hop cap" => "held:hop_cap",
+        _ => "held:guardrail",
     }
 }
 
-/// The waiter's note for `agent`, beside the hooks' `hook.turn.*` notes.
-fn note_name(agent: &str) -> String {
-    use sha2::Digest;
-    let h = sha2::Sha256::digest(format!("wait:{agent}").as_bytes());
-    let hex: String = h[..8].iter().map(|b| format!("{b:02x}")).collect();
-    format!("hook.wait.{hex}")
+fn write_wait_state(
+    path: &Path,
+    note: &str,
+    token: &str,
+    state: &str,
+    detail: Option<&str>,
+) -> std::io::Result<()> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64);
+    let mut line = format!("v1 {token} {} {state} {now}", std::process::id());
+    if let Some(d) = detail {
+        let clean = one_line(d);
+        if !clean.is_empty() {
+            line.push(' ');
+            line.push_str(&clean);
+        }
+    }
+    if line.len() > 480 {
+        let mut cut = 480;
+        while !line.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        line.truncate(cut);
+    }
+    mnemo_engine::sidecar_notes::write(path, note, &line)
 }
 
 /// One full check: a fresh shared open, a read window, and the write
@@ -329,7 +395,7 @@ fn print(o: &Opts, tasks: &[mnemo_engine::Task], messages: &[mnemo_engine::Messa
         serde_json::json!({
             "agent": o.agent,
             "tasks": tasks.iter().map(|t| serde_json::json!({
-                "id": t.id.to_string(), "slug": name(&t.slug),
+                "id": t.id.to_string(), "slug": name(&t.slug), "status": name(&t.status),
             })).collect::<Vec<_>>(),
             "messages": messages.iter().map(|m| serde_json::json!({
                 "id": m.id.to_string(), "from": name(&m.from),
@@ -346,11 +412,20 @@ fn print(o: &Opts, tasks: &[mnemo_engine::Task], messages: &[mnemo_engine::Messa
                 if messages.len() == 1 { "" } else { "s" }
             ));
         }
-        if !tasks.is_empty() {
+        let queued: usize = tasks.iter().filter(|t| t.status == "queued").count();
+        let creator_updates = tasks.len() - queued;
+        if queued > 0 {
             parts.push(format!(
                 "{} pre-approved task{} ready for you (call `task` with `next`)",
-                tasks.len(),
-                if tasks.len() == 1 { "" } else { "s" }
+                queued,
+                if queued == 1 { "" } else { "s" }
+            ));
+        }
+        if creator_updates > 0 {
+            parts.push(format!(
+                "{} task{} moved to ready/blocked (call `task get`)",
+                creator_updates,
+                if creator_updates == 1 { "" } else { "s" }
             ));
         }
         let mut s = format!(

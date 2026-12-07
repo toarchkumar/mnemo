@@ -6203,6 +6203,10 @@ fn run() -> std::result::Result<(), String> {
                             "agent": p.agent, "role": p.role, "tool": p.tool,
                             "last_active": p.last_active, "alive": alive(p.alive),
                             "claims": p.claims,
+                            "waiter": p.waiter,
+                            "cooldown_remaining_secs": p.cooldown_remaining_secs,
+                            "wakes_in_hour": p.wakes_in_hour,
+                            "wake_per_hour": mnemo_engine::WAKE_PER_HOUR,
                         })
                     };
                     match format {
@@ -6220,8 +6224,19 @@ fn run() -> std::result::Result<(), String> {
                                 println!("no agents yet");
                             }
                             for p in &rows {
+                                let waiter_col = match &p.waiter {
+                                    Some(w) if p.cooldown_remaining_secs > 0 => format!(
+                                        "  waiter {} (pid {}, cd {}s)",
+                                        w.state, w.pid, p.cooldown_remaining_secs
+                                    ),
+                                    Some(w) => format!("  waiter {} (pid {})", w.state, w.pid),
+                                    None if p.cooldown_remaining_secs > 0 => {
+                                        format!("  cd {}s", p.cooldown_remaining_secs)
+                                    }
+                                    None => String::new(),
+                                };
                                 println!(
-                                    "{}  role {}  {}  alive {}  last active {}{}",
+                                    "{}  role {}  {}  alive {}  last active {}{}{}",
                                     p.agent,
                                     p.role.as_deref().unwrap_or("-"),
                                     p.tool.as_deref().unwrap_or("-"),
@@ -6231,7 +6246,8 @@ fn run() -> std::result::Result<(), String> {
                                         String::new()
                                     } else {
                                         format!("  holds {}", p.claims.join(", "))
-                                    }
+                                    },
+                                    waiter_col,
                                 );
                             }
                         }

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
-use mnemo_engine::{Memory, MemoryType, Mnemo, WAKE_PER_HOUR};
+use mnemo_engine::{Memory, MemoryType, Mnemo, WAKE_COOLDOWN_SECS, WAKE_PER_HOUR};
 
 const TICK_MS: &str = "50";
 /// Long enough for any wait here, on a loaded runner.
@@ -351,9 +351,9 @@ fn a_compaction_and_a_copy_restored_in_place_dont_end_the_wait() {
 fn the_cooldown_holds_it_then_it_wakes() {
     let w = W::new();
     {
-        // A wake-up 55 s ago: 5 s of the 60 s cooldown are left.
+        // A wake-up (WAKE_COOLDOWN_SECS - 5) s ago: 5 s of the cooldown are left.
         let mut db = w.open().unwrap();
-        db.__set_clock_offset_for_testing(-55);
+        db.__set_clock_offset_for_testing(-(WAKE_COOLDOWN_SECS - 5));
         db.post(
             "worker-a",
             "earlier",
@@ -541,4 +541,103 @@ fn timeout_exits_3_and_json_has_the_ids() {
     assert_eq!(v["tasks"][0]["slug"], "json-task");
     assert!(v["tasks"][0]["id"].is_string());
     assert_eq!(out.lines().count(), 1);
+}
+
+/// v0.22.1 (`REV-024.4`, `REV-024.5`): `mnemo wait` writes `waiting` and
+/// `held:<reason>` into its sidecar note, `mnemo claim who` (text + JSON)
+/// surfaces the live waiter PID/state and `alive: yes`, and clean exit removes
+/// the sidecar note.
+#[test]
+fn live_waiter_sidecar_state_and_claim_who_visibility() {
+    let w = W::new();
+    // Seed a presence record for worker-a (CLI write -> previously alive=unknown).
+    w.post("worker-a", "planner-a", "hello", "");
+
+    let mut c = w.wait("worker-a", &[], &[]);
+    let pid = c.id();
+    let note_name = mnemo_engine::sidecar_notes::wait_note_name("worker-a");
+
+    // Wait briefly until the waiter records its sidecar note.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut note_line = None;
+    while Instant::now() < deadline {
+        if let Some(l) = mnemo_engine::sidecar_notes::read(&w.brain(), &note_name) {
+            note_line = Some(l);
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let line = note_line.expect("waiter must write hook.wait.<hash> sidecar");
+    assert!(
+        line.starts_with("v1 ") && line.contains(" waiting "),
+        "unexpected sidecar line: {line}"
+    );
+
+    // `mnemo claim who` surfaces alive=yes + live waiter PID/state in JSON and table.
+    let who_json: serde_json::Value =
+        serde_json::from_str(&w.ok(&["claim", "who", "--brain", w.b(), "--format", "json"]))
+            .unwrap();
+    let row = who_json
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["agent"] == "worker-a")
+        .expect("worker-a presence row");
+    assert_eq!(row["alive"], "yes", "{row}");
+    assert_eq!(row["waiter"]["pid"], pid, "{row}");
+    assert_eq!(row["waiter"]["state"], "waiting", "{row}");
+    assert_eq!(row["wake_per_hour"], WAKE_PER_HOUR, "{row}");
+
+    let who_table = w.ok(&["claim", "who", "--brain", w.b()]);
+    assert!(
+        who_table.contains("alive yes") && who_table.contains("waiter waiting"),
+        "{who_table}"
+    );
+
+    // Pause wakes and post a message: waiter transitions its sidecar to `held:paused`.
+    w.ok(&["wake", "pause", "--brain", w.b(), "--as", "planner-a"]);
+    w.post("planner-a", "worker-a", "held while paused", "");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut saw_held = false;
+    while Instant::now() < deadline {
+        if let Some(l) = mnemo_engine::sidecar_notes::read(&w.brain(), &note_name) {
+            if l.contains(" held:paused ") {
+                saw_held = true;
+                break;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(saw_held, "waiter must update sidecar to held:paused");
+
+    let who_held: serde_json::Value =
+        serde_json::from_str(&w.ok(&["claim", "who", "--brain", w.b(), "--format", "json"]))
+            .unwrap();
+    let row_held = who_held
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["agent"] == "worker-a")
+        .unwrap();
+    assert_eq!(row_held["waiter"]["state"], "held:paused", "{row_held}");
+    assert_eq!(row_held["waiter"]["detail"], "paused", "{row_held}");
+
+    // Resume wakes -> waiter exits cleanly and removes its sidecar note.
+    w.ok(&["wake", "resume", "--brain", w.b(), "--as", "planner-a"]);
+    let out = woken(&mut c);
+    assert!(out.contains("message"), "{out}");
+
+    let who_after: serde_json::Value =
+        serde_json::from_str(&w.ok(&["claim", "who", "--brain", w.b(), "--format", "json"]))
+            .unwrap();
+    let row_after = who_after
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["agent"] == "worker-a")
+        .unwrap();
+    assert!(
+        row_after["waiter"].is_null(),
+        "clean waiter exit must clear sidecar: {row_after}"
+    );
 }
