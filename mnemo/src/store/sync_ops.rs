@@ -2,7 +2,7 @@
 //! `RB-021.1..5`, `RB-021.7`, `REV-024.1`, `REV-024.2`, `REV-024.3`).
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::fs::{File, OpenOptions};
+use std::fs::OpenOptions;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
 
@@ -971,7 +971,7 @@ fn fsync_parent(path: &Path) {
         } else {
             parent
         };
-        if let Ok(dir) = File::open(parent) {
+        if let Ok(dir) = std::fs::File::open(parent) {
             let _ = dir.sync_all();
             crate::bump_fsync();
         }
