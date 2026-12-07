@@ -491,3 +491,136 @@ fn a_ready_task_is_new_to_its_creator_once_per_ready() {
     let t = db.task("ship-it").unwrap().unwrap();
     assert_eq!(t.status, "done");
 }
+
+/// v0.22.1 (`REV-024.4`): tuned guardrails (`WAKE_PER_HOUR == 30`,
+/// `WAKE_COOLDOWN_SECS == 15`, `PAIR_BURST == 8`, `HOP_CAP == 8`) plus
+/// once-per-transition creator wake on `ready` and `blocked`, deduped when a
+/// direct post arrives in the same batch.
+#[test]
+fn creator_wakes_once_per_ready_or_blocked_transition_and_dedupes_with_post() {
+    assert_eq!(WAKE_PER_HOUR, 30);
+    assert_eq!(WAKE_COOLDOWN_SECS, 15);
+    assert_eq!(PAIR_BURST, 8);
+    assert_eq!(HOP_CAP, 8);
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut db = db(&dir, true);
+    task(&mut db, "Creator wake demo", false);
+
+    // Worker takes the task (`active`): does NOT wake creator.
+    db.set_author(Some("worker-a".into()));
+    db.task_next(Some("worker")).unwrap().unwrap();
+    assert!(!db.may_wake("planner-a", Some("planner")).unwrap());
+    assert_eq!(
+        db.wake("planner-a", Some("planner")).unwrap(),
+        Wake::Nothing
+    );
+
+    // Worker moves task to `blocked`: wakes creator ONCE.
+    db.task_update(
+        "creator-wake-demo",
+        Some("blocked"),
+        Some("ci outage"),
+        None,
+    )
+    .unwrap();
+    assert!(db.may_wake("planner-a", Some("planner")).unwrap());
+    match db.wake_items("planner-a", Some("planner")).unwrap() {
+        WakeItems::Now { tasks, messages } => {
+            assert_eq!(tasks.len(), 1);
+            assert_eq!(tasks[0].slug, "creator-wake-demo");
+            assert_eq!(tasks[0].status, "blocked");
+            assert!(messages.is_empty());
+        }
+        other => panic!("expected creator wake on blocked, got {other:?}"),
+    }
+    // Past cooldown: same blocked transition must NOT wake a second time.
+    db.__set_clock_offset_for_testing(WAKE_COOLDOWN_SECS + 1);
+    assert!(!db.may_wake("planner-a", Some("planner")).unwrap());
+    assert_eq!(
+        db.wake("planner-a", Some("planner")).unwrap(),
+        Wake::Nothing
+    );
+
+    // Creator adds a note on `blocked` (`blocked -> blocked`, actor == creator): no wake.
+    db.set_author(Some("planner-a".into()));
+    db.task_update("creator-wake-demo", None, Some("retry once"), None)
+        .unwrap();
+    assert_eq!(
+        db.wake("planner-a", Some("planner")).unwrap(),
+        Wake::Nothing
+    );
+
+    // Worker resumes (`active`) and blocks a second time: wakes creator ONCE for the new transition.
+    db.set_author(Some("worker-a".into()));
+    db.task_update("creator-wake-demo", Some("active"), Some("retrying"), None)
+        .unwrap();
+    db.task_update(
+        "creator-wake-demo",
+        Some("blocked"),
+        Some("still congested"),
+        None,
+    )
+    .unwrap();
+    match db.wake_items("planner-a", Some("planner")).unwrap() {
+        WakeItems::Now { tasks, messages } => {
+            assert_eq!(tasks.len(), 1);
+            assert_eq!(tasks[0].status, "blocked");
+            assert!(messages.is_empty());
+        }
+        other => panic!("expected creator wake on second blocked, got {other:?}"),
+    }
+
+    // Worker resumes, marks `ready`, AND posts a direct DONE pointer in the same batch:
+    // both arrive in ONE single wake call (zero double-wake).
+    db.__set_clock_offset_for_testing(2 * (WAKE_COOLDOWN_SECS + 1));
+    db.task_update("creator-wake-demo", Some("active"), None, None)
+        .unwrap();
+    db.task_update("creator-wake-demo", Some("ready"), Some("PR merged"), None)
+        .unwrap();
+    let msg = db
+        .post(
+            "planner-a",
+            "DONE: creator-wake-demo",
+            "",
+            &["creator-wake-demo".to_string()],
+            None,
+            Some("worker-a"),
+            None,
+        )
+        .unwrap();
+    match db.wake_items("planner-a", Some("planner")).unwrap() {
+        WakeItems::Now { tasks, messages } => {
+            assert_eq!(tasks.len(), 1);
+            assert_eq!(tasks[0].slug, "creator-wake-demo");
+            assert_eq!(tasks[0].status, "ready");
+            assert_eq!(messages.len(), 1);
+            assert_eq!(messages[0].id, msg.id);
+        }
+        other => panic!("expected combined task+message wake, got {other:?}"),
+    }
+    // Past cooldown again: neither the task nor the message wakes a second time.
+    db.__set_clock_offset_for_testing(3 * (WAKE_COOLDOWN_SECS + 1));
+    assert!(!db.may_wake("planner-a", Some("planner")).unwrap());
+    assert_eq!(
+        db.wake("planner-a", Some("planner")).unwrap(),
+        Wake::Nothing
+    );
+
+    // Creator moving its own task to `ready` (creator == actor) must NOT wake itself.
+    db.set_author(Some("planner-a".into()));
+    db.task_add(&{
+        let mut s = TaskSpec::new("Self owned");
+        s.role = Some("planner".into());
+        s
+    })
+    .unwrap();
+    db.task_next(Some("planner")).unwrap().unwrap();
+    db.task_update("self-owned", Some("ready"), None, None)
+        .unwrap();
+    assert!(!db.may_wake("planner-a", Some("planner")).unwrap());
+    assert_eq!(
+        db.wake("planner-a", Some("planner")).unwrap(),
+        Wake::Nothing
+    );
+}

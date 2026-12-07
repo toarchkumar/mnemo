@@ -695,16 +695,36 @@ pub struct Claim {
     pub lease: i64,
 }
 
-/// 13a (13.3): whether an agent's process is running, by its presence lock.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// 13a (13.3): whether an agent's process is running, by its presence lock
+/// or live `mnemo wait` sidecar PID (`v0.22.1`, `REV-024.4`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Alive {
-    /// Its long-lived process holds its presence lock.
+    /// Its long-lived process holds its presence lock, or a live `mnemo wait`
+    /// PID is active for this agent.
     Yes,
-    /// It registered a lock, and the lock is free: its process is gone.
+    /// It registered a lock, and the lock is free (and no live waiter runs):
+    /// its process is gone.
     No,
     /// It has no long-lived process (the CLI, a session without the MCP
     /// server), or the probe couldn't tell.
     Unknown,
+}
+
+/// v0.22.1 (`REV-024.4`, `REV-024.5`): live `mnemo wait` sidecar state for one
+/// agent, read from `<brain>.mnemo-shared/hook.wait.<hash>` after checking PID
+/// liveness.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[non_exhaustive]
+pub struct WaiterInfo {
+    /// Process id of the live `mnemo wait` process.
+    pub pid: u32,
+    /// Current state (`waiting` or `held:<reason>`).
+    pub state: String,
+    /// Optional human-readable guardrail reason when held.
+    pub detail: Option<String>,
+    /// Unix timestamp (seconds) when the sidecar was last updated, if present.
+    pub updated_at: Option<i64>,
 }
 
 /// 13a (13.3): one agent, as [`Mnemo::who`] lists it.
@@ -719,10 +739,81 @@ pub struct Presence {
     pub tool: Option<String>,
     /// When it last wrote, in unix seconds (updated at most once a minute).
     pub last_active: i64,
-    /// Whether its process is running.
+    /// Whether its process is running (or has a live `mnemo wait` PID).
     pub alive: Alive,
     /// The topics it holds live claims on.
     pub claims: Vec<String>,
+    /// v0.22.1 (`REV-024.4`): live `mnemo wait` process info, if running.
+    pub waiter: Option<WaiterInfo>,
+    /// v0.22.1 (`REV-024.4`): seconds remaining in this agent's wake cooldown
+    /// (`0` when ready to wake immediately).
+    pub cooldown_remaining_secs: i64,
+    /// v0.22.1 (`REV-024.4`): number of wake-ups recorded for this agent in
+    /// the last hour (`WAKE_PER_HOUR` is the cap).
+    pub wakes_in_hour: usize,
+}
+
+/// Parse a `hook.wait.<hash>` sidecar line (`v1 <token> <pid> [state] [ts] [detail...]`),
+/// returning `None` if malformed or if `<pid>` is no longer alive.
+pub(crate) fn parse_live_wait_note(line: &str) -> Option<WaiterInfo> {
+    let trimmed = line.trim();
+    let mut iter = trimmed.splitn(6, ' ');
+    let version = iter.next()?;
+    if version != "v1" {
+        return None;
+    }
+    let _token = iter.next()?;
+    let pid: u32 = iter.next()?.parse().ok()?;
+    if !crate::shared::pid_alive(pid) {
+        return None;
+    }
+    let state = iter
+        .next()
+        .filter(|s| !s.is_empty())
+        .unwrap_or("waiting")
+        .to_string();
+    let updated_at = iter.next().and_then(|s| s.parse::<i64>().ok());
+    let detail = iter
+        .next()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    Some(WaiterInfo {
+        pid,
+        state,
+        detail,
+        updated_at,
+    })
+}
+
+fn read_live_waiter(brain: &Path, shared_dir: Option<&Path>, agent: &str) -> Option<WaiterInfo> {
+    let name = crate::shared::sidecar_notes::wait_note_name(agent);
+    let line = match shared_dir {
+        Some(dir) => crate::shared::sidecar_notes::read_in(dir, &name),
+        None => crate::shared::sidecar_notes::read(brain, &name),
+    }?;
+    parse_live_wait_note(&line)
+}
+
+fn wake_rate_stats(m: &Memory, now: i64) -> (usize, i64) {
+    let wakes: Vec<i64> = m
+        .metadata
+        .get(MNEMO_META_WAKES)
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_i64)
+                .filter(|t| now - t < 3600 && *t <= now)
+                .collect()
+        })
+        .unwrap_or_default();
+    let count = wakes.len();
+    let cooldown = wakes
+        .iter()
+        .copied()
+        .max()
+        .map_or(0, |last| (WAKE_COOLDOWN_SECS - (now - last)).max(0));
+    (count, cooldown)
 }
 
 fn meta_i64(m: &Memory, k: &str) -> Option<i64> {
@@ -1094,11 +1185,17 @@ impl Mnemo {
         Ok(true)
     }
 
-    /// 13a (13.3): every agent with a presence record, most recently active
-    /// first: its role, tool, `last_active`, whether its process is alive
-    /// (by its presence lock; [`Alive::Unknown`] for an agent with no
-    /// long-lived process), and the topics it holds. Reads only.
+    /// 13a (13.3), v0.22.1 (`REV-024.4`): every agent with a presence record,
+    /// most recently active first: its role, tool, `last_active`, whether its
+    /// process is alive (by its presence lock or a live `mnemo wait` PID), its
+    /// live waiter state, wake cooldown remaining, wakes in the last hour, and
+    /// the topics it holds. Reads only.
     pub fn who(&mut self) -> Result<Vec<Presence>> {
+        self.who_with_shared_dir(None)
+    }
+
+    fn who_with_shared_dir(&mut self, shared_dir: Option<&Path>) -> Result<Vec<Presence>> {
+        let now = self.coordination_now();
         let claims = self.claims()?;
         let records = self.coordination_records(MNEMO_META_KIND_PRESENCE, None)?;
         let mut out: Vec<Presence> = records
@@ -1110,7 +1207,10 @@ impl Mnemo {
                     .get(MNEMO_META_PRESENCE_LOCK)
                     .and_then(Value::as_bool)
                     .unwrap_or(false);
-                let alive = if !locked {
+                let waiter = read_live_waiter(&self.path, shared_dir, &agent);
+                let alive = if waiter.is_some() {
+                    Alive::Yes
+                } else if !locked {
                     Alive::Unknown
                 } else {
                     match crate::shared::probe_presence(&self.path, &agent) {
@@ -1119,6 +1219,7 @@ impl Mnemo {
                         None => Alive::Unknown,
                     }
                 };
+                let (wakes_in_hour, cooldown_remaining_secs) = wake_rate_stats(m, now);
                 Presence {
                     claims: claims
                         .iter()
@@ -1130,6 +1231,9 @@ impl Mnemo {
                     last_active: meta_i64(m, MNEMO_META_LAST_ACTIVE).unwrap_or(0),
                     alive,
                     agent,
+                    waiter,
+                    cooldown_remaining_secs,
+                    wakes_in_hour,
                 }
             })
             .collect();
@@ -2054,8 +2158,9 @@ impl Mnemo {
 // --- 13a step 5: what's new for an agent, and the wake-up guardrails ---------
 
 use crate::memory::{
-    HOP_CAP, MNEMO_META_WAKES, MNEMO_META_WAKE_PAUSED, MNEMO_META_WARNED_EXPIRY, PAIR_BURST,
-    PAIR_BURST_SECS, TASK_CLAIM_WARN_SECS, WAKE_COOLDOWN_SECS, WAKE_PER_HOUR,
+    HOP_CAP, MNEMO_META_CREATOR_WAKE_LEN, MNEMO_META_WAKES, MNEMO_META_WAKE_PAUSED,
+    MNEMO_META_WARNED_EXPIRY, PAIR_BURST, PAIR_BURST_SECS, TASK_CLAIM_WARN_SECS,
+    WAKE_COOLDOWN_SECS, WAKE_PER_HOUR,
 };
 
 /// 13a (13.1b): what's new for an agent since it was last shown
@@ -2132,12 +2237,55 @@ pub enum WakeItems {
 }
 
 /// The items that may wake an agent, before the guardrails: its role's
-/// pre-approved tasks and the messages to it by id, still `sent`; and every
-/// message, for the pair-burst count.
+/// pre-approved tasks, its own tasks that moved to `ready` or `blocked` by
+/// another agent (`v0.22.1`, `REV-024.4`), and the messages to it by id, still
+/// `sent`; and every message, for the pair-burst count.
 struct WakeCandidates {
     tasks: Vec<Task>,
+    creator_tasks: Vec<(Task, usize)>,
     messages: Vec<Message>,
     all_msgs: Vec<Message>,
+}
+
+/// v0.22.1 (`REV-024.4`): if task `t` is currently `ready` or `blocked`, its
+/// creator is `agent`, another agent moved it into that status, and that
+/// transition has neither already woken `agent` nor (for `ready`) already been
+/// shown via `mark_shown`, return the 1-based history position of that
+/// transition.
+fn creator_wake_pos(m: &Memory, t: &Task, agent: &str) -> Option<usize> {
+    if t.creator != agent {
+        return None;
+    }
+    if !matches!(t.status.as_str(), task_status::READY | task_status::BLOCKED) {
+        return None;
+    }
+    if t.status == task_status::READY && ready_seen_by(m).iter().any(|s| s == agent) {
+        return None;
+    }
+    let last_woken = m
+        .metadata
+        .get(MNEMO_META_CREATOR_WAKE_LEN)
+        .and_then(Value::as_u64)
+        .unwrap_or(0) as usize;
+    let (pos, by) = t
+        .history
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(idx, entry)| {
+            let from = entry.get("from").and_then(Value::as_str)?;
+            let to = entry.get("to").and_then(Value::as_str)?;
+            let by = entry.get("by").and_then(Value::as_str)?;
+            if from != to && to == t.status {
+                Some((idx + 1, by))
+            } else {
+                None
+            }
+        })?;
+    if by == agent || pos <= last_woken {
+        return None;
+    }
+    Some(pos)
 }
 
 impl Mnemo {
@@ -2378,13 +2526,15 @@ impl Mnemo {
         })
     }
 
-    /// v0.20.1 (RB-017.4): whether anything may wake `agent` (and `role`):
-    /// a pre-approved task or a message to it by id, still `sent`, before
-    /// the guardrails. Reads only, so it runs on a read-only handle; when
-    /// it's `false`, [`Mnemo::wake`] would return [`Wake::Nothing`].
+    /// v0.20.1 (RB-017.4), v0.22.1 (`REV-024.4`): whether anything may wake
+    /// `agent` (and `role`): a pre-approved queued task, a creator-owned task
+    /// moved to `ready` or `blocked` by another agent, or a message to it by
+    /// id, still `sent`, before the guardrails. Reads only, so it runs on a
+    /// read-only handle; when it's `false`, [`Mnemo::wake`] would return
+    /// [`Wake::Nothing`].
     pub fn may_wake(&mut self, agent: &str, role: Option<&str>) -> Result<bool> {
         let c = self.wake_candidates(agent, role)?;
-        Ok(!c.tasks.is_empty() || !c.messages.is_empty())
+        Ok(!c.tasks.is_empty() || !c.creator_tasks.is_empty() || !c.messages.is_empty())
     }
 
     fn wake_candidates(&mut self, agent: &str, role: Option<&str>) -> Result<WakeCandidates> {
@@ -2399,6 +2549,22 @@ impl Mnemo {
                 tasks.push(t);
             }
         }
+        // v0.22.1 (REV-024.4): tasks created by `agent` that another agent
+        // moved to `ready` or `blocked` wake `agent` once per transition.
+        let mut creator_tasks = Vec::new();
+        for m in self.coordination_records(MNEMO_META_KIND_TASK, None)? {
+            let Some(t) = Task::from_memory(&m) else {
+                continue;
+            };
+            if let Some(pos) = creator_wake_pos(&m, &t, agent) {
+                creator_tasks.push((t, pos));
+            }
+        }
+        creator_tasks.sort_by(|a, b| {
+            a.0.created_at
+                .cmp(&b.0.created_at)
+                .then(a.0.id.cmp(&b.0.id))
+        });
         let all_msgs: Vec<Message> = self
             .messages()?
             .iter()
@@ -2412,14 +2578,16 @@ impl Mnemo {
             .collect();
         Ok(WakeCandidates {
             tasks,
+            creator_tasks,
             messages,
             all_msgs,
         })
     }
 
-    /// v0.20.1 (RB-017.1): [`Mnemo::wake`], returning the items it marked
-    /// `delivered` instead of their counts. The same guardrails, the same
-    /// writes, in the same window.
+    /// v0.20.1 (RB-017.1), v0.22.1 (`REV-024.4`): [`Mnemo::wake`], returning
+    /// the items it marked `delivered` (and creator-wake tasks marked at their
+    /// transition position) instead of their counts. The same guardrails, the
+    /// same writes, in the same window.
     pub fn wake_items(&mut self, agent: &str, role: Option<&str>) -> Result<WakeItems> {
         if self.read_only {
             return Err(MnemoError::ReadOnly);
@@ -2427,10 +2595,11 @@ impl Mnemo {
         let now = self.coordination_now();
         let WakeCandidates {
             tasks,
+            creator_tasks,
             messages: candidates,
             all_msgs,
         } = self.wake_candidates(agent, role)?;
-        if tasks.is_empty() && candidates.is_empty() {
+        if tasks.is_empty() && creator_tasks.is_empty() && candidates.is_empty() {
             return Ok(WakeItems::Nothing);
         }
         if self.wake_paused()?.is_some() {
@@ -2460,7 +2629,7 @@ impl Mnemo {
                 true
             })
             .collect();
-        if tasks.is_empty() && messages.is_empty() {
+        if tasks.is_empty() && creator_tasks.is_empty() && messages.is_empty() {
             return Ok(WakeItems::Held(reason.unwrap_or("a guardrail")));
         }
         // The recipient's rate and cooldown, from its presence record.
@@ -2494,6 +2663,16 @@ impl Mnemo {
                 .insert(MNEMO_META_DELIVERY.into(), delivered.clone());
             self.put(m)?;
         }
+        let mut all_tasks = tasks;
+        for (ct, pos) in creator_tasks {
+            let mut m = self.get(&ct.id)?;
+            m.metadata
+                .insert(MNEMO_META_CREATOR_WAKE_LEN.into(), Value::from(pos as u64));
+            self.put(m)?;
+            if !all_tasks.iter().any(|t| t.id == ct.id) {
+                all_tasks.push(ct);
+            }
+        }
         let w = Value::Array(wakes.into_iter().map(Value::from).collect());
         match presence {
             Some(mut m) => {
@@ -2514,7 +2693,10 @@ impl Mnemo {
                 )?;
             }
         }
-        Ok(WakeItems::Now { tasks, messages })
+        Ok(WakeItems::Now {
+            tasks: all_tasks,
+            messages,
+        })
     }
 }
 
@@ -2710,6 +2892,544 @@ impl Mnemo {
             }
         }
         Ok(c)
+    }
+}
+
+// --- v0.22.1 (REV-024.5): shared read-only CoordinationSnapshot --------------
+
+/// v0.22.1 (`REV-024.5`): single read-only coordination & DB snapshot powering
+/// `mnemo watch` and `mnemo inspect`. Strictly read-only (zero mutations, zero
+/// `wal_seq` bump, zero `group_key` exposure, unverified `SECURITY` findings
+/// and `private` messages excluded).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[non_exhaustive]
+pub struct CoordinationSnapshot {
+    /// Snapshot timestamp in unix seconds (`coordination_now`).
+    pub captured_at: i64,
+    /// Brain file size, memory counts, conflicts, snapshots, and secret-free sync summary.
+    pub brain: SnapshotBrainStats,
+    /// Known agents merged with live waiter PID/state, cooldown, unread count, and active tasks.
+    pub agents: Vec<AgentSnapshot>,
+    /// Unread inbox totals, per-agent unread counts, and recent non-private messages.
+    pub inbox: InboxSnapshot,
+    /// Tasks grouped by status plus milestone progress summaries.
+    pub tasks: TasksSnapshot,
+    /// Finding counts by status (unverified `SECURITY` findings excluded).
+    pub findings: FindingsSnapshot,
+    /// Present when wake-ups are paused via `mnemo wake pause`.
+    pub wake_paused: Option<WakePauseInfo>,
+    /// Configured hourly wake cap (`WAKE_PER_HOUR`).
+    pub wake_per_hour: usize,
+    /// Configured wake cooldown in seconds (`WAKE_COOLDOWN_SECS`).
+    pub wake_cooldown_secs: i64,
+}
+
+/// Brain-level stats inside [`CoordinationSnapshot`].
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[non_exhaustive]
+pub struct SnapshotBrainStats {
+    /// `.mnemo` file size on disk in bytes (`0` if unavailable).
+    pub file_bytes: u64,
+    /// Total live memories (including superseded versions, matching `Mnemo::len`).
+    pub total_memories: usize,
+    /// Live fact records.
+    pub facts: usize,
+    /// Live thread turn & link records.
+    pub turns: usize,
+    /// Live essence records.
+    pub essence: usize,
+    /// Live coordination records (excluding tombstones).
+    pub coordination: usize,
+    /// Unresolved merge conflict records (`_mnemo.merge_conflict == true`).
+    pub conflicts: usize,
+    /// Retained PITR snapshot count.
+    pub snapshots: usize,
+    /// Whether encrypted sync is initialized on this brain.
+    pub sync_enabled: bool,
+    /// Secret-free sync summary when `sync_enabled == true` (never carries `group_key`).
+    pub sync: Option<SnapshotSyncSummary>,
+}
+
+/// Secret-free sync summary inside [`SnapshotBrainStats`].
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[non_exhaustive]
+pub struct SnapshotSyncSummary {
+    /// 16-char lowercase hex group directory prefix.
+    pub group_prefix: String,
+    /// 32-char lowercase hex local replica id.
+    pub replica_id: String,
+    /// Human-readable device label, if set.
+    pub device_label: Option<String>,
+    /// Unexported local syncable records + unmaterialized markerless deletes.
+    pub pending_changes: usize,
+    /// Number of known peer replicas in `version_vector`.
+    pub peers: usize,
+    /// Origin binding status (`bound`, `unbound`, or `mismatch`).
+    pub origin_status: crate::sync::state::SyncOriginStatus,
+}
+
+/// Per-agent live status inside [`CoordinationSnapshot`].
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[non_exhaustive]
+pub struct AgentSnapshot {
+    /// Agent identifier (`planner-a`, `worker-a`, ...).
+    pub agent: String,
+    /// Agent role (`planner`, `worker`, `reviewer`), if known.
+    pub role: Option<String>,
+    /// Tool last used (`mcp`, `cli`, ...), if known.
+    pub tool: Option<String>,
+    /// Last active unix timestamp in seconds.
+    pub last_active: i64,
+    /// Process liveness (`yes` when presence lock OR live `mnemo wait` PID is active).
+    pub alive: Alive,
+    /// Topics this agent currently holds live claims on.
+    pub claims: Vec<String>,
+    /// Live `mnemo wait` sidecar state, if a live waiter process is running.
+    pub waiter: Option<WaiterInfo>,
+    /// Seconds remaining in this agent's wake cooldown (`0` when ready).
+    pub cooldown_remaining_secs: i64,
+    /// Number of wake-ups recorded for this agent in the last hour.
+    pub wakes_in_hour: usize,
+    /// Hourly wake cap (`WAKE_PER_HOUR`).
+    pub wake_per_hour: usize,
+    /// Unread direct messages currently addressed to this agent.
+    pub unread_messages: usize,
+    /// Slugs of `active` tasks owned by this agent.
+    pub active_tasks: Vec<String>,
+}
+
+/// Inbox summary inside [`CoordinationSnapshot`].
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[non_exhaustive]
+pub struct InboxSnapshot {
+    /// Total unread non-private messages across all recipients.
+    pub total_unread: usize,
+    /// Unread non-private message count per recipient (`to` field).
+    pub unread_by_agent: std::collections::BTreeMap<String, usize>,
+    /// Up to 20 most recent non-private messages, newest first.
+    pub recent: Vec<MessageSummary>,
+}
+
+/// Compact summary of one message inside [`InboxSnapshot`].
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[non_exhaustive]
+pub struct MessageSummary {
+    /// Message ULID string.
+    pub id: String,
+    /// Sender agent id.
+    pub from: String,
+    /// Recipient (`<agent>`, `role:<role>`, or `all`).
+    pub to: String,
+    /// Subject line (pointer).
+    pub subject: String,
+    /// `unread` or `acked`.
+    pub status: String,
+    /// `sent`, `delivered`, `seen`, or `done`.
+    pub delivery: String,
+    /// Creation timestamp in unix seconds.
+    pub created_at: i64,
+    /// Reply hop count.
+    pub hops: u64,
+    /// References named by the message.
+    pub refs: Vec<String>,
+}
+
+/// Tasks grouped by status plus milestone rollups inside [`CoordinationSnapshot`].
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[non_exhaustive]
+pub struct TasksSnapshot {
+    /// Tasks currently `active`.
+    pub active: Vec<TaskSummary>,
+    /// Tasks currently `blocked`.
+    pub blocked: Vec<TaskSummary>,
+    /// Tasks currently `queued`.
+    pub queued: Vec<TaskSummary>,
+    /// Tasks currently `ready` (waiting for creator's `done`).
+    pub ready: Vec<TaskSummary>,
+    /// Tasks currently `done` (newest first).
+    pub done: Vec<TaskSummary>,
+    /// Counts per status and total.
+    pub counts: TaskStatusCounts,
+    /// Milestone progress summaries grouped by slug prefix (e.g. `v0221`).
+    pub milestones: Vec<MilestoneSummary>,
+}
+
+/// Compact summary of one task inside [`TasksSnapshot`].
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[non_exhaustive]
+pub struct TaskSummary {
+    /// Task record ULID string.
+    pub id: String,
+    /// Task slug.
+    pub slug: String,
+    /// One-line title.
+    pub title: String,
+    /// Current status (`queued`, `active`, `ready`, `blocked`, `done`).
+    pub status: String,
+    /// Target role, if set.
+    pub role: Option<String>,
+    /// Current owner, if taken.
+    pub owner: Option<String>,
+    /// Creator agent id.
+    pub creator: String,
+    /// Upstream dependency slugs.
+    pub after: Vec<String>,
+    /// Referenced ids/paths.
+    pub refs: Vec<String>,
+    /// Creation timestamp in unix seconds.
+    pub created_at: i64,
+    /// Most recent history timestamp (or `created_at` if no history).
+    pub updated_at: i64,
+    /// Latest history note, if any.
+    pub latest_note: Option<String>,
+}
+
+/// Counts of tasks by status inside [`TasksSnapshot`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+#[non_exhaustive]
+pub struct TaskStatusCounts {
+    /// Count of `active` tasks.
+    pub active: usize,
+    /// Count of `blocked` tasks.
+    pub blocked: usize,
+    /// Count of `queued` tasks.
+    pub queued: usize,
+    /// Count of `ready` tasks.
+    pub ready: usize,
+    /// Count of `done` tasks.
+    pub done: usize,
+    /// Total task count across all statuses.
+    pub total: usize,
+}
+
+/// Milestone progress summary grouped by slug prefix (e.g. `v0221`).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[non_exhaustive]
+pub struct MilestoneSummary {
+    /// Milestone prefix (text before first `-`, or full slug if none).
+    pub name: String,
+    /// Count of `active` tasks in this milestone.
+    pub active: usize,
+    /// Count of `blocked` tasks in this milestone.
+    pub blocked: usize,
+    /// Count of `queued` tasks in this milestone.
+    pub queued: usize,
+    /// Count of `ready` tasks in this milestone.
+    pub ready: usize,
+    /// Count of `done` tasks in this milestone.
+    pub done: usize,
+    /// Total tasks in this milestone.
+    pub total: usize,
+}
+
+/// Finding counts by status inside [`CoordinationSnapshot`] (unverified
+/// `SECURITY` findings excluded).
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+#[non_exhaustive]
+pub struct FindingsSnapshot {
+    /// Count of `open` findings.
+    pub open: usize,
+    /// Count of `accepted` findings.
+    pub accepted: usize,
+    /// Count of `deferred` findings.
+    pub deferred: usize,
+    /// Count of `rejected` findings.
+    pub rejected: usize,
+    /// Count of `needs-user` findings.
+    pub needs_user: usize,
+    /// Count of `verified` findings.
+    pub verified: usize,
+    /// Total non-hidden finding count.
+    pub total: usize,
+}
+
+/// Wake kill-switch info inside [`CoordinationSnapshot`].
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[non_exhaustive]
+pub struct WakePauseInfo {
+    /// Agent who paused wake-ups.
+    pub by: String,
+    /// Unix timestamp when wake-ups were paused.
+    pub at: i64,
+}
+
+fn milestone_prefix(slug: &str) -> String {
+    slug.split_once('-').map_or(slug, |(p, _)| p).to_string()
+}
+
+fn task_to_summary(t: Task) -> TaskSummary {
+    let updated_at = t
+        .history
+        .iter()
+        .filter_map(|v| v.get("at").and_then(Value::as_i64))
+        .max()
+        .unwrap_or(t.created_at);
+    let latest_note = t
+        .history
+        .iter()
+        .rev()
+        .find_map(|v| v.get("note").and_then(Value::as_str).map(str::to_string));
+    TaskSummary {
+        id: t.id.to_string(),
+        slug: t.slug,
+        title: t.title,
+        status: t.status,
+        role: t.role,
+        owner: t.owner,
+        creator: t.creator,
+        after: t.after,
+        refs: t.refs,
+        created_at: t.created_at,
+        updated_at,
+        latest_note,
+    }
+}
+
+impl Mnemo {
+    /// v0.22.1 (`REV-024.5`): build a single strictly read-only
+    /// [`CoordinationSnapshot`] for `mnemo watch` and `mnemo inspect`.
+    ///
+    /// Pass `shared_dir: None` to read live `hook.wait.*` sidecar notes from
+    /// this brain's default `<brain>.mnemo-shared/` directory (if present), or
+    /// `Some(dir)` to inspect an explicit sidecar directory. Never writes to
+    /// the brain, never bumps `wal_seq`, never exposes `group_key`, and omits
+    /// private messages and unverified `SECURITY` findings.
+    pub fn coordination_snapshot(
+        &mut self,
+        shared_dir: Option<&Path>,
+    ) -> Result<CoordinationSnapshot> {
+        let captured_at = self.coordination_now();
+        let file_bytes = std::fs::metadata(&self.path).map(|m| m.len()).unwrap_or(0);
+        let counts = self.kind_counts()?;
+        let total_memories = self.len();
+        let conflicts = self.merge_conflicts()?.len();
+        let snapshots = self.snapshots().len();
+
+        let sync = match self.read_sync_state()? {
+            Some(state) => {
+                let info = state.to_info(&self.path)?;
+                let pending_changes = self.count_pending_changes_readonly(&state)?;
+                Some(SnapshotSyncSummary {
+                    group_prefix: info.group_prefix,
+                    replica_id: info.replica_id,
+                    device_label: info.device_label,
+                    pending_changes,
+                    peers: info.version_vector.len(),
+                    origin_status: info.origin_status,
+                })
+            }
+            None => None,
+        };
+        let brain = SnapshotBrainStats {
+            file_bytes,
+            total_memories,
+            facts: counts.facts,
+            turns: counts.turns,
+            essence: counts.essence,
+            coordination: counts.coordination,
+            conflicts,
+            snapshots,
+            sync_enabled: sync.is_some(),
+            sync,
+        };
+
+        // Inbox: non-private messages only.
+        let mut msgs: Vec<Message> = self
+            .messages()?
+            .iter()
+            .filter(|m| crate::memory::visibility_of(m) != "private")
+            .filter_map(Message::from_memory)
+            .collect();
+        let mut total_unread = 0usize;
+        let mut unread_by_agent: std::collections::BTreeMap<String, usize> =
+            std::collections::BTreeMap::new();
+        for m in &msgs {
+            if m.status == crate::memory::MESSAGE_UNREAD {
+                total_unread += 1;
+                *unread_by_agent.entry(m.to.clone()).or_insert(0) += 1;
+            }
+        }
+        msgs.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(b.id.cmp(&a.id)));
+        let recent = msgs
+            .into_iter()
+            .take(20)
+            .map(|m| MessageSummary {
+                id: m.id.to_string(),
+                from: m.from,
+                to: m.to,
+                subject: m.subject,
+                status: m.status,
+                delivery: m.delivery,
+                created_at: m.created_at,
+                hops: m.hops,
+                refs: m.refs,
+            })
+            .collect();
+        let inbox = InboxSnapshot {
+            total_unread,
+            unread_by_agent,
+            recent,
+        };
+
+        // Tasks grouped by status + milestone rollups.
+        let all_tasks = self.tasks(None, None)?;
+        let mut active = Vec::new();
+        let mut blocked = Vec::new();
+        let mut queued = Vec::new();
+        let mut ready = Vec::new();
+        let mut done = Vec::new();
+        let mut active_by_owner: std::collections::HashMap<String, Vec<String>> =
+            std::collections::HashMap::new();
+        let mut milestone_map: std::collections::BTreeMap<String, (MilestoneSummary, i64)> =
+            std::collections::BTreeMap::new();
+
+        for t in all_tasks {
+            if t.status == task_status::ACTIVE {
+                if let Some(ref owner) = t.owner {
+                    active_by_owner
+                        .entry(owner.clone())
+                        .or_default()
+                        .push(t.slug.clone());
+                }
+            }
+            let summary = task_to_summary(t);
+            let ms_name = milestone_prefix(&summary.slug);
+            let entry = milestone_map.entry(ms_name.clone()).or_insert_with(|| {
+                (
+                    MilestoneSummary {
+                        name: ms_name,
+                        active: 0,
+                        blocked: 0,
+                        queued: 0,
+                        ready: 0,
+                        done: 0,
+                        total: 0,
+                    },
+                    0,
+                )
+            });
+            entry.0.total += 1;
+            entry.1 = entry.1.max(summary.updated_at);
+            match summary.status.as_str() {
+                task_status::ACTIVE => {
+                    entry.0.active += 1;
+                    active.push(summary);
+                }
+                task_status::BLOCKED => {
+                    entry.0.blocked += 1;
+                    blocked.push(summary);
+                }
+                task_status::QUEUED => {
+                    entry.0.queued += 1;
+                    queued.push(summary);
+                }
+                task_status::READY => {
+                    entry.0.ready += 1;
+                    ready.push(summary);
+                }
+                task_status::DONE => {
+                    entry.0.done += 1;
+                    done.push(summary);
+                }
+                _ => {}
+            }
+        }
+        done.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then(a.slug.cmp(&b.slug)));
+        let mut milestone_vec: Vec<(MilestoneSummary, i64)> = milestone_map.into_values().collect();
+        milestone_vec.sort_by(|(a, a_ts), (b, b_ts)| {
+            let a_open = a.total > a.done;
+            let b_open = b.total > b.done;
+            b_open
+                .cmp(&a_open)
+                .then(b_ts.cmp(a_ts))
+                .then(a.name.cmp(&b.name))
+        });
+        let milestones: Vec<MilestoneSummary> = milestone_vec.into_iter().map(|(m, _)| m).collect();
+        let task_counts = TaskStatusCounts {
+            active: active.len(),
+            blocked: blocked.len(),
+            queued: queued.len(),
+            ready: ready.len(),
+            done: done.len(),
+            total: active.len() + blocked.len() + queued.len() + ready.len() + done.len(),
+        };
+        let tasks = TasksSnapshot {
+            active,
+            blocked,
+            queued,
+            ready,
+            done,
+            counts: task_counts,
+            milestones,
+        };
+
+        // Agents merged with live waiter state, cooldown, unread count, and active tasks.
+        let who = self.who_with_shared_dir(shared_dir)?;
+        let agents = who
+            .into_iter()
+            .map(|p| {
+                let unread_messages = inbox.unread_by_agent.get(&p.agent).copied().unwrap_or(0);
+                let active_tasks = active_by_owner.remove(&p.agent).unwrap_or_default();
+                AgentSnapshot {
+                    agent: p.agent,
+                    role: p.role,
+                    tool: p.tool,
+                    last_active: p.last_active,
+                    alive: p.alive,
+                    claims: p.claims,
+                    waiter: p.waiter,
+                    cooldown_remaining_secs: p.cooldown_remaining_secs,
+                    wakes_in_hour: p.wakes_in_hour,
+                    wake_per_hour: WAKE_PER_HOUR,
+                    unread_messages,
+                    active_tasks,
+                }
+            })
+            .collect();
+
+        // Findings counts (respecting unverified SECURITY visibility).
+        let mut findings = FindingsSnapshot::default();
+        for f in self.findings(&super::FindingFilter::default())? {
+            if f.category == "SECURITY" && f.status != crate::memory::finding_status::VERIFIED {
+                continue;
+            }
+            findings.total += 1;
+            match f.status.as_str() {
+                crate::memory::finding_status::OPEN => findings.open += 1,
+                crate::memory::finding_status::ACCEPTED => findings.accepted += 1,
+                crate::memory::finding_status::DEFERRED => findings.deferred += 1,
+                crate::memory::finding_status::REJECTED => findings.rejected += 1,
+                crate::memory::finding_status::NEEDS_USER => findings.needs_user += 1,
+                crate::memory::finding_status::VERIFIED => findings.verified += 1,
+                _ => {}
+            }
+        }
+
+        let wake_paused = self.wake_paused()?.map(|(by, at)| WakePauseInfo { by, at });
+
+        Ok(CoordinationSnapshot {
+            captured_at,
+            brain,
+            agents,
+            inbox,
+            tasks,
+            findings,
+            wake_paused,
+            wake_per_hour: WAKE_PER_HOUR,
+            wake_cooldown_secs: WAKE_COOLDOWN_SECS,
+        })
+    }
+}
+
+impl SharedMnemo {
+    /// v0.22.1 (`REV-024.5`): read-only [`Mnemo::coordination_snapshot`] inside
+    /// a shared read window.
+    pub fn coordination_snapshot(
+        &mut self,
+        shared_dir: Option<&Path>,
+    ) -> Result<CoordinationSnapshot> {
+        let dir = shared_dir.map(Path::to_path_buf);
+        self.read(|db| db.coordination_snapshot(dir.as_deref()))
     }
 }
 

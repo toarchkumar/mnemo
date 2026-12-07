@@ -163,7 +163,8 @@ pub use memory::{
 };
 /// 13a (13.1b): the wake-up guardrails.
 pub use memory::{
-    HOP_CAP, MNEMO_META_WAKE_PAUSED, PAIR_BURST, PAIR_BURST_SECS, WAKE_COOLDOWN_SECS, WAKE_PER_HOUR,
+    HOP_CAP, MNEMO_META_CREATOR_WAKE_LEN, MNEMO_META_WAKE_PAUSED, PAIR_BURST, PAIR_BURST_SECS,
+    WAKE_COOLDOWN_SECS, WAKE_PER_HOUR,
 };
 pub use result_cache::{
     CacheBudget, CacheFlushPolicy, CachePutOpts, CacheStats, CachedValue, SemanticCachePutOpts,
@@ -176,9 +177,11 @@ pub use shared::{sidecar_notes, CancelToken, SharedOptions};
 #[cfg(feature = "dev-hooks")]
 pub use store::BudgetReport;
 pub use store::{
-    slug_of, Alive, Claim, ClaimOutcome, ClaimStatus, KindCounts, Message, NewWork, Presence,
-    Stale, Task, TaskClaim, TaskLost, TaskOutcome, TaskSpec, TaskTaken, Wake, WakeItems,
-    UNKEYED_STALE_SECS,
+    slug_of, AgentSnapshot, Alive, Claim, ClaimOutcome, ClaimStatus, CoordinationSnapshot,
+    FindingsSnapshot, InboxSnapshot, KindCounts, Message, MessageSummary, MilestoneSummary,
+    NewWork, Presence, SnapshotBrainStats, SnapshotSyncSummary, Stale, Task, TaskClaim, TaskLost,
+    TaskOutcome, TaskSpec, TaskStatusCounts, TaskSummary, TaskTaken, TasksSnapshot, WaiterInfo,
+    Wake, WakeItems, WakePauseInfo, UNKEYED_STALE_SECS,
 };
 /// v0.18.0 (13a step 8b): review findings.
 pub use store::{valid_finding_id, Finding, FindingFilter, FindingSpec};
