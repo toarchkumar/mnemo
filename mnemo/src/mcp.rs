@@ -2638,6 +2638,19 @@ fn tool_about(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcEr
     if let Some(render) = db.about_essence().map_err(mnemo_err)? {
         arr.push(json!({ "kind": "essence", "scope": "project", "render": render }));
     }
+    // v0.22.0: read-only sync summary when sync is enabled (never exposes group_key).
+    if let Some(st) = db.sync_status(None, false).map_err(mnemo_err)? {
+        arr.push(json!({
+            "kind": "sync",
+            "enabled": true,
+            "group_id": st.group_id.get(..8).unwrap_or(&st.group_id),
+            "replica_id": st.replica_id.get(..8).unwrap_or(&st.replica_id),
+            "device_label": st.device_label,
+            "peers": st.version_vector.len(),
+            "pending_changes": st.pending_changes,
+            "conflicts": st.conflict_count,
+        }));
+    }
     Ok(serde_json::to_string_pretty(&arr).unwrap_or_else(|_| "[]".into()))
 }
 

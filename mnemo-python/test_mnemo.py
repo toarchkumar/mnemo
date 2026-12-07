@@ -2240,6 +2240,142 @@ def test_two_python_processes_share_a_file():
         mine.close()
     print("ok  shared: two Python processes and this one write one file")
 
+def _assert_no_group_key(obj, ctx=""):
+    import json
+    blob = json.dumps(obj)
+    assert "group_key" not in blob, f"group_key leaked in {ctx}: {blob}"
+
+
+def test_sync_folder_round_trip_and_zero_group_key_leak():
+    with tempfile.TemporaryDirectory() as d:
+        a_path = os.path.join(d, "a.mnemo")
+        b_path = os.path.join(d, "b.mnemo")
+        sync_dir = os.path.join(d, "sync")
+
+        with mnemo.open(a_path, "sync-pw", dimensions=4) as a:
+            assert a.sync_status() is None
+            base_id = a.remember("base fact", "semantic", [1.0, 0.2, 0.3, 0.4])
+            a.flush()
+            init_rep = a.sync_init(label="py-a", dir=sync_dir)
+            _assert_no_group_key(init_rep, "sync_init")
+            assert init_rep["state"]["device_label"] == "py-a"
+
+            clone_rep = a.sync_clone(b_path, label="py-b")
+            _assert_no_group_key(clone_rep, "sync_clone")
+            assert clone_rep["state"]["device_label"] == "py-b"
+            assert clone_rep["state"]["replica_id"] != init_rep["state"]["replica_id"]
+
+            a.remember("from py-a", "semantic", [0.4, 1.0, 0.2, 0.1])
+            a.update(base_id, content="base edited on A", vector=[0.9, 0.2, 0.3, 0.4])
+            a.flush()
+
+            exp_rep = a.sync_export()
+            _assert_no_group_key(exp_rep, "sync_export")
+            assert len(exp_rep["envelopes"]) == 1
+
+        with mnemo.open(b_path, "sync-pw", shared=True) as b:
+            saved_dir = b.sync_set_dir(sync_dir)
+            assert saved_dir is not None
+            b.remember("from py-b", "semantic", [0.1, 0.3, 1.0, 0.5])
+            b.update(base_id, content="base edited on B", vector=[0.8, 0.2, 0.3, 0.4])
+            b.flush()
+
+            dry = b.sync_import_dry_run()
+            _assert_no_group_key(dry, "sync_import_dry_run")
+            assert dry["dry_run"] is True
+            assert dry["envelopes_applied"] == 1
+            assert dry["conflicts_detected"] == 1
+
+            imp = b.sync_import()
+            _assert_no_group_key(imp, "sync_import")
+            assert imp["dry_run"] is False
+            assert imp["envelopes_applied"] == 1
+            assert imp["conflicts_detected"] == 1
+
+            b_folder = b.sync_folder()
+            _assert_no_group_key(b_folder, "sync_folder (B)")
+            assert len(b_folder["export"]["envelopes"]) == 1
+            assert b_folder["import"]["envelopes_applied"] == 0
+
+            b_status = b.sync_status()
+            _assert_no_group_key(b_status, "sync_status (B)")
+            assert b_status["conflict_count"] == 1
+            assert b_status["pending_changes"] == 0
+            assert len(b_status["version_vector"]) == 1
+
+        with mnemo.open(a_path, "sync-pw", shared=True) as a:
+            a_folder = a.sync_folder()
+            _assert_no_group_key(a_folder, "sync_folder (A)")
+            assert a_folder["import"]["envelopes_applied"] == 1
+            assert len(a_folder["export"]["envelopes"]) == 0
+
+            # Idempotent follow-up: zero ping-pong!
+            again = a.sync_folder()
+            assert len(again["export"]["envelopes"]) == 0
+            assert again["import"]["envelopes_applied"] == 0
+
+            contents = {m["content"] for m in a.memories()}
+            assert "from py-a" in contents
+            assert "from py-b" in contents
+            a_status = a.sync_status()
+            _assert_no_group_key(a_status, "sync_status (A)")
+            assert a_status["conflict_count"] == 1
+            assert a_status["peer_labels"][clone_rep["state"]["replica_id"]]["label"] == "py-b"
+
+            # Verify --since all and vector dict forms.
+            exp_all = a.sync_export(since="all")
+            assert len(exp_all["envelopes"]) == 1
+            exp_vec = a.sync_export(since={init_rep["state"]["replica_id"]: 0})
+            assert len(exp_vec["envelopes"]) == 1
+    print("ok  sync: Python round-trip, shared handles, conflicts, and zero group_key leak")
+
+
+def test_sync_copy_guard_rebind_new_replica_and_dry_run():
+    import shutil
+    with tempfile.TemporaryDirectory() as d:
+        a_path = os.path.join(d, "a.mnemo")
+        copy_path = os.path.join(d, "copy.mnemo")
+        moved_path = os.path.join(d, "moved.mnemo")
+        sync_dir = os.path.join(d, "sync")
+
+        with mnemo.open(a_path, "sync-pw", dimensions=4) as a:
+            a.remember("copy test", "semantic", [1.0, 0.0, 0.0, 0.0])
+            a.flush()
+            a.sync_init(label="orig", dir=sync_dir)
+
+        shutil.copy2(a_path, copy_path)
+        with mnemo.open(copy_path, "sync-pw") as c:
+            st = c.sync_status()
+            _assert_no_group_key(st, "copy sync_status")
+            assert st["origin_notice"] is not None
+            try:
+                c.sync_export(sync_dir)
+                assert False, "raw copy export must fail"
+            except mnemo.InvalidArgumentError:
+                pass
+            nr = c.sync_new_replica(label="copied")
+            _assert_no_group_key(nr, "sync_new_replica")
+            assert nr["previous_replica_id"] != nr["state"]["replica_id"]
+            assert c.sync_status()["origin_notice"] is None
+
+        os.rename(a_path, moved_path)
+        with mnemo.open(moved_path, "sync-pw") as m:
+            assert m.sync_status()["origin_notice"] is not None
+            rb = m.sync_rebind()
+            _assert_no_group_key(rb, "sync_rebind")
+            assert m.sync_status()["origin_notice"] is None
+
+        # Read-only open supports sync_status and sync_import_dry_run without mutating file.
+        before = open(moved_path, "rb").read()
+        with mnemo.open(moved_path, "sync-pw", read_only=True) as ro:
+            assert ro.sync_status() is not None
+            dry = ro.sync_import_dry_run(sync_dir)
+            assert dry["dry_run"] is True
+        after = open(moved_path, "rb").read()
+        assert before == after
+    print("ok  sync: Python copy guard, new_replica, rebind, and read-only dry_run")
+
+
 if __name__ == "__main__":
     print(f"mnemo {mnemo.__version__}")
     test_create_remember_recall()
@@ -2306,4 +2442,6 @@ if __name__ == "__main__":
     test_shared_rekey_session_and_embedder()
     test_two_python_processes_share_a_file()
     test_merge_files()
+    test_sync_folder_round_trip_and_zero_group_key_leak()
+    test_sync_copy_guard_rebind_new_replica_and_dry_run()
     print("\nall Python binding tests passed")

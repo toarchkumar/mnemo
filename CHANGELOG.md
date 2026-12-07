@@ -8,6 +8,57 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ## [Unreleased]
 
+### Added
+
+- **End-to-end encrypted folder sync (`mnemo sync`, `Mnemo::sync_*`, and
+  `mnemo-python` `sync_*`)** (v0.22.0, `spec.v0220`, `RB-021.1..7`,
+  `REV-024.1..3`, no file format bump — stays v9):
+  - **Pure zero-dep merge/replay core & formal verification** (`v0220-1`):
+    extracted `mnemo::sync::core` with `PureHasher`, fixed disjoint
+    multi-part turn deduplication, and added standalone `mnemo/kani/`
+    CBMC suite proving all 6 algebraic/convergence laws (53 proofs across
+    4 CI shards, with `law-2` capped at `-j 1`).
+  - **Reserved `_mnemo.sync` state & `MNSYNC1` envelopes** (`v0220-2`):
+    stores random 256-bit `group_key` (HKDF-SHA256 via pinned `hkdf
+    =0.12.4`) in encrypted `cache_dir` under reserved namespace
+    `_mnemo.sync` (never a catalog `Memory`, never exposed on any public
+    API/CLI/Python surface); seals visibility-isolated (`public`/`team`/
+    `private`), chunked (`<= 8 MiB` uncompressed keeping turn parts and
+    key slots atomic), power-of-two padded (`[4096, 64 MiB]`),
+    AES-256-GCM envelopes with strict import DoS bounds, two-entry
+    `fuzz_sync_envelope` target, `place_new` immutable envelope placement,
+    path+host origin copy guard (`sync_clone`, `sync_new_replica`,
+    `sync_rebind`), and `put_tombstone` visibility inheritance.
+  - **Bounded-RSS incremental in-place apply & 3-bucket folder scanner**
+    (`v0220-3`): `Mnemo::sync_import`, strictly read-only
+    `sync_import_dry_run`, `sync_folder`, `sync_status` (+ `SharedMnemo`
+    wrappers); 3-bucket scanner ignoring OS metadata (`.DS_Store`, `._*`,
+    `Thumbs.db`, `.stfolder`), surfacing non-fatal notices for
+    undownloaded/in-flight stubs (`*.icloud`, `.syncthing.*.tmp`, `*.part`,
+    macOS `SF_DATALESS`), and loudly warning on cloud conflict copies;
+    self-replica split-brain detection (`seq > local_seq` / `self_tags`
+    GCM tag mismatch); per-peer sequence-gap isolation; bounded-RSS local
+    slice apply preserving all local PITR snapshots; monotonic `hlc_last`;
+    zero import->export ping-pong; 6,144-case `PROPTEST_CASES=2048`
+    equivalence & convergence suite (`tests/proptest_sync.rs`); and
+    targeted `cargo mutants` verification.
+  - **CLI, Python bindings, `about`/`inspect`, and evergreen guide**
+    (`v0220-4`): `mnemo sync` subcommands (`init`, `clone`, `new-replica`,
+    `rebind`, `set-dir`, `export`, `import [--dry-run]`, `sync`, `status`)
+    all supporting `--format text|json` (no MCP sync tool in v0.22.0);
+    10 Python `sync_*` methods on `Mnemo` in `mnemo-python`; read-only
+    sync summaries in CLI/MCP `about` and `mnemo inspect`; new
+    "Sync two copies through a folder" section in `mnemo/guide/guide.md`
+    (with live `sh test` check) and regenerated `llms-full.txt`.
+
+### Security
+
+- Bumped `serde_json` from `=1.0.128` to `=1.0.157` (and `serde` from
+  `=1.0.210` to `=1.0.229`, required by `serde_json 1.0.157`) in
+  `mnemo/Cargo.toml` and `mnemo/bindings/uniffi/Cargo.toml` to resolve
+  `RUSTSEC-2026-0650` (`$serde_json::private::RawValue` nesting-depth
+  stack overflow).
+
 ## [0.21.2] — 2026-12-05
 
 A patch on 0.21.1 focused on multi-agent Antigravity ergonomics and

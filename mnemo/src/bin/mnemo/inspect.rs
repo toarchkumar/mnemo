@@ -449,7 +449,23 @@ pub fn load(path: &str, secret: &Secret) -> Result<Loaded, String> {
             })
         })
         .collect();
+    // v0.22.0: read-only sync summary (never exposes group_key).
+    let sync_status = db.sync_status(None, false).map_err(e)?;
     drop(db);
+
+    let sync_json = match sync_status {
+        Some(st) => json!({
+            "enabled": true,
+            "group_id": st.group_id.get(..8).unwrap_or(&st.group_id),
+            "replica_id": st.replica_id.get(..8).unwrap_or(&st.replica_id),
+            "device_label": st.device_label,
+            "peers": st.version_vector.len(),
+            "pending_changes": st.pending_changes,
+            "conflicts": st.conflict_count,
+            "origin_notice": st.origin_notice,
+        }),
+        None => json!({ "enabled": false }),
+    };
 
     let about = json!({
         "path": path,
@@ -479,6 +495,7 @@ pub fn load(path: &str, secret: &Secret) -> Result<Loaded, String> {
         "findings": findings.len(),
         "tasks": tasks.len(),
         "conflicts": conflicts,
+        "sync": sync_json,
     });
     let snapshots = json!({
         "retained": summary.snapshots_retained,

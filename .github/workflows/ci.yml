@@ -700,12 +700,16 @@ jobs:
         include:
           - shard: law-1
             filters: --harness law1
+            jobs: 2
           - shard: law-2
             filters: --harness law2
+            jobs: 1
           - shard: laws-3-5
             filters: --harness law3 --harness law4 --harness law5 --harness lemma_
+            jobs: 2
           - shard: law-6
             filters: --harness law6
+            jobs: 2
     env:
       # Clear workspace `-D warnings --cfg aes_armv8 --cfg polyval_armv8` so
       # neither `kani-verifier` installation nor Kani's internal
@@ -741,6 +745,7 @@ jobs:
         working-directory: mnemo/kani
         # Unset RUSTFLAGS completely: cargo-kani forwards an empty RUSTFLAGS=""
         # as a literal '' argument to kani-compiler, which rustc rejects as a
-        # second input filename. Cap concurrency at `-j 2` so two concurrent
-        # CBMC runs never exceed `ubuntu-latest`'s 16 GB RAM budget.
-        run: env -u RUSTFLAGS cargo kani --no-assertion-reach-checks -j 2 --output-format=terse ${{ matrix.filters }}
+        # second input filename. Cap concurrency per shard (`law-2` at `-j 1`,
+        # others at `-j 2`) so CBMC SAT memory stays safely within
+        # `ubuntu-latest`'s 16 GB RAM budget without runner OOM drops.
+        run: env -u RUSTFLAGS cargo kani --no-assertion-reach-checks -j ${{ matrix.jobs }} --output-format=terse ${{ matrix.filters }}
