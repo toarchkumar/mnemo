@@ -74,9 +74,10 @@ the work.
 Site: **https://emnemo.com/**. emnemo is the company and the site; the
 engine underneath is `mnemo-engine`, and the command is still `mnemo`.
 
-**Coming next: encrypted sync** for your brains across your devices and
-your team, with a server that never sees your data.
-[Join the waitlist](https://forms.gle/zBrWaECk4L7By4Bc6).
+**Encrypted folder sync is built in** (`mnemo sync` moves encrypted change sets
+through iCloud Drive, Dropbox, Syncthing or a NAS). **Coming next: a hosted
+encrypted relay** for your devices and your team, with a server that never sees
+your data. [Join the waitlist](https://forms.gle/zBrWaECk4L7By4Bc6).
 
 ## Install
 
@@ -185,7 +186,7 @@ with mnemo_engine.open("agent.mnemo") as db:   # the key comes from the keychain
         print(round(hit["score"], 3), hit["content"])
 
     # A fact that changes: the key replaces the old version, and history is kept
-    db.remember_text("the current release is v0.21.2", "semantic", key="current-release")
+    db.remember_text("the current release is v0.22.0", "semantic", key="current-release")
 ```
 
 To create a file from Python, pass a passphrase and the width:
@@ -206,6 +207,32 @@ the keychain.
 The full Rust API, every CLI command, the cache, the file format, durability
 and the security model are documented in [`mnemo/README.md`](mnemo/README.md).
 The Python API is in [`mnemo-python/README.md`](mnemo-python/README.md).
+
+## What's new in v0.22.0: encrypted change-set sync through any shared folder
+
+- **End-to-end encrypted change sets over any shared folder (`mnemo sync`).**
+  Keep copies of a brain in sync across laptops and desktops through iCloud
+  Drive, Dropbox, Syncthing, a NAS or a USB drive without a relay server.
+  Each push writes immutable `MNSYNC1` envelopes sealed with AES-256-GCM
+  (HKDF-SHA256 from a dedicated random 256-bit `group_key` kept in the
+  reserved `_mnemo.sync` cache namespace, 65-byte AAD, power-of-two padding,
+  and one visibility scope per envelope). Includes `mnemo sync init`, `clone`,
+  `sync`, `export`, `import`, `status`, `set-dir`, `new-replica` and `rebind`,
+  plus 10 `sync_*` methods in Python and a new folder-sync guide.
+- **53 Kani-proved merge laws in CI.** The pure merge and replay core is
+  formally checked by `cargo kani` on every pull request — commutativity,
+  associativity, idempotence, delete preservation, settled conflicts and
+  older-build equivalence — alongside 6,144-case property tests and a fuzzed
+  envelope parser (`fuzz_sync_envelope`).
+- **In-place incremental apply keeps local snapshots at ~8× lower memory.**
+  `mnemo sync import` merges only touched records in place, preserves each
+  replica's point-in-time snapshots, guards against copied-file split-brain,
+  and handles iCloud/Dropbox placeholders and conflict files cleanly. On a
+  100K-memory (384-dim) brain, a 500-record delta imported in 0.18 s at
+  120 MiB peak RSS (vs ~985 MB for whole-file `mnemo merge`).
+- **Security & compatibility:** bumped `serde_json` to `1.0.157`
+  (`RUSTSEC-2026-0650`). There's no file format change (`v0.21.x` opens synced
+  brains). The Swift and Android libraries stay at 0.20.0.
 
 ## What's new in v0.21.2: Antigravity setup, shared MCP servers, and one-call boot
 

@@ -1,12 +1,12 @@
 # Encrypted sync: the design note
 
-Status: **draft by PLANNER-A, 2026-11-18.** The user decided the same day
-to build the free steps (1 and 2 in section 12) after v0.20.0, and to hold
-the paid ones: the hosted relay, Pro, 13.2, 13.4 and Teams
-(`decision.roadmap-order`). The user decides the pricing. This note is what
-Phase 14.1 asked for before any server work: the change-set format, sync
-cursors, replay safety, authenticating writes to the relay, compacting the
-mailbox, and the metadata the relay can see.
+Status: **updated 2026-12-07 for v0.22.0** (originally drafted by PLANNER-A,
+2026-11-18). Step 1 (`mnemo merge`) shipped in v0.21.0 and step 2 (encrypted
+change-set sync over a shared folder) ships in v0.22.0. The paid steps —
+hosted relay, Pro, 13.2, 13.4 and Teams — remain on hold
+(`decision.roadmap-order`). The user decides the pricing. This note covers
+the change-set format, sync cursors, replay safety, authenticating writes to
+the relay, compacting the mailbox, and the metadata the relay can see.
 
 ## 1. What it's for
 
@@ -67,12 +67,16 @@ each replica merges them locally with 13.7's rules.
 ## 4. The change set
 
 A **replica** is one copy of the file on one machine. It's identified by a
-random 128-bit replica id, kept in the file as a `_mnemo.sync` record (no
-header change, so no format bump).
+random 128-bit replica id, kept in the file's reserved cache namespace
+`_mnemo.sync` (never in the memory catalog, so older builds never expose
+sync keys in `list`/`export`/`inspect`, and point-in-time snapshot restores
+never rewind `local_seq` or `self_tags`; `RB-021.1`). No header change is
+needed, so there is no format bump.
 
 A **sync group** is the set of replicas of one brain. Its id is a random
-128-bit value made when sync is first turned on, stored in the same
-record, and carried to a new device with the file or the pairing step.
+128-bit value made when sync is first turned on, stored alongside a random
+256-bit `group_key` in `_mnemo.sync`, and carried to a new device via
+`mnemo sync clone` (or a future pairing step).
 
 A **change set** is one replica's new work since its last push:
 - every record written since then, whole: content, metadata, the vector
@@ -80,43 +84,52 @@ A **change set** is one replica's new work since its last push:
 - deletions and supersessions as their own entries (the id and the time);
 - essence and task changes as the records they already are.
 
-The **envelope** that carries it:
+The **envelope** that carries it (65-byte header + ciphertext + 16-byte tag):
 
 ```
-magic "MNSYNC1" | version u8 | group id 16B | key epoch u32
-| replica id 16B | seq u64 | nonce 12B
+magic "MNSYNC1" (7B) | version u8 (1B) | flags u8 (1B, fixed 0)
+| group id 16B | key epoch u32 | replica id 16B | seq u64 | nonce 12B
 | AES-256-GCM( zstd(entries) || padding ) | tag 16B
 ```
 
-- The header fields are the AEAD's associated data, so the relay can
-  route on them but not change them.
-- **Padding:** the sealed size is rounded up to a power of two, with a
-  floor of 4 KiB. One visibility scope per envelope, so compression
-  can't leak across scopes (R-004.5).
+- All 65 header bytes are the AEAD's associated data, so a relay or folder
+  watcher can route on `(group id, replica id, seq)` without modifying them.
+  `flags` stays `0` in cleartext so visibility scopes (`public`, `team`,
+  `private`) never leak outside the ciphertext (`RB-021.3`).
+- **Padding:** the sealed size is rounded up to a power of two, clamped to
+  `[4 KiB, 64 MiB]`, with streaming zstd decompression capped at 128 MiB.
+  One visibility scope per envelope, so compression can't leak across scopes
+  (R-004.5). Large exports chunk at ~8 MiB uncompressed per envelope.
 - **The embedder must match.** A change set carries the sender's embedder
   identity (model and revision hashes). A replica with a different one
   refuses to apply it and says why, rather than mixing vector spaces.
 
 ## 5. Keys and the relay's write token
 
-Personal sync needs no new key material. Every device of one person
-already has the data key: it's in the keychain, and the recovery code
-carries it to a new machine (12.3). From it, each replica derives with
-HKDF-SHA256 (salt = group id):
-- the **sync key**, which seals envelopes (never the page key itself);
-- the **mailbox id**, which names the group on the relay;
-- the **write token**, sent with each push. The relay stores its hash when
-  the mailbox is created and refuses pushes without it, so a stranger
-  can't fill the mailbox;
-- the **read token**, the same for pulls.
+Each sync group has its own random 256-bit **`group_key`** (`RB-021.2`,
+Option A), generated on `mnemo sync init`, stored encrypted inside the
+reserved `_mnemo.sync` cache entry (which is never returned by `cache_get`,
+`list`, `export --git`, `inspect`, `about`, or `boot`), and copied to new
+replicas by `mnemo sync clone`. Deriving sync keys from the file's page DEK
+was rejected because ordinary `mnemo compact` and `mnemo rekey --rotate`
+rotate the DEK and would silently break sync between replicas.
+
+From `group_key`, each replica derives subkeys with **HKDF-SHA256**
+(`salt = group_id`, domain-separated info strings including `key_epoch`):
+- the **sync key** (`"mnemo-sync-v1/envelope-key\0" || key_epoch.to_le_bytes()`),
+  which seals envelopes (never the page key itself);
+- the **mailbox id** (`"mnemo-sync-v1/mailbox-id\0"`, epoch-independent), and
+  later, for the relay: the **write token** (the relay stores its hash when
+  the mailbox is created and refuses pushes without it) and the **read token**
+  for pulls.
 
 The hosted relay also has an account and billing login. That's separate
 from all of this, and it never touches a key.
 
-**Rekey and revocation:** `mnemo rekey` changes the data key, so the
-derived keys move to a new epoch. Other replicas need the new key, through
-the recovery code or a pairing step. For one person that's rare, and the
-note says so plainly. Teams handle it with key slots (section 9).
+**Rekey and revocation:** local `mnemo rekey` or `mnemo compact` changes a
+replica's page DEK without disrupting its sync group. Rotating `group_key`
+advances `key_epoch` across the group (through a re-clone or future pairing
+step); teams handle per-member revocation with key slots (section 9).
 
 ## 6. Cursors, replay and order
 
