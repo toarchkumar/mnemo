@@ -366,3 +366,179 @@ pub fn unwrap_dek(
     dek.copy_from_slice(&plain);
     Ok(dek)
 }
+
+/// Length of a 128-bit sync identifier (`group_id`, `replica_id`).
+pub const SYNC_ID_LEN: usize = 16;
+
+/// Domain-separation prefix for deriving the 256-bit sync envelope key
+/// (`RB-021.2`). Concatenated with `key_epoch.to_le_bytes()` (31 bytes total).
+pub const SYNC_ENVELOPE_KEY_INFO_PREFIX: &[u8] = b"mnemo-sync-v1/envelope-key\x00";
+
+/// Domain-separation `info` for deriving the epoch-independent 256-bit
+/// `mailbox_id` (`RB-021.2`).
+pub const SYNC_MAILBOX_ID_INFO: &[u8] = b"mnemo-sync-v1/mailbox-id\x00";
+
+/// Generate a fresh CSPRNG 128-bit sync identifier (`group_id` or `replica_id`).
+pub fn random_sync_id() -> [u8; SYNC_ID_LEN] {
+    use rand::RngCore;
+    let mut id = [0u8; SYNC_ID_LEN];
+    rand::thread_rng().fill_bytes(&mut id);
+    id
+}
+
+/// RFC 5869 HKDF-SHA256 extract-and-expand into `okm`.
+pub fn hkdf_sha256(salt: Option<&[u8]>, ikm: &[u8], info: &[u8], okm: &mut [u8]) -> Result<()> {
+    let hk = hkdf::Hkdf::<sha2::Sha256>::new(salt, ikm);
+    hk.expand(info, okm)
+        .map_err(|_| MnemoError::Crypto("HKDF-SHA256 output length exceeded".into()))
+}
+
+/// Derive the 256-bit AES-256-GCM envelope key for `(group_id, group_key, key_epoch)`
+/// using RFC 5869 HKDF-SHA256 (`RB-021.2`).
+///
+/// Exact inputs:
+/// - `salt = Some(&group_id[..])` (16 bytes)
+/// - `ikm = &group_key[..]` (32 bytes)
+/// - `info = b"mnemo-sync-v1/envelope-key\x00" || key_epoch.to_le_bytes()` (31 bytes)
+pub fn derive_sync_key(
+    group_id: &[u8; SYNC_ID_LEN],
+    group_key: &[u8; KEY_LEN],
+    key_epoch: u32,
+) -> Zeroizing<[u8; KEY_LEN]> {
+    let mut info = [0u8; 31];
+    debug_assert_eq!(SYNC_ENVELOPE_KEY_INFO_PREFIX.len() + 4, info.len());
+    info[..27].copy_from_slice(SYNC_ENVELOPE_KEY_INFO_PREFIX);
+    info[27..31].copy_from_slice(&key_epoch.to_le_bytes());
+    let mut out = Zeroizing::new([0u8; KEY_LEN]);
+    hkdf_sha256(Some(&group_id[..]), &group_key[..], &info, &mut out[..])
+        .expect("32-byte HKDF-SHA256 expand never exceeds RFC 5869 limit");
+    out
+}
+
+/// Derive the epoch-independent 256-bit `mailbox_id` for `(group_id, group_key)`
+/// using RFC 5869 HKDF-SHA256 (`RB-021.2`).
+///
+/// Exact inputs:
+/// - `salt = Some(&group_id[..])` (16 bytes)
+/// - `ikm = &group_key[..]` (32 bytes)
+/// - `info = b"mnemo-sync-v1/mailbox-id\x00"` (25 bytes)
+pub fn derive_mailbox_id(group_id: &[u8; SYNC_ID_LEN], group_key: &[u8; KEY_LEN]) -> [u8; KEY_LEN] {
+    let mut out = [0u8; KEY_LEN];
+    hkdf_sha256(
+        Some(&group_id[..]),
+        &group_key[..],
+        SYNC_MAILBOX_ID_INFO,
+        &mut out[..],
+    )
+    .expect("32-byte HKDF-SHA256 expand never exceeds RFC 5869 limit");
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hex_decode(s: &str) -> Vec<u8> {
+        let b = s.as_bytes();
+        assert_eq!(b.len() % 2, 0);
+        b.chunks_exact(2)
+            .map(|c| {
+                let hi = (c[0] as char).to_digit(16).unwrap() as u8;
+                let lo = (c[1] as char).to_digit(16).unwrap() as u8;
+                (hi << 4) | lo
+            })
+            .collect()
+    }
+
+    /// RFC 5869 Appendix A Test Case 1 (SHA-256 basic).
+    #[test]
+    fn rfc5869_appendix_a_test_case_1() {
+        let ikm = [0x0bu8; 22];
+        let salt = hex_decode("000102030405060708090a0b0c");
+        let info = hex_decode("f0f1f2f3f4f5f6f7f8f9");
+        let expected_prk =
+            hex_decode("077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5");
+        let expected_okm = hex_decode(
+            "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865",
+        );
+
+        let (prk, _) = hkdf::Hkdf::<sha2::Sha256>::extract(Some(&salt), &ikm);
+        assert_eq!(&prk[..], expected_prk.as_slice());
+
+        let mut okm = [0u8; 42];
+        hkdf_sha256(Some(&salt), &ikm, &info, &mut okm).unwrap();
+        assert_eq!(&okm[..], expected_okm.as_slice());
+    }
+
+    /// RFC 5869 Appendix A Test Case 2 (SHA-256 longer inputs/outputs).
+    #[test]
+    fn rfc5869_appendix_a_test_case_2() {
+        let ikm: Vec<u8> = (0x00u8..=0x4f).collect();
+        let salt: Vec<u8> = (0x60u8..=0xaf).collect();
+        let info: Vec<u8> = (0xb0u8..=0xff).collect();
+        let expected_prk =
+            hex_decode("06a6b88c5853361a06104c9ceb35b45cef760014904671014a193f40c15fc244");
+        let expected_okm = hex_decode(
+            "b11e398dc80327a1c8e7f78c596a4934\
+             4f012eda2d4efad8a050cc4c19afa97c\
+             59045a99cac7827271cb41c65e590e09\
+             da3275600c2f09b8367793a9aca3db71\
+             cc30c58179ec3e87c14c01d5c1f3434f\
+             1d87",
+        );
+
+        let (prk, _) = hkdf::Hkdf::<sha2::Sha256>::extract(Some(&salt), &ikm);
+        assert_eq!(&prk[..], expected_prk.as_slice());
+
+        let mut okm = [0u8; 82];
+        hkdf_sha256(Some(&salt), &ikm, &info, &mut okm).unwrap();
+        assert_eq!(&okm[..], expected_okm.as_slice());
+    }
+
+    /// RFC 5869 Appendix A Test Case 3 (SHA-256 zero-length salt/info).
+    #[test]
+    fn rfc5869_appendix_a_test_case_3() {
+        let ikm = [0x0bu8; 22];
+        let expected_prk =
+            hex_decode("19ef24a32c717b167f33a91d6f648bdf96596776afdb6377ac434c1c293ccb04");
+        let expected_okm = hex_decode(
+            "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8",
+        );
+
+        let (prk, _) = hkdf::Hkdf::<sha2::Sha256>::extract(Some(&[]), &ikm);
+        assert_eq!(&prk[..], expected_prk.as_slice());
+
+        let mut okm = [0u8; 42];
+        hkdf_sha256(Some(&[]), &ikm, &[], &mut okm).unwrap();
+        assert_eq!(&okm[..], expected_okm.as_slice());
+    }
+
+    /// Domain separation for `derive_sync_key` and `derive_mailbox_id` (RB-021.2).
+    #[test]
+    fn sync_hkdf_domain_separation() {
+        let gid1 = [0x11u8; 16];
+        let gid2 = [0x22u8; 16];
+        let key1 = [0x33u8; 32];
+        let key2 = [0x44u8; 32];
+
+        let sk1_e1 = derive_sync_key(&gid1, &key1, 1);
+        let sk1_e2 = derive_sync_key(&gid1, &key1, 2);
+        let sk2_e1 = derive_sync_key(&gid2, &key1, 1);
+        let sk1_k2 = derive_sync_key(&gid1, &key2, 1);
+        let mb1 = derive_mailbox_id(&gid1, &key1);
+        let mb2 = derive_mailbox_id(&gid2, &key1);
+
+        assert_ne!(&sk1_e1[..], &sk1_e2[..], "epoch must change sync_key");
+        assert_ne!(
+            &sk1_e1[..],
+            &sk2_e1[..],
+            "group_id salt must change sync_key"
+        );
+        assert_ne!(&sk1_e1[..], &sk1_k2[..], "group_key must change sync_key");
+        assert_ne!(&sk1_e1[..], &mb1[..], "sync_key and mailbox_id must differ");
+        assert_ne!(&mb1[..], &mb2[..], "group_id salt must change mailbox_id");
+        // Deterministic re-derivation.
+        assert_eq!(&sk1_e1[..], &derive_sync_key(&gid1, &key1, 1)[..]);
+        assert_eq!(mb1, derive_mailbox_id(&gid1, &key1));
+    }
+}

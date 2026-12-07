@@ -191,10 +191,25 @@ pub use store::{
     DEFAULT_TURN_COMPRESS_AFTER_SECS, DEFAULT_VECTOR_CACHE_BUDGET, INDEX_PERSIST_EVERY_CHANGES,
     INDEX_PERSIST_EVERY_COMMITS, V9_ANN_MIN_FACTS, V9_RERANK_PER_HIT,
 };
+/// v0.22.0 step 2: encrypted sync lifecycle, state info, and chunked export.
+pub use store::{
+    ExportedEnvelopeInfo, SyncCloneOptions, SyncCloneReport, SyncExportOptions, SyncExportReport,
+    SyncInitOptions, SyncInitReport, SyncNewReplicaOptions, SyncReplicaReport, SyncSince,
+};
 /// v0.21.0 (13.7): `mnemo merge`.
 pub use store::{
     MergeKeptKey, MergeOptions, MergeRename, MergeReport, MergeSecret, MergeSide,
     MERGE_LEAD_WARN_MS,
+};
+pub use sync::envelope::{
+    open_envelope_bytes, peek_envelope_header, read_envelope_bounded, seal_envelope,
+    EnvelopeEmbedder, EnvelopeHeader, EnvelopePayload, EnvelopeRecord, OpenedEnvelope,
+    SealedEnvelope, ENVELOPE_FLAGS_V1, ENVELOPE_HEADER_LEN, ENVELOPE_MAGIC, ENVELOPE_MAX_BYTES,
+    ENVELOPE_MAX_DECOMPRESSED_BYTES, ENVELOPE_MIN_BYTES, ENVELOPE_PAYLOAD_SCHEMA_VERSION,
+    ENVELOPE_TARGET_UNCOMPRESSED_BYTES, ENVELOPE_VERSION,
+};
+pub use sync::state::{
+    PeerMeta, SyncOriginStatus, SyncStateInfo, INITIAL_KEY_EPOCH, SYNC_STATE_SCHEMA_VERSION,
 };
 pub use text::{KeywordIndex, KeywordTokenizer};
 pub use transcript::{
@@ -800,5 +815,18 @@ pub mod __fuzz {
     /// no panic and that the server would not die on this line.
     pub fn parse_mcp_request_line(line: &str) -> Result<(), String> {
         crate::mcp::__fuzz_parse_request_line(line)
+    }
+
+    /// v0.22.0 (`RB-021.3`): outer sealed `MNSYNC1` envelope decode (length,
+    /// power-of-two, 65B header AAD, AES-256-GCM verify).
+    pub fn decode_sync_envelope_outer(bytes: &[u8]) -> crate::Result<()> {
+        crate::sync::envelope::fuzz::decode_outer(bytes)
+    }
+
+    /// v0.22.0 (`RB-021.3`): inner post-AEAD `MNSYNC1` payload decode
+    /// (`compressed_len`, zero-padding, streaming zstd 128 MiB cap, named-map
+    /// MessagePack payload, visibility and vector checks).
+    pub fn decode_sync_envelope_inner(bytes: &[u8]) -> crate::Result<()> {
+        crate::sync::envelope::fuzz::decode_inner(bytes)
     }
 }

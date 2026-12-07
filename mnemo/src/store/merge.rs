@@ -2077,7 +2077,7 @@ fn name_final_versions(out: &mut BTreeMap<u128, Memory>, sides: &[Side]) {
 /// synced; a copy that
 /// fails removes the file it made. std has no rename that refuses to
 /// overwrite, and the crate has no `unsafe` to call one.
-fn place_new(tmp: &Path, out: &Path) -> std::io::Result<()> {
+pub(super) fn place_new(tmp: &Path, out: &Path) -> std::io::Result<()> {
     match link(tmp, out) {
         Err(e) if no_hard_links(&e) => {
             // Owner-only on Unix, as the temp file is.
@@ -2242,7 +2242,7 @@ fn mark_older_deletes(
 
 /// The id of [`mark_older_deletes`]' tombstone for `target`: its time part
 /// and 80 bits of a hash of it.
-fn older_delete_id(target: u128) -> u128 {
+pub(super) fn older_delete_id(target: u128) -> u128 {
     use sha2::{Digest, Sha256};
     let mut h = Sha256::new();
     h.update(b"mnemo merge older delete");
@@ -2447,6 +2447,12 @@ impl Mnemo {
                 m(mb)
             )));
         }
+        let (sa, sb) = (da.read_sync_state()?, db.read_sync_state()?);
+        let merged_sync = crate::sync::state::SyncState::for_merged(
+            sa.as_ref(),
+            sb.as_ref(),
+            (now_ms / 1000) as i64,
+        )?;
         let want_index = da.has_index() || db.has_index();
         drop(db);
         let (records, report) = merge_core(input_a, input_b, now_ms);
@@ -2483,9 +2489,15 @@ impl Mnemo {
             let positions: Vec<usize> = (0..da.cache_dir.len()).collect();
             for pos in positions {
                 let e = &da.cache_dir[pos];
-                if !e.deleted && embed::is_reserved_namespace(&e.namespace) {
+                if !e.deleted
+                    && embed::is_reserved_namespace(&e.namespace)
+                    && e.namespace != crate::sync::state::SYNC_NAMESPACE
+                {
                     new.copy_cache_entry_from(&mut da, pos)?;
                 }
+            }
+            if let Some(ref sync_state) = merged_sync {
+                new.write_sync_state(sync_state)?;
             }
             new.flush()?;
             drop(new);

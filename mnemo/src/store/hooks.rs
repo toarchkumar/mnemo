@@ -121,6 +121,35 @@ impl Mnemo {
         self.hlc_clock.older_build = on;
     }
 
+    /// **Not a stable API.** v0.22.0 (`RB-021.1`): return `(group_id, group_key,
+    /// key_epoch, derived_sync_key)` from `_mnemo.sync` for white-box leak
+    /// checks and envelope decryption in integration tests.
+    #[doc(hidden)]
+    #[allow(clippy::type_complexity)]
+    pub fn __sync_keys_for_testing(
+        &mut self,
+    ) -> Result<Option<([u8; 16], [u8; 32], u32, [u8; 32])>> {
+        let Some(state) = self.read_sync_state()? else {
+            return Ok(None);
+        };
+        let sk = crate::crypto::derive_sync_key(&state.group_id, &state.group_key, state.key_epoch);
+        Ok(Some((
+            state.group_id,
+            *state.group_key,
+            state.key_epoch,
+            *sk,
+        )))
+    }
+
+    /// **Not a stable API.** v0.22.0 (`RB-021.5`): return recorded self-envelope
+    /// GCM tags (`seq -> tag`) from `_mnemo.sync` for integration tests.
+    #[doc(hidden)]
+    pub fn __sync_self_tags_for_testing(
+        &mut self,
+    ) -> Result<Option<std::collections::BTreeMap<u64, [u8; 16]>>> {
+        Ok(self.read_sync_state()?.map(|s| s.self_tags))
+    }
+
     /// **Not a stable API.** PERF-2 (v0.19.0): load the ANN index and write
     /// it again as a new base run, in the current layout (or the one
     /// `__set_index_layout_for_testing` asked for), without retraining it.

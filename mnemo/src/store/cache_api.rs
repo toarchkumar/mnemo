@@ -92,17 +92,20 @@ impl Mnemo {
         self.cache_dir.push(dir_entry);
         self.cache_idx.insert(namespace, key_hash, pos);
 
-        // Enforce budget — evict LRU tombstones until the namespace
-        // fits under both caps.
-        self.evict_to_budget(namespace)?;
-
-        self.dirty_cache = true;
-        self.cache_batch.record_dirty();
-
-        // Batched policy: auto-flush if a threshold tripped. Successful
-        // `flush()` calls `cache_batch.reset()` for us.
-        if self.cache_batch.should_auto_flush(&self.cache_flush_policy) {
-            self.flush()?;
+        // Enforce budget and batched auto-flush on user namespaces only —
+        // engine-owned `_mnemo.*` state (embedder identity, `_mnemo.sync`) is
+        // never evicted by LRU and is flushed explicitly by its caller.
+        if !embed::is_reserved_namespace(namespace) {
+            self.evict_to_budget(namespace)?;
+            self.dirty_cache = true;
+            self.cache_batch.record_dirty();
+            // Batched policy: auto-flush if a threshold tripped. Successful
+            // `flush()` calls `cache_batch.reset()` for us.
+            if self.cache_batch.should_auto_flush(&self.cache_flush_policy) {
+                self.flush()?;
+            }
+        } else {
+            self.dirty_cache = true;
         }
         Ok(())
     }
@@ -628,6 +631,43 @@ impl Mnemo {
             &embed::identity_to_json(identity),
             CachePutOpts {
                 content_type: "json".into(),
+                ttl_secs: None,
+                cost_hint_ms: None,
+            },
+        )
+    }
+
+    /// v0.22.0 (`RB-021.1`): read the reserved `_mnemo.sync` state, or `None`
+    /// when sync has not been initialized on this brain. Touches no counter and
+    /// writes nothing, so it is safe on a read-only handle.
+    pub(super) fn read_sync_state(&mut self) -> Result<Option<crate::sync::state::SyncState>> {
+        let key_hash = result_cache::hash_key(crate::sync::state::SYNC_STATE_KEY);
+        let Some(pos) = self
+            .cache_idx
+            .get(crate::sync::state::SYNC_NAMESPACE, &key_hash)
+        else {
+            return Ok(None);
+        };
+        let (start_page, page_count, len, gen) = {
+            let e = &self.cache_dir[pos];
+            (e.start_page, e.page_count, e.len, e.gen)
+        };
+        let buf = self.read_record_run(start_page, page_count, len, gen)?;
+        let entry: CacheEntry =
+            rmp_serde::from_slice(&buf).map_err(|e| MnemoError::Serialize(e.to_string()))?;
+        crate::sync::state::SyncState::from_msgpack(&entry.value).map(Some)
+    }
+
+    /// v0.22.0 (`RB-021.1`): write the reserved `_mnemo.sync` state (read-write
+    /// handles only; the caller flushes).
+    pub(super) fn write_sync_state(&mut self, state: &crate::sync::state::SyncState) -> Result<()> {
+        let bytes = state.to_msgpack()?;
+        self.cache_put_inner(
+            crate::sync::state::SYNC_NAMESPACE,
+            crate::sync::state::SYNC_STATE_KEY,
+            &bytes,
+            CachePutOpts {
+                content_type: "application/msgpack".into(),
                 ttl_secs: None,
                 cost_hint_ms: None,
             },

@@ -72,3 +72,10 @@ path = "fuzz_targets/fuzz_index_layout2.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "fuzz_sync_envelope"
+path = "fuzz_targets/fuzz_sync_envelope.rs"
+test = false
+doc = false
+bench = false

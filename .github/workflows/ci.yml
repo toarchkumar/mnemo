@@ -652,6 +652,7 @@ jobs:
           - fuzz_cache_directory
           - fuzz_mcp_frame
           - fuzz_index_layout2
+          - fuzz_sync_envelope
     steps:
       - uses: actions/checkout@v7
 

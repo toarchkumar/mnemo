@@ -435,7 +435,12 @@ impl Mnemo {
         let known = known.filter(|m| m.id == *id);
         let mut old_meta: Option<Memory> = None;
         if !entry.deleted
-            && (known.is_some() || self.layers.is_some() || maybe_finding || keyed || turn)
+            && (known.is_some()
+                || self.layers.is_some()
+                || maybe_finding
+                || keyed
+                || turn
+                || marker)
         {
             let old = match known {
                 Some(m) => m,
@@ -539,6 +544,14 @@ impl Mnemo {
                     md.insert(MNEMO_META_TOMBSTONE_THREAD.into(), Value::String(t.into()));
                     md.insert(MNEMO_META_TOMBSTONE_TURN.into(), Value::String(turn.into()));
                 }
+            }
+            // RB-021.3 (R-004.5): inherit visibility so deleting a private or
+            // public record keeps its tombstone in the same envelope scope.
+            if let Some(vis) = meta_str(o, crate::memory::MNEMO_META_VISIBILITY) {
+                md.insert(
+                    crate::memory::MNEMO_META_VISIBILITY.into(),
+                    Value::String(vis.into()),
+                );
             }
             // Its stamp goes past the deleted record's (`put` adds one).
             if let Some(h) = o.metadata.get(MNEMO_META_HLC) {
