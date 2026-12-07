@@ -861,22 +861,33 @@ impl Mnemo {
         let mut records_removed = 0usize;
         let mut conflicts_detected = 0usize;
 
-        // Check whether any local record in the touched slice has unexported
-        // local changes (e.g. caller ran `sync_import` BEFORE `sync_export`).
-        // Records arriving verbatim from `all_incoming` are always tracked in
+        // Check whether any local record (or unmaterialized markerless local
+        // delete, RB-022.3) in the touched slice has unexported local changes
+        // (e.g. caller ran `sync_import` BEFORE `sync_export`). Records
+        // arriving verbatim from `all_incoming` are always tracked in
         // `imported` (zero ping-pong), whereas newly synthesized merge products
-        // (merged winners, conflict copies, relinked keys) are tracked in
-        // `imported` only when every local slice record was already synced
-        // (so peers already hold both inputs); otherwise they stay unsynced so
-        // the next `sync_export` delivers this replica's local changes to peers.
-        let has_unsynced_local = local_slice.values().any(|old| {
-            if !super::sync_ops::is_syncable_memory(old) {
-                return false;
-            }
-            let id_str = old.id.to_string();
-            let v = sync_record_ver(old);
-            state.exported.get(&id_str) != Some(&v) && state.imported.get(&id_str) != Some(&v)
-        });
+        // (merged winners, conflict copies, relinked keys, synthesized
+        // `older_delete_id` tombstones) are tracked in `imported` only when
+        // every local slice record/delete was already synced (so peers already
+        // hold both inputs); otherwise they stay unsynced so the next
+        // `sync_export` delivers this replica's local changes to peers.
+        let tombstoned_in_slice: HashSet<u128> = local_slice
+            .values()
+            .filter(|m| is_tombstone(m))
+            .filter_map(|m| ulid_at(m, MNEMO_META_TOMBSTONE_OF))
+            .collect();
+        let has_unmaterialized_local_delete = local_deleted
+            .iter()
+            .any(|d| !tombstoned_in_slice.contains(&d.0));
+        let has_unsynced_local = has_unmaterialized_local_delete
+            || local_slice.values().any(|old| {
+                if !super::sync_ops::is_syncable_memory(old) {
+                    return false;
+                }
+                let id_str = old.id.to_string();
+                let v = sync_record_ver(old);
+                state.exported.get(&id_str) != Some(&v) && state.imported.get(&id_str) != Some(&v)
+            });
 
         for &id in local_slice.keys() {
             if !merged_records.contains_key(&id) {

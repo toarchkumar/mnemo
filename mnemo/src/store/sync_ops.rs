@@ -530,6 +530,10 @@ impl Mnemo {
         // RB-021.4 item 1: materialize older-build markerless deleted catalog
         // rows into deterministic tombstones so they persist and export.
         let markerless_tombstones_added = self.materialize_markerless_deletes()?;
+        // RB-022.2: capture the catalog generation watermark BEFORE any
+        // envelope flush so `export_cursor` advances only after every envelope
+        // in this export has been written cleanly.
+        let pre_export_gen = self.max_catalog_gen();
 
         // Decide whether this export is incremental or full.
         let full_export = match &opts.since {
@@ -566,9 +570,7 @@ impl Mnemo {
             .map(EnvelopeEmbedder::from);
         let sync_key = crypto::derive_sync_key(&state.group_id, &state.group_key, state.key_epoch);
 
-        let mut envelopes = Vec::new();
-        let mut records_exported = 0usize;
-
+        let mut planned_chunks: Vec<(&'static str, Vec<(Memory, u64)>)> = Vec::new();
         for vis in ["public", "team", "private"] {
             let Some(recs) = by_vis.remove(vis) else {
                 continue;
@@ -577,14 +579,20 @@ impl Mnemo {
                 continue;
             }
             let chunks = chunk_visibility_records(recs, dims, float_vectors, target_chunk)?;
-            if chunks.is_empty() {
-                continue;
+            for chunk in chunks {
+                planned_chunks.push((vis, chunk));
             }
+        }
 
+        let mut envelopes = Vec::new();
+        let mut records_exported = 0usize;
+
+        if !planned_chunks.is_empty() {
             // Ensure `<DIR>/<group_prefix>` exists (mode 700 on Unix).
             create_dir_700(&group_dir)?;
 
-            for chunk in chunks {
+            let last_idx = planned_chunks.len() - 1;
+            for (idx, (vis, chunk)) in planned_chunks.into_iter().enumerate() {
                 let seq = state.local_seq.checked_add(1).ok_or_else(|| {
                     MnemoError::Invalid("sync local_seq overflow (u64::MAX reached)".into())
                 })?;
@@ -618,15 +626,18 @@ impl Mnemo {
                 write_envelope_immutable(&dest, &sealed.bytes)?;
 
                 // Record durable state for this envelope immediately so a crash
-                // mid-multi-chunk export never loses local_seq / self_tags.
+                // mid-multi-chunk export never loses local_seq / self_tags / exported.
                 state.local_seq = seq;
                 state.self_tags.insert(seq, sealed.tag);
                 for (m, ver) in &chunk {
                     state.exported.insert(m.id.to_string(), *ver);
                 }
-                // Next flush bumps wal_seq by 1; record the cursor at least as
-                // high as every catalog row we just exported.
-                state.export_cursor = self.max_catalog_gen();
+                // RB-022.2: do NOT advance `export_cursor` during intermediate
+                // envelope flushes; advance it to `pre_export_gen` only after
+                // all envelopes in this export have been written cleanly.
+                if idx == last_idx {
+                    state.export_cursor = pre_export_gen;
+                }
                 self.write_sync_state(&state)?;
                 self.flush()?;
 
@@ -642,12 +653,10 @@ impl Mnemo {
                     compressed_bytes: sealed.compressed_bytes,
                 });
             }
-        }
-
-        // If nothing needed export, still persist origin binding or materialized
-        // markerless tombstones if either changed.
-        if envelopes.is_empty() && (bound_on_export || markerless_tombstones_added > 0) {
-            state.export_cursor = self.max_catalog_gen();
+        } else if bound_on_export || markerless_tombstones_added > 0 {
+            // If nothing needed export, still persist origin binding or
+            // materialized markerless tombstones if either changed.
+            state.export_cursor = pre_export_gen;
             self.write_sync_state(&state)?;
             self.flush()?;
         }
@@ -765,8 +774,11 @@ impl Mnemo {
             let id_str = Ulid(e.id).to_string();
             // Fast skip on incremental export when this row's generation has not
             // moved since `export_cursor` AND we already know its synced version.
+            // RB-022.2: never trust an `export_cursor` ahead of `header.wal_seq`
+            // (e.g. a file compacted by an older build before cursor reset).
             if !full_export
                 && state.export_cursor > 0
+                && state.export_cursor <= self.header.wal_seq
                 && e.gen <= state.export_cursor
                 && (state.exported.contains_key(&id_str) || state.imported.contains_key(&id_str))
             {

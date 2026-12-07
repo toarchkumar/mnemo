@@ -515,14 +515,19 @@ impl Mnemo {
         let mut cache_after = 0usize;
         let positions: Vec<usize> = (0..self.cache_dir.len()).collect();
         for pos in positions {
-            let (keep, reserved) = {
+            let (keep, reserved, is_sync) = {
                 let e = &self.cache_dir[pos];
                 (
                     !e.deleted && !e.is_expired(now),
                     embed::is_reserved_namespace(&e.namespace),
+                    e.namespace == crate::sync::state::SYNC_NAMESPACE,
                 )
             };
             if keep {
+                if is_sync {
+                    // Handled below so `export_cursor` is reset for `new`'s fresh `wal_seq`.
+                    continue;
+                }
                 // EMBED-ID-1: the engine's own entries (the embedder
                 // identity) are copied but not counted.
                 new.copy_cache_entry_from(self, pos)?;
@@ -531,6 +536,14 @@ impl Mnemo {
                     cache_after += 1;
                 }
             }
+        }
+        // RB-022.2: `new` starts with `wal_seq == 1`, so a pre-compaction
+        // `export_cursor` would sit ahead of `new`'s generations and skip
+        // future in-place updates; reset `export_cursor` while keeping
+        // `exported` / `imported` so unchanged records don't re-export.
+        if let Some(mut sync) = self.read_sync_state()? {
+            sync.export_cursor = 0;
+            new.write_sync_state(&sync)?;
         }
         Ok(CompactReport {
             before,
@@ -1243,7 +1256,11 @@ impl Mnemo {
                     e.vector.as_ref().is_some_and(|v| v.len() != dims),
                 )
             };
-            if !keep || (reserved && self.cache_dir[pos].namespace == embed::IDENTITY_NAMESPACE) {
+            if !keep
+                || (reserved
+                    && (self.cache_dir[pos].namespace == embed::IDENTITY_NAMESPACE
+                        || self.cache_dir[pos].namespace == crate::sync::state::SYNC_NAMESPACE))
+            {
                 continue;
             }
             if wrong_width {
@@ -1254,6 +1271,15 @@ impl Mnemo {
             if !reserved {
                 cache_entries += 1;
             }
+        }
+        // RB-022.2: `new` starts with `wal_seq == 1` and every record's vector
+        // was re-embedded (without changing `version_hash`), so reset
+        // `export_cursor` and clear `exported`/`imported` so new vectors export.
+        if let Some(mut sync) = self.read_sync_state()? {
+            sync.export_cursor = 0;
+            sync.exported.clear();
+            sync.imported.clear();
+            new.write_sync_state(&sync)?;
         }
         new.record_identity(&to)?;
         Ok(ReembedReport {
