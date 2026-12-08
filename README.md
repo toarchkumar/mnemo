@@ -39,9 +39,11 @@ when you need them.
 - **Facts that change keep their history.** Save a fact under a key, like
   `decision.release-order`, and the new version replaces the old one in
   recall; every version stays in its history.
-- **It sets itself up.** `mnemo onboard` wires Claude Code, Cursor and
-  Antigravity: the MCP tools, and, in Claude Code and Cursor, hooks that
-  brief a new session and save it at the end.
+- **It sets itself up.** `mnemo onboard` wires seven editors — Claude Code,
+  Cursor, Antigravity, OpenAI Codex, VS Code (Copilot), Windsurf / Devin
+  Desktop, and Gemini CLI — with MCP tools, lifecycle hooks where supported,
+  and a short guide. `mnemo import --from claude-memory|markdown` brings over
+  existing memory folders in one step.
   One brain per repository, shared by every worktree and every client.
 
 **2. Agents sharing work.**
@@ -141,7 +143,8 @@ If you build from crates.io on ARM yourself, see
 
 ## Quick start
 
-In a project, for Claude Code, Cursor or Antigravity. Run this in the git
+In a project, for Claude Code, Cursor, Antigravity, OpenAI Codex, VS Code
+(Copilot), Windsurf / Devin Desktop, or Gemini CLI. Run this in the git
 repository:
 
 ```sh
@@ -151,9 +154,11 @@ mnemo onboard
 It shows what it will write and asks once. It creates the project's brain
 under `.git` (so every worktree shares it and git never tracks it), keeps
 its key in the OS keychain, installs the built-in model, and wires each
-client it finds: the MCP server, the hooks (Claude Code and Cursor; Antigravity
-has none), and a short guide for the agent. Re-running it repairs what's missing, and `mnemo onboard --undo`
-removes what it wrote. `mnemo onboard --guide` prints the guide.
+client it finds: the MCP server, lifecycle hooks (Claude Code, Cursor,
+Antigravity, Codex, and Devin / Windsurf), and a short guide for the agent.
+Re-running it repairs what's missing, and `mnemo onboard --undo` removes what
+it wrote. `mnemo onboard --guide` prints the guide. Migrating from existing
+notes? Run `mnemo import --from claude-memory` (or `--from markdown <path>`).
 
 To watch agents in your terminal, run `mnemo watch` (or `mnemo watch --once`).
 To see everything in your browser, run `mnemo inspect` — it prints a link to a
@@ -189,7 +194,7 @@ with mnemo_engine.open("agent.mnemo") as db:   # the key comes from the keychain
         print(round(hit["score"], 3), hit["content"])
 
     # A fact that changes: the key replaces the old version, and history is kept
-    db.remember_text("the current release is v0.22.1", "semantic", key="current-release")
+    db.remember_text("the current release is v0.23.0", "semantic", key="current-release")
 ```
 
 To create a file from Python, pass a passphrase and the width:
@@ -210,6 +215,38 @@ the keychain.
 The full Rust API, every CLI command, the cache, the file format, durability
 and the security model are documented in [`mnemo/README.md`](mnemo/README.md).
 The Python API is in [`mnemo-python/README.md`](mnemo-python/README.md).
+
+## What's new in v0.23.0: seven editors in `mnemo onboard`, Antigravity hooks, and one-command memory import
+
+- **Antigravity full hook parity.** Added `TranscriptFormat::AntigravityJsonl`
+  and `Client::Antigravity` in `mnemo hook` (`SessionStart`, `PreInvocation`
+  gated on `invocationNum == 1` + turn delta, and `Stop` with fast incremental
+  tail saves), wired cleanly into plugin-root `.agents/plugins/mnemo/hooks.json`
+  with full `--undo` parity (never touching `~/.gemini/config/config.json`).
+- **Four more editors in `mnemo onboard`, `mcp install`, `hook`, and `--undo`:**
+  - **OpenAI Codex** (`--client codex`): comment-preserving TOML editor for
+    `.codex/config.toml` (`[mcp_servers.mnemo]`) and `.codex/hooks.json`
+    (never forging `[hooks.state]` SHA-256 trust hashes).
+  - **VS Code / GitHub Copilot** (`--client vscode`, alias `copilot`):
+    `.vscode/mcp.json` (`servers.mnemo` with `"type": "stdio"`, avoiding
+    `.mcp.json` collision with Claude Code) and reversible
+    `.github/instructions/mnemo.instructions.md`.
+  - **Windsurf / Devin Desktop** (`--client devin`, alias `windsurf`):
+    `.devin/mcp_config.local.json`, `.devin/rules/mnemo.md`, and top-level
+    `.devin/hooks.v1.json` (`Client::Devin` with `stop_hook_active`).
+  - **Gemini CLI** (`--client gemini-cli`): MCP-only `.gemini/settings.json`
+    with strict non-Antigravity detection and full `--undo` parity.
+- **One-command migration (`mnemo import --from claude-memory|markdown`).**
+  Auto-discovers `~/.claude/projects/<encoded>/memory` (including dot-to-dash
+  paths) or walks markdown files and folders, parses nested `metadata.type`
+  and top-level `type` frontmatter, deduplicates `MEMORY.md` link indexes,
+  redacts secrets, uses deterministic keys for idempotent re-runs, and
+  supports strictly read-only `--dry-run` and `--format json`.
+- **Live `mnemo watch` polish:** clamped live inline redraw to terminal height
+  so 24-row terminals never scroll or repeat the top padlock line, and
+  preferred active release milestones (`v0xxx`) over review slugs.
+- There's no file format or encryption change. The Swift and Android
+  libraries stay at 0.20.0.
 
 ## What's new in v0.22.1: live terminal watch, refreshed browser inspector, and faster agent handoffs
 
