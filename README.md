@@ -186,7 +186,7 @@ with mnemo_engine.open("agent.mnemo") as db:   # the key comes from the keychain
         print(round(hit["score"], 3), hit["content"])
 
     # A fact that changes: the key replaces the old version, and history is kept
-    db.remember_text("the current release is v0.22.0", "semantic", key="current-release")
+    db.remember_text("the current release is v0.22.1", "semantic", key="current-release")
 ```
 
 To create a file from Python, pass a passphrase and the width:
@@ -207,6 +207,31 @@ the keychain.
 The full Rust API, every CLI command, the cache, the file format, durability
 and the security model are documented in [`mnemo/README.md`](mnemo/README.md).
 The Python API is in [`mnemo-python/README.md`](mnemo-python/README.md).
+
+## What's new in v0.22.1: live terminal watch, refreshed browser inspector, and faster agent handoffs
+
+- **Live terminal monitor (`mnemo watch`) and unified terminal styling.**
+  Watch your brain, milestone progress (`###` percentage bars), agents, live
+  waiters, tasks, inbox and findings in a borderless, phone-friendly layout
+  (`--once`, `--interval`, `--format text|json`, `--no-clear`, `--width`),
+  using a shared 3-tier `emnemo` brand palette (`NO_COLOR`, `TERM=dumb`, and
+  pipe safe — omitted on JSON, hooks and `mnemo boot`). `mnemo onboard` and
+  interactive TTY headers share the same palette and compact mark.
+- **Refreshed `mnemo inspect` page with live auto-refresh.** The existing
+  read-only browser inspector now uses the `emnemo` light and dark brand
+  palette, opens on an **Overview** tab (six summary tiles, Live Agents &
+  Waiters panel, Needs attention, Where the space goes, and Recent changes),
+  adds a **Messages** tab, and offers optional auto-refresh (`3s`/`5s`/`10s`)
+  that skips re-opening the file when unchanged while refreshing live waiter
+  state.
+- **Faster, visible multi-agent handoffs.** Tuned wake guardrails to
+  30/hour with a 15 s cooldown (5 s held poll; pair-burst and hop-cap loop
+  guards stay intact), tasks moving to `ready` or `blocked` now wake their
+  creator once per transition, and `mnemo claim who` plus the new read-only
+  `CoordinationSnapshot` API surface live `mnemo wait` PIDs and cooldown
+  state.
+- There's no file format or encryption change. The Swift and Android
+  libraries stay at 0.20.0.
 
 ## What's new in v0.22.0: encrypted change-set sync through any shared folder
 
