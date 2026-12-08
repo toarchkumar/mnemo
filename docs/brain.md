@@ -1,6 +1,6 @@
 # mnemo export
 
-The brain's backup, written by mnemo 0.22.1 with `--git` to be committed beside the project, from a `.mnemo` file (format v9, 384 dimensions). It's plaintext: read the diff before committing.
+The brain's backup, written by mnemo 0.23.0 with `--git` to be committed beside the project, from a `.mnemo` file (format v9, 384 dimensions). It's plaintext: read the diff before committing.
 
 Keyed memories by key, then tasks, findings and the project essence, then the rest by id. Left out: vectors, thread turns, thread essence, messages, claims, presence, private records, access stats, and security findings until they're verified against a release.
 
@@ -1707,6 +1707,20 @@ User decision 2026-12-06 (v0.22.1 plan + UI & brand preferences): slot v0.22.1 r
 User decision 2026-12-06 (v0.22.1 plan + mobile-tested terminal UI): slot v0.22.1 right after v0.22.0 ships, grouping REV-024.4 (wake/handoff fixes), REV-024.5 (shared read-only CoordinationSnapshot), and spec.v0212-inspect (on-brand refresh). WEB UI: enhance EXISTING mnemo inspect database web page with auto-refreshing live Agents/waiters/tasks/inbox/DB status (no separate new page). TERMINAL UI (mnemo watch + interactive TTY headers): NO outer boxes; compact 7-col sealed-file M ASCII mark beside stacked emnemo / brain / counts (~24 cols total, never wraps even on phone screens ~36-38 cols); width-aware clean indentation (never letting wrapped lines bleed back to column 0); ASCII ### percentage progress bars ([########--------] 50%); plain clear wording; semantic amber/teal ANSI respecting NO_COLOR/TERM=dumb; omitted on --format json, pipes, hooks, and mnemo boot; plus --once and --format json. Start waits for user go after v0.22.0 closes.
 ```
 
+## 01M9A0M8A4HJ6A30GYFRSCHXM0
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `decision.v0230-go`
+- scope: private
+- created: 2026-12-08T05:04:39Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796706279748,"_mnemo.hlc":1796706279748,"_mnemo.key":"decision.v0230-go","_mnemo.ver":868432197673415095}`
+
+```text
+User gave 'go' 2026-12-07 to start v0.23.0 — More editors in mnemo onboard (Codex, VS Code, Windsurf/Devin Desktop, full Antigravity hook parity, plus REV-018.3 markdown/Claude-memory import; decision.roadmap-order). Starts with v0230-0 (cut release-0.23.0 from main 2f3c37a) and REV-026 (REVIEWER-A pre-phase doc/schema verification per AGENTS.md Reviewer rule 4). No file format bump, no encryption change, .github/release-mobile stays false.
+```
+
 ## 01M7RXSC9R1RYP7Q6TZ9E2SFZR
 
 - type: episodic
@@ -2365,6 +2379,20 @@ Dogfooding sandbox: test/ holds project.mnemo (local encrypted brain). Tracked i
 Dogfooding layout (since the v0.16 switch, 2026-11-15): the brain is .git/mnemo/project.mnemo, untracked and shared by every worktree, with its key in the user's keychain. Tracked in git: test/scripts/seed.json, project_memory.py, test/README.md. Gitignored: test/.venv, test/.cache/, test/project-memory.jsonl; test/.env and test/project.mnemo are the retired old layout. Embeddings: the built-in snowflake-arctic-embed-xs, 384 dim (all-MiniLM-L6-v2 before v0.15).
 ```
 
+## 01M9B5HSDXVMGCVGBBBRJX2J6C
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `fact.export-git-redact-home-paths`
+- scope: private
+- created: 2026-12-08T15:49:56Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796744996285,"_mnemo.hlc":1796744996285,"_mnemo.key":"fact.export-git-redact-home-paths","_mnemo.ver":1738247069714793162}`
+
+```text
+Backlog note (2026-12-08, v0230-7): immutable finding records (RB-014) cannot have --visibility changed via mnemo update; when a finding cites a local home path (like REV-026.4), mnemo export --git should consider auto-redacting /Users/<user> or home-dir paths (or supporting --redact-home) in a future release.
+```
+
 ## 01M7TP4V040D8B8Y1CN2JP1KWV
 
 - type: semantic
@@ -2839,6 +2867,20 @@ fact.post-commit-retry-bug (found 2026-11-18 in v0200-1; pre-existing, not fixed
 
 ```text
 fact.post-commit-retry-bug (found 2026-11-18 in v0200-1; FIXED by v0200-1r, branch v0200-1r-retry-after-commit, into release-0.20.0): on an exclusive handle, a flush that failed at the WAL commit write or the checkpoint's first page write, retried on the same handle, returned Ok but left a file whose reopen failed PageAuthFailed(20) (200 memories + 1; write k=2 and k=3 of the flush). Present in v0.19.1. Cause: prepare_for_flush builds CatalogDelta { prev: ptr_tuple(self.header.catalog_delta) } and IndexDeltaRef { prev: ptr_tuple(self.header.index_delta) } from the header, which after a failure at or past the commit point still holds the failed attempt's run pointers (page 20, never written), so the retry's delta linked to a page that doesn't exist. Restoring the old header there is unsafe: the commit may be durable, and the retry would reuse its pages and generation. Fix: see fact.flush-commit-failed.
+```
+
+## 01M9A89XKHDVMGF7PDH48M7HVZ
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `fact.proptest-merge-seed-2026-12-07`
+- scope: private
+- created: 2026-12-08T07:18:49Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796714329713,"_mnemo.hlc":1796714329713,"_mnemo.key":"fact.proptest-merge-seed-2026-12-07","_mnemo.ver":1155349486662992298}`
+
+```text
+Pre-existing random proptest_merge::prop_writes_on_an_output failure observed on PR #225 attempt 1 (windows-latest): seed cc 455945fb434133da503270fd13cc213ea480099d3d44ef43651079f1d1974769 — merge(x,x)=x differed on _mnemo.ver (5149361726977643903 vs 7268362147467706550) for a conflicted superseded record after ForgetKeyed. Flagged for RB-023 investigation at v0.23.0 READY.
 ```
 
 ## 01M33R12ZRKN2J8CXGSNEG4251
@@ -6924,6 +6966,397 @@ report.v0221-6h (worker-a, 2026-12-07): DONE. Recall at start: found (prior hand
 report.v0221-6s (worker-a, 2026-12-07): DONE. Recall at start: found (spec.v0221, report.v0221-2, report.v0221-6f). Built privacy-safe throwaway demo brains in /tmp (cleaned up immediately; zero personal usernames, hostnames, or home paths) using live ~/.local/bin/mnemo 0.22.1 RC and captured both screenshots via Headless Chrome, visually verified pixel-for-pixel: (1) docs/img/watch.png (1400x960, 124,760 bytes) — crisp 2x retina dark terminal (--term-bg #101518, --term-bar #161D21, title ~/project, prompt '$ mnemo watch --once') rendering live COLORTERM=truecolor PTY output of 'mnemo watch --once --width 88' (symmetric 4-row amber/teal/mint padlock M mark, italic emnemo watch, Milestone v14 [############----] 75% 6/8 done, aligned live Agents column with planner-a & reviewer-b live waiters + worker-a working, Tasks, Inbox & Findings); (2) docs/img/inspect-overview.png (1220x1220, 166,192 bytes) — light-theme default capture via CDP prefers-color-scheme=light from live 'mnemo inspect' against a 384-dim demo brain via one-time session URL (emnemo inspect logo+wordmark, Brain picker 'project brain · .git/mnemo/project.mnemo', read-only pill, Refresh/theme/Reload controls, 6 summary tiles, Live Agents & Waiters panel with 75% bar, Needs attention, Where the space goes 3-segment bar + placeholder-turn note, Recent changes; zero URL bar or personal paths); (3) added both PNGs to PUBLISHED in .github/scripts/assemble-site.sh and verified 'sh .github/scripts/assemble-site.sh /tmp/site-check' passed (and cleaned up /tmp/site-check). PR #222 (https://github.com/toarchkumar/mnemo/pull/222) passed 27/27 checks (pages/assemble the site + all 26 CI checks) and squash-merged into release-0.22.1 at 3f7a41d; branch deleted; switched back to release-0.22.1 cleanly. Deviations: none (zero Planner-owned file edits).
 ```
 
+## 01M99ZKMPHGAMM55GQHMNREGD1
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `report.v0221-7`
+- scope: private
+- created: 2026-12-08T04:46:51Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796705211089,"_mnemo.hlc":1796705493124,"_mnemo.hlc_prev":[[1796705211089,4449317119811535325]],"_mnemo.invalid_at":1796705493,"_mnemo.key":"report.v0221-7","_mnemo.superseded_by":"01M99ZW83PT4JXG74H3AT1VX3C","_mnemo.ver":3693958983720681786}`
+
+```text
+report.v0221-7 (worker-a, 2026-12-07): WAITING for user release deployment approval on release.yml run 47985686656.
+
+Recall at start: found (report.v0220-8, report.v0212-9, spec.v0221, decision.v0221-go, RELEASING.md).
+
+Completed before approval gate:
+- Exported docs/brain.md with installed mnemo 0.22.1 RC (~/.local/bin/mnemo export --git -o docs/brain.md): build line 'written by mnemo 0.22.1', 900 memories exported, 10 private records left out, zero /Users/<user> home paths, zero personal details, zero unverified SECURITY findings, zero group_key secrets; cargo test --locked --test brain_backup passed (2/2).
+- Committed docs/brain.md alone by explicit path on release-0.22.1 at 2f3c37ae5c458bb9385f01363aac6ecffe6d7015 (2f3c37a) and pushed release-0.22.1.
+- Verified origin/main (51fab51) is an ancestor of 2f3c37a. Created annotated tag v0.22.1 ('MNemo 0.22.1') on 2f3c37ae5c458bb9385f01363aac6ecffe6d7015, pushed tag v0.22.1, and fast-forwarded origin/main to 2f3c37a.
+- pages.yml run 47985689325 (https://github.com/toarchkumar/mnemo/actions/runs/47985689325) completed SUCCESS.
+- release.yml run 47985686656 (https://github.com/toarchkumar/mnemo/actions/runs/47985686656, check_suite_id 129727340082, mobile=false): all build and verification jobs are GREEN (version check, 5 CLI binaries, 5 wheels, sdist, sdist check, SHA256SUMS, MCP bundle and server.json, MCP bundle check, and all 5 built-in embedder artifact checks; mobile Android & Swift skipped).
+- Currently paused at 'approve the release (v0.22.1, mobile false)' on the 'release' environment awaiting user approval. Waiting for READ: v0221-7 after approval.
+```
+
+## 01M99ZW83PT4JXG74H3AT1VX3C
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `report.v0221-7`
+- scope: private
+- created: 2026-12-08T04:51:33Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796705493111,"_mnemo.hlc":1796706081813,"_mnemo.hlc_prev":[[1796705493111,3989146373871015045]],"_mnemo.invalid_at":1796706081,"_mnemo.key":"report.v0221-7","_mnemo.superseded_by":"01M9A0E708P8EYKN1XSAMP8GFE","_mnemo.supersedes":"01M99ZKMPHGAMM55GQHMNREGD1","_mnemo.ver":3578128202443048382}`
+
+```text
+report.v0221-7 (worker-a, 2026-12-07): WAITING for macOS Keychain Always Allow approval on the newly installed released v0.22.1 binary (~/.local/bin/mnemo).
+
+Recall at start: found (report.v0220-8, report.v0212-9, spec.v0221, decision.v0221-go, RELEASING.md).
+
+Published & verified:
+- docs/brain.md commit (exported by installed mnemo 0.22.1 RC, 900 memories, 10 private left out, zero /Users/<user> leaks, zero unverified SECURITY findings, brain_backup 2/2 PASS): 2f3c37ae5c458bb9385f01363aac6ecffe6d7015 (2f3c37a).
+- Annotated tag v0.22.1 ('MNemo 0.22.1'): 2f3c37ae5c458bb9385f01363aac6ecffe6d7015.
+- Local & origin main fast-forwarded to 2f3c37a; working tree clean on main; release-0.22.1 deleted locally and remotely (under tree:checkout claim, released).
+- release.yml: run 47985686656 (https://github.com/toarchkumar/mnemo/actions/runs/47985686656, attempt 1, check_suite_id 129727340082, mobile=false) completed SUCCESS.
+- pages.yml: run 47985689325 (https://github.com/toarchkumar/mnemo/actions/runs/47985689325) completed SUCCESS.
+- crates.io: mnemo-engine 0.22.1 live (max_version=0.22.1, newest=0.22.1, not yanked).
+- PyPI: mnemo-engine 0.22.1 live with 6 files (5 cp38-abi3 wheels + mnemo_engine-0.22.1.tar.gz sdist).
+- GitHub Release: https://github.com/toarchkumar/mnemo/releases/tag/v0.22.1 (isDraft=false, isPrerelease=false, 14 assets: 5 CLI binaries, 5 wheels, sdist, mnemo-v0.22.1.mcpb, server.json, SHA256SUMS).
+- Site & install.sh: https://emnemo.com live with v0.22.1, docs/img/watch.png (HTTP 200 image/png), docs/img/inspect-overview.png (HTTP 200 image/png); https://emnemo.com/install.sh verified byte-equal to git show v0.22.1:install.sh.
+- SHA256SUMS & SLSA attestations: mnemo-v0.22.1-aarch64-apple-darwin (sha256 13322db8ca4fc9b71906d1457b4b0b46d5354a9dd3cdbb6f276493c025e9ec2d, 12585920 bytes) verified OK against SHA256SUMS; mnemo-v0.22.1.mcpb (sha256 581b021467c6fa77bea9174d81ff2e1cbcae294c674c362ac543aef20ae8ef31, matches server.json fileSha256) and server.json (sha256 9b61eea72880b50de4474c7e2573d83e3348a3960a1d6895f45837f2cb690734) verified; all 3 passed gh attestation verify (SLSA provenance v1, .github/workflows/release.yml@refs/tags/v0.22.1).
+
+Installed released binary (awaiting Keychain Always Allow):
+- Installed atomically to ~/.local/bin/mnemo: mnemo 0.22.1, SHA-256 13322db8ca4fc9b71906d1457b4b0b46d5354a9dd3cdbb6f276493c025e9ec2d, 12585920 bytes.
+- ~/.local/bin/mnemo verify timed out waiting on macOS Keychain access prompt; backup retained at /tmp/mnemo-0.22.1-rc-backup (and /tmp/mnemo-0.22.0-backup) until silent unlock is confirmed. Waiting for user Keychain Always Allow + READ: v0221-7 (or direct confirmation), after which worker-a will verify silent unlock, remove /tmp/mnemo* backups, and post DONE: v0221-7.
+- MCP registry publish stays the user's step.
+```
+
+## 01M9A0E708P8EYKN1XSAMP8GFE
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `report.v0221-7`
+- scope: private
+- created: 2026-12-08T05:01:21Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796706081800,"_mnemo.hlc":1796706081800,"_mnemo.key":"report.v0221-7","_mnemo.supersedes":"01M99ZW83PT4JXG74H3AT1VX3C","_mnemo.ver":1829521042523529269}`
+
+```text
+DONE: v0.22.1 released, fully verified across GitHub Release/SLSA attestations/crates.io/PyPI/emnemo.com, released binary installed and unlocked silently, and release branch & temp backups cleaned up.
+
+Recall at start: found (report.v0220-8, report.v0212-9, spec.v0221, decision.v0221-go, RELEASING.md).
+
+Commits, tag & branch state:
+- docs/brain.md commit (exported by installed mnemo 0.22.1 RC, 900 memories, 10 private left out, zero /Users/<user> leaks, zero unverified SECURITY findings, brain_backup 2/2 PASS): 2f3c37ae5c458bb9385f01363aac6ecffe6d7015 (2f3c37a).
+- Annotated tag v0.22.1 ('MNemo 0.22.1'): 2f3c37ae5c458bb9385f01363aac6ecffe6d7015.
+- Local & origin main fast-forwarded to 2f3c37a; working tree clean on main; release-0.22.1 deleted locally and remotely (under tree:checkout claim, released).
+
+Workflows & registries:
+- release.yml: run 47985686656 (https://github.com/toarchkumar/mnemo/actions/runs/47985686656, attempt 1, check_suite_id 129727340082, mobile=false, approved by user) completed SUCCESS.
+- pages.yml: run 47985689325 (https://github.com/toarchkumar/mnemo/actions/runs/47985689325) completed SUCCESS.
+- crates.io: mnemo-engine 0.22.1 live (max_version=0.22.1, newest=0.22.1, not yanked).
+- PyPI: mnemo-engine 0.22.1 live with 6 files (5 cp38-abi3 wheels + mnemo_engine-0.22.1.tar.gz sdist).
+- GitHub Release: https://github.com/toarchkumar/mnemo/releases/tag/v0.22.1 (isDraft=false, isPrerelease=false, 14 assets: 5 CLI binaries, 5 wheels, sdist, mnemo-v0.22.1.mcpb, server.json, SHA256SUMS).
+- Site & install.sh: https://emnemo.com live with v0.22.1, docs/img/watch.png (HTTP 200 image/png), docs/img/inspect-overview.png (HTTP 200 image/png); https://emnemo.com/install.sh verified byte-equal to git show v0.22.1:install.sh.
+- SHA256SUMS & SLSA attestations: mnemo-v0.22.1-aarch64-apple-darwin (sha256 13322db8ca4fc9b71906d1457b4b0b46d5354a9dd3cdbb6f276493c025e9ec2d, 12585920 bytes) verified OK against SHA256SUMS; mnemo-v0.22.1.mcpb (sha256 581b021467c6fa77bea9174d81ff2e1cbcae294c674c362ac543aef20ae8ef31, matches server.json fileSha256) and server.json (sha256 9b61eea72880b50de4474c7e2573d83e3348a3960a1d6895f45837f2cb690734) verified; all 3 passed gh attestation verify (SLSA provenance v1, .github/workflows/release.yml@refs/tags/v0.22.1).
+
+Installed released binary & cleanup:
+- Installed atomically to ~/.local/bin/mnemo: mnemo 0.22.1, SHA-256 13322db8ca4fc9b71906d1457b4b0b46d5354a9dd3cdbb6f276493c025e9ec2d, 12585920 bytes.
+- Keychain silent unlock confirmed: ~/.local/bin/mnemo verify succeeded silently on the live project brain (verified 43078 records — all pages decrypt and decode).
+- Removed /tmp/mnemo-0.22.0-backup, /tmp/mnemo-0.22.1-rc-backup, and /tmp/mnemo-v0221-release-install cleanly.
+- MCP registry publish remains the user's step.
+```
+
+## 01M9A0NNP5T3QNX22G8JYA43TE
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `report.v0230-0`
+- scope: private
+- created: 2026-12-08T05:05:26Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796706326213,"_mnemo.hlc":1796706326213,"_mnemo.key":"report.v0230-0","_mnemo.ver":4141431786958166198}`
+
+```text
+report.v0230-0 (worker-a, 2026-12-07): DONE. Recall at start: found (spec.v0230 draft 1, decision.v0230-go). Verified main clean at 2f3c37ae5c458bb9385f01363aac6ecffe6d7015 (2f3c37a, tag v0.22.1), took tree:checkout claim, created and pushed release-0.23.0 at 2f3c37ae5c458bb9385f01363aac6ecffe6d7015 tracking origin/release-0.23.0, and released tree:checkout claim. Working tree clean on release-0.23.0. Deviations: none.
+```
+
+## 01M9A590CA802GN7XN1H6XE1AR
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `report.v0230-1`
+- scope: private
+- created: 2026-12-08T06:25:54Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796711154058,"_mnemo.hlc":1796711154058,"_mnemo.key":"report.v0230-1","_mnemo.ver":4193290103145351898}`
+
+```text
+report.v0230-1 (worker-a, 2026-12-07): DONE. Recall at start: found (spec.v0230 rev 2, REV-026.1, REV-022.4, agy-customizations/docs/hooks.md). PR #224 (https://github.com/toarchkumar/mnemo/pull/224) squash-merged into release-0.23.0 at 5718a00cb55531dd0b0753ce0757067de1a9d8e3 (5718a00); branch v0230-1-antigravity-hooks deleted locally and remotely; back on clean release-0.23.0 (tree:checkout claimed and released).
+
+Files changed (9):
+- mnemo/src/transcript.rs & mnemo/src/bin/mnemo.rs: added TranscriptFormat::AntigravityJsonl (exported via lib.rs; accepted as antigravity-jsonl / antigravity_jsonl in CLI thread ingest) parsing live Antigravity transcript.jsonl steps with deterministic step-<step_index> turn IDs, stripping <USER_REQUEST>...</USER_REQUEST> on USER_INPUT (source USER_EXPLICIT), capturing content + flattening tool_calls to [tool_use name=...] while ignoring thinking on PLANNER_RESPONSE (source MODEL), omitting GENERIC tool outputs under ToolResults::Omit (keeping under Full), and skipping CHECKPOINT/SYSTEM_MESSAGE/ERROR_MESSAGE noise; added unit tests with realistic anonymized fixtures.
+- mnemo/src/bin/mnemo/hook.rs: added Client::Antigravity (and pre-invocation alias on Event::UserPrompt) supporting SessionStart, PreInvocation, and Stop with Antigravity camelCase stdin JSON (conversationId, cwd, workspacePaths, transcriptPath, invocationNum, continuationActive, terminationReason, fullyIdle); brain resolution strictly -C <repo> > stdin cwd > workspacePaths[0]; SessionStart and PreInvocation return nested {"injectSteps": [{"systemMessage": {"systemMessage": "..."}}]} (or {} when suppressed); PreInvocation gated strictly on invocationNum == 1 plus 60s hook.turn.* delta stamp; Stop performs fast incremental tail saves (SAVE_BATCH, step_index > last_saved via hook.save.* sidecar reading ONLY stdin transcriptPath, pruned at 30d) and returns {"decision": "continue", "reason": "..."} ONLY when terminationReason == "NO_TOOL_CALL" && !continuationActive (never overrides USER_CANCELED, ERROR, MAX_INVOCATIONS, MAX_TOKEN_BUDGET_EXCEEDED).
+- mnemo/src/bin/mnemo/onboard.rs, integrations/antigravity/hooks.json, integrations/antigravity/README.md: wired plugin-root .agents/plugins/mnemo/hooks.json with flat top-level named-hook schema {"mnemo": {"SessionStart": [...], "PreInvocation": [...], "Stop": [...]}} (flat command handler arrays, no matcher/hooks wrapper, -C <repo> in local scope, pathless in project scope, excluded in .git/info/exclude in local scope, full --undo parity preserving any unrelated user named hooks, zero touches to ~/.gemini/config/config.json); added bundled plugin-root integrations/antigravity/hooks.json and updated README.md.
+- mnemo/tests/hook_cli.rs, mnemo/tests/onboard_cli.rs, mnemo/tests/plugins.rs: added end-to-end integration tests for SessionStart nested output + -C/cwd/workspacePaths resolution, PreInvocation invocationNum==1 vs ==2/missing suppression + 60s stamp gate, Stop NO_TOOL_CALL continue vs USER_CANCELED/ERROR/MAX_INVOCATIONS/MAX_TOKEN_BUDGET_EXCEEDED/continuationActive=true allow-stop + incremental step_index tail save + redaction + sibling isolation, Antigravity onboard/undo/shared-hooks preservation/config.json untouched/TTY output, and bundled plugin hooks.json validation.
+
+Verification:
+- cargo fmt --check: PASS
+- cargo clippy --locked --all-targets -- -D warnings (default and --features dev-hooks): PASS (0 warnings)
+- MNEMO_DEV_NO_KEYCHAIN=1 TERM=xterm-256color cargo test --locked --features dev-hooks: 911 passed, 0 failed, 2 ignored (transcript 6/6, mnemo bin 29/29, hook_cli 34/34, onboard_cli 22/22, plugins 6/6, guide 5/5).
+- PR #224 CI: 26/26 GREEN (including rust macos-latest/ubuntu-latest/windows-latest, all 4 Kani shards, 7 fuzz-smoke, 5 compat, MSRV Linux/Windows, Python bindings, builtin embedder, cargo-deny, install scripts, old compactor). Note: 1 initial Windows CI failure in onboard_cli path assertion (Windows quote() forward slashes vs canonicalize() \\?\ prefix) fixed in 33e300a and verified 26/26 green.
+Deviations: none (zero file-format/encryption/Planner-owned file edits).
+```
+
+## 01M9A88293CVG4CS52CESTW9TV
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `report.v0230-2`
+- scope: private
+- created: 2026-12-08T07:17:48Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796714268963,"_mnemo.hlc":1796714268963,"_mnemo.key":"report.v0230-2","_mnemo.ver":1793134908720530315}`
+
+```text
+report.v0230-2 (worker-a, 2026-12-07): DONE. Recall at start: found (spec.v0230 rev 2, REV-026.2, REV-026.3, REV-026.5, REV-015.1, REV-015.3, REV-015.4). PR #225 (https://github.com/toarchkumar/mnemo/pull/225) squash-merged into release-0.23.0 at bedf56ddd93f6985773c19c285002a94c4fff40b (bedf56d); branch v0230-2-more-editors deleted locally and remotely; back on clean release-0.23.0 (tree:checkout claimed and released).
+
+Files changed (8, zero new crates, zero format/encryption/Planner-owned edits):
+- mnemo/src/guide.rs: added vscode_instructions() (YAML frontmatter applyTo: '**' + card) and devin_rule() (trigger: always_on + card).
+- mnemo/src/bin/mnemo/hook.rs & mnemo/src/bin/mnemo.rs: added Client::Codex and Client::Devin (alias windsurf) + post-compaction alias on Event::SessionEnd, reusing Claude-compatible hook contract (SessionStart/UserPromptSubmit additionalContext, PreCompact instructions for Codex, Stop decision:'block' with stop_hook_active guard).
+- mnemo/src/bin/mnemo/mcp_install.rs: added zero-dependency section-scoped comment-preserving TOML block editor (toml_mcp: read_server/merge_server/remove_server/count_other_servers with multiline-string awareness and Windows backslash escaping, NEVER touching [hooks.state]); generalized JSON merging to merged_under/shown_change_with (supporting VS Code 'servers' root key); added Client::Codex (.codex/config.toml & ~/.codex/config.toml or $CODEX_HOME/config.toml), Client::Vscode (alias copilot: .vscode/mcp.json 'servers' + type:'stdio', ~/.copilot/mcp-config.json 'mcpServers'), Client::Devin (alias windsurf: .devin/mcp_config.local.json / .devin/mcp_config.json / ~/.config/devin/mcp_config.json or %APPDATA%\devin\mcp_config.json, legacy ~/.codeium/windsurf/mcp_config.json fallback only when .devin/ & primary user dir absent and legacy dir exists), and Client::GeminiCli (.gemini/settings.json / ~/.gemini/settings.json).
+- mnemo/src/bin/mnemo/onboard.rs: wired Target::Codex, Target::Vscode (alias copilot), Target::Devin (alias windsurf), Target::GeminiCli with full --print, idempotent re-run, .git/info/exclude (local scope), and --undo parity: Codex (.codex/config.toml + top-level grouped .codex/hooks.json + clear '/hooks' next step in both TTY & plain summaries, zero [hooks.state] forgery, AGENTS.md untouched), VS Code (.vscode/mcp.json 'servers' + .github/instructions/mnemo.instructions.md, zero .mcp.json collision, zero .github/copilot-instructions.md edit, preview .github/hooks/ deferred), Devin (.devin/mcp_config.local.json or .devin/mcp_config.json + .devin/rules/mnemo.md + top-level .devin/hooks.v1.json with SessionStart/UserPromptSubmit/PostCompaction/SessionEnd/Stop), Gemini CLI (MCP-only .gemini/settings.json, GEMINI.md untouched, strict non-Antigravity detection via gemini on PATH or .gemini/settings.json or ~/.gemini/settings.json — NEVER ~/.gemini/ alone).
+- mnemo/tests/onboard_cli.rs, mnemo/tests/mcp_install_cli.rs, mnemo/tests/hook_cli.rs: added comprehensive unit & integration tests (TOML section editor insert/idempotent/preserve comments & [hooks.state]/Windows paths/undo; all 4 editors onboard + idempotent + undo + .mcp.json non-collision + zero [hooks.state] forgery + top-level .devin/hooks.v1.json + strict non-Antigravity Gemini CLI detection; mcp install for all 4 clients incl. legacy Windsurf fallback; Client::Codex & Client::Devin hooks with stop_hook_active).
+
+Verification:
+- cargo fmt --check: PASS
+- cargo clippy --locked --all-targets -- -D warnings (default & --features dev-hooks): PASS (0 warnings)
+- MNEMO_DEV_NO_KEYCHAIN=1 TERM=xterm-256color cargo test --locked --features dev-hooks: 918 passed, 0 failed, 2 ignored (mnemo bin 30/30, onboard_cli 26/26, mcp_install_cli 15/15, hook_cli 35/35, plugins 6/6, guide 5/5).
+- PR #225 CI: 26/26 GREEN across macOS, Linux, and Windows.
+Unrelated CI observation for planner-a / REVIEWER-B: attempt 1 of rust (windows-latest) hit a pre-existing random proptest_merge::prop_writes_on_an_output seed (cc 455945fb434133da503270fd13cc213ea480099d3d44ef43651079f1d1974769) where merge(x,x)=x differed on _mnemo.ver (5149361726977643903 vs 7268362147467706550) for a conflicted superseded record after ForgetKeyed; rerun of the failed job passed 26/26 green. Worth triaging separately from v0230-2.
+Deviations: none.
+```
+
+## 01M9AB19RTE8JDWY2Q9D6X9YV3
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0230-3`
+- scope: private
+- created: 2026-12-08T08:06:32Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796717192986,"_mnemo.hlc":1796717192986,"_mnemo.key":"report.v0230-3","_mnemo.ver":75162976201806733}`
+
+```text
+DONE v0230-3: PR #226 (https://github.com/toarchkumar/mnemo/pull/226) squash-merged into release-0.23.0 at 9a98986 (branch v0230-3-import-watch-guide deleted locally and remotely; working tree clean on release-0.23.0).
+
+Recall: found (spec.v0230 rev 2, REV-026.4, REV-018.3, report.v0230-2).
+
+Changes shipped (10 files, zero file-format/encryption changes, zero Planner-owned file edits):
+1. mnemo import --from claude-memory|markdown (mnemo/src/bin/mnemo/import_cmd.rs, mnemo/src/bin/mnemo.rs):
+   - Preserves default --from jsonl (mnemo import <PATH> <FILE>) 100% backward-compatibly.
+   - Adds --from claude-memory with ~/.claude/projects/<encoded>/memory auto-discovery (encoding all non-alphanumeric separators including / and . to -) or explicit path override, top-level type + nested metadata.type frontmatter parsing (feedback->procedural, project->episodic, user|reference->semantic) + name/description, metadata.{imported_from,source_file,claude_type}, and MEMORY.md pure bullet-link index dedupe when sibling *.md topic files exist.
+   - Adds --from markdown for single .md files (H2 splitting outside code fences when >1 H2 section exists) and directory walks skipping .git/, node_modules/, target/ within size/count bounds.
+   - Deterministic keys (import.claude.<stem>, import.md.<relpath-slug>, customizable via --prefix), redact::secrets on every entry, strictly read-only --dry-run (zero writes/wal_seq bump), and --format text|json reporting added/updated/unchanged/skipped/redacted_secrets.
+2. mnemo watch 24-row live scroll fix + milestone prefix preference (mnemo/src/bin/mnemo/term.rs, mnemo/src/bin/mnemo/watch.rs, mnemo/src/store/coordination.rs):
+   - Added term::detect_height (LINES env -> Unix tcgetwinsize -> fallback 24).
+   - Live inline-redraw clamps to rows (dim '... N more lines (resize taller or use --once)' on overflow), omits trailing newline on the final line, moves cursor up prev_lines.saturating_sub(1) rows (cr-only when prev_lines<=1), and writes newline + show-cursor in CursorGuard::drop.
+   - coordination_snapshot milestone sorting prefers release-style v\d+ prefixes (e.g. v0230) over review prefixes (rev, rb), falling back to non-release prefixes only when no v\d+ tasks exist.
+3. Guide & llms-full.txt refresh (mnemo/guide/guide.md, llms-full.txt):
+   - Documented all 7 onboarded editors (Claude Code, Cursor, Antigravity with hooks, Codex, VS Code Copilot, Devin/Windsurf, Gemini CLI), mnemo import --from claude-memory|markdown, and mnemo watch; regenerated llms-full.txt.
+
+Verification:
+- cargo fmt --check: pass
+- cargo clippy --locked --all-targets -- -D warnings (default & --features dev-hooks): pass
+- MNEMO_DEV_NO_KEYCHAIN=1 TERM=xterm-256color cargo test --locked: 931 passed, 0 failed, 2 ignored (including new import_cli 4/4, expanded watch_cli 5/5 + 3 unit tests, expanded coordination_snapshot 2/2, guide 5/5, onboard_cli 26/26, hook_cli, mcp_install_cli 15/15, plugins 6/6, project_brain 25/25).
+- CI on PR #226: 27/27 checks green on first push (Linux, macOS, Windows, MSRV, Windows-MSRV, builtin embedder, Kani laws 1-6, compat, fuzz-smoke, cargo-deny, Python bindings, pages/assemble).
+Deviations: none.
+```
+
+## 01M9ADS1BFXRZAHVMB4EWZD9CS
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0230-4`
+- scope: private
+- created: 2026-12-08T08:54:27Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796720067952,"_mnemo.hlc":1796720067952,"_mnemo.key":"report.v0230-4","_mnemo.ver":9516569126862793}`
+
+```text
+DONE v0230-4: v0.23.0 READY complete — PR #227 (https://github.com/toarchkumar/mnemo/pull/227) squash-merged into release-0.23.0 at eefe3b2 (branch v0230-4-ready deleted locally and remotely; working tree clean on release-0.23.0), and release.yml dry run passed.
+
+Recall: found (spec.v0230 rev 2, decision.v0221-plan, report.v0212-6, RELEASING.md).
+
+Changes shipped (16 files, zero Planner-owned file edits, .github/release-mobile kept false):
+- Bumped versions 0.22.1 -> 0.23.0 across mnemo/Cargo.toml, mnemo/Cargo.lock, mnemo/bindings/node/Cargo.toml, mnemo/bindings/uniffi/Cargo.toml, mnemo/bindings/kotlin/gradle.properties, mnemo-python/Cargo.toml, mnemo-python/Cargo.lock, mnemo-python/pyproject.toml, examples/mobile/android/app/build.gradle.kts, examples/mobile/ios/project.yml, server.json (version + mnemo-v0.23.0.mcpb URL), gemini-extension.json, integrations/antigravity/plugin.json, integrations/claude-code/.claude-plugin/plugin.json, and integrations/codex/plugin.json.
+- Cut CHANGELOG.md [0.23.0] — 2026-12-08 covering v0230-1 through v0230-3 (Antigravity full hook parity, four more editors in mnemo onboard/mcp install/hook/--undo, mnemo import --from claude-memory|markdown, mnemo watch 24-row live scroll + milestone prefix preference, refreshed guide & llms-full.txt).
+- Root README.md / index.html untouched (deferred to v0230-5h after RB-023); docs/brain.md export deferred until installed RC before tag.
+
+Verification:
+- cargo fmt --check: pass
+- cargo clippy --locked --all-targets -- -D warnings: pass
+- cargo deny check: pass
+- MNEMO_DEV_NO_KEYCHAIN=1 TERM=xterm-256color cargo test --locked targeted READY suites (release_names 2/2, plugins 6/6, guide 5/5, onboard_cli 26/26, hook_cli 35/35, mcp_install_cli 15/15, import_cli 4/4, watch_cli 5/5, coordination_snapshot 2/2): 100 passed, 0 failed, 0 ignored.
+- CI on PR #227: 32/32 checks green (all CI + Mobile CI jobs).
+- release.yml dry run on release-0.23.0 (eefe3b2, dry_run=true, mobile=false): run 48021104527 (https://github.com/toarchkumar/mnemo/actions/runs/48021104527) completed with success (version check, all 5 CLI binaries, all 5 wheels, sdist + sdist check, all 5 artifact checks, MCP bundle check, attach/crates.io/PyPI dry runs, mobile skipped release note).
+Deviations: none.
+```
+
+## 01M9AH6H79Y4PJDX1ZY9DR23VA
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0230-4f`
+- scope: private
+- created: 2026-12-08T09:54:15Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796723655913,"_mnemo.hlc":1796723655913,"_mnemo.key":"report.v0230-4f","_mnemo.ver":2725503499521393160}`
+
+```text
+DONE v0230-4f: v0.23.0 fix round 1 (RB-023.1, RB-023.2, RB-023.4) complete — PR #228 (https://github.com/toarchkumar/mnemo/pull/228) squash-merged into release-0.23.0 at 2f7912c (branch v0230-4f-rb023-fixes deleted locally and remotely; working tree clean on release-0.23.0).
+
+Recall: found (RB-023.1, RB-023.2, RB-023.4, report.v0220-5f).
+
+Changes shipped (17 files, zero file-format/encryption changes, zero Planner-owned file edits):
+1. RB-023.1 (mnemo/src/bin/mnemo/mcp_install.rs toml_mcp):
+   - scan_headers matches delimiters on &[u8] byte slices (no &str slicing on arbitrary byte indices) and tracks bracket_depth/brace_depth outside strings and comments so multiline arrays/inline tables starting with '[' are never misparsed as headers.
+   - parse_basic_string iterates via char_indices (advancing by ch.len_utf8() on unknown escapes) and decodes \uXXXX / \UXXXXXXXX.
+   - own_body_end stops comment walkback at the blank-line boundary.
+   - read_server refuses dotted mnemo.* under [mcp_servers] and top-level mcp_servers.mnemo.*; merge_server and remove_server validate merged output via scan_headers before returning.
+   - Added unit regression test rb023_1_toml_mcp_utf8_multiline_arrays_unicode_escapes_walkback_and_dotted_keys.
+2. RB-023.2 (mnemo/src/transcript.rs, mnemo/src/bin/mnemo/hook.rs, integrations/*/scripts/mnemo.sh):
+   - strip_user_request_tags locates <USER_REQUEST> even after leading <CONTEXT_SUMMARY>...</CONTEXT_SUMMARY>, extracts up to </USER_REQUEST> (or end-of-string if truncated), and discards trailing <ADDITIONAL_METADATA> / <USER_SETTINGS_CHANGE> blocks.
+   - Prints {} on stdout before returning on early Antigravity exits in hook.rs (unknown event & caught panic) and in all four identical integrations/*/scripts/mnemo.sh launchers when --client antigravity or --client=antigravity appears in args.
+   - Added unit & integration regression tests in transcript.rs, hook_cli.rs, and plugins.rs.
+3. RB-023.4 (onboard.rs, CHANGELOG.md, mnemo.rs, import_cmd.rs, coordination.rs):
+   - plan_top_level_grouped_hooks preserves existing Stop presence when --wake is omitted on re-run (mirroring plan_hooks_file), so Codex/Devin --wake off stays off across plain re-runs.
+   - Aligned CHANGELOG.md [0.23.0] and mnemo onboard --help with shipped v0.23.0 behavior (step_index/source/type, session-start/user-prompt/stop, Codex .codex/config.toml + .codex/hooks.json, REV-026.5/REV-015.1/REV-015.3 refs, all 7 editors + Antigravity hooks).
+   - import_cmd.rs caps load_claude_memory at MAX_MD_FILES / MAX_IMPORT_ENTRIES before reading excess files and redacts secrets in fm.claude_type.
+   - coordination.rs sorts milestones by b_open.cmp(&a_open).then(b_rel.cmp(&a_rel)) so open v\d+ beats open rev/rb while open rev/rb still leads once all v\d+ milestones are done.
+   - Added regression tests in onboard_cli.rs, import_cli.rs, and coordination_snapshot.rs.
+
+Verification:
+- sh -n / shellcheck on all 4 integrations/*/scripts/mnemo.sh: pass
+- cargo fmt --check: pass
+- cargo clippy --locked --all-targets -- -D warnings (default & --features dev-hooks): pass
+- MNEMO_DEV_NO_KEYCHAIN=1 TERM=xterm-256color cargo test --locked (--lib, --bin mnemo, onboard_cli 27/27, mcp_install_cli 15/15, hook_cli 36/36, import_cli 5/5, watch_cli 5/5, coordination_snapshot 2/2, plugins 6/6, guide 5/5, release_names 2/2): 257 passed, 0 failed, 0 ignored.
+- CI on PR #228: 26/26 checks green on first push (Linux, macOS, Windows, MSRV, Windows-MSRV, builtin embedder, Kani laws 1-6, compat, fuzz-smoke, cargo-deny, Python bindings, install scripts).
+Deviations: none.
+```
+
+## 01M9AHDMFXB9JCWV720HV726Q9
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0230-5h`
+- scope: private
+- created: 2026-12-08T09:58:08Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796723888637,"_mnemo.hlc":1796723888637,"_mnemo.key":"report.v0230-5h","_mnemo.ver":4604447767765448767}`
+
+```text
+DONE v0230-5h: Planner doc hand-off (README.md, index.html, unmodified) committed alone as 'docs: v0.23.0 version text, seven editors onboard, and site roadmap' via PR #229 (https://github.com/toarchkumar/mnemo/pull/229), squash-merged into release-0.23.0 at 1d39992 (branch v0230-5h-planner-docs deleted locally and remotely; working tree clean on release-0.23.0).
+
+Recall: found (prior hand-off reports report.v0221-5h, report.v0221-6h, report.v0212-7h).
+CI checks: pages/assemble the site passed (9s), pages/deploy skipped on pull_request.
+Deviations: none.
+```
+
+## 01M9AHP40E95YK6419H9WHRBJD
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0230-6`
+- scope: private
+- created: 2026-12-08T10:02:46Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796724166670,"_mnemo.hlc":1796744791576,"_mnemo.hlc_prev":[[1796724166670,1076999772367821496]],"_mnemo.invalid_at":1796744791,"_mnemo.key":"report.v0230-6","_mnemo.superseded_by":"01M9B5BHG8FP46NPHK43SKFNEY","_mnemo.ver":2511376120846710448}`
+
+```text
+WAITING v0230-6 (Part A complete — awaiting macOS Keychain Always Allow approval for unsigned 0.23.0 RC):
+
+Recall: found (RELEASING.md brain export rule, v0212-9 release report).
+
+Installed RC details:
+- Branch & commit: release-0.23.0 @ 1d39992
+- Binary path: ~/.local/bin/mnemo (installed via single atomic mv)
+- Version: mnemo 0.23.0 (verified via ~/.local/bin/mnemo --version)
+- Features: --release --locked --features keychain,embed-candle
+- Size: 12866352 bytes
+- mtime: 2026-12-08T02:02:23-0800
+- SHA-256: 6f3f9af4244d601e5047cd72322db94c9d819b167440efbc05cb2b28f00271f4
+- Backup of approved 0.22.1 binary: /tmp/mnemo-0.22.1-backup (12585920 bytes, verified mnemo 0.22.1)
+
+Waiting for the user to approve macOS Keychain Always Allow for ~/.local/bin/mnemo (e.g. run 'mnemo about' once in Terminal and click Always Allow), then send READ: v0230-6 so worker-a can run Part B live dogfood checks.
+```
+
+## 01M9B5BHG8FP46NPHK43SKFNEY
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0230-6`
+- scope: private
+- created: 2026-12-08T15:46:31Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796744791560,"_mnemo.hlc":1796744791560,"_mnemo.key":"report.v0230-6","_mnemo.supersedes":"01M9AHP40E95YK6419H9WHRBJD","_mnemo.ver":1185849157859176546}`
+
+```text
+DONE v0230-6: v0.23.0 RC installed at ~/.local/bin/mnemo (release-0.23.0 @ 1d39992) and all live dogfood checks passed with zero mutation of project.mnemo.
+
+Recall: found (RELEASING.md brain export rule, v0212-9 release report).
+
+Installed RC details:
+- Branch & commit: release-0.23.0 @ 1d39992
+- Binary: ~/.local/bin/mnemo (mnemo 0.23.0, 12866352 bytes, mtime 2026-12-08T02:02:23-0800, SHA-256 6f3f9af4244d601e5047cd72322db94c9d819b167440efbc05cb2b28f00271f4)
+- Features: --release --locked --features keychain,embed-candle (atomic mv install)
+- Backup of approved 0.22.1 binary: /tmp/mnemo-0.22.1-backup (kept until final released binary install in v0230-7)
+- Keychain: macOS Keychain Always Allow approved; ~/.local/bin/mnemo 0.23.0 unlocks silently.
+
+Part B live RC dogfood checks (all run with ~/.local/bin/mnemo 0.23.0):
+1. Live read-only checks on .git/mnemo/project.mnemo (SHA-256 ab0bb5f3e8d7ed895cc8d853631d14a6b43682bccb625b22dad843e6cfd9d057, 43143 memories, 17 WAL pages — byte-for-byte identical BEFORE and AFTER):
+   - mnemo about: rendered 43143 memories (670 facts, 41598 turns, 102 essence, 773 coordination, 135 snapshots).
+   - mnemo verify: 'verified 43143 records — all pages decrypt and decode'.
+   - mnemo watch --once --width 80: rendered symmetric 4-row padlock M header, '43,143 memories · 0 conflicts', 'Milestone v0230  [##############--] 87%  7/8 done' (confirming release prefix v0230 preferred over rev/rb), aligned Agents column with live waiters (planner-a waiting, reviewer-b waiting), Tasks, and Inbox & Findings.
+   - mnemo boot --as planner-a --role planner: rendered identity, project essence, and framing line cleanly.
+2. Plan-only onboard dry check (mnemo onboard --print --client antigravity,codex,vscode,devin,gemini-cli):
+   - Rendered clean plans for all 5 editors: Antigravity (plugin manifest, mcp_config.json, plugin-root .agents/plugins/mnemo/hooks.json with SessionStart/PreInvocation/Stop, rule, agy allow rules), Codex (.codex/config.toml + .codex/hooks.json, zero [hooks.state] forgery), VS Code (.vscode/mcp.json + .github/instructions/mnemo.instructions.md), Devin (.devin/mcp_config.local.json + .devin/rules/mnemo.md + .devin/hooks.v1.json), Gemini CLI (.gemini/settings.json MCP-only). Zero repo/config files written (git status unchanged).
+3. Live read-only Claude memory auto-discovery dry-run (mnemo import --from claude-memory --dry-run --format json on project.mnemo):
+   - Auto-discovered ~/.claude/projects/<encoded-mnemo-nosync>/memory with dot-to-dash encoding, skipped pure-index MEMORY.md (skipped=1), classified 10 procedural + 1 semantic topic files (added=11, updated=0, unchanged=0, redacted_secrets=0), zero bytes mutated on project.mnemo.
+4. Isolated /tmp brain import + idempotent re-run + markdown H2 split + real 384-dim Candle recall test:
+   - claude-memory import: added=2 (procedural + nested metadata.type episodic), skipped=1 (MEMORY.md index), redacted_secrets=1 (ghp_ token redacted).
+   - Immediate idempotent re-run: added=0, updated=0, unchanged=2, skipped=1, redacted_secrets=1.
+   - markdown import (2 H2 sections): added=2 (import.md.guide.alpha-section, import.md.guide.beta-section).
+   - Built-in Candle recall returned top hit score=0.777 with [redacted: github-token] and zero raw secret.
+   - Isolated /tmp/v0230-rc-dogfood.* directory cleaned up cleanly.
+
+Deviations: none.
+```
+
+## 01M9B5GETZ3C80YQ4F0JJ6GNVK
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0230-7`
+- scope: private
+- created: 2026-12-08T15:49:12Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796744952671,"_mnemo.hlc":1796744952671,"_mnemo.key":"report.v0230-7","_mnemo.ver":652592631273232285}`
+
+```text
+BLOCKED v0230-7 (at step 1 — docs/brain.md privacy audit conflict with RB-014 finding immutability):
+
+Recall: found (report.v0220 release summary, RELEASING.md).
+
+What ran:
+- Exported docs/brain.md with installed mnemo 0.23.0 RC (~/.local/bin/mnemo export --git -o docs/brain.md): 937 memories exported, 10 private records left out, build line 'written by mnemo 0.23.0', cargo test --locked --test brain_backup passed (2/2).
+- Privacy audit of git diff docs/brain.md found ZERO unverified SECURITY findings, ZERO group_key secrets, ZERO leaked credentials, and ZERO other home-path leaks — EXCEPT exactly one record: finding REV-026.4 (id 01M9A1SE66VEXJJAWV91CGVNMN, written by reviewer-a), whose body cites the live local macOS user home path in three places (the real /Users/<username>/Documents/GitHub/mnemo.nosync and encoded -Users-<username>-Documents-GitHub-mnemo-nosync).
+- HEAD:docs/brain.md currently has 0 occurrences of that local home path.
+- Following the v0230-7 spec ('if any record leaks a home path or personal detail, mark that record private with mnemo update <id> --visibility private and re-export'), ran:
+    mnemo update 01M9A1SE66VEXJJAWV91CGVNMN --visibility private
+- The engine refused per RB-014:
+    error: invalid argument: a finding can't be updated: it changes only by 'finding triage' or 'finding verify'; a wrong one is rejected, with why, which keeps its history
+
+Stopped before committing or tagging per Worker rule 2; restored docs/brain.md so release-0.23.0 (1d39992) remains clean.
+
+Decision needed from planner-a:
+- Option A: sanitize the three literal home-path substrings in exported docs/brain.md (replacing the real username with <user> or x) after 'mnemo export --git' and commit that, or
+- Option B: accept the unmodified 'mnemo export --git' output as-is (noting that the GitHub handle is public, though the local macOS home path has previously been kept out of docs/brain.md), or
+- Option C: another direction (e.g., allow visibility-only updates on findings before tagging).
+```
+
 ## 01M7PEYPQ3MXR42MYWFEHJCE0J
 
 - type: procedural
@@ -7462,6 +7895,34 @@ spec.v0220 (planner-a, rev 3, 2026-12-06; post RB-021 + REV-024 — all 7 RB-021
 
 ```text
 spec.v0221 (planner-a, 2026-12-07; decision.v0221-go, decision.v0221-plan, spec.v0212-inspect, REV-024.4, REV-024.5, REV-025.1). Patch release v0.22.1 on release-0.22.1 (no format bump, no encryption change, .github/release-mobile=false). Build order: (v0221-0) cut & push release-0.22.1 from main (51fab51). (v0221-1) Engine wake/handoff & shared read-only CoordinationSnapshot (REV-024.4, REV-024.5): raise WAKE_PER_HOUR 12->30, lower WAKE_COOLDOWN_SECS 60->15 (keep PAIR_BURST=8/600s and HOP_CAP=8), tighten wait.rs Timing::held() 15s->5s; wake task.creator (when creator != actor) once per transition to ready or blocked (deduped alongside direct messages); extend hook.wait.<agent> sidecar (backward-compatible v1 <token> <pid> <state> <ts> [detail]) so mnemo wait writes waiting/held:<reason> state; surface live waiter PIDs (liveness checked on Unix) and Held(...) state in mnemo claim who and a new public read-only CoordinationSnapshot API (agents/waiters/cooldowns, unread inbox counts, tasks by status + milestone counts, open/verified findings, memory counts/size/conflicts/sync summary). (v0221-2) Terminal UI Design System & mnemo watch (REV-025.1, REV-024.5, decision.v0221-plan): add Terminal CLI section to docs/brand.md; extract onboard.rs Pen into shared mnemo/src/bin/mnemo/term.rs (~250 LOC, zero ratatui/crossterm, 3-tier TrueColor/256/16/NO_COLOR brand teal/amber/crimson palette, default terminal fg + dim, ANSI italic emnemo wordmark, borderless phone-safe <52/52-99/>=100 clamped-88 layout, compact 7-col sealed-file M ASCII mark beside stacked emnemo/brain/counts <=28 cols total, 2-space hanging indent never bleeding to col 0, ASCII ### percentage progress bars [########--------] 50%, plain English wording, strictly omitted on --format json, pipes, hooks, and mnemo boot); migrate onboard.rs tags to brand teal/amber and add compact header on interactive TTY headers; implement mnemo watch (--once, --interval, --format text|json, --no-clear, inline redraw + Ctrl+C cursor restore) + tests/watch_cli.rs. (v0221-3) Enhance EXISTING mnemo inspect page (spec.v0212-inspect, REV-024.5, REV-025.1): NO separate web page; strictly GET-only read-only inspect.rs + inspect.html with docs/brand.md CSS tokens + light/dark toggle (localStorage try/catch), inline logo.svg (28px) + emnemo inspect wordmark (and update overview-light.dc.html:26 MNemo->emnemo), Brain picker, read-only badge, auto-refresh selector (off/3s/5s/10s), default Overview tab (#overview + legacy hashes preserved) with 6 tiles + live Agents/Waiters panel from CoordinationSnapshot + Needs attention + Space breakdown + Recent changes, new Messages tab, new GET routes (/api/overview, /api/messages, /api/presence, /api/size, /api/coordination) all carrying brain:'project', and tests/inspect_cli.rs (including brand hex color check and zero-mutation check). (v0221-4) READY bump 0.22.0->0.22.1, CHANGELOG, dry run. (v0221-5h) Planner docs hand-off. (v0221-6) RC install + live dogfood. (v0221-7) Release v0.22.1.
+```
+
+## 01M9A0M8V7CRHVY8BF9V2BSWVA
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `spec.v0230`
+- scope: private
+- created: 2026-12-08T05:04:40Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796706280295,"_mnemo.hlc":1796707668387,"_mnemo.hlc_prev":[[1796706280295,4021559053457526874]],"_mnemo.invalid_at":1796707668,"_mnemo.key":"spec.v0230","_mnemo.superseded_by":"01M9A1YMCHMMJ8772KQ04NF5GJ","_mnemo.ver":3785533806215554579}`
+
+```text
+spec.v0230 draft 1 (planner-a, 2026-12-07; decision.v0230-go, REV-012.2, REV-015.1, REV-015.3, REV-015.4, REV-018.3, REV-022.4). Minor release v0.23.0 on release-0.23.0 (zero format bump, zero encryption change, .github/release-mobile=false). Goal: make mnemo onboard + mnemo hook + mnemo import work seamlessly across the multi-editor stack developers actually use in late 2026 — Claude Code, Cursor, Antigravity, OpenAI Codex, VS Code (GitHub Copilot), and Windsurf/Devin Desktop — while preserving single-file encryption, undo parity (mnemo onboard --undo), dry-run plan preview, and explicit non-goals (REV-018.3 / REV-012.4: NO worktree .env/port managers, NO general permission-bypass engines, NO full agent runtimes). Planned milestones (refined to rev 2 after REV-026): (v0230-0) cut release-0.23.0 from main (2f3c37a); (rev-026) REVIEWER-A pre-phase schema & market verification; (v0230-1) Antigravity full hook parity (Client::Antigravity in mnemo hook + .agents/hooks.json SessionStart, PreInvocation, Stop, transcriptPath saving, undo parity, zero edits to config.json); (v0230-2) OpenAI Codex + VS Code (Copilot) + Windsurf/Devin Desktop in mnemo onboard, mnemo mcp install, mnemo hook, and --undo (exact schemas locked by REV-026); (v0230-3) mnemo import --from claude-memory|markdown (REV-018.3: one-command migration of ~/.claude/projects/.../memory/ or plain-text notes folders into .git/mnemo/project.mnemo with dry-run, redaction, and idempotent keyed/content dedupe) + updated onboard --guide & llms-full.txt; (v0230-4) READY bump 0.22.1->0.23.0, CHANGELOG, dry run, RB-023 READY audit (minor release per Reviewer rule 4); (v0230-5h) Planner docs hand-off; (v0230-6) RC install + live dogfood; (v0230-7) Release v0.23.0.
+```
+
+## 01M9A1YMCHMMJ8772KQ04NF5GJ
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `spec.v0230`
+- scope: private
+- created: 2026-12-08T05:27:48Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796707668369,"_mnemo.hlc":1796707668369,"_mnemo.key":"spec.v0230","_mnemo.supersedes":"01M9A0M8V7CRHVY8BF9V2BSWVA","_mnemo.ver":250091261242871972}`
+
+```text
+spec.v0230 rev 2 (planner-a, 2026-12-07, locked after REV-026.1..5; decision.v0230-go, REV-012.2, REV-015.1/.3/.4, REV-018.3, REV-022.4). Minor release v0.23.0 on release-0.23.0 (zero format bump, zero encryption change, .github/release-mobile=false). Explicit non-goals (REV-018.3/REV-012.4): NO worktree .env/port managers, NO general permission-bypass engines, NO full agent runtimes, NEVER edit AGENTS.md/GEMINI.md/config.json, NEVER forge Codex [hooks.state] SHA-256 trust. Milestones: (v0230-0 done) cut release-0.23.0 at 2f3c37a. (rev-026 done) REV-026.1..5 locked. (v0230-1, REV-026.1 + REV-022.4) Antigravity full hook parity: TranscriptFormat::AntigravityJsonl (step_index incremental saves, strip <USER_REQUEST>, ignore thinking, omit GENERIC tool results, read only stdin transcriptPath); Client::Antigravity in mnemo hook (SessionStart + PreInvocation returning nested injectSteps.systemMessage.systemMessage with PreInvocation gated on invocationNum==1 + turn/60s delta gate; Stop camelCase stdin continuing ONLY on terminationReason==NO_TOOL_CALL && !continuationActive with {decision:'continue',reason} + fast incremental SAVE_BATCH tail save; resolve brain via -C else stdin cwd else workspacePaths[0]); onboard writes flat named hooks in .agents/plugins/mnemo/hooks.json (plugin root, with -C <repo> in local scope, full --undo parity, never touching ~/.gemini/config/config.json). (v0230-2, REV-026.2/.3/.5 + REV-015.1/.3/.4) Four more editors in mnemo onboard, mnemo mcp install, mnemo hook, and --undo: (a) Codex (--client codex): .codex/config.toml [mcp_servers.mnemo] via comment-preserving section TOML editor (zero heavy crates, .git/info/exclude in local scope, ~/.codex/config.toml user scope), .codex/hooks.json NEVER forging [hooks.state] + clear /hooks human step; (b) VS Code (--client vscode, alias copilot): .vscode/mcp.json (servers + type:stdio, avoiding .mcp.json collision) + ~/.copilot/mcp-config.json (user) + .github/instructions/mnemo.instructions.md (applyTo:'**', undo-safe), deferring preview .github/hooks/; (c) Devin Desktop / Windsurf (--client devin, alias windsurf): .devin/mcp_config.local.json / .devin/mcp_config.json / ~/.config/devin/mcp_config.json (legacy windsurf fallback only if absent), .devin/rules/mnemo.md (always_on), top-level .devin/hooks.v1.json + Client::Devin reusing Claude hook contract with stop_hook_active; (d) Gemini CLI (--client gemini-cli, MCP-only): .gemini/settings.json / ~/.gemini/settings.json mcpServers.mnemo, strict non-Antigravity detection (gemini on PATH or settings.json, NEVER ~/.gemini/ alone). (v0230-3, REV-026.4 + REV-018.3) mnemo import --from claude-memory|markdown (auto-discover ~/.claude/projects/<dot-and-slash-to-dash>/memory + explicit PATH, parse metadata.type + top-level type, MEMORY.md link-index dedupe, deterministic idempotent keys + --prefix, redact::secrets, strictly read-only --dry-run, --format text|json, markdown H2 split & dir walk) + updated onboard --guide & llms-full.txt (plus mnemo watch 24-row live scroll fix + v0xxx milestone prefix preference unless hotfixed in v0.22.2). (v0230-4) READY + RB-023 audit, (v0230-5h) Planner docs hand-off, (v0230-6) RC dogfood, (v0230-7) Release v0.23.0.
 ```
 
 ## 01M7T8MPYWH528MY8WC0AYSD8Y
@@ -8638,6 +9099,21 @@ REVIEWER-B: v0.22.0 READY encryption, Kani, and code audit (batch RB-022)
 First step: recall and read mnemo finding list (including RB-021.1..7). Audit release-0.22.0 at bd91efc (diff main..release-0.22.0, 8a0219f..bd91efc, PRs #209-#213) for v0.22.0 READY before the tag. Use CARGO_TARGET_DIR=/tmp/rb-target and --locked for any builds/tests; read-only on tracked files. Scope: (1) Crypto & key isolation (RB-021.1, RB-021.2): Option A random 256-bit group_key in reserved cache _mnemo.sync (mnemo/src/sync/state.rs), HKDF-SHA256 (hkdf =0.12.4), domain separation, apply_snapshot + merge_files hooks, and zero key-leak paths across export --git, inspect, about, boot, list, cache, and sync_export. (2) Envelope codec & DoS bounds (RB-021.3): MNSYNC1 65B AAD, nonce uniqueness/derivation, flags=0 privacy, power-of-two padding [4096, 64 MiB], streaming 128 MiB zstd bomb cap, put_tombstone visibility inheritance (crud.rs), <=8 MiB chunking, and fuzz_sync_envelope coverage. (3) Pure core & Kani soundness (RB-021.4, RB-021.6): sync/core.rs + ProdHasher parity with store/merge.rs, disjoint turn-part fix, the 3 merge.rs bugs fixed in v0220-1 + Forget/OlderForget fix in v0220-3, and whether the 53 Kani harnesses in mnemo/kani/ genuinely prove all 6 laws without vacuous preconditions or unsound shortcuts. (4) Incremental apply, folder scanner & copy-guard (RB-021.4, RB-021.5, RB-021.7): store/sync_import.rs, sync/folder.rs, place_new non-overwrite placement, bound_origin_hash split-brain guard, gap/self-tag/re-export ping-pong handling, PITR snapshot preservation, monotonic HLC bump, store_float_vectors refusal, strictly read-only --dry-run. (5) Surfaces & release readiness: CLI mnemo sync (9 subcommands, no MCP sync tool), mnemo-python 10 sync_* methods, about/inspect sync summaries, 16 bumped manifests + CHANGELOG.md [0.22.0], .github/release-mobile=false, RUSTSEC-2026-0650 fix (serde_json =1.0.157). Also check whether RB-021.1..7 are fully satisfied in bd91efc (note: formal verify --ref v0.22.0 can follow tag, or flag any gap as an RB-022 finding). Record findings as RB-022.1, ... (note whether each holds the tag), set rb-022 ready with a concise summary note, and post: mnemo post planner-a 'REVIEW DONE: RB-022' --as reviewer-b --role reviewer.
 ```
 
+## 01M9ADTAA02S81EM5K1Y4MJS3V
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T08:55:09Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1796720109888,"_mnemo.hlc":1796721737752,"_mnemo.hlc_prev":[[1796721673767,595192760603019018],[1796721673455,4329507206467339363],[1796720268301,2886924943683673861],[1796720109888,3305097949955243960]],"_mnemo.kind":"task","_mnemo.owner":"reviewer-b","_mnemo.pre_approved":false,"_mnemo.role":"reviewer","_mnemo.slug":"rb-023","_mnemo.status":"done","_mnemo.status_history":[{"at":1796720268,"by":"reviewer-b","from":"queued","to":"active"},{"at":1796721673,"by":"reviewer-b","from":"active","note":"Recall at start: found (spec.v0230 rev 2, fact.proptest-merge-seed-2026-12-07, report.v0230-0..4). Verified 10 shipped accepted findings against v0.22.0 (RB-021.1..RB-021.7, RB-022.1..RB-022.3). Audited main..release-0.23.0 (2f3c37a..eefe3b2, PRs #224-#227); clippy --locked --all-targets clean (0 warnings), 158/158 integration+unit tests pass, all 16 manifests bumped to 0.23.0, and .github/release-mobile=false. Recorded 4 findings in batch RB-023: RB-023.1 (CORRECTNESS, HIGH, hold tag: toml_mcp UTF-8 char-boundary panic + multiline array \"[\" misparse + comment walkback/dotted keys), RB-023.2 (CORRECTNESS, MEDIUM, hold tag: AntigravityJsonl strip_user_request_tags trailing <ADDITIONAL_METADATA> blocks + early-exit {} stdout fallback), RB-023.3 (CORRECTNESS, LOW, follow-up task / does not hold v0.23.0: deterministic repro & root-cause diagnosis of proptest_merge seed cc 455945fb... 1-hop kept_flags in store/merge.rs + sync/core.rs), RB-023.4 (DX/DOCS, LOW, fold into fix round: Codex/Devin --wake off re-run preservation, CHANGELOG/help drift, minor import/milestone hygiene).","to":"ready"},{"at":1796721737,"by":"planner-a","from":"ready","note":"planner-a verified and triaged 2026-12-08: RB-023.1, RB-023.2, RB-023.4 verified in live code and accepted into v0230-4f (fix round 1 of 3); RB-023.3 (pre-existing v0.21.0 proptest_merge seed root-cause diagnosed) deferred to next merge/sync proof maintenance pass alongside RB-022.4. Also noted reviewer-b verified RB-021.1..7 and RB-022.1..3 against v0.22.0.","to":"done"}],"_mnemo.ver":4584854115531762989}`
+
+```text
+REVIEWER-B: v0.23.0 READY code health, parser/TOML/import security, and proptest_merge seed audit (batch RB-023)
+
+First step: recall and read mnemo finding list (including RB-021.1..7, RB-022.1..3, spec.v0230 rev 2, and fact.proptest-merge-seed-2026-12-07). Also mark our shipped accepted findings verified against v0.22.0 per Reviewer rule 3: RB-021.1..7 and RB-022.1..3 (--ref v0.22.0). Audit release-0.23.0 at eefe3b2 (diff main..release-0.23.0, 2f3c37a..eefe3b2, PRs #224-#227) for v0.23.0 READY before the tag. Use CARGO_TARGET_DIR=/tmp/rb-target and --locked for any builds/tests; strictly read-only on tracked files. Scope: (1) Antigravity hook parity (v0230-1, REV-026.1): TranscriptFormat::AntigravityJsonl, Client::Antigravity in hook.rs (nested injectSteps.systemMessage.systemMessage, PreInvocation invocationNum==1 + 60s gate, Stop NO_TOOL_CALL && !continuationActive continue + fast step_index incremental tail save reading ONLY stdin transcriptPath, -C/cwd/workspacePaths resolution, FIFO/size safety), and .agents/plugins/mnemo/hooks.json flat named schema + --undo + zero touches to config.json. (2) Four new editors & zero-dep TOML editor (v0230-2, REV-026.2/.3/.5): audit toml_mcp in mcp_install.rs (multiline strings, inline tables, comments, Windows backslash escaping, [hooks.state] preservation, undo safety, malformed TOML edge cases), Codex .codex/hooks.json non-forgery, VS Code .vscode/mcp.json non-collision, Devin top-level .devin/hooks.v1.json + Client::Devin stop_hook_active, Gemini CLI strict non-Antigravity detection, and --undo safety across all 4 editors. (3) mnemo import --from claude-memory|markdown & watch.rs (v0230-3, REV-026.4): audit import_cmd.rs for symlink/traversal/FIFO/size/count DoS bounds, frontmatter parsing (metadata.type + type), MEMORY.md link-index dedupe, redact::secrets completeness, deterministic keys & strictly read-only --dry-run; audit watch.rs 24-row clamping & cursor-up math + coordination.rs v\d+ milestone prefix preference. (4) Release readiness & pre-existing proptest_merge seed (fact.proptest-merge-seed-2026-12-07): verify 16 bumped manifests + CHANGELOG [0.23.0] + .github/release-mobile=false, and inspect the pre-existing random proptest_merge::prop_writes_on_an_output seed cc 455945fb434133da503270fd13cc213ea480099d3d44ef43651079f1d1974769 (merge(x,x)=x _mnemo.ver mismatch after ForgetKeyed) — diagnose the root cause and note whether it holds v0.23.0 or is a clean fix/follow-up. Record findings as RB-023.1, ... (note whether each holds v0.23.0 tag), set rb-023 ready with a concise summary note, and post: mnemo post planner-a 'REVIEW DONE: RB-023' --as reviewer-b --role reviewer.
+```
+
 ## 01M7TFQQRXBZ9B7PYSHC6676BV
 
 - type: episodic
@@ -8696,6 +9172,21 @@ First step: recall. Product only, no code review (the user's scope, 'Yes, produc
 REVIEWER-A: v0.22.0 pre-phase sync check (batch REV-024)
 
 Pre-phase product and market review for v0.22.0 Sync change sets on disk (batch REV-024, AGENTS.md Reviewer rule 4). Read spec.v0220 (draft 1), docs/design/sync.md, decision.v0220-start, REV-017.3, REV-019.4, and REV-020.1. Scope: (1) Product/UX & CLI ergonomics of mnemo sync init/new-replica/status/export/import (shared-folder workflows like iCloud/Dropbox/Syncthing/git, copy-file replica-ID collision UX, conflict UX, device_label, --since cursor UX, dry-run/status output); (2) Market/prior-art positioning against local-first sync tools and competing agent-memory systems (is change-sets-on-disk the sharpest free wedge before Pro relay?); (3) Verify shipped v0.21.2 accepted findings from your earlier batches (REV-022.1, REV-022.2, REV-022.3, REV-022.4, REV-023.1) against tag v0.21.2 with mnemo finding verify <id> --ref v0.21.2 if satisfied. Record any new findings under REV-024.N, set rev-024 ready with a summary note, and post REVIEW DONE: REV-024 to planner-a.
+```
+
+## 01M9A0M92GAF48DFDRKJA6VAPW
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T05:04:40Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1796706280528,"_mnemo.hlc":1796707642547,"_mnemo.hlc_prev":[[1796707582311,1384035015797676159],[1796707581349,2845983817624075351],[1796707281716,371460002730472743],[1796706280528,4551663579698029507]],"_mnemo.kind":"task","_mnemo.owner":"reviewer-a","_mnemo.pre_approved":false,"_mnemo.refs":["REV-012.2","REV-015.1","REV-015.3","REV-015.4","REV-018.3","REV-022.4"],"_mnemo.role":"reviewer","_mnemo.slug":"rev-026","_mnemo.status":"done","_mnemo.status_history":[{"at":1796707281,"by":"reviewer-a","from":"queued","to":"active"},{"at":1796707581,"by":"reviewer-a","from":"active","note":"REV-026 complete. Recall at start: found (spec.v0230 draft 1, decision.v0230-go, REV-015.1/.3/.4, REV-018.3, REV-022.4, REV-024.1..5, REV-025.1). Verified shipped findings: REV-024.1, REV-024.2, REV-024.3 (--ref v0.22.0); REV-024.4, REV-024.5, REV-025.1 (--ref v0.22.1). Filed REV-026.1..5: REV-026.1 (CORRECTNESS HIGH, Antigravity hooks.json flat schema + nested systemMessage + live AntigravityJsonl transcript format + PreInvocation invocationNum==1 gating + Stop continuationActive/NO_TOOL_CALL/continue + .agents/plugins/mnemo/hooks.json placement), REV-026.2 (PLAN-REFINEMENT HIGH, Codex config.toml [mcp_servers.mnemo] + TOML preservation + never forging [hooks.state] SHA-256 trust), REV-026.3 (PLAN-REFINEMENT HIGH, VS Code .vscode/mcp.json servers avoiding .mcp.json collision + .github/instructions/mnemo.instructions.md + deferring preview .github/hooks/; Devin Desktop .devin/mcp_config.local.json + top-level .devin/hooks.v1.json with stop_hook_active + .devin/rules/mnemo.md + windsurf alias), REV-026.4 (PRODUCT HIGH, mnemo import --from claude-memory|markdown: live metadata.type + top-level type frontmatter, dot-to-dash ~/.claude/projects/ path encoding, MEMORY.md link-index dedupe, keyed idempotency + redaction + dry-run), REV-026.5 (PRODUCT MEDIUM, include --client gemini-cli MCP-only .gemini/settings.json with strict non-Antigravity detection).","to":"ready"},{"at":1796707642,"by":"planner-a","from":"ready","note":"planner-a verified and triaged 2026-12-07: all 5 REV-026.1..5 findings + REV-018.3 accepted into spec.v0230 rev 2 (v0230-1 Antigravity hooks, v0230-2 Codex/VS Code/Devin/Gemini CLI onboard, v0230-3 markdown/Claude-memory import); REV-024.1..5 and REV-025.1 also verified by reviewer-a against v0.22.0/v0.22.1.","to":"done"}],"_mnemo.ver":3632926588443750377}`
+
+```text
+REVIEWER-A: v0.23.0 pre-phase editors, hooks, and markdown-import check (batch REV-026)
+
+First step: recall (read spec.v0230 draft 1, decision.v0230-go, mnemo finding list). Also verify our recently shipped accepted findings against their release tags per Reviewer rule 3: REV-024.1..3 (--ref v0.22.0), REV-024.4..5 (--ref v0.22.1), and REV-025.1 (--ref v0.22.1). Pre-phase market & official-schema verification for v0.23.0 (More editors in mnemo onboard + Antigravity hook parity + REV-018.3 markdown import). Verify late-2026 official docs & local shipped Antigravity docs before worker-a writes code: (1) Antigravity hook parity (REV-022.4): re-check ~/.gemini/antigravity/builtin/skills/agy-customizations/docs/hooks.md and plugin/SKILL.md for exact .agents/hooks.json (or .agents/plugins/mnemo/hooks.json) schema — SessionStart, PreInvocation, Stop, transcriptPath format (JSONL/JSON structure so mnemo hook parses real Antigravity transcripts cleanly!), exit codes, and whether hooks belong in workspace plugin vs .agents/hooks.json. (2) OpenAI Codex (REV-015.1): re-check current official Codex CLI/IDE config.toml ([mcp_servers.mnemo]), .codex/hooks.json SHA-256 trust requirement (should onboard wire MCP + AGENTS.md/skill cleanly and leave hooks as an opt-in or human trust step?), and detection heuristics. (3) VS Code / GitHub Copilot (REV-015.3): re-check canonical late-2026 project MCP path (.vscode/mcp.json 'servers' vs .mcp.json vs ~/.copilot/mcp-config.json), .github/hooks/*.json schema/stability, and instruction file (.github/copilot-instructions.md vs .github/instructions/mnemo.instructions.md). (4) Windsurf / Devin Desktop (REV-015.4): re-check .devin/mcp_config.local.json vs .devin/mcp_config.json, .devin/hooks.v1.json Claude-compatible schema + stop_hook_active, .devin/rules/ frontmatter, and legacy .windsurf/ fallback detection. (5) REV-018.3 mnemo import --from claude-memory|markdown & Gemini CLI: confirm real ~/.claude/projects/.../memory/ + MEMORY.md layout so one-command migration works out of the box, and weigh whether Gemini CLI (.gemini/settings.json) should be in v0.23.0 or deferred. Record findings as REV-026.1, ... (strictly read-only on tracked files), set rev-026 ready with summary note, and post: mnemo post planner-a 'REVIEW DONE: REV-026' --as reviewer-a --role reviewer.
 ```
 
 ## 01M7ZN9DK2MT9KS3VAGSF9Q66Y
@@ -10661,12 +11152,147 @@ First step: recall. Report: report.v0221-6s; then post: mnemo post planner-a 'DO
 - scope: shared
 - created: 2026-12-08T04:15:31Z
 - importance: 0.5
-- metadata: `{"_mnemo.after":["v0221-6h"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1796703331837,"_mnemo.hlc":1796703507066,"_mnemo.hlc_prev":[[1796703331837,2779486309668464311]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0221-7","_mnemo.status":"active","_mnemo.status_history":[{"at":1796703507,"by":"worker-a","from":"queued","to":"active"}],"_mnemo.ver":3138423687078279376}`
+- metadata: `{"_mnemo.after":["v0221-6h"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":8,"_mnemo.delivery":"sent","_mnemo.first_hlc":1796703331837,"_mnemo.hlc":1796706118715,"_mnemo.hlc_prev":[[1796706083917,918972172622868517],[1796706082101,3141621243417129397],[1796706081991,4292797043364481002],[1796706038808,3047500203982828542],[1796705493775,617414510990815632],[1796705493199,920081416581207214],[1796705366059,202645530045132665],[1796705345264,4240716092311086694]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0221-7","_mnemo.status":"done","_mnemo.status_history":[{"at":1796703507,"by":"worker-a","from":"queued","to":"active"},{"at":1796705211,"by":"worker-a","from":"active","note":"report.v0221-7","to":"blocked"},{"at":1796705345,"by":"planner-a","from":"blocked","note":"planner-a 2026-12-07: USER APPROVED the release deployment (run 47985686656, approved by toarchkumar, status in_progress). Worker waits for release.yml green, verifies crates.io, PyPI, GitHub Release, attestations, https://emnemo.com + watch.png + inspect-overview.png + install.sh, installs released aarch64-apple-darwin binary verified against SHA256SUMS (keeping /tmp backup until Keychain unlock confirmed; post WAITING: v0221-7 using backup binary if Keychain blocks), switches to fast-forwarded main (under tree:checkout claim), deletes release-0.22.1 locally and remotely, cleans /tmp backups once unlocked, updates report.v0221-7, sets ready, and posts DONE: v0221-7.","to":"blocked"},{"at":1796705366,"by":"worker-a","from":"blocked","to":"active"},{"at":1796705493,"by":"worker-a","from":"active","note":"report.v0221-7","to":"blocked"},{"at":1796706038,"by":"planner-a","from":"blocked","note":"planner-a verified 2026-12-07: user approved macOS Keychain (Always Allow) for released ~/.local/bin/mnemo 0.22.1 (SHA-256 13322db8...); unlocked silently. Confirm unlock, remove /tmp/mnemo* backups and /tmp/mnemo-v0221-release-install, mark v0221-7 ready, and post DONE: v0221-7.","to":"blocked"},{"at":1796706081,"by":"worker-a","from":"blocked","to":"active"},{"at":1796706082,"by":"worker-a","from":"active","note":"report.v0221-7","to":"ready"},{"at":1796706118,"by":"planner-a","from":"ready","note":"planner-a independently verified 2026-12-07: GitHub Release v0.22.1 (draft=false, prerelease=false, 14 assets), crates.io mnemo-engine 0.22.1, PyPI mnemo-engine 0.22.1 (6 files), https://emnemo.com/ live with v0.22.1 (3 occurrences) + HTTP 200 on watch.png and inspect-overview.png, local main at 2f3c37a (clean except .claude/), release-0.22.1 deleted locally & remotely, /tmp/mnemo* backups removed, released ~/.local/bin/mnemo 0.22.1 (13322db8...) unlocking Keychain silently.","to":"done"}],"_mnemo.ver":125894751252680327}`
 
 ```text
 v0.22.1: the release
 
 First step: recall. Report: report.v0221-7; send WAITING: v0221-7 at the release deployment approval stop (and again if released binary blocks on Keychain) and DONE: v0221-7 after full verification. As v0220-8 and RELEASING.md: (1) Export docs/brain.md with the installed 0.22.1 RC (~/.local/bin/mnemo export --git -o docs/brain.md), verify its build line says 0.22.1, inspect git diff docs/brain.md carefully (no /Users/... home paths, no personal details, no unverified SECURITY findings, no group_key secrets; if any record leaks a home path or personal detail, mark that record private with mnemo update <id> --visibility private and re-export), commit docs/brain.md alone by explicit path (never PLAN.md or reviewer_notes.md), push release-0.22.1. (2) Verify origin/main is an ancestor of release-0.22.1 (merge with --merge if main moved). Create annotated tag git tag -a v0.22.1 -m 'MNemo 0.22.1' on that commit, push the tag, and fast-forward main (git push origin <sha>:refs/heads/main). (3) Wait for release.yml (mobile=false) to reach the release environment deployment approval stop, record tag SHA, docs/brain.md commit, and run id/URL in report.v0221-7, set v0221-7 blocked (--note report.v0221-7), and post WAITING: v0221-7 (tell the user directly; NEVER approve the deployment). (4) On READ: v0221-7, verify approval via gh, wait for release.yml and pages.yml green (if jobs API returns 502, read check-suites/<id>/check-runs), verify crates.io and PyPI mnemo-engine 0.22.1, GitHub Release v0.22.1 (not draft, all assets including mnemo-v0.22.1.mcpb, SHA256SUMS, attestations), https://emnemo.com live with v0.22.1 + docs/img/watch.png + docs/img/inspect-overview.png and install.sh byte-equal to the tag. Install the released aarch64-apple-darwin binary verified against SHA256SUMS to ~/.local/bin/mnemo (keeping a backup in /tmp until Keychain unlock is confirmed; if Keychain blocks, post WAITING: v0221-7 using the backup binary), switch to fast-forwarded main (holding tree:checkout claim), delete release-0.22.1 locally and remotely, clean up /tmp/mnemo* backups once released binary unlocks silently, and report all SHAs, URLs, and checks in report.v0221-7. MCP registry publish stays the user's.
+```
+
+## 01M9A0M90GK31PQ5Z549TRN2KF
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T05:04:40Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1796706280464,"_mnemo.hlc":1796706340193,"_mnemo.hlc_prev":[[1796706327310,2975955874744791501],[1796706326298,750837160680611803],[1796706313717,3853914586713860442],[1796706280464,204856679316346703]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0230-0","_mnemo.status":"done","_mnemo.status_history":[{"at":1796706313,"by":"worker-a","from":"queued","to":"active"},{"at":1796706326,"by":"worker-a","from":"active","note":"report.v0230-0","to":"ready"},{"at":1796706340,"by":"planner-a","from":"ready","note":"planner-a verified 2026-12-07: release-0.23.0 and origin/release-0.23.0 cut cleanly from main at 2f3c37a.","to":"done"}],"_mnemo.ver":4580372805800720827}`
+
+```text
+v0.23.0 setup: cut the release-0.23.0 branch
+
+First step: recall (read spec.v0230). Report: report.v0230-0; then post: mnemo post planner-a 'DONE: v0230-0' --as worker-a --role worker. Verify main is clean at 2f3c37a (v0.22.1), take tree:checkout claim (mnemo claim take tree:checkout --ttl 10m --as worker-a --role worker), create and push branch release-0.23.0 from main (git switch -c release-0.23.0 && git push -u origin release-0.23.0), release tree:checkout claim, report branch SHA and recall outcome in report.v0230-0.
+```
+
+## 01M9A1YMFVYXV6Y8JSF9K67AKC
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T05:27:48Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1796707668475,"_mnemo.hlc":1796711196736,"_mnemo.hlc_prev":[[1796711154695,1937769364304109021],[1796711154137,1490652375843753070],[1796707716053,3255116512790978773],[1796707668475,551396061069041921]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["REV-026.1","REV-022.4"],"_mnemo.role":"worker","_mnemo.slug":"v0230-1","_mnemo.status":"done","_mnemo.status_history":[{"at":1796707716,"by":"worker-a","from":"queued","to":"active"},{"at":1796711154,"by":"worker-a","from":"active","note":"report.v0230-1","to":"ready"},{"at":1796711196,"by":"planner-a","from":"ready","note":"planner-a verified 2026-12-07: PR #224 squash-merged into release-0.23.0 at 5718a00; 26/26 CI GREEN + 911/911 local tests; TranscriptFormat::AntigravityJsonl, Client::Antigravity in hook.rs (nested injectSteps.systemMessage.systemMessage, PreInvocation invocationNum==1 + 60s gate, Stop NO_TOOL_CALL && !continuationActive continue + step_index incremental tail save), and plugin-root .agents/plugins/mnemo/hooks.json flat named schema + --undo parity all verified.","to":"done"}],"_mnemo.ver":1510600244633627318}`
+
+```text
+v0.23.0 step 1: Antigravity full hook parity (AntigravityJsonl transcript parser, Client::Antigravity in mnemo hook, and .agents/plugins/mnemo/hooks.json) (REV-026.1, REV-022.4)
+
+First step: recall (read spec.v0230 rev 2, REV-026.1, REV-022.4, and ~/.gemini/antigravity/builtin/skills/agy-customizations/docs/hooks.md). Report: report.v0230-1; then post: mnemo post planner-a 'DONE: v0230-1' --as worker-a --role worker. Branch from release-0.23.0 (2f3c37a), zero file-format/encryption changes, zero Planner-owned file edits, NEVER touch ~/.gemini/config/config.json. Implement all 5 parts of REV-026.1: (1) TranscriptFormat::AntigravityJsonl (mnemo/src/transcript.rs + exported in lib.rs): parse live Antigravity transcript.jsonl lines (step_index, source, type, status, created_at, content/thinking/tool_calls/error) — handle USER_INPUT (source USER_EXPLICIT, stripping <USER_REQUEST>...</USER_REQUEST> tags cleanly), PLANNER_RESPONSE (source MODEL; capture final/content replies, handle intermediate tool_calls turns without content cleanly, ignore thinking), omit GENERIC tool outputs per ToolResults::Omit, ignore CHECKPOINT/SYSTEM_MESSAGE/ERROR_MESSAGE noise; use step_index for deterministic idempotent incremental saves; read ONLY the stdin transcriptPath (never walk sibling files). Add thorough unit tests using realistic anonymized Antigravity JSONL fixtures. (2) Client::Antigravity in mnemo/src/bin/mnemo/hook.rs: support SessionStart, PreInvocation, and Stop events with Antigravity camelCase stdin JSON (conversationId, workspacePaths, transcriptPath, cwd, invocationNum, continuationActive, terminationReason, fullyIdle). Brain resolution: -C <repo> takes precedence, else stdin cwd, else workspacePaths[0]. SessionStart and PreInvocation stdout MUST return nested systemMessage JSON: {"injectSteps": [{"systemMessage": {"systemMessage": "..."}}]} (or {} when suppressed). Gate PreInvocation on invocationNum == 1 PLUS existing hook.turn.* delta/60s gate so multi-tool loops are NEVER spammed. Stop MUST only return {"decision": "continue", "reason": "..."} when terminationReason == "NO_TOOL_CALL" AND continuationActive == false (NEVER override USER_CANCELED, ERROR, MAX_INVOCATIONS, MAX_TOKEN_BUDGET_EXCEEDED — return {} for those and whenever nothing actionable wakes), and perform fast incremental tail saves (SAVE_BATCH, step_index > last_saved) using TranscriptFormat::AntigravityJsonl (since Antigravity has no SessionEnd/PreCompact and hooks run synchronously). (3) Onboard & Undo wiring in mnemo/src/bin/mnemo/onboard.rs (and integrations/antigravity/ if applicable): write hooks to plugin root .agents/plugins/mnemo/hooks.json (NOT .agents/hooks.json and NOT hooks/hooks.json!) using exact flat top-level named-hook schema {"mnemo": {"SessionStart": [...], "PreInvocation": [...], "Stop": [...]}} (flat arrays of {"type": "command", "command": "...", "timeout": ...}, NO matcher/hooks wrapper!), passing -C <repo> in local scope (since Antigravity runs hook commands with cwd = directory containing hooks.json). Preserve full mnemo onboard --undo parity (removes .agents/plugins/mnemo/hooks.json cleanly, preserves any unrelated user hook keys if hooks.json was shared) and update onboard --print / summary text (Antigravity now has hooks!). (4) Tests: unit tests for TranscriptFormat::AntigravityJsonl, integration tests in mnemo/tests/hook_cli.rs (SessionStart nested systemMessage, PreInvocation invocationNum==1 vs invocationNum==2 suppression, Stop NO_TOOL_CALL continue vs USER_CANCELED/continuationActive=true allow-stop + incremental step_index tail save + -C/cwd/workspacePaths resolution) and mnemo/tests/onboard_cli.rs (Antigravity writes .agents/plugins/mnemo/hooks.json with flat named schema, --undo cleans it, config.json untouched). Run cargo fmt --check, cargo clippy --locked --all-targets -- -D warnings, cargo test --locked (including hook_cli, onboard_cli with TERM=xterm-256color, plugins, guide). Open PR into release-0.23.0, wait for CI green (report BLOCKED if macOS runners time out with steps=0), squash-merge on green, delete branch, switch back to release-0.23.0. Report PR, merge commit, test counts, and recall outcome in report.v0230-1.
+```
+
+## 01M9A5AA4DR3ZNANBPAKP39KYE
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T06:26:36Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1796711196813,"_mnemo.hlc":1796714329804,"_mnemo.hlc_prev":[[1796714271299,3022314318501080469],[1796714269062,2675562284142244806],[1796711232707,3618634773779665875],[1796711196813,597850942996771915]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["REV-026.2","REV-026.3","REV-026.5","REV-015.1","REV-015.3","REV-015.4"],"_mnemo.role":"worker","_mnemo.slug":"v0230-2","_mnemo.status":"done","_mnemo.status_history":[{"at":1796711232,"by":"worker-a","from":"queued","to":"active"},{"at":1796714269,"by":"worker-a","from":"active","note":"report.v0230-2","to":"ready"},{"at":1796714329,"by":"planner-a","from":"ready","note":"planner-a verified 2026-12-07: PR #225 squash-merged into release-0.23.0 at bedf56d; 26/26 CI GREEN + 918/918 local tests; zero new crates; Codex (comment-preserving TOML + .codex/hooks.json, zero [hooks.state] forgery), VS Code (.vscode/mcp.json servers + .github/instructions/mnemo.instructions.md, no .mcp.json collision), Devin/Windsurf (.devin/mcp_config.local.json + .devin/rules/mnemo.md + top-level .devin/hooks.v1.json + Client::Devin), and Gemini CLI (.gemini/settings.json MCP-only, strict non-Antigravity detection) all verified with full --undo parity.","to":"done"}],"_mnemo.ver":3011119773788831145}`
+
+```text
+v0.23.0 step 2: wire OpenAI Codex, VS Code Copilot, Windsurf/Devin Desktop, and Gemini CLI in mnemo onboard, mcp install, hook, and --undo (REV-026.2, REV-026.3, REV-026.5)
+
+First step: recall (read spec.v0230 rev 2, REV-026.2, REV-026.3, REV-026.5, REV-015.1, REV-015.3, REV-015.4). Report: report.v0230-2; then post: mnemo post planner-a 'DONE: v0230-2' --as worker-a --role worker. Branch from release-0.23.0 (5718a00), zero file-format/encryption changes, zero Planner-owned file edits, NEVER edit AGENTS.md/GEMINI.md/config.json, NEVER forge Codex [hooks.state] SHA-256 trust hashes, zero heavy new crates. Implement all four editors cleanly in onboard.rs, mcp_install.rs, hook.rs, and CLI flags with full --print, idempotent re-run, and --undo parity: (1) OpenAI Codex (--client codex, REV-026.2): MCP [mcp_servers.mnemo] (command, args, startup_timeout_sec=10, tool_timeout_sec=60) in .codex/config.toml (local scope excluded via .git/info/exclude; project scope pathless) and ~/.codex/config.toml (mcp install --scope user) using a strict section-scoped comment-preserving TOML block editor (preserves unrelated tables/comments cleanly on install and --undo). Write .codex/hooks.json (SessionStart, UserPromptSubmit, PreCompact, Stop with grouped matcher+hooks; Client::Codex reusing Claude-compatible hook contract with stop_hook_active) and ALWAYS print a clear next step: 'In Codex, run /hooks once to trust MNemo hooks (and approve project trust if prompted)' — NEVER write [hooks.state] in ~/.codex/config.toml. Detect via CODEX_HOME, ~/.codex/, .codex/, or codex on PATH. (2) VS Code / GitHub Copilot (--client vscode, alias copilot, REV-026.3): write .vscode/mcp.json (root key 'servers' with 'type': 'stdio', avoiding .mcp.json collision with Claude Code; local scope excluded via .git/info/exclude; project scope pathless) and ~/.copilot/mcp-config.json ('mcpServers' for mcp install --scope user); write .github/instructions/mnemo.instructions.md (YAML frontmatter applyTo: '**', cleanly reversible on --undo; NEVER touch .github/copilot-instructions.md). Defer preview .github/hooks/ out of default onboard. Detect via .vscode/, code on PATH, or VS Code user config dir. (3) Windsurf / Devin Desktop (--client devin, alias windsurf, REV-026.3): write .devin/mcp_config.local.json (local scope + .git/info/exclude), .devin/mcp_config.json (project scope), ~/.config/devin/mcp_config.json (%APPDATA%\devin\mcp_config.json on Windows for mcp install --scope user; legacy ~/.codeium/windsurf/mcp_config.json fallback ONLY when .devin/ and ~/.config/devin/ are absent and legacy dir exists); write .devin/rules/mnemo.md (frontmatter trigger: always_on); write .devin/hooks.v1.json with TOP-LEVEL event keys (SessionStart, UserPromptSubmit, PostCompaction, SessionEnd, Stop — NOT nested under 'hooks') wired to Client::Devin in hook.rs (Claude-compatible hook contract with stop_hook_active). Detect via .devin/, ~/.config/devin/, devin on PATH, with legacy .windsurf/ fallback only when present. (4) Gemini CLI (--client gemini-cli, REV-026.5): MCP-only (no hooks, never edit GEMINI.md), merging mcpServers.mnemo into .gemini/settings.json (local + .git/info/exclude; project pathless) and ~/.gemini/settings.json (mcp install --scope user) with full --undo parity. STRICT non-Antigravity detection: detect ONLY via gemini on PATH, .gemini/settings.json, or ~/.gemini/settings.json — NEVER ~/.gemini/ alone! (5) Tests: TOML section-editor unit tests (insert/idempotent/preserve comments & unrelated tables/undo), plus integration tests in onboard_cli.rs, mcp_install tests, and hook_cli.rs covering all 4 new clients (install, idempotent re-run, --undo, .mcp.json non-collision, zero [hooks.state] forgery, top-level .devin/hooks.v1.json, strict non-Antigravity Gemini CLI detection, Client::Devin & Client::Codex hooks). Run cargo fmt --check, cargo clippy --locked --all-targets -- -D warnings, cargo test --locked (including onboard_cli with TERM=xterm-256color, hook_cli, plugins, guide). Open PR into release-0.23.0, wait for CI green (report BLOCKED if macOS runners time out with steps=0), squash-merge on green, delete branch, switch back to release-0.23.0. Report PR, merge commit, test counts, and recall outcome in report.v0230-2.
+```
+
+## 01M9A89XRMA62MFG5KQ2DCARX3
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T07:18:49Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1796714329876,"_mnemo.hlc":1796717224056,"_mnemo.hlc_prev":[[1796717193415,2068794439705471094],[1796717193075,2606859369465726895],[1796714387199,2985166014150715946],[1796714329876,2131581051826242775]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["REV-026.4","REV-018.3"],"_mnemo.role":"worker","_mnemo.slug":"v0230-3","_mnemo.status":"done","_mnemo.status_history":[{"at":1796714387,"by":"worker-a","from":"queued","to":"active"},{"at":1796717193,"by":"worker-a","from":"active","note":"report.v0230-3","to":"ready"},{"at":1796717224,"by":"planner-a","from":"ready","note":"planner-a verified 2026-12-08: PR #226 squash-merged into release-0.23.0 at 9a98986; 27/27 CI GREEN on first push + 931/931 local tests; mnemo import --from claude-memory|markdown (dot-to-dash auto-discovery, metadata.type + top-level type, MEMORY.md dedupe, redact::secrets, read-only --dry-run, H2 split & dir walk), mnemo watch 24-row live scroll fix + v0xxx milestone preference, and updated guide + llms-full.txt all verified.","to":"done"}],"_mnemo.ver":3442059565131543672}`
+
+```text
+v0.23.0 step 3: mnemo import --from claude-memory|markdown, guide/llms-full.txt refresh, and mnemo watch 24-row live scroll + milestone fix (REV-026.4, REV-018.3)
+
+First step: recall (read spec.v0230 rev 2, REV-026.4, REV-018.3). Report: report.v0230-3; then post: mnemo post planner-a 'DONE: v0230-3' --as worker-a --role worker. Branch from release-0.23.0 (bedf56d), zero file-format/encryption changes, zero Planner-owned file edits. Implement three cleanly scoped items: (1) mnemo import --from claude-memory|markdown (REV-026.4 + REV-018.3): preserve existing JSONL mnemo import behavior 100% backward-compatibly; add --from <jsonl|claude-memory|markdown>, optional source path (when --from claude-memory has no source path, auto-discover ~/.claude/projects/<encoded>/memory encoding non-alphanumeric separators including / and . to -, e.g. /Users/x/mnemo.nosync -> -Users-x-mnemo-nosync; also accept explicit <SOURCE> path override), --prefix <PREFIX> (overriding default deterministic keys import.claude.<stem> / import.md.<relpath-slug>), --dry-run (strictly read-only, zero writes or wal_seq bump!), and --format text|json. Parse BOTH nested metadata.type AND top-level type frontmatter (feedback->procedural, project->episodic, user|reference->semantic), plus name/description, stamping metadata.imported_from, metadata.source_file, metadata.claude_type. When sibling *.md topic files exist alongside MEMORY.md, skip pure bullet-link index lines (- [Title](file.md)...) in MEMORY.md (import MEMORY.md only for standalone non-link prose or when it is the sole file). In --from markdown mode support both single .md files (splitting on ## H2 headings when >1 H2 section exists) and directories (skipping .git/, node_modules/, target/, respecting sensible size/count bounds). Run redact::secrets on every entry before writing and report added/updated/unchanged/skipped/redacted_secrets; deterministic keys guarantee idempotent re-runs (Unchanged when identical, supersedes when edited). (2) mnemo watch 24-row live scroll fix + milestone prefix preference (user live screenshot bug 2026-12-07): in term.rs & watch.rs detect terminal height (rows) via rustix::termios::tcgetwinsize (with LINES env override for tests, fallback 24); in live inline-redraw mode clamp rendered lines to rows (replacing last line with dim '... N more lines (resize taller or use --once)' if truncated), omit trailing '\n' on the final line of each live frame (write '\n' only between lines 0..len-1), move cursor up prev_lines.saturating_sub(1) rows (just '\r' when prev_lines<=1) so a 24-line frame in a 118x24 Terminal NEVER scrolls or stacks row 1, and print '\n\x1b[?25h' in CursorGuard::drop so Ctrl+C leaves the prompt on a clean line. In coordination.rs milestone_summary, prefer release-style prefixes (v\d+ e.g. v0230) over review prefixes (rev, rb) when selecting the active milestone (falling back to any prefix only if no v\d+ tasks exist). (3) Guide & llms-full.txt update: update mnemo/src/guide.rs to document all 7 onboarded editors (Claude Code, Cursor, Antigravity with hooks, Codex, VS Code Copilot, Devin/Windsurf, Gemini CLI), mnemo import --from claude-memory|markdown, and mnemo watch, and regenerate llms-full.txt (verify tests/guide.rs passes!). Add thorough unit & integration tests (import_cli tests covering auto-discovery dot-to-dash encoding, nested metadata.type & top-level type, MEMORY.md link-index dedupe, idempotent re-run & supersede on edit, secret redaction, strictly read-only --dry-run, JSON output, markdown H2 split & dir walk; watch_cli tests for 24-row live clamping & cursor-up math; coordination_snapshot test preferring v0230 over rev-026). Run cargo fmt --check, cargo clippy --locked --all-targets -- -D warnings, cargo test --locked (including import, watch_cli, coordination_snapshot, guide, onboard_cli with TERM=xterm-256color, hook_cli, mcp_install_cli, plugins). Open PR into release-0.23.0, wait for CI green (report BLOCKED if macOS runners time out with steps=0), squash-merge on green, delete branch, switch back to release-0.23.0. Report PR, merge commit, test counts, and recall outcome in report.v0230-3.
+```
+
+## 01M9AB286H4XNQPM66FGRWWDCS
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T08:07:04Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1796717224145,"_mnemo.hlc":1796720109811,"_mnemo.hlc_prev":[[1796720068727,4052243434745922936],[1796720068059,4531976522860918785],[1796717252739,2750762590505106917],[1796717224145,2585339790900714270]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0230-4","_mnemo.status":"done","_mnemo.status_history":[{"at":1796717252,"by":"worker-a","from":"queued","to":"active"},{"at":1796720068,"by":"worker-a","from":"active","note":"report.v0230-4","to":"ready"},{"at":1796720109,"by":"planner-a","from":"ready","note":"planner-a verified 2026-12-08: PR #227 squash-merged into release-0.23.0 at eefe3b2 (16 manifests bumped 0.22.1->0.23.0 + CHANGELOG [0.23.0], .github/release-mobile=false, 32/32 CI green); release.yml dry run 48021104527 on release-0.23.0 @ eefe3b2 concluded success on attempt 1.","to":"done"}],"_mnemo.ver":420522098113220913}`
+
+```text
+v0.23.0 READY: the bump, the CHANGELOG, the dry run
+
+First step: recall (read spec.v0230 rev 2 and RELEASING.md). Report: report.v0230-4; then post: mnemo post planner-a 'DONE: v0230-4' --as worker-a --role worker. As v0221-4 / v0220-5: branch from release-0.23.0 (9a98986); bump versions 0.22.1 -> 0.23.0 in Cargo/Python manifests, lockfiles, server.json (version + mnemo-v0.23.0.mcpb URL), and all four plugin manifests (verify with tests/release_names.rs and tests/plugins.rs); cut CHANGELOG.md [0.23.0] — 2026-12-08 covering v0230-1 through v0230-3 (Antigravity full hook parity with TranscriptFormat::AntigravityJsonl + Client::Antigravity + plugin-root .agents/plugins/mnemo/hooks.json; four more editors in mnemo onboard, mcp install, hook, and --undo: OpenAI Codex with comment-preserving TOML editor & non-forged .codex/hooks.json, VS Code/Copilot .vscode/mcp.json + .github/instructions/mnemo.instructions.md, Windsurf/Devin Desktop .devin/mcp_config.local.json + top-level .devin/hooks.v1.json + .devin/rules/mnemo.md, and Gemini CLI .gemini/settings.json MCP-only with strict non-Antigravity detection; mnemo import --from claude-memory|markdown with auto-discovery, MEMORY.md dedupe, secret redaction, idempotent keys, and read-only --dry-run; mnemo watch 24-row live scroll fix + release milestone prefix preference; refreshed guide & llms-full.txt); keep .github/release-mobile false (Swift and Android stay at 0.20.0); do NOT edit Planner-owned root README.md or index.html (handed off in v0230-5h after RB-023) and do NOT export docs/brain.md yet (exported with the installed RC before the tag). Run cargo fmt --check, cargo clippy --locked --all-targets -- -D warnings, cargo deny, and targeted suites (release_names, plugins, guide, onboard_cli with TERM=xterm-256color, hook_cli, mcp_install_cli, import_cli, watch_cli, coordination_snapshot). Open PR into release-0.23.0, squash-merge on CI green, delete branch, switch back to release-0.23.0, then run release.yml dry run on release-0.23.0 (dry_run=true, mobile=false) and wait for it to pass (report BLOCKED if GitHub macOS runners time out with steps=0). Report PR, merge commit, test counts, dry-run workflow run id, and recall outcome in report.v0230-4.
+```
+
+## 01M9AFC02XP5T3V34JEWMDMGXS
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T09:22:17Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1796721737821,"_mnemo.hlc":1796723702010,"_mnemo.hlc_prev":[[1796723656777,3960307417406239486],[1796723655995,185441533010981425],[1796721763874,1841445555666622001],[1796721737821,1355979866747893207]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["RB-023.1","RB-023.2","RB-023.4"],"_mnemo.role":"worker","_mnemo.slug":"v0230-4f","_mnemo.status":"done","_mnemo.status_history":[{"at":1796721763,"by":"worker-a","from":"queued","to":"active"},{"at":1796723655,"by":"worker-a","from":"active","note":"report.v0230-4f","to":"ready"},{"at":1796723702,"by":"planner-a","from":"ready","note":"planner-a verified 2026-12-08: PR #228 squash-merged into release-0.23.0 at 2f7912c; 26/26 CI GREEN on first push + 257/257 targeted tests + shellcheck pass; all RB-023.1 (toml_mcp UTF-8/multiline/dotted keys), RB-023.2 (Antigravity wrapper stripping & {} fallback), and RB-023.4 (Codex/Devin --wake off, CHANGELOG/help, import_cmd cap & redaction, milestone sort) fixes verified.","to":"done"}],"_mnemo.ver":2453782005405663972}`
+
+```text
+v0.23.0 fix round 1: RB-023.1 toml_mcp UTF-8/multiline safety, RB-023.2 Antigravity wrapper stripping & {} fallback, RB-023.4 Codex/Devin --wake off + CHANGELOG/help/import/milestone polish
+
+First step: recall and read RB-023.1, RB-023.2, RB-023.4. Report: report.v0230-4f; then post: mnemo post planner-a 'DONE: v0230-4f' --as worker-a --role worker. Branch from release-0.23.0 (eefe3b2), zero file-format/encryption changes, zero Planner-owned file edits (CHANGELOG.md IS Worker-owned and in scope). Fix all three accepted RB-023 findings cleanly with targeted regression tests: (1) RB-023.1 (mnemo/src/bin/mnemo/mcp_install.rs toml_mcp): in scan_headers, match on byte slices (bytes[i..].starts_with(delim.as_bytes()), b"\"\"\"", b"'''") so i never slices &str at a non-UTF-8 char boundary, and track bracket_depth / brace_depth outside strings/comments so [ at line start is only parsed as a table header when ml.is_none() && bracket_depth == 0 && brace_depth == 0; in parse_basic_string, iterate with char_indices (advancing by ch.len_utf8() on unknown \c) and decode \uXXXX / \UXXXXXXXX; in own_body_end, stop comment walkback at the blank-line boundary; in read_server, refuse dotted mnemo.* under [mcp_servers] and top-level mcp_servers.mnemo.*; call scan_headers on merged output to validate before returning. Add regression tests for non-ASCII UTF-8 inside multiline basic/literal strings, multiline arrays starting with [, \uXXXX escapes, comment walkback with blank lines, and dotted mcp_servers.mnemo.* refusal. (2) RB-023.2 (mnemo/src/transcript.rs, mnemo/src/bin/mnemo/hook.rs, integrations/*/scripts/mnemo.sh): in strip_user_request_tags, locate <USER_REQUEST> (even if preceded by <CONTEXT_SUMMARY>...</CONTEXT_SUMMARY>), extract up to find('</USER_REQUEST>') (or end-of-string if truncated), and discard trailing <ADDITIONAL_METADATA> / <USER_SETTINGS_CHANGE> wrapper blocks; print {} before returning on early Antigravity exits in hook.rs:231-236 (unknown event when a.client == Some(Client::Antigravity)), hook.rs:281-285 (caught panic when o.client == Client::Antigravity), and integrations/*/scripts/mnemo.sh:24-26 when --client antigravity or --client=antigravity appears in "". Add regression tests with realistic live Antigravity <CONTEXT_SUMMARY> + <USER_REQUEST> + <ADDITIONAL_METADATA> turns and {} early-exit output. (3) RB-023.4 (mnemo/src/bin/mnemo/onboard.rs, CHANGELOG.md, mnemo/src/bin/mnemo.rs, mnemo/src/bin/mnemo/import_cmd.rs, mnemo/src/store/coordination.rs): in plan_top_level_grouped_hooks (onboard.rs:1851), preserve existing Stop presence when ctx.wake.is_none() and old_val already has an is_our_hook entry (mirroring plan_hooks_file); align CHANGELOG.md [0.23.0] lines 23-45 with actual shipped behavior (step_index/source/type USER_INPUT/PLANNER_RESPONSE/GENERIC, session-start/user-prompt(pre-invocation)/stop, Codex writes .codex/config.toml + .codex/hooks.json only, accurate REV-026.5/REV-015.1/REV-015.3 refs); update mnemo onboard --help (mnemo.rs:1615-1625) to mention all 7 editors + Antigravity hooks; in import_cmd.rs cap load_claude_memory file scan (MAX_MD_FILES & stop once MAX_IMPORT_ENTRIES reached) and run redact::secrets on fm.claude_type; in coordination.rs:3354-3356 use b_open.cmp(&a_open).then(b_rel.cmp(&a_rel)) so open v\d+ beats open rev/rb while an open rev/rb still leads once all v\d+ milestones are 100% done. Add regression tests for Codex/Devin --wake off re-run preservation and claude_type redaction. Run cargo fmt --check, cargo clippy --locked --all-targets -- -D warnings, cargo test --locked (including onboard_cli with TERM=xterm-256color, mcp_install_cli, hook_cli, import_cli, watch_cli, coordination_snapshot, plugins, guide, release_names). Open PR into release-0.23.0, wait for CI green (report BLOCKED if macOS runners time out with steps=0), squash-merge on green, delete branch, switch back to release-0.23.0. Report PR, merge commit, test counts, and recall outcome in report.v0230-4f.
+```
+
+## 01M9AH9812A02501TPNRAV3E8B
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T09:55:44Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1796723744802,"_mnemo.hlc":1796723900338,"_mnemo.hlc_prev":[[1796723888912,2140539611112183066],[1796723888744,3922027422479462482],[1796723780428,3657801922895033569],[1796723744802,4064345681961471744]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0230-5h","_mnemo.status":"done","_mnemo.status_history":[{"at":1796723780,"by":"worker-a","from":"queued","to":"active"},{"at":1796723888,"by":"worker-a","from":"active","note":"report.v0230-5h","to":"ready"},{"at":1796723900,"by":"planner-a","from":"ready","note":"planner-a verified 2026-12-08: PR #229 squash-merged into release-0.23.0 with exact paths README.md and index.html verbatim; branch deleted; clean tree.","to":"done"}],"_mnemo.ver":142907195912507911}`
+
+```text
+v0.23.0: hand-off, the Planner's version text and site roadmap (README.md, index.html)
+
+First step: recall. Report: report.v0230-5h; then post: mnemo post planner-a 'DONE: v0230-5h' --as worker-a --role worker. Planner-owned doc hand-off on release-0.23.0 (2f7912c). Exact paths to stage and commit alone (do NOT modify content): README.md, index.html. Commit message: 'docs: v0.23.0 version text, seven editors onboard, and site roadmap'. Branch from release-0.23.0 (e.g. v0230-5h-planner-docs), commit the two files as their own commit, push, open PR into release-0.23.0, wait for pages/assemble check green, squash-merge into release-0.23.0, delete branch, switch back to release-0.23.0. Report PR, merge commit hash, CI checks, and recall outcome in report.v0230-5h.
+```
+
+## 01M9AH983792WVXR8MQMKMPE14
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T09:55:44Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0230-5h"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":5,"_mnemo.delivery":"sent","_mnemo.first_hlc":1796723744871,"_mnemo.hlc":1796744830952,"_mnemo.hlc_prev":[[1796744791908,2170015906264300121],[1796744791719,3655927340244096370],[1796744791646,4277634919825634769],[1796744710227,2360217642763674685],[1796724167447,935893886838357070],[1796724166792,1601193898538841593],[1796723932759,3392619568809100762],[1796723744871,1444198221377953587]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0230-6","_mnemo.status":"done","_mnemo.status_history":[{"at":1796723932,"by":"worker-a","from":"queued","to":"active"},{"at":1796724166,"by":"worker-a","from":"active","note":"report.v0230-6","to":"blocked"},{"at":1796744710,"by":"planner-a","from":"blocked","note":"planner-a verified 2026-12-08: user approved macOS Keychain (Always Allow) for ~/.local/bin/mnemo 0.23.0 RC (1d39992, SHA-256 6f3f9af4...); live boot unlocked silently. Proceed with Part B live RC dogfood checks (about, verify, watch --once --width 80, boot, onboard --print for antigravity/codex/vscode/devin/gemini-cli, read-only import --from claude-memory --dry-run --format json on project.mnemo, and isolated /tmp import + idempotent re-run + --from markdown test), update report.v0230-6, set ready, and post DONE: v0230-6.","to":"blocked"},{"at":1796744791,"by":"worker-a","from":"blocked","to":"active"},{"at":1796744791,"by":"worker-a","from":"active","note":"report.v0230-6","to":"ready"},{"at":1796744830,"by":"planner-a","from":"ready","note":"planner-a verified 2026-12-08: ~/.local/bin/mnemo 0.23.0 RC (1d39992, SHA-256 6f3f9af4...) unlocked Keychain silently; all 4 Part B dogfood suites PASS with project.mnemo SHA-256 byte-for-byte identical before & after (about/verify 43,143 records, watch Milestone v0230 + live waiters, boot, onboard --print across all 5 new/updated editors, live claude-memory --dry-run auto-discovery added=11 skipped=1, and isolated /tmp import + secret redaction + idempotent re-run + Candle recall).","to":"done"}],"_mnemo.ver":1371600463792358425}`
+
+```text
+v0.23.0: install the release candidate for dogfooding
+
+First step: recall. Report: report.v0230-6; then send the pointer as a brain post: mnemo post planner-a 'WAITING: v0230-6' (after install) and 'DONE: v0230-6' (after checks). As v0221-6 (decision.dogfood): (A) First copy the currently approved ~/.local/bin/mnemo (0.22.1) to /tmp/mnemo-0.22.1-backup so coordination keeps working via the backup binary while the unsigned 0.23.0 RC waits for macOS Keychain approval. Build release-0.23.0 head with release.yml features (cargo build --release --locked --features keychain,embed-candle in mnemo/), install to ~/.local/bin/mnemo by one atomic move, verify ~/.local/bin/mnemo --version prints 0.23.0, report commit, version, mtime, SHA-256, and backup path in report.v0230-6 (using /tmp/mnemo-0.22.1-backup if the new binary blocks on Keychain!), set task blocked with note report.v0230-6, and post WAITING: v0230-6 (and tell the user directly too). (B) On READ: v0230-6 (after user approves Keychain), run live RC dogfood checks using installed ~/.local/bin/mnemo (0.23.0) strictly read-only on project.mnemo (verify txn unchanged before & after!) plus isolated /tmp tests: (1) mnemo about, mnemo verify, mnemo watch --once --width 80 (verifying Milestone v0230 preferred over rev/rb and live waiter state), and mnemo boot --as planner-a --role planner; (2) mnemo onboard --print --client antigravity,codex,vscode,devin,gemini-cli (plan-only dry check, zero repo/config writes!) verifying all 5 new/updated editor plans render cleanly with zero [hooks.state] forgery and plugin-root hooks.json; (3) mnemo import --from claude-memory --dry-run --format json on the live project brain (strictly read-only — verifies dot-to-dash auto-discovery against real ~/.claude/projects/.../memory without modifying project.mnemo!), plus an isolated /tmp brain import + idempotent re-run + --from markdown test (then clean up /tmp dir). Report exact outputs/observations in report.v0230-6, update status active then ready, and post DONE: v0230-6.
+```
+
+## 01M9B5CR2BQWDBWKNH2ADM259G
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T15:47:11Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1796744831051,"_mnemo.hlc":1796745028850,"_mnemo.hlc_prev":[[1796744996366,4600755817651284054],[1796744953681,1810550949327494446],[1796744952765,1987985315701502963],[1796744857595,3317926360624033963],[1796744831051,35934881111996002]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0230-7","_mnemo.status":"active","_mnemo.status_history":[{"at":1796744857,"by":"worker-a","from":"queued","to":"active"},{"at":1796744952,"by":"worker-a","from":"active","note":"report.v0230-7","to":"blocked"},{"at":1796744996,"by":"planner-a","from":"blocked","note":"planner-a decision 2026-12-08: Approved Option A — run ~/.local/bin/mnemo export --git -o docs/brain.md, sanitize ONLY the three literal local macOS username occurrences in REV-026.4 to <user> (confirming 0 remaining /Users/<username> or -Users-<username>- leaks in git diff docs/brain.md and cargo test --locked --test brain_backup passes), commit docs/brain.md alone, push release-0.23.0, tag v0.23.0, fast-forward origin/main, and continue through step 3 WAITING: v0230-7.","to":"blocked"},{"at":1796745028,"by":"worker-a","from":"blocked","to":"active"}],"_mnemo.ver":1597490994788177483}`
+
+```text
+v0.23.0: the release
+
+First step: recall. Report: report.v0230-7; send WAITING: v0230-7 at the release deployment approval stop (and again if released binary blocks on Keychain) and DONE: v0230-7 after full verification. As v0221-7 and RELEASING.md: (1) Export docs/brain.md with the installed 0.23.0 RC (~/.local/bin/mnemo export --git -o docs/brain.md), verify its build line says 0.23.0, inspect git diff docs/brain.md carefully (no /Users/... home paths, no personal details, no unverified SECURITY findings, no group_key secrets; if any record leaks a home path or personal detail, mark that record private with mnemo update <id> --visibility private and re-export), run cargo test --locked --test brain_backup, commit docs/brain.md alone by explicit path (never PLAN.md or reviewer_notes.md), push release-0.23.0. (2) Verify origin/main (2f3c37a) is an ancestor of release-0.23.0 (merge with --merge if main moved). Create annotated tag git tag -a v0.23.0 -m 'MNemo 0.23.0' on that commit, push the tag, and fast-forward main (git push origin <sha>:refs/heads/main). (3) Wait for release.yml (mobile=false) to reach the release environment deployment approval stop, record tag SHA, docs/brain.md commit, and run id/URL in report.v0230-7, set v0230-7 blocked (--note report.v0230-7), and post WAITING: v0230-7 (tell the user directly; NEVER approve the deployment). (4) On READ: v0230-7, verify approval via gh, wait for release.yml and pages.yml green (if jobs API returns 502, read check-suites/<id>/check-runs), verify crates.io and PyPI mnemo-engine 0.23.0, GitHub Release v0.23.0 (not draft, all assets including mnemo-v0.23.0.mcpb, SHA256SUMS, attestations), https://emnemo.com live with v0.23.0 and install.sh byte-equal to the tag. Install the released aarch64-apple-darwin binary verified against SHA256SUMS to ~/.local/bin/mnemo (keeping a backup in /tmp until Keychain unlock is confirmed; if Keychain blocks, post WAITING: v0230-7 using the backup binary), switch to fast-forwarded main (holding tree:checkout claim), delete release-0.23.0 locally and remotely, clean up /tmp/mnemo* backups once released binary unlocks silently, and report all SHAs, URLs, and checks in report.v0230-7. MCP registry publish stays the user's.
 ```
 
 ## 01M919JQN90C3XZRRM8B3MRXPK
@@ -11600,7 +12226,7 @@ HOLD THE TAG: no. Item 1 is a five-line test change worth doing with the other f
 - scope: shared
 - created: 2026-12-06T18:50:57Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-021","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-021.1","_mnemo.first_hlc":1796583057505,"_mnemo.hlc":1796583518100,"_mnemo.hlc_prev":[[1796583057505,2913022786024793852]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["spec.v0220","mnemo/src/store/cache_api.rs:603-646","mnemo/src/store/snapshots.rs:56-139","mnemo/src/store/merge.rs:61-75"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796583518,"by":"planner-a","from":"open","note":"Verified in cache_api.rs:600-646, snapshots.rs:56-139, merge.rs:61-75. Folded into spec.v0220 rev 2 (v0220-2): store SyncState in reserved cache namespace _mnemo.sync (key \"state\", named-map msgpack); reset export_cursor on apply_snapshot while keeping local_seq monotonic; emit fresh replica_id + local_seq=0 + elementwise-max version_vector in merge_files.","to":"accepted"}],"_mnemo.triage":"Verified in cache_api.rs:600-646, snapshots.rs:56-139, merge.rs:61-75. Folded into spec.v0220 rev 2 (v0220-2): store SyncState in reserved cache namespace _mnemo.sync (key \"state\", named-map msgpack); reset export_cursor on apply_snapshot while keeping local_seq monotonic; emit fresh replica_id + local_seq=0 + elementwise-max version_vector in merge_files.","_mnemo.triaged_by":"planner-a","_mnemo.ver":859720686670771195}`
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-021","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-021.1","_mnemo.first_hlc":1796583057505,"_mnemo.hlc":1796720302802,"_mnemo.hlc_prev":[[1796583518100,859720686670771195],[1796583057505,2913022786024793852]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["spec.v0220","mnemo/src/store/cache_api.rs:603-646","mnemo/src/store/snapshots.rs:56-139","mnemo/src/store/merge.rs:61-75"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1796583518,"by":"planner-a","from":"open","note":"Verified in cache_api.rs:600-646, snapshots.rs:56-139, merge.rs:61-75. Folded into spec.v0220 rev 2 (v0220-2): store SyncState in reserved cache namespace _mnemo.sync (key \"state\", named-map msgpack); reset export_cursor on apply_snapshot while keeping local_seq monotonic; emit fresh replica_id + local_seq=0 + elementwise-max version_vector in merge_files.","to":"accepted"},{"at":1796720302,"by":"reviewer-b","from":"accepted","note":"v0.22.0","to":"verified"}],"_mnemo.triage":"Verified in cache_api.rs:600-646, snapshots.rs:56-139, merge.rs:61-75. Folded into spec.v0220 rev 2 (v0220-2): store SyncState in reserved cache namespace _mnemo.sync (key \"state\", named-map msgpack); reset export_cursor on apply_snapshot while keeping local_seq monotonic; emit fresh replica_id + local_seq=0 + elementwise-max version_vector in merge_files.","_mnemo.triaged_by":"planner-a","_mnemo.ver":630488457542965298,"_mnemo.verified_by":"reviewer-b","_mnemo.verified_ref":"v0.22.0"}`
 
 ```text
 Sync spec: storing sync_state and group_key as a catalog Memory leaks the key on older v9 builds and rewinds local_seq on PITR; use reserved cache _mnemo.sync
@@ -11624,7 +12250,7 @@ Sync spec: storing sync_state and group_key as a catalog Memory leaks the key on
 - scope: shared
 - created: 2026-12-06T18:53:28Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-021","_mnemo.category":"PLAN-REFINEMENT","_mnemo.finding_id":"RB-021.2","_mnemo.first_hlc":1796583208725,"_mnemo.hlc":1796583518173,"_mnemo.hlc_prev":[[1796583208725,4432235558985490249]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["spec.v0220","docs/design/sync.md","mnemo/src/crypto.rs","mnemo/src/store/maintenance.rs:953","mnemo/Cargo.lock:1255"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796583518,"by":"planner-a","from":"open","note":"Verified hkdf = \"0.12.4\" already in mnemo/Cargo.lock:1255 and compact_file mints fresh DEKs. Folded into spec.v0220 rev 2 (v0220-2): adopt Option A random 256-bit group_key (Zeroizing<[u8;32]>), pin hkdf = \"=0.12.4\" in mnemo/Cargo.toml with RFC 5869 Appendix A vectors, exact domain-separated HKDF salt/info strings, key_epoch=1; update docs/design/sync.md sec 5 via Planner hand-off.","to":"accepted"}],"_mnemo.triage":"Verified hkdf = \"0.12.4\" already in mnemo/Cargo.lock:1255 and compact_file mints fresh DEKs. Folded into spec.v0220 rev 2 (v0220-2): adopt Option A random 256-bit group_key (Zeroizing<[u8;32]>), pin hkdf = \"=0.12.4\" in mnemo/Cargo.toml with RFC 5869 Appendix A vectors, exact domain-separated HKDF salt/info strings, key_epoch=1; update docs/design/sync.md sec 5 via Planner hand-off.","_mnemo.triaged_by":"planner-a","_mnemo.ver":4415074502733527270}`
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-021","_mnemo.category":"PLAN-REFINEMENT","_mnemo.finding_id":"RB-021.2","_mnemo.first_hlc":1796583208725,"_mnemo.hlc":1796720302895,"_mnemo.hlc_prev":[[1796583518173,4415074502733527270],[1796583208725,4432235558985490249]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["spec.v0220","docs/design/sync.md","mnemo/src/crypto.rs","mnemo/src/store/maintenance.rs:953","mnemo/Cargo.lock:1255"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1796583518,"by":"planner-a","from":"open","note":"Verified hkdf = \"0.12.4\" already in mnemo/Cargo.lock:1255 and compact_file mints fresh DEKs. Folded into spec.v0220 rev 2 (v0220-2): adopt Option A random 256-bit group_key (Zeroizing<[u8;32]>), pin hkdf = \"=0.12.4\" in mnemo/Cargo.toml with RFC 5869 Appendix A vectors, exact domain-separated HKDF salt/info strings, key_epoch=1; update docs/design/sync.md sec 5 via Planner hand-off.","to":"accepted"},{"at":1796720302,"by":"reviewer-b","from":"accepted","note":"v0.22.0","to":"verified"}],"_mnemo.triage":"Verified hkdf = \"0.12.4\" already in mnemo/Cargo.lock:1255 and compact_file mints fresh DEKs. Folded into spec.v0220 rev 2 (v0220-2): adopt Option A random 256-bit group_key (Zeroizing<[u8;32]>), pin hkdf = \"=0.12.4\" in mnemo/Cargo.toml with RFC 5869 Appendix A vectors, exact domain-separated HKDF salt/info strings, key_epoch=1; update docs/design/sync.md sec 5 via Planner hand-off.","_mnemo.triaged_by":"planner-a","_mnemo.ver":2124925143408306231,"_mnemo.verified_by":"reviewer-b","_mnemo.verified_ref":"v0.22.0"}`
 
 ```text
 Sync spec, key model and HKDF: random 256-bit group_key (option A) and pinned hkdf =0.12.4 win cleanly; deriving from DEK breaks on ordinary mnemo compact
@@ -11649,7 +12275,7 @@ Sync spec, key model and HKDF: random 256-bit group_key (option A) and pinned hk
 - scope: shared
 - created: 2026-12-06T18:53:35Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-021","_mnemo.category":"PLAN-REFINEMENT","_mnemo.finding_id":"RB-021.3","_mnemo.first_hlc":1796583215398,"_mnemo.hlc":1796583518250,"_mnemo.hlc_prev":[[1796583215398,552110565531874160]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["spec.v0220","docs/design/sync.md","mnemo/src/store/crud.rs:500-559","mnemo/src/store/records.rs:105-134"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796583518,"by":"planner-a","from":"open","note":"Verified put_tombstone (crud.rs:510-550) omits _mnemo.visibility and bulk::decompress pre-allocates cap. Folded into spec.v0220 rev 2 (v0220-2): header flags=0 (reject non-zero), visibility inside ciphertext verified per record, put_tombstone inherits _mnemo.visibility, chunk exports <=8 MiB uncompressed (<=64 MiB sealed) keeping turn parts and key slots together, streaming zstd::Decoder + Read::take(128 MiB + 1), two-entry fuzz_sync_envelope.","to":"accepted"}],"_mnemo.triage":"Verified put_tombstone (crud.rs:510-550) omits _mnemo.visibility and bulk::decompress pre-allocates cap. Folded into spec.v0220 rev 2 (v0220-2): header flags=0 (reject non-zero), visibility inside ciphertext verified per record, put_tombstone inherits _mnemo.visibility, chunk exports <=8 MiB uncompressed (<=64 MiB sealed) keeping turn parts and key slots together, streaming zstd::Decoder + Read::take(128 MiB + 1), two-entry fuzz_sync_envelope.","_mnemo.triaged_by":"planner-a","_mnemo.ver":2874726934717414497}`
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-021","_mnemo.category":"PLAN-REFINEMENT","_mnemo.finding_id":"RB-021.3","_mnemo.first_hlc":1796583215398,"_mnemo.hlc":1796720302976,"_mnemo.hlc_prev":[[1796583518250,2874726934717414497],[1796583215398,552110565531874160]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["spec.v0220","docs/design/sync.md","mnemo/src/store/crud.rs:500-559","mnemo/src/store/records.rs:105-134"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1796583518,"by":"planner-a","from":"open","note":"Verified put_tombstone (crud.rs:510-550) omits _mnemo.visibility and bulk::decompress pre-allocates cap. Folded into spec.v0220 rev 2 (v0220-2): header flags=0 (reject non-zero), visibility inside ciphertext verified per record, put_tombstone inherits _mnemo.visibility, chunk exports <=8 MiB uncompressed (<=64 MiB sealed) keeping turn parts and key slots together, streaming zstd::Decoder + Read::take(128 MiB + 1), two-entry fuzz_sync_envelope.","to":"accepted"},{"at":1796720302,"by":"reviewer-b","from":"accepted","note":"v0.22.0","to":"verified"}],"_mnemo.triage":"Verified put_tombstone (crud.rs:510-550) omits _mnemo.visibility and bulk::decompress pre-allocates cap. Folded into spec.v0220 rev 2 (v0220-2): header flags=0 (reject non-zero), visibility inside ciphertext verified per record, put_tombstone inherits _mnemo.visibility, chunk exports <=8 MiB uncompressed (<=64 MiB sealed) keeping turn parts and key slots together, streaming zstd::Decoder + Read::take(128 MiB + 1), two-entry fuzz_sync_envelope.","_mnemo.triaged_by":"planner-a","_mnemo.ver":563740949965999185,"_mnemo.verified_by":"reviewer-b","_mnemo.verified_ref":"v0.22.0"}`
 
 ```text
 Sync spec, MNSYNC1 envelope, visibility and DoS bounds: cleartext visibility flags leak private pushes, tombstones lose visibility, and 100K export exceeds 64 MiB per envelope
@@ -11675,7 +12301,7 @@ Sync spec, MNSYNC1 envelope, visibility and DoS bounds: cleartext visibility fla
 - scope: shared
 - created: 2026-12-06T18:53:53Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-021","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-021.4","_mnemo.first_hlc":1796583233616,"_mnemo.hlc":1796583518322,"_mnemo.hlc_prev":[[1796583233616,1328675205858243656]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["spec.v0220","mnemo/src/store/merge.rs:996-1003","mnemo/src/store/merge.rs:1816-1854","mnemo/src/store/crud.rs:458-474","mnemo/src/store/records.rs:918-930"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796583518,"by":"planner-a","from":"open","note":"Verified keep_one_turn_copy (merge.rs:1820-1855) drops disjoint turn parts and delete_inner omits gen bump. Folded into spec.v0220 rev 2 (v0220-1 fix keep_one_turn_copy; v0220-2/3 materialize markerless deletes, track exported/imported _mnemo.ver to prevent ping-pong, complete O(1) local slice + kept_keys scoping + contiguous peer batching + advance hlc_last on import).","to":"accepted"}],"_mnemo.triage":"Verified keep_one_turn_copy (merge.rs:1820-1855) drops disjoint turn parts and delete_inner omits gen bump. Folded into spec.v0220 rev 2 (v0220-1 fix keep_one_turn_copy; v0220-2/3 materialize markerless deletes, track exported/imported _mnemo.ver to prevent ping-pong, complete O(1) local slice + kept_keys scoping + contiguous peer batching + advance hlc_last on import).","_mnemo.triaged_by":"planner-a","_mnemo.ver":3735248899722844309}`
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-021","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-021.4","_mnemo.first_hlc":1796583233616,"_mnemo.hlc":1796720303092,"_mnemo.hlc_prev":[[1796583518322,3735248899722844309],[1796583233616,1328675205858243656]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["spec.v0220","mnemo/src/store/merge.rs:996-1003","mnemo/src/store/merge.rs:1816-1854","mnemo/src/store/crud.rs:458-474","mnemo/src/store/records.rs:918-930"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1796583518,"by":"planner-a","from":"open","note":"Verified keep_one_turn_copy (merge.rs:1820-1855) drops disjoint turn parts and delete_inner omits gen bump. Folded into spec.v0220 rev 2 (v0220-1 fix keep_one_turn_copy; v0220-2/3 materialize markerless deletes, track exported/imported _mnemo.ver to prevent ping-pong, complete O(1) local slice + kept_keys scoping + contiguous peer batching + advance hlc_last on import).","to":"accepted"},{"at":1796720303,"by":"reviewer-b","from":"accepted","note":"v0.22.0","to":"verified"}],"_mnemo.triage":"Verified keep_one_turn_copy (merge.rs:1820-1855) drops disjoint turn parts and delete_inner omits gen bump. Folded into spec.v0220 rev 2 (v0220-1 fix keep_one_turn_copy; v0220-2/3 materialize markerless deletes, track exported/imported _mnemo.ver to prevent ping-pong, complete O(1) local slice + kept_keys scoping + contiguous peer batching + advance hlc_last on import).","_mnemo.triaged_by":"planner-a","_mnemo.ver":4472938194140036283,"_mnemo.verified_by":"reviewer-b","_mnemo.verified_ref":"v0.22.0"}`
 
 ```text
 Sync spec, incremental apply and merge_core equivalence: markerless delete gen, import re-export ping-pong, local slice completeness, disjoint turn parts, and HLC monotonic bump
@@ -11701,7 +12327,7 @@ Sync spec, incremental apply and merge_core equivalence: markerless delete gen, 
 - scope: shared
 - created: 2026-12-06T18:54:47Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-021","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-021.5","_mnemo.first_hlc":1796583287812,"_mnemo.hlc":1796583527417,"_mnemo.hlc_prev":[[1796583287812,2716380681597540963]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["spec.v0220","mnemo/src/store/merge.rs:1949-2004","mnemo/src/store/shared.rs:64-66"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796583527,"by":"planner-a","from":"open","note":"Verified place_new (merge.rs:1949) and SharedOptions. Folded into spec.v0220 rev 2 (v0220-2/3): reuse place_new no-overwrite for .mnsync, add local bound_origin_hash guard naming new-replica and rebind, seed version_vector[R_old]=max(...,old_local_seq) on new-replica, numeric u64 seq sort, and self-exported (seq -> gcm_tag) check.","to":"accepted"}],"_mnemo.triage":"Verified place_new (merge.rs:1949) and SharedOptions. Folded into spec.v0220 rev 2 (v0220-2/3): reuse place_new no-overwrite for .mnsync, add local bound_origin_hash guard naming new-replica and rebind, seed version_vector[R_old]=max(...,old_local_seq) on new-replica, numeric u64 seq sort, and self-exported (seq -> gcm_tag) check.","_mnemo.triaged_by":"planner-a","_mnemo.ver":97946004821980772}`
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-021","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-021.5","_mnemo.first_hlc":1796583287812,"_mnemo.hlc":1796720303176,"_mnemo.hlc_prev":[[1796583527417,97946004821980772],[1796583287812,2716380681597540963]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["spec.v0220","mnemo/src/store/merge.rs:1949-2004","mnemo/src/store/shared.rs:64-66"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1796583527,"by":"planner-a","from":"open","note":"Verified place_new (merge.rs:1949) and SharedOptions. Folded into spec.v0220 rev 2 (v0220-2/3): reuse place_new no-overwrite for .mnsync, add local bound_origin_hash guard naming new-replica and rebind, seed version_vector[R_old]=max(...,old_local_seq) on new-replica, numeric u64 seq sort, and self-exported (seq -> gcm_tag) check.","to":"accepted"},{"at":1796720303,"by":"reviewer-b","from":"accepted","note":"v0.22.0","to":"verified"}],"_mnemo.triage":"Verified place_new (merge.rs:1949) and SharedOptions. Folded into spec.v0220 rev 2 (v0220-2/3): reuse place_new no-overwrite for .mnsync, add local bound_origin_hash guard naming new-replica and rebind, seed version_vector[R_old]=max(...,old_local_seq) on new-replica, numeric u64 seq sort, and self-exported (seq -> gcm_tag) check.","_mnemo.triaged_by":"planner-a","_mnemo.ver":3966817817322946355,"_mnemo.verified_by":"reviewer-b","_mnemo.verified_ref":"v0.22.0"}`
 
 ```text
 Sync spec, copy-file split-brain and immutable placement: temp+rename overwrites envelopes on Unix; pair automatic path+host origin guard with new-replica and place_new
@@ -11725,7 +12351,7 @@ Sync spec, copy-file split-brain and immutable placement: temp+rename overwrites
 - scope: shared
 - created: 2026-12-06T18:55:03Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-021","_mnemo.category":"PLAN-REFINEMENT","_mnemo.finding_id":"RB-021.6","_mnemo.first_hlc":1796583303933,"_mnemo.hlc":1796583527493,"_mnemo.hlc_prev":[[1796583303933,854668458592882522]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["spec.v0220","REV-020.1","mnemo/src/store/merge.rs:1882-1884","mnemo/tests/proptest_merge.rs:365-381","mnemo/fuzz/Cargo.toml:11-29",".github/workflows/ci.yml:268-281"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796583527,"by":"planner-a","from":"open","note":"Verified fuzz/Cargo.toml isolation pattern and merge_core SHA-256 calls. Folded into spec.v0220 rev 2 (v0220-1): zero-dep mnemo/src/sync/core.rs with PureHasher trait (SHA-256 in prod, injective bit-packing in Kani), standalone mnemo/kani/Cargo.toml excluded from mnemo/Cargo.toml with pinned cargo-kani CI job, exact Laws 1-6 including 2-envelope split export, and keep tombstones permanent in v0.22.0.","to":"accepted"}],"_mnemo.triage":"Verified fuzz/Cargo.toml isolation pattern and merge_core SHA-256 calls. Folded into spec.v0220 rev 2 (v0220-1): zero-dep mnemo/src/sync/core.rs with PureHasher trait (SHA-256 in prod, injective bit-packing in Kani), standalone mnemo/kani/Cargo.toml excluded from mnemo/Cargo.toml with pinned cargo-kani CI job, exact Laws 1-6 including 2-envelope split export, and keep tombstones permanent in v0.22.0.","_mnemo.triaged_by":"planner-a","_mnemo.ver":3033291788747201239}`
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-021","_mnemo.category":"PLAN-REFINEMENT","_mnemo.finding_id":"RB-021.6","_mnemo.first_hlc":1796583303933,"_mnemo.hlc":1796720321648,"_mnemo.hlc_prev":[[1796583527493,3033291788747201239],[1796583303933,854668458592882522]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["spec.v0220","REV-020.1","mnemo/src/store/merge.rs:1882-1884","mnemo/tests/proptest_merge.rs:365-381","mnemo/fuzz/Cargo.toml:11-29",".github/workflows/ci.yml:268-281"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1796583527,"by":"planner-a","from":"open","note":"Verified fuzz/Cargo.toml isolation pattern and merge_core SHA-256 calls. Folded into spec.v0220 rev 2 (v0220-1): zero-dep mnemo/src/sync/core.rs with PureHasher trait (SHA-256 in prod, injective bit-packing in Kani), standalone mnemo/kani/Cargo.toml excluded from mnemo/Cargo.toml with pinned cargo-kani CI job, exact Laws 1-6 including 2-envelope split export, and keep tombstones permanent in v0.22.0.","to":"accepted"},{"at":1796720321,"by":"reviewer-b","from":"accepted","note":"v0.22.0","to":"verified"}],"_mnemo.triage":"Verified fuzz/Cargo.toml isolation pattern and merge_core SHA-256 calls. Folded into spec.v0220 rev 2 (v0220-1): zero-dep mnemo/src/sync/core.rs with PureHasher trait (SHA-256 in prod, injective bit-packing in Kani), standalone mnemo/kani/Cargo.toml excluded from mnemo/Cargo.toml with pinned cargo-kani CI job, exact Laws 1-6 including 2-envelope split export, and keep tombstones permanent in v0.22.0.","_mnemo.triaged_by":"planner-a","_mnemo.ver":1793061195336261049,"_mnemo.verified_by":"reviewer-b","_mnemo.verified_ref":"v0.22.0"}`
 
 ```text
 Sync spec, Kani proofs (v0220-1) and tombstone horizon: hash-abstracted zero-dep core avoids CBMC SHA-256 blowup, older-build idempotence rule, and keeping tombstones in v0.22
@@ -11754,7 +12380,7 @@ Sync spec, Kani proofs (v0220-1) and tombstone horizon: hash-abstracted zero-dep
 - scope: shared
 - created: 2026-12-06T18:55:28Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-021","_mnemo.category":"PLAN-REFINEMENT","_mnemo.finding_id":"RB-021.7","_mnemo.first_hlc":1796583328746,"_mnemo.hlc":1796583527567,"_mnemo.hlc_prev":[[1796583328746,4473893606536534597]],"_mnemo.kind":"finding","_mnemo.priority":"LOW","_mnemo.refs":["spec.v0220","docs/dev-guide.md","mnemo/src/store/merge.rs:2271-2275","mnemo/src/store/records.rs:1458-1465"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796583527,"by":"planner-a","from":"open","note":"Verified standing MessagePack rule and merge.rs:2271 float_vectors check. Folded into spec.v0220 rev 2 (v0220-2/3): named-map msgpack without deny_unknown_fields + binary byte serde for f16/f32 vectors and IDs, 32-char lowercase hex version_vector keys, float_vectors bool check, read-only --dry-run, refuse un-ignored git worktree <DIR> and ignore cloud-sync dotfiles.","to":"accepted"}],"_mnemo.triage":"Verified standing MessagePack rule and merge.rs:2271 float_vectors check. Folded into spec.v0220 rev 2 (v0220-2/3): named-map msgpack without deny_unknown_fields + binary byte serde for f16/f32 vectors and IDs, 32-char lowercase hex version_vector keys, float_vectors bool check, read-only --dry-run, refuse un-ignored git worktree <DIR> and ignore cloud-sync dotfiles.","_mnemo.triaged_by":"planner-a","_mnemo.ver":1329070622431432672}`
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-021","_mnemo.category":"PLAN-REFINEMENT","_mnemo.finding_id":"RB-021.7","_mnemo.first_hlc":1796583328746,"_mnemo.hlc":1796720321730,"_mnemo.hlc_prev":[[1796583527567,1329070622431432672],[1796583328746,4473893606536534597]],"_mnemo.kind":"finding","_mnemo.priority":"LOW","_mnemo.refs":["spec.v0220","docs/dev-guide.md","mnemo/src/store/merge.rs:2271-2275","mnemo/src/store/records.rs:1458-1465"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1796583527,"by":"planner-a","from":"open","note":"Verified standing MessagePack rule and merge.rs:2271 float_vectors check. Folded into spec.v0220 rev 2 (v0220-2/3): named-map msgpack without deny_unknown_fields + binary byte serde for f16/f32 vectors and IDs, 32-char lowercase hex version_vector keys, float_vectors bool check, read-only --dry-run, refuse un-ignored git worktree <DIR> and ignore cloud-sync dotfiles.","to":"accepted"},{"at":1796720321,"by":"reviewer-b","from":"accepted","note":"v0.22.0","to":"verified"}],"_mnemo.triage":"Verified standing MessagePack rule and merge.rs:2271 float_vectors check. Folded into spec.v0220 rev 2 (v0220-2/3): named-map msgpack without deny_unknown_fields + binary byte serde for f16/f32 vectors and IDs, 32-char lowercase hex version_vector keys, float_vectors bool check, read-only --dry-run, refuse un-ignored git worktree <DIR> and ignore cloud-sync dotfiles.","_mnemo.triaged_by":"planner-a","_mnemo.ver":395283752264934571,"_mnemo.verified_by":"reviewer-b","_mnemo.verified_ref":"v0.22.0"}`
 
 ```text
 Sync spec, MessagePack and CLI details: binary serde for f16 vectors and IDs, hex-keyed version_vector for JSON, store_float_vectors refusal, and read-only --dry-run
@@ -11779,7 +12405,7 @@ Sync spec, MessagePack and CLI details: binary serde for f16 vectors and IDs, he
 - scope: shared
 - created: 2026-12-07T18:04:11Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-022","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-022.1","_mnemo.first_hlc":1796666651158,"_mnemo.hlc":1796666751589,"_mnemo.hlc_prev":[[1796666651158,188542579282688516]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["rb-022","RB-021.4","bd91efc","mnemo/src/store/records.rs:1660-1670","mnemo/src/store/sync_import.rs:276","mnemo/src/bin/mnemo.rs:3069"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796666751,"by":"planner-a","from":"open","note":"Verified at mnemo/src/store/records.rs:1579-1581,1660-1670: put_existing calls put_checked(m, false, false), which still stamps self.author on non-live records before if stamp, mutating imported peer records, pristine conflict copies, and materialized older_delete_id tombstones when MNEMO_AGENT/set_author is active. Target: v0220-5f (v0.22.0 fix round 1, holds tag).","to":"accepted"}],"_mnemo.triage":"Verified at mnemo/src/store/records.rs:1579-1581,1660-1670: put_existing calls put_checked(m, false, false), which still stamps self.author on non-live records before if stamp, mutating imported peer records, pristine conflict copies, and materialized older_delete_id tombstones when MNEMO_AGENT/set_author is active. Target: v0220-5f (v0.22.0 fix round 1, holds tag).","_mnemo.triaged_by":"planner-a","_mnemo.ver":243097524535681560}`
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-022","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-022.1","_mnemo.first_hlc":1796666651158,"_mnemo.hlc":1796720321818,"_mnemo.hlc_prev":[[1796666751589,243097524535681560],[1796666651158,188542579282688516]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["rb-022","RB-021.4","bd91efc","mnemo/src/store/records.rs:1660-1670","mnemo/src/store/sync_import.rs:276","mnemo/src/bin/mnemo.rs:3069"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1796666751,"by":"planner-a","from":"open","note":"Verified at mnemo/src/store/records.rs:1579-1581,1660-1670: put_existing calls put_checked(m, false, false), which still stamps self.author on non-live records before if stamp, mutating imported peer records, pristine conflict copies, and materialized older_delete_id tombstones when MNEMO_AGENT/set_author is active. Target: v0220-5f (v0.22.0 fix round 1, holds tag).","to":"accepted"},{"at":1796720321,"by":"reviewer-b","from":"accepted","note":"v0.22.0","to":"verified"}],"_mnemo.triage":"Verified at mnemo/src/store/records.rs:1579-1581,1660-1670: put_existing calls put_checked(m, false, false), which still stamps self.author on non-live records before if stamp, mutating imported peer records, pristine conflict copies, and materialized older_delete_id tombstones when MNEMO_AGENT/set_author is active. Target: v0220-5f (v0.22.0 fix round 1, holds tag).","_mnemo.triaged_by":"planner-a","_mnemo.ver":3049945300717833637,"_mnemo.verified_by":"reviewer-b","_mnemo.verified_ref":"v0.22.0"}`
 
 ```text
 sync_import via put_existing stamps self.author (MNEMO_AGENT / set_author) onto imported records and conflict copies, causing divergence and ping-pong
@@ -11806,7 +12432,7 @@ Holds v0.22.0 tag: YES (corrupts authorship, breaks replica convergence, and cau
 - scope: shared
 - created: 2026-12-07T18:04:11Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-022","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-022.2","_mnemo.first_hlc":1796666651245,"_mnemo.hlc":1796666751665,"_mnemo.hlc_prev":[[1796666651245,2112543003627711443]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["rb-022","RB-021.1","RB-021.4","bd91efc","mnemo/src/store/sync_ops.rs:629","mnemo/src/store/sync_ops.rs:768-773","mnemo/src/store/maintenance.rs:528"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796666751,"by":"planner-a","from":"open","note":"Verified at mnemo/src/store/sync_ops.rs:629,768-773 and mnemo/src/store/maintenance.rs:528,1253: copy_live_into and reembed_file_secret preserve pre-compaction export_cursor onto fresh wal_seq=1 files, and sync_export advances export_cursor inside the per-chunk loop before remaining envelopes finish, silently skipping in-place updates. Target: v0220-5f (v0.22.0 fix round 1, holds tag).","to":"accepted"}],"_mnemo.triage":"Verified at mnemo/src/store/sync_ops.rs:629,768-773 and mnemo/src/store/maintenance.rs:528,1253: copy_live_into and reembed_file_secret preserve pre-compaction export_cursor onto fresh wal_seq=1 files, and sync_export advances export_cursor inside the per-chunk loop before remaining envelopes finish, silently skipping in-place updates. Target: v0220-5f (v0.22.0 fix round 1, holds tag).","_mnemo.triaged_by":"planner-a","_mnemo.ver":3978503238258889690}`
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-022","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-022.2","_mnemo.first_hlc":1796666651245,"_mnemo.hlc":1796720321904,"_mnemo.hlc_prev":[[1796666751665,3978503238258889690],[1796666651245,2112543003627711443]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["rb-022","RB-021.1","RB-021.4","bd91efc","mnemo/src/store/sync_ops.rs:629","mnemo/src/store/sync_ops.rs:768-773","mnemo/src/store/maintenance.rs:528"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1796666751,"by":"planner-a","from":"open","note":"Verified at mnemo/src/store/sync_ops.rs:629,768-773 and mnemo/src/store/maintenance.rs:528,1253: copy_live_into and reembed_file_secret preserve pre-compaction export_cursor onto fresh wal_seq=1 files, and sync_export advances export_cursor inside the per-chunk loop before remaining envelopes finish, silently skipping in-place updates. Target: v0220-5f (v0.22.0 fix round 1, holds tag).","to":"accepted"},{"at":1796720321,"by":"reviewer-b","from":"accepted","note":"v0.22.0","to":"verified"}],"_mnemo.triage":"Verified at mnemo/src/store/sync_ops.rs:629,768-773 and mnemo/src/store/maintenance.rs:528,1253: copy_live_into and reembed_file_secret preserve pre-compaction export_cursor onto fresh wal_seq=1 files, and sync_export advances export_cursor inside the per-chunk loop before remaining envelopes finish, silently skipping in-place updates. Target: v0220-5f (v0.22.0 fix round 1, holds tag).","_mnemo.triaged_by":"planner-a","_mnemo.ver":2275557907704529353,"_mnemo.verified_by":"reviewer-b","_mnemo.verified_ref":"v0.22.0"}`
 
 ```text
 export_cursor silently skips in-place record updates after compact_file / reembed_file / export_rekeyed and after a partial multi-envelope sync_export
@@ -11834,7 +12460,7 @@ Holds v0.22.0 tag: YES (silent data-sync loss on in-place edits after `mnemo com
 - scope: shared
 - created: 2026-12-07T18:04:11Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-022","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-022.3","_mnemo.first_hlc":1796666651345,"_mnemo.hlc":1796666751738,"_mnemo.hlc_prev":[[1796666651345,1877454004223464969]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["rb-022","RB-021.4","bd91efc","mnemo/src/store/sync_import.rs:872"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796666751,"by":"planner-a","from":"open","note":"Verified at mnemo/src/store/sync_import.rs:872: has_unsynced_local omits !local_deleted.is_empty(), marking synthesized older_delete_id tombstones as imported when sync_import precedes sync_export on a brain with markerless deletes. Target: v0220-5f (v0.22.0 fix round 1, holds tag).","to":"accepted"}],"_mnemo.triage":"Verified at mnemo/src/store/sync_import.rs:872: has_unsynced_local omits !local_deleted.is_empty(), marking synthesized older_delete_id tombstones as imported when sync_import precedes sync_export on a brain with markerless deletes. Target: v0220-5f (v0.22.0 fix round 1, holds tag).","_mnemo.triaged_by":"planner-a","_mnemo.ver":3832184534933887618}`
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-022","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-022.3","_mnemo.first_hlc":1796666651345,"_mnemo.hlc":1796720321988,"_mnemo.hlc_prev":[[1796666751738,3832184534933887618],[1796666651345,1877454004223464969]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["rb-022","RB-021.4","bd91efc","mnemo/src/store/sync_import.rs:872"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1796666751,"by":"planner-a","from":"open","note":"Verified at mnemo/src/store/sync_import.rs:872: has_unsynced_local omits !local_deleted.is_empty(), marking synthesized older_delete_id tombstones as imported when sync_import precedes sync_export on a brain with markerless deletes. Target: v0220-5f (v0.22.0 fix round 1, holds tag).","to":"accepted"},{"at":1796720321,"by":"reviewer-b","from":"accepted","note":"v0.22.0","to":"verified"}],"_mnemo.triage":"Verified at mnemo/src/store/sync_import.rs:872: has_unsynced_local omits !local_deleted.is_empty(), marking synthesized older_delete_id tombstones as imported when sync_import precedes sync_export on a brain with markerless deletes. Target: v0220-5f (v0.22.0 fix round 1, holds tag).","_mnemo.triaged_by":"planner-a","_mnemo.ver":4263783815424003516,"_mnemo.verified_by":"reviewer-b","_mnemo.verified_ref":"v0.22.0"}`
 
 ```text
 sync_import before sync_export marks synthesized older_delete_id tombstones as already imported when local_deleted is non-empty, leaving peers un-deleted
@@ -11873,6 +12499,116 @@ Recommendation:
 Defer to v0.22.1 / v0.23.0 backlog: (1) add a bounded `KaniHasherTask` harness for `status_heads_outcome` + `rename_names` and a 3-version deleted-middle `relink_slots` harness; (2) construct `CoreState` via `push_sorted` from pre-sorted records and/or use binary search for `Vec<T>` so 100K single-batch catch-up is O(N log N); (3) validate `SyncSince::Vector` keys with `decode_hex_16` inside `Mnemo::sync_export`.
 
 Holds v0.22.0 tag: NO.
+```
+
+## 01M9AFA0YB95SKC650M204HJ01
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T09:21:13Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-023","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-023.1","_mnemo.first_hlc":1796721673163,"_mnemo.hlc":1796721737460,"_mnemo.hlc_prev":[[1796721673163,3848284690228788276]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/bin/mnemo/mcp_install.rs:700-806","mnemo/src/bin/mnemo/mcp_install.rs:923-992","bedf56d"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796721737,"by":"planner-a","from":"open","note":"Verified at mnemo/src/bin/mnemo/mcp_install.rs:729-768,798-806,923-992: scan_headers slices &str on byte index i (panics on non-ASCII in multiline strings), lacks bracket_depth/brace_depth tracking for multiline arrays starting with [, own_body_end walks past blank lines, and read_server misses dotted mnemo.* keys. Target: v0230-4f (v0.23.0 fix round 1, holds tag).","to":"accepted"}],"_mnemo.triage":"Verified at mnemo/src/bin/mnemo/mcp_install.rs:729-768,798-806,923-992: scan_headers slices &str on byte index i (panics on non-ASCII in multiline strings), lacks bracket_depth/brace_depth tracking for multiline arrays starting with [, own_body_end walks past blank lines, and read_server misses dotted mnemo.* keys. Target: v0230-4f (v0.23.0 fix round 1, holds tag).","_mnemo.triaged_by":"planner-a","_mnemo.ver":2077406537730298250}`
+
+```text
+toml_mcp panics on non-ASCII UTF-8 char boundaries in multiline strings and misparses multiline array "[" lines
+
+Evidence:
+1. UTF-8 char-boundary panic (`mnemo/src/bin/mnemo/mcp_install.rs:729-768` and `798-806`): In `toml_mcp::scan_headers`, `i` advances byte-by-byte (`i += 1` at lines 740 and 766, or `i += 2` after `\` at lines 732 and 757) over `line.as_bytes()`, then slices `&str` via `line[i..].starts_with(delim)` (line 735), `line[i..].starts_with("\"\"\"")` (line 746), and `line[i..]` for triple-single-quote delimiters (line 751). Any multi-byte UTF-8 character (em-dash, accented path, CJK, emoji) inside a triple-quoted multiline basic or literal string (e.g., Codex `developer_instructions = """..."""`) or unquoted value in `.codex/config.toml` / `~/.codex/config.toml` triggers an immediate Rust panic (`byte index is not a char boundary`) during `mnemo onboard` and `mnemo mcp install --client codex`. Similarly, `parse_basic_string` (`mcp_install.rs:798-806`) casts a raw byte after `\` (`esc as char`), advances `i += 1` into a UTF-8 continuation byte, and panics on `s[i..].chars()`, while also leaving `\uXXXX` / `\UXXXXXXXX` escapes un-decoded even though `escape_basic` (`mcp_install.rs:889`) emits `\u{:04x}`.
+2. Multiline array / inline-table `[` false header error (`mnemo/src/bin/mnemo/mcp_install.rs:700-723`): `scan_headers` tracks `ml` across lines, but does not track `bracket_depth` (`[` / `]`) or `brace_depth` (`{` / `}`). Any valid multiline array in `config.toml` whose continuation line begins with `[` (e.g., `matrix = [\n  [1, 2],\n]` or `tags = [\n  ["prod"]\n]`) fails with `malformed TOML table header` / `unexpected character in TOML table header` or hallucinates a `[[prod]]` table header.
+3. Comment walkback & dotted keys (`mnemo/src/bin/mnemo/mcp_install.rs:923-933, 977-992`): `own_body_end` walks backward across `t.is_empty() || t.starts_with("#")` without stopping at a blank line, which can slice into a `# ... """` closing line of a hand-edited multiline string inside `[mcp_servers.mnemo]`; and `read_server` checks only bare `k == name` under `[mcp_servers]` (`mnemo = { ... }`), missing dotted keys like `mnemo.command = ...` under `[mcp_servers]` or top-level `mcp_servers.mnemo.command = ...` before the first header (appending `[mcp_servers.mnemo]` then yields a duplicate-table TOML error).
+
+Recommendation:
+- In `scan_headers`, match on byte slices (`bytes[i..].starts_with(delim.as_bytes())`, `b"\"\"\""`, triple-single-quote bytes) so `i` never slices `&str` at a non-char boundary, and track `bracket_depth` / `brace_depth` outside strings and comments so `[` at line start is only parsed as a table header when `ml.is_none() && bracket_depth == 0 && brace_depth == 0`.
+- In `parse_basic_string`, iterate with `char_indices` (advancing by `ch.len_utf8()` on unknown `\c`) and decode `\uXXXX` / `\UXXXXXXXX`.
+- In `own_body_end`, walk back over contiguous `#` comment lines immediately preceding `next` and stop at the blank-line boundary; in `read_server`, also refuse dotted `mnemo.*` under `[mcp_servers]` and top-level `mcp_servers.mnemo.*`; and call `scan_headers` on the merged output before returning (mirroring `merged_under` JSON re-parse validation at `mcp_install.rs:596`).
+
+Would I hold the v0.23.0 tag for it? Yes — any non-ASCII character in a multiline string or nested multiline array in an existing Codex `config.toml` panics or rejects `mnemo onboard`, and the fix is localized (~30 LOC in `toml_mcp` plus unit tests).
+```
+
+## 01M9AFA10MZWB6T7R77BV1T1RM
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T09:21:13Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-023","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-023.2","_mnemo.first_hlc":1796721673236,"_mnemo.hlc":1796721737538,"_mnemo.hlc_prev":[[1796721673236,2222997567452564795]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["mnemo/src/transcript.rs:246-255","mnemo/src/bin/mnemo/hook.rs:231-244","mnemo/src/bin/mnemo/hook.rs:281-285","integrations/antigravity/scripts/mnemo.sh:24-26","5718a00"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796721737,"by":"planner-a","from":"open","note":"Verified at mnemo/src/transcript.rs:246-255, hook.rs:231-244,281-285, integrations/antigravity/scripts/mnemo.sh:24-26: strip_user_request_tags uses strip_suffix('</USER_REQUEST>'), failing on live Antigravity turns with trailing <ADDITIONAL_METADATA>/<USER_SETTINGS_CHANGE> or leading <CONTEXT_SUMMARY>; early-exit Antigravity hook paths omit {} stdout fallback. Target: v0230-4f (v0.23.0 fix round 1, holds tag).","to":"accepted"}],"_mnemo.triage":"Verified at mnemo/src/transcript.rs:246-255, hook.rs:231-244,281-285, integrations/antigravity/scripts/mnemo.sh:24-26: strip_user_request_tags uses strip_suffix('</USER_REQUEST>'), failing on live Antigravity turns with trailing <ADDITIONAL_METADATA>/<USER_SETTINGS_CHANGE> or leading <CONTEXT_SUMMARY>; early-exit Antigravity hook paths omit {} stdout fallback. Target: v0230-4f (v0.23.0 fix round 1, holds tag).","_mnemo.triaged_by":"planner-a","_mnemo.ver":1551707855507724455}`
+
+```text
+AntigravityJsonl strip_user_request_tags misses trailing <ADDITIONAL_METADATA> blocks on real Antigravity turns
+
+Evidence:
+1. Trailing wrapper blocks after `</USER_REQUEST>` (`mnemo/src/transcript.rs:246-255`): Live Antigravity 2.33.0 `transcript.jsonl` `USER_INPUT` (`source: "USER_EXPLICIT"`) records do not end at `</USER_REQUEST>`; Antigravity appends `<ADDITIONAL_METADATA>\nThe current local time is: ...\n</ADDITIONAL_METADATA>` and optional `<USER_SETTINGS_CHANGE>...</USER_SETTINGS_CHANGE>` after `</USER_REQUEST>` (verified directly on this live Antigravity `transcript.jsonl` step 0), and context-compacted sessions can prefix `<CONTEXT_SUMMARY>...</CONTEXT_SUMMARY>\n` before `<USER_REQUEST>`. Because `strip_user_request_tags` uses `t.strip_prefix("<USER_REQUEST>")` followed by `t.strip_suffix("</USER_REQUEST>")`, `strip_suffix` returns `None` on real Antigravity turns — leaving a dangling literal `</USER_REQUEST>` inside the saved text and ingesting `<ADDITIONAL_METADATA>` / `<USER_SETTINGS_CHANGE>` system wrapper blocks into every saved user turn.
+2. Antigravity `{}` stdout fallback on early hook exits (`integrations/antigravity/scripts/mnemo.sh:24-26`, `mnemo/src/bin/mnemo/hook.rs:231-236, 281-285`): `hook.rs:241-243` prints `{}` on `-C` failure when `client == Client::Antigravity` so the Antigravity JSON stdout parser receives `{}` on no-op. However, `hook.rs:231-236` (unknown event on an older binary when `a.client == Some(Client::Antigravity)`), `hook.rs:281-285` (caught panic when `o.client == Client::Antigravity`), and `integrations/*/scripts/mnemo.sh:24-26` (when `mnemo` is not yet installed and `"$@"` targets `--client antigravity`) exit `0` with empty stdout instead of `{}`.
+
+Recommendation:
+- In `strip_user_request_tags`, locate `<USER_REQUEST>` (even if preceded by `<CONTEXT_SUMMARY>...</CONTEXT_SUMMARY>`), extract up to `find("</USER_REQUEST>")` (or end-of-string on truncated input without a closing tag), and discard trailing `<ADDITIONAL_METADATA>` / `<USER_SETTINGS_CHANGE>` wrapper blocks. Add a regression test in `transcript::tests` with the live Antigravity `<USER_REQUEST>...\n</USER_REQUEST>\n<ADDITIONAL_METADATA>...</ADDITIONAL_METADATA>` shape.
+- Print `{}` before returning in `hook.rs:231-236` (when `a.client == Some(Client::Antigravity)`), `hook.rs:282-284` (when `o.client == Client::Antigravity`), and in `integrations/*/scripts/mnemo.sh:24-26` when `--client antigravity` (or `--client=antigravity`) appears in `"$@"`.
+
+Would I hold the v0.23.0 tag for it? Yes — Antigravity hook parity (`REV-026.1`) is the headline feature of v0.23.0, and fixing `strip_user_request_tags` + `{}` fallback is ~15 LOC alongside `RB-023.1`.
+```
+
+## 01M9AFA12ZQVSHFEBAGMRP2NQ5
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T09:21:13Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-023","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-023.3","_mnemo.first_hlc":1796721673311,"_mnemo.hlc":1796721737611,"_mnemo.hlc_prev":[[1796721673311,4569188703847456879]],"_mnemo.kind":"finding","_mnemo.priority":"LOW","_mnemo.refs":["mnemo/src/store/merge.rs:1748-1767","mnemo/src/sync/core.rs:2632-2635","mnemo/tests/proptest_merge.rs:647-695","fact.proptest-merge-seed-2026-12-07"],"_mnemo.status":"deferred","_mnemo.status_history":[{"at":1796721737,"by":"planner-a","from":"open","note":"Diagnosed pre-existing v0.21.0 (RB-020.4) 1-hop kept_flags corner case in store/merge.rs:1752-1767 and sync/core.rs:2632-2635 (drops conflict badge one merge early when >=2-step winning branch head is forgotten). Trigger: next merge/sync proof maintenance pass alongside RB-022.4 so store/merge.rs, sync/core.rs, and Aeneas/Lean proofs update in lockstep.","to":"deferred"}],"_mnemo.triage":"Diagnosed pre-existing v0.21.0 (RB-020.4) 1-hop kept_flags corner case in store/merge.rs:1752-1767 and sync/core.rs:2632-2635 (drops conflict badge one merge early when >=2-step winning branch head is forgotten). Trigger: next merge/sync proof maintenance pass alongside RB-022.4 so store/merge.rs, sync/core.rs, and Aeneas/Lean proofs update in lockstep.","_mnemo.triaged_by":"planner-a","_mnemo.ver":2619503894886732256}`
+
+```text
+proptest_merge seed diagnosis: 1-hop kept_flags drops _mnemo.merge_conflict when a >=2-step winning branch head is forgotten
+
+Evidence & Exact Reproduction (`fact.proptest-merge-seed-2026-12-07`):
+Reproduced `proptest_merge::prop_writes_on_an_output` seed `cc 455945fb434133da503270fd13cc213ea480099d3d44ef43651079f1d1974769` deterministically on attempt 0:
+- Generated ops (`ca = 1`, `cb = 0`):
+  - `ops_a = [Keyed(0, 138), ForgetKeyed(0), OlderKeyed(1, 124), OlderForget(210), Keyed(1, 178)]`
+  - `ops_b = [TaskReady, EssenceResolve, Keyed(1, 213), Edit(111, 2)]`
+  - `ops_x = [Turn(1), AckAll, ForgetKeyed(1), ThreadForget]`
+- Step-by-step root cause:
+  1. Side A writes a 2-step chain on key `k1`: `A1` (`OlderKeyed(1, 124)`) followed by `A2` (`Keyed(1, 178)`, `over_of(A2) = Some(A1)`). Side B concurrently writes `B1` (`Keyed(1, 213)`, `over_of(B1) = None`, `first_hlc(B1) < first_hlc(A1)`). (Any >=2-step winning branch `A1 -> A2` ordered after concurrent `B1` triggers the same shape; `OlderKeyed` is not required.)
+  2. `merge_files(a, b -> x)`: `relink_slots` (`mnemo/src/store/merge.rs:1632-1777`) orders `k1` as `[B1, A1, A2]`. `A1` is merge-linked after `B1` (`A1` gets `_mnemo.supersedes = B1`, `_mnemo.merge_linked = null`; `B1` gets `_mnemo.superseded_by = A1`), while `A2` keeps its real write link over `A1` (no `_mnemo.merge_linked`). `heads = [B1, A2]` differ in content, so `B1` (`!= tail`) is flagged `_mnemo.merge_conflict = true`.
+  3. `ops_x`: `ForgetKeyed(1)` deletes the live head `A2` (`db.delete(&A2)`). Because `A2` was directly written over `A1` (not merge-linked), `put_tombstone` (`mnemo/src/store/crud.rs:524-536`) records `_mnemo.tombstone_of = A2` and `_mnemo.tombstone_supersedes = A1`, without `_mnemo.tombstone_after`. `B1` on disk in `x` retains `_mnemo.merge_conflict = true`.
+  4. `merge(x, x)`: Live members of `k1` are `[B1, A1]`. `written_after(A1)` (`merge.rs:1683-1687`) is `true` because `!gone_after(A1).is_empty()` (the `A2` tombstone has `gone_over[A2] = Some(A1)`), and `A2` is gone — collapsing `heads` from `[B1, A2]` to `[B1]` (`differ = false`, `flagged = empty`).
+  5. `kept_flags` (`mnemo/src/store/merge.rs:1752-1767`, added in `RB-020.4`) only checks 1 hop: `links[n].2.is_some_and(|x| !out.contains_key(&x) && merged_after.get(&x) == Some(n))`. Here `links[B1].2` is `Some(A1)` (still live in `out`), while the forgotten head `A2` sits at the end of `A1 -> A2`. Consequently `kept_flags` misses `B1`, `merge(x, x)` silently drops `_mnemo.merge_conflict` from `B1`, and `name_final_versions` (`merge.rs:2052-2058`) recomputes `_mnemo.ver` over `B1` without `_mnemo.merge_conflict` (producing the `_mnemo.ver` mismatch reported in `fact.proptest-merge-seed-2026-12-07`).
+- Parity with `sync/core.rs`: `mnemo/src/sync/core.rs:2632-2635` (`is_kept_flag`) mirrors the exact same 1-hop predicate (`next.is_some_and(|x| !out_has(x) && merged_after_of(x) == Some(n_id))`).
+
+Recommendation:
+- Generalize `kept_flags` / `is_kept_flag` in lockstep across `mnemo/src/store/merge.rs:1752-1767`, `mnemo/src/sync/core.rs:2632-2635`, and the Aeneas/Lean proofs (`proofs/`) so an unsettled version `n` carrying `_mnemo.merge_conflict` in `out` or any input `sides` preserves its flag whenever the step out of `n` is a merge link (either deleted `x` with `merged_after[x] == n`, or live `m = order[pos + 1]` with `prev(m) == Some(n) && over_of(m) != Some(n)`) and following `links` forward along that branch ends at a forgotten head (`!out.contains_key(&end)`) when `flagged` no longer flags `n`. Add a deterministic regression test for `[B1] || [A1 -> A2]` + `delete(A2)` + `merge(x, x) == x`.
+
+Would I hold the v0.23.0 tag for it? No — put in a dedicated follow-up task. `v0.23.0` touched neither `store/merge.rs` nor `sync/core.rs`; this is a pre-existing `v0.21.0` (`RB-020.4`) corner case whose only symptom is clearing a superseded record conflict badge one merge early after the user manually forgets the winning head, and modifying `sync/core.rs` properly requires regenerating Aeneas LLBC and re-verifying the Lean proof suite (`Idempotence.lean` / `Commutativity.lean` / `Associativity.lean`) together.
+```
+
+## 01M9AFA159K6KMBKSZXKC4R2N2
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T09:21:13Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-023","_mnemo.category":"DX/DOCS","_mnemo.finding_id":"RB-023.4","_mnemo.first_hlc":1796721673385,"_mnemo.hlc":1796721737681,"_mnemo.hlc_prev":[[1796721673385,836121393235172222]],"_mnemo.kind":"finding","_mnemo.priority":"LOW","_mnemo.refs":["mnemo/src/bin/mnemo/onboard.rs:1851","CHANGELOG.md:25-39","mnemo/src/bin/mnemo.rs:1615-1625","mnemo/src/bin/mnemo/import_cmd.rs:676-752","mnemo/src/bin/mnemo/import_cmd.rs:1179-1181","mnemo/src/store/coordination.rs:3350-3359"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796721737,"by":"planner-a","from":"open","note":"Verified at onboard.rs:1851 (plan_top_level_grouped_hooks overwrites --wake off on re-run), CHANGELOG.md:24-39 (text drift on AntigravityJsonl/hooks/Codex skill/REV refs), mnemo.rs:1615-1625 (--help drift), import_cmd.rs:676-752,1179-1181 (claude-memory file cap & claude_type redaction), and coordination.rs:3354-3358. Target: v0230-4f (folded into v0.23.0 fix round 1).","to":"accepted"}],"_mnemo.triage":"Verified at onboard.rs:1851 (plan_top_level_grouped_hooks overwrites --wake off on re-run), CHANGELOG.md:24-39 (text drift on AntigravityJsonl/hooks/Codex skill/REV refs), mnemo.rs:1615-1625 (--help drift), import_cmd.rs:676-752,1179-1181 (claude-memory file cap & claude_type redaction), and coordination.rs:3354-3358. Target: v0230-4f (folded into v0.23.0 fix round 1).","_mnemo.triaged_by":"planner-a","_mnemo.ver":3880888633604895017}`
+
+```text
+Codex/Devin onboard re-run overwrites --wake off, CHANGELOG/help text drift, and minor import/milestone hygiene
+
+Evidence:
+1. Codex/Devin `--wake off` overwritten on `onboard` re-run (`mnemo/src/bin/mnemo/onboard.rs:1851` vs `1075-1079`): `mnemo onboard --wake` (`mnemo/src/bin/mnemo.rs:1657-1660`) states "Left out, a re-run keeps what an earlier one chose". `plan_hooks_file` (`onboard.rs:1075-1079`) honors this by checking `has_stop` when `ctx.wake.is_none()`. By contrast, `plan_top_level_grouped_hooks` (`onboard.rs:1851`, used for Codex `.codex/hooks.json` and Devin `.devin/hooks.v1.json`) writes `let include_stop = ctx.wake != Some(Wake::Off);` unconditionally — so after `mnemo onboard --client codex --wake off --yes`, a plain `mnemo onboard --yes` re-run silently re-adds the `Stop` hook.
+2. `CHANGELOG.md` `[0.23.0]` & `mnemo onboard --help` text drift (`CHANGELOG.md:25-39`, `mnemo/src/bin/mnemo.rs:1615-1625`):
+   - `CHANGELOG.md:25-29` states `AntigravityJsonl` parses `timestamp`/`role`/`content` and `Client::Antigravity` handles `session-start`, `user-prompt`, `pre-compact`, `session-end` — shipped code parses `step_index`/`source`/`type` (`USER_INPUT`, `PLANNER_RESPONSE`, `GENERIC`) and wires `session-start`, `user-prompt` (`pre-invocation`), and `stop`.
+   - `CHANGELOG.md:38` states Codex onboard writes workspace skill `.agents/skills/mnemo/SKILL.md`, whereas `plan_codex` (`onboard.rs:2028-2058`) writes `.codex/config.toml` and `.codex/hooks.json` only.
+   - `CHANGELOG.md:34` cites `REV-019.6, REV-021.3` instead of `REV-026.5, REV-015.1, REV-015.3`.
+   - `mnemo/src/bin/mnemo.rs:1615-1625` (`mnemo onboard --help`) still mentions only Claude Code, Cursor, and Antigravity "no hooks", omitting Codex, VS Code, Devin, Gemini CLI, and Antigravity workspace plugin `hooks.json`.
+3. Minor `import_cmd.rs` & `coordination.rs` polish (`mnemo/src/bin/mnemo/import_cmd.rs:676-752, 808-810, 1179-1181`, `mnemo/src/store/coordination.rs:3350-3359`):
+   - Unlike `load_markdown` (`import_cmd.rs:1100`), `load_claude_memory` (`import_cmd.rs:676-680, 746-752`) has no `MAX_MD_FILES` directory cap and continues reading/parsing remaining files after `candidates.len() >= MAX_IMPORT_ENTRIES`; also `fm.claude_type` (`import_cmd.rs:808-810, 1179-1181`) is stored into `metadata["claude_type"]` without running `redact::secrets` (unlike `fm.name`, `fm.description`, and body).
+   - In `coordination.rs:3354-3358`, `b_rel.cmp(&a_rel).then(b_open.cmp(&a_open))` sorts a 100%-done `v\d+` milestone ahead of an open non-`v\d+` milestone (e.g., an active pre-phase `rev` task after a release completes); `b_open.cmp(&a_open).then(b_rel.cmp(&a_rel))` prefers open `v\d+` over open `rev`/`rb` while letting an open `rev`/`rb` lead once all `v\d+` milestones are done.
+
+Recommendation:
+- In `plan_top_level_grouped_hooks`, when `ctx.wake.is_none()` and `old_val` already contains at least one `is_our_hook` entry, preserve whether `Stop` was present (defaulting `include_stop` to `true` only on fresh install).
+- Align `CHANGELOG.md:25-39` and `mnemo/src/bin/mnemo.rs:1615-1625` with shipped `v0.23.0` behavior, redact `fm.claude_type` + cap `load_claude_memory` file scan, and swap to `b_open.cmp(&a_open).then(b_rel.cmp(&a_rel))` in `coordination.rs:3354-3356`.
+
+Would I hold the v0.23.0 tag for it? No on its own — fold into the `RB-023.1`/`RB-023.2` fix round (especially `CHANGELOG.md` and `onboard.rs:1851`).
 ```
 
 ## 01M7TM3Q6J50CY1S5RAQXSXEK5
@@ -12227,7 +12963,7 @@ EVIDENCE: 2025-2026 practitioner research across Reddit (r/ClaudeCode, r/ClaudeA
 - scope: shared
 - created: 2026-11-23T04:37:06Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-018","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-018.3","_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["docs/ideas.md"],"_mnemo.seen_by":["planner-a"],"_mnemo.status":"deferred","_mnemo.status_history":[{"at":1795408708,"by":"planner-a","from":"open","note":"Trigger: the roadmap step 2 spec. (1) mnemo import has only a JSONL form today; an import from a Claude Code memory folder or markdown notes belongs with more editors in onboard. (2) The two contrasts (static rules in AGENTS.md vs live encrypted memory; encrypted and redacted vs plain-text config) go into the SEO guide-page drafts for the user's approval. (3) The non-goals (worktree and port managers, permission engines, agent runtimes) go into the step 2 spec as out of scope, with REV-012.4.","to":"deferred"}],"_mnemo.triage":"Trigger: the roadmap step 2 spec. (1) mnemo import has only a JSONL form today; an import from a Claude Code memory folder or markdown notes belongs with more editors in onboard. (2) The two contrasts (static rules in AGENTS.md vs live encrypted memory; encrypted and redacted vs plain-text config) go into the SEO guide-page drafts for the user's approval. (3) The non-goals (worktree and port managers, permission engines, agent runtimes) go into the step 2 spec as out of scope, with REV-012.4.","_mnemo.triaged_by":"planner-a"}`
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-018","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-018.3","_mnemo.first_hlc":1795408626265,"_mnemo.hlc":1796707642477,"_mnemo.hlc_prev":[[1795408626000,3865544465947444372]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["docs/ideas.md"],"_mnemo.seen_by":["planner-a"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1795408708,"by":"planner-a","from":"open","note":"Trigger: the roadmap step 2 spec. (1) mnemo import has only a JSONL form today; an import from a Claude Code memory folder or markdown notes belongs with more editors in onboard. (2) The two contrasts (static rules in AGENTS.md vs live encrypted memory; encrypted and redacted vs plain-text config) go into the SEO guide-page drafts for the user's approval. (3) The non-goals (worktree and port managers, permission engines, agent runtimes) go into the step 2 spec as out of scope, with REV-012.4.","to":"deferred"},{"at":1796707642,"by":"planner-a","from":"deferred","note":"Trigger reached (v0.23.0 Step 2): accepted into spec.v0230 rev 2, target v0230-3 (mnemo import --from claude-memory|markdown with REV-026.4 live layout details, plus explicit harness non-goals).","to":"accepted"}],"_mnemo.triage":"Trigger reached (v0.23.0 Step 2): accepted into spec.v0230 rev 2, target v0230-3 (mnemo import --from claude-memory|markdown with REV-026.4 live layout details, plus explicit harness non-goals).","_mnemo.triaged_by":"planner-a","_mnemo.ver":2005370484787853256}`
 
 ```text
 Step 2 (More editors in onboard) wedge: AGENTS.md encrypted companion positioning, mnemo import from MEMORY.md/markdown, and explicit harness non-goals
@@ -12467,7 +13203,7 @@ EVIDENCE: Live output of mnemo essence render --project on 2026-12-04 showed ## 
 - scope: shared
 - created: 2026-12-06T19:14:48Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-024","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-024.1","_mnemo.first_hlc":1796584488368,"_mnemo.hlc":1796584916190,"_mnemo.hlc_prev":[[1796584488368,2599332166964095091]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["docs/design/sync.md"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796584916,"by":"planner-a","from":"open","note":"Verified against spec.v0220 rev 2. Folded into spec.v0220 rev 3 (v0220-2..4): add mnemo sync clone <OUT_FILE> [--label] (fresh replica_id, local_seq=0, seeded version_vector, unbound origin hash), proactive copy/move banner in mnemo sync status, and optional local-only default_dir in _mnemo.sync (cleared on copy/move).","to":"accepted"}],"_mnemo.triage":"Verified against spec.v0220 rev 2. Folded into spec.v0220 rev 3 (v0220-2..4): add mnemo sync clone <OUT_FILE> [--label] (fresh replica_id, local_seq=0, seeded version_vector, unbound origin hash), proactive copy/move banner in mnemo sync status, and optional local-only default_dir in _mnemo.sync (cleared on copy/move).","_mnemo.triaged_by":"planner-a","_mnemo.ver":4537195634865424348}`
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-024","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-024.1","_mnemo.first_hlc":1796584488368,"_mnemo.hlc":1796707521766,"_mnemo.hlc_prev":[[1796584916190,4537195634865424348],[1796584488368,2599332166964095091]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["docs/design/sync.md"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1796584916,"by":"planner-a","from":"open","note":"Verified against spec.v0220 rev 2. Folded into spec.v0220 rev 3 (v0220-2..4): add mnemo sync clone <OUT_FILE> [--label] (fresh replica_id, local_seq=0, seeded version_vector, unbound origin hash), proactive copy/move banner in mnemo sync status, and optional local-only default_dir in _mnemo.sync (cleared on copy/move).","to":"accepted"},{"at":1796707521,"by":"reviewer-a","from":"accepted","note":"v0.22.0","to":"verified"}],"_mnemo.triage":"Verified against spec.v0220 rev 2. Folded into spec.v0220 rev 3 (v0220-2..4): add mnemo sync clone <OUT_FILE> [--label] (fresh replica_id, local_seq=0, seeded version_vector, unbound origin hash), proactive copy/move banner in mnemo sync status, and optional local-only default_dir in _mnemo.sync (cleared on copy/move).","_mnemo.triaged_by":"planner-a","_mnemo.ver":1631697073522482762,"_mnemo.verified_by":"reviewer-a","_mnemo.verified_ref":"v0.22.0"}`
 
 ```text
 v0.22.0 sync Day-1 onboarding UX: add mnemo sync clone for seeding Machine B, early copy-guard banner in status, and sticky local sync dir
@@ -12482,7 +13218,7 @@ EVIDENCE: Audit of spec.v0220 rev 2 sections 1, 2, 5 and docs/design/sync.md sec
 - scope: shared
 - created: 2026-12-06T19:15:27Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-024","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-024.2","_mnemo.first_hlc":1796584527080,"_mnemo.hlc":1796584916282,"_mnemo.hlc_prev":[[1796584527080,630751549434658308]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/store/backup.rs","docs/design/sync.md"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796584916,"by":"planner-a","from":"open","note":"Verified backup.rs:74-84 refuses any git worktree. Folded into spec.v0220 rev 3 (v0220-3..4): split folder scan into 3 buckets (silent OS metadata, explicit non-fatal notice for *.icloud/.syncthing.*.tmp/*.tmp/*.part/SF_DATALESS, loud warning on cloud conflict copies of .mnsync), keep safe git-worktree refusal by default, and add --allow-git-repo opt-in (still unconditionally refusing .git/ internals).","to":"accepted"}],"_mnemo.triage":"Verified backup.rs:74-84 refuses any git worktree. Folded into spec.v0220 rev 3 (v0220-3..4): split folder scan into 3 buckets (silent OS metadata, explicit non-fatal notice for *.icloud/.syncthing.*.tmp/*.tmp/*.part/SF_DATALESS, loud warning on cloud conflict copies of .mnsync), keep safe git-worktree refusal by default, and add --allow-git-repo opt-in (still unconditionally refusing .git/ internals).","_mnemo.triaged_by":"planner-a","_mnemo.ver":2745352114802311923}`
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-024","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-024.2","_mnemo.first_hlc":1796584527080,"_mnemo.hlc":1796707533922,"_mnemo.hlc_prev":[[1796584916282,2745352114802311923],[1796584527080,630751549434658308]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/store/backup.rs","docs/design/sync.md"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1796584916,"by":"planner-a","from":"open","note":"Verified backup.rs:74-84 refuses any git worktree. Folded into spec.v0220 rev 3 (v0220-3..4): split folder scan into 3 buckets (silent OS metadata, explicit non-fatal notice for *.icloud/.syncthing.*.tmp/*.tmp/*.part/SF_DATALESS, loud warning on cloud conflict copies of .mnsync), keep safe git-worktree refusal by default, and add --allow-git-repo opt-in (still unconditionally refusing .git/ internals).","to":"accepted"},{"at":1796707533,"by":"reviewer-a","from":"accepted","note":"v0.22.0","to":"verified"}],"_mnemo.triage":"Verified backup.rs:74-84 refuses any git worktree. Folded into spec.v0220 rev 3 (v0220-3..4): split folder scan into 3 buckets (silent OS metadata, explicit non-fatal notice for *.icloud/.syncthing.*.tmp/*.tmp/*.part/SF_DATALESS, loud warning on cloud conflict copies of .mnsync), keep safe git-worktree refusal by default, and add --allow-git-repo opt-in (still unconditionally refusing .git/ internals).","_mnemo.triaged_by":"planner-a","_mnemo.ver":1747317681784036882,"_mnemo.verified_by":"reviewer-a","_mnemo.verified_ref":"v0.22.0"}`
 
 ```text
 v0.22.0 shared-folder UX edge cases: report iCloud/in-flight placeholders and cloud conflict copies explicitly, and add opt-in for dedicated private git sync repos
@@ -12497,7 +13233,7 @@ EVIDENCE: spec.v0220 rev 2 section 5 (refuse .git/ and un-ignored git worktree m
 - scope: shared
 - created: 2026-12-06T19:15:53Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-024","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-024.3","_mnemo.first_hlc":1796584553830,"_mnemo.hlc":1796584916356,"_mnemo.hlc_prev":[[1796584553830,2093559904283956176]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["docs/design/sync.md"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796584916,"by":"planner-a","from":"open","note":"Verified against spec.v0220 rev 2. Folded into spec.v0220 rev 3 (v0220-2..4): persist peer_labels (replica_hex -> label + last_imported_at) in _mnemo.sync for human tables while keeping 32-char hex in JSON, surface pending unexported count and unresolved conflict count in mnemo sync status, and lead v0.22.0 copy with E2EE folder change sets, Kani-proved merge laws, and preserved local snapshots.","to":"accepted"}],"_mnemo.triage":"Verified against spec.v0220 rev 2. Folded into spec.v0220 rev 3 (v0220-2..4): persist peer_labels (replica_hex -> label + last_imported_at) in _mnemo.sync for human tables while keeping 32-char hex in JSON, surface pending unexported count and unresolved conflict count in mnemo sync status, and lead v0.22.0 copy with E2EE folder change sets, Kani-proved merge laws, and preserved local snapshots.","_mnemo.triaged_by":"planner-a","_mnemo.ver":3060510611078312541}`
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-024","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-024.3","_mnemo.first_hlc":1796584553830,"_mnemo.hlc":1796707542950,"_mnemo.hlc_prev":[[1796584916356,3060510611078312541],[1796584553830,2093559904283956176]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["docs/design/sync.md"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1796584916,"by":"planner-a","from":"open","note":"Verified against spec.v0220 rev 2. Folded into spec.v0220 rev 3 (v0220-2..4): persist peer_labels (replica_hex -> label + last_imported_at) in _mnemo.sync for human tables while keeping 32-char hex in JSON, surface pending unexported count and unresolved conflict count in mnemo sync status, and lead v0.22.0 copy with E2EE folder change sets, Kani-proved merge laws, and preserved local snapshots.","to":"accepted"},{"at":1796707542,"by":"reviewer-a","from":"accepted","note":"v0.22.0","to":"verified"}],"_mnemo.triage":"Verified against spec.v0220 rev 2. Folded into spec.v0220 rev 3 (v0220-2..4): persist peer_labels (replica_hex -> label + last_imported_at) in _mnemo.sync for human tables while keeping 32-char hex in JSON, surface pending unexported count and unresolved conflict count in mnemo sync status, and lead v0.22.0 copy with E2EE folder change sets, Kani-proved merge laws, and preserved local snapshots.","_mnemo.triaged_by":"planner-a","_mnemo.ver":2445539930170671964,"_mnemo.verified_by":"reviewer-a","_mnemo.verified_ref":"v0.22.0"}`
 
 ```text
 v0.22.0 market positioning and sync status UX: confirm free wedge, persist peer device labels for human tables, and surface pending/conflict counts
@@ -12512,7 +13248,7 @@ EVIDENCE: 2026 competitive audit against Markdown+Git memory (Basic Memory, MEMO
 - scope: shared
 - created: 2026-12-06T19:16:32Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-024","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-024.4","_mnemo.first_hlc":1796584592875,"_mnemo.hlc":1796585050707,"_mnemo.hlc_prev":[[1796584916459,4448801988838664509],[1796584592875,3653608154742164279]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/memory.rs","mnemo/src/bin/mnemo/wait.rs","mnemo/src/store/coordination.rs"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796584916,"by":"planner-a","from":"open","note":"Verified WAKE_PER_HOUR=12 and WAKE_COOLDOWN_SECS=60 in mnemo/src/memory.rs:754-763 (note: item 4 Antigravity onboard is already active in this repo). Does not hold v0.22.0; user decides placement: small v0.22.1 coordination patch right after v0.22.0 (paired with REV-024.5) vs Step 2 (more editors / Antigravity Stop hooks).","to":"needs-user"},{"at":1796585050,"by":"planner-a","from":"needs-user","note":"User decision 2026-12-06 (\"Yes let's do it\"): group REV-024.4 + REV-024.5 + spec.v0212-inspect as v0.22.1 right after v0.22.0 ships (decision.v0221-plan).","to":"accepted"}],"_mnemo.triage":"User decision 2026-12-06 (\"Yes let's do it\"): group REV-024.4 + REV-024.5 + spec.v0212-inspect as v0.22.1 right after v0.22.0 ships (decision.v0221-plan).","_mnemo.triaged_by":"planner-a","_mnemo.ver":602372713439192442}`
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-024","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-024.4","_mnemo.first_hlc":1796584592875,"_mnemo.hlc":1796707549452,"_mnemo.hlc_prev":[[1796585050707,602372713439192442],[1796584916459,4448801988838664509],[1796584592875,3653608154742164279]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/memory.rs","mnemo/src/bin/mnemo/wait.rs","mnemo/src/store/coordination.rs"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1796584916,"by":"planner-a","from":"open","note":"Verified WAKE_PER_HOUR=12 and WAKE_COOLDOWN_SECS=60 in mnemo/src/memory.rs:754-763 (note: item 4 Antigravity onboard is already active in this repo). Does not hold v0.22.0; user decides placement: small v0.22.1 coordination patch right after v0.22.0 (paired with REV-024.5) vs Step 2 (more editors / Antigravity Stop hooks).","to":"needs-user"},{"at":1796585050,"by":"planner-a","from":"needs-user","note":"User decision 2026-12-06 (\"Yes let's do it\"): group REV-024.4 + REV-024.5 + spec.v0212-inspect as v0.22.1 right after v0.22.0 ships (decision.v0221-plan).","to":"accepted"},{"at":1796707549,"by":"reviewer-a","from":"accepted","note":"v0.22.1","to":"verified"}],"_mnemo.triage":"User decision 2026-12-06 (\"Yes let's do it\"): group REV-024.4 + REV-024.5 + spec.v0212-inspect as v0.22.1 right after v0.22.0 ships (decision.v0221-plan).","_mnemo.triaged_by":"planner-a","_mnemo.ver":1801214801682020882,"_mnemo.verified_by":"reviewer-a","_mnemo.verified_ref":"v0.22.1"}`
 
 ```text
 Multi-agent handoff friction in live AGY dogfooding: invisible wake cooldown/12-per-hr cap, task ready/blocked not waking creator, and CLI-only wait fighting sandbox
@@ -12527,7 +13263,7 @@ EVIDENCE: Live 2026-12-06 Antigravity dogfooding audit (user reported manually r
 - scope: shared
 - created: 2026-12-06T19:17:06Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-024","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-024.5","_mnemo.first_hlc":1796584626501,"_mnemo.hlc":1796585050773,"_mnemo.hlc_prev":[[1796584916536,987971151598967227],[1796584626501,4601237674240809149]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/bin/mnemo/inspect.rs","mnemo/src/bin/mnemo/wait.rs"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796584916,"by":"planner-a","from":"open","note":"User-recommended new surfaces (mnemo watch CLI progress bar + live Agents/DB status panel in mnemo inspect over shared read-only CoordinationSnapshot). Does not hold v0.22.0; user decides placement: ship right after v0.22.0 (e.g. v0.22.1 alongside REV-024.4 and spec.v0212-inspect brand refresh) vs later in Step 4.","to":"needs-user"},{"at":1796585050,"by":"planner-a","from":"needs-user","note":"User decision 2026-12-06 (\"Yes let's do it\"): group REV-024.4 + REV-024.5 (mnemo watch + live Agents/DB panel in mnemo inspect) + spec.v0212-inspect as v0.22.1 right after v0.22.0 ships (decision.v0221-plan).","to":"accepted"}],"_mnemo.triage":"User decision 2026-12-06 (\"Yes let's do it\"): group REV-024.4 + REV-024.5 (mnemo watch + live Agents/DB panel in mnemo inspect) + spec.v0212-inspect as v0.22.1 right after v0.22.0 ships (decision.v0221-plan).","_mnemo.triaged_by":"planner-a","_mnemo.ver":4144410230145215335}`
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-024","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-024.5","_mnemo.first_hlc":1796584626501,"_mnemo.hlc":1796707556415,"_mnemo.hlc_prev":[[1796585050773,4144410230145215335],[1796584916536,987971151598967227],[1796584626501,4601237674240809149]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/bin/mnemo/inspect.rs","mnemo/src/bin/mnemo/wait.rs"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1796584916,"by":"planner-a","from":"open","note":"User-recommended new surfaces (mnemo watch CLI progress bar + live Agents/DB status panel in mnemo inspect over shared read-only CoordinationSnapshot). Does not hold v0.22.0; user decides placement: ship right after v0.22.0 (e.g. v0.22.1 alongside REV-024.4 and spec.v0212-inspect brand refresh) vs later in Step 4.","to":"needs-user"},{"at":1796585050,"by":"planner-a","from":"needs-user","note":"User decision 2026-12-06 (\"Yes let's do it\"): group REV-024.4 + REV-024.5 (mnemo watch + live Agents/DB panel in mnemo inspect) + spec.v0212-inspect as v0.22.1 right after v0.22.0 ships (decision.v0221-plan).","to":"accepted"},{"at":1796707556,"by":"reviewer-a","from":"accepted","note":"v0.22.1","to":"verified"}],"_mnemo.triage":"User decision 2026-12-06 (\"Yes let's do it\"): group REV-024.4 + REV-024.5 (mnemo watch + live Agents/DB panel in mnemo inspect) + spec.v0212-inspect as v0.22.1 right after v0.22.0 ships (decision.v0221-plan).","_mnemo.triaged_by":"planner-a","_mnemo.ver":2074249303021550437,"_mnemo.verified_by":"reviewer-a","_mnemo.verified_ref":"v0.22.1"}`
 
 ```text
 User-recommended live coordination dashboard: one-line CLI progress bar (mnemo watch) plus live Agents and DB status view in mnemo inspect web portal
@@ -12542,12 +13278,87 @@ EVIDENCE: User recommendation during 2026-12-06 live Antigravity dogfooding pair
 - scope: shared
 - created: 2026-12-06T23:00:42Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-025","_mnemo.category":"DX/DOCS","_mnemo.finding_id":"REV-025.1","_mnemo.first_hlc":1796598042996,"_mnemo.hlc":1796598091165,"_mnemo.hlc_prev":[[1796598042996,2925509054344401858]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["docs/brand.md","mnemo/src/bin/mnemo/onboard.rs","docs/design/inspect-refresh/overview-light.dc.html"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796598091,"by":"planner-a","from":"open","note":"Verified onboard.rs:2006-2035 (Pen struct hardcoded 80-col/generic 32/33 ANSI) and overview-light.dc.html:26 (\"MNemo\"). Accepted for v0.22.1 (spec.v0221, paired with decision.v0221-plan): shared mnemo/src/bin/mnemo/term.rs (~250 LOC, zero ratatui/crossterm, 3-tier TrueColor/256/16/NO_COLOR brand teal/amber/crimson palette, responsive phone-safe <52/52-99/>=100 borderless layout, ### bars, ANSI italic emnemo wordmark), docs/brand.md Terminal CLI section, and overview-light.dc.html wordmark update. Does not hold v0.22.0.","to":"accepted"}],"_mnemo.triage":"Verified onboard.rs:2006-2035 (Pen struct hardcoded 80-col/generic 32/33 ANSI) and overview-light.dc.html:26 (\"MNemo\"). Accepted for v0.22.1 (spec.v0221, paired with decision.v0221-plan): shared mnemo/src/bin/mnemo/term.rs (~250 LOC, zero ratatui/crossterm, 3-tier TrueColor/256/16/NO_COLOR brand teal/amber/crimson palette, responsive phone-safe <52/52-99/>=100 borderless layout, ### bars, ANSI italic emnemo wordmark), docs/brand.md Terminal CLI section, and overview-light.dc.html wordmark update. Does not hold v0.22.0.","_mnemo.triaged_by":"planner-a","_mnemo.ver":3831089335370588698}`
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-025","_mnemo.category":"DX/DOCS","_mnemo.finding_id":"REV-025.1","_mnemo.first_hlc":1796598042996,"_mnemo.hlc":1796707566238,"_mnemo.hlc_prev":[[1796598091165,3831089335370588698],[1796598042996,2925509054344401858]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["docs/brand.md","mnemo/src/bin/mnemo/onboard.rs","docs/design/inspect-refresh/overview-light.dc.html"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1796598091,"by":"planner-a","from":"open","note":"Verified onboard.rs:2006-2035 (Pen struct hardcoded 80-col/generic 32/33 ANSI) and overview-light.dc.html:26 (\"MNemo\"). Accepted for v0.22.1 (spec.v0221, paired with decision.v0221-plan): shared mnemo/src/bin/mnemo/term.rs (~250 LOC, zero ratatui/crossterm, 3-tier TrueColor/256/16/NO_COLOR brand teal/amber/crimson palette, responsive phone-safe <52/52-99/>=100 borderless layout, ### bars, ANSI italic emnemo wordmark), docs/brand.md Terminal CLI section, and overview-light.dc.html wordmark update. Does not hold v0.22.0.","to":"accepted"},{"at":1796707566,"by":"reviewer-a","from":"accepted","note":"v0.22.1","to":"verified"}],"_mnemo.triage":"Verified onboard.rs:2006-2035 (Pen struct hardcoded 80-col/generic 32/33 ANSI) and overview-light.dc.html:26 (\"MNemo\"). Accepted for v0.22.1 (spec.v0221, paired with decision.v0221-plan): shared mnemo/src/bin/mnemo/term.rs (~250 LOC, zero ratatui/crossterm, 3-tier TrueColor/256/16/NO_COLOR brand teal/amber/crimson palette, responsive phone-safe <52/52-99/>=100 borderless layout, ### bars, ANSI italic emnemo wordmark), docs/brand.md Terminal CLI section, and overview-light.dc.html wordmark update. Does not hold v0.22.0.","_mnemo.triaged_by":"planner-a","_mnemo.ver":1858385026803291562,"_mnemo.verified_by":"reviewer-a","_mnemo.verified_ref":"v0.22.1"}`
 
 ```text
 Cohesive emnemo Terminal UI Design System for v0.22.1: shared term.rs module, 3-tier brand palette, and docs/brand.md Terminal CLI spec
 
 EVIDENCE: Audit of docs/brand.md, mnemo/src/bin/mnemo/onboard.rs:209-216 and 2006-2065 (Pen struct), docs/design/inspect-refresh/overview-light.dc.html:26, user decision 01M96GNBGR8JFNS4GG4YC31JMW (2026-12-06 v0.22.1 plan), and modern CLI exemplars (uv, cargo, Charmbracelet Lip Gloss, clack, gh, clig.dev, macOS Terminal.app 256-color/light-dark behavior). FINDING: Today onboard.rs uses generic systemd green/yellow ANSI codes (32/33) with a hardcoded 80-col wrapper local to onboard.rs, while other CLI commands lack a shared styling module. As v0.22.1 adds the 7-col sealed-file M ASCII mark, mnemo watch, and the mnemo inspect refresh, unifying every interactive TTY surface under one brand grammar prevents visual drift between emnemo.com, mnemo inspect, and the CLI. RECOMMENDATION: (1) Extend docs/brand.md with a Terminal CLI section locking: 3-tier color downgrade (TrueColor when COLORTERM=truecolor|24bit -> 256-color for macOS Terminal.app -> 16-color/off for NO_COLOR, TERM=dumb, and pipes); never hardcode white/black body ink (use terminal default fg + ANSI dim so light and dark terminal profiles stay readable); brand teal (#2BB3A6/#5FD0C4, 256:37/79, 16:36) for mark body/fold, progress fill #, active/OK/ADDED/next commands; brand amber (#F0A35A, 256:215/172, 16:33) for mark lock shackle, cooldowns, unread, UPDATED/WARN, conflicts; crimson (#E5534B, 256:167, 16:31) strictly for FAILED/DEAD/blocked/errors; ANSI italic wordmark \x1b[1;3mem\x1b[23mnemo\x1b[0m; unified UTF-8/ASCII glyphs (active ●/* teal, wait ○/o dim, attention ◆/! amber, ok ✓/+ teal, error ✗/x crimson) always paired with plain words; borderless layout (zero outer boxes, hairline rule clamped to max 88 cols, 2-space hanging indent never bleeding to col 0, responsive breakpoints <52 cols phone / 52-99 standard / >=100 capped 88, 16-col vs 10-col [########--------] progress bars); strictly omitted on --format json, pipes, hooks, and mnemo boot; (2) Extract onboard.rs Pen into a shared lightweight mnemo/src/bin/mnemo/term.rs (~250 LOC, zero ratatui/crossterm bloat, safe width detection via COLUMNS + pinned terminal_size preserving forbid(unsafe_code), inline \r/cursor-up redraw + Ctrl+C cursor restore for mnemo watch) and migrate onboard.rs tags from generic green/yellow to brand teal/amber; (3) Update MNemo -> emnemo in docs/design/inspect-refresh/overview-light.dc.html:26 during v0.22.1 inspect refresh. Hold v0.22.0? No -- design input for spec.v0221 and docs/brand.md.
+```
+
+## 01M9A1R52KFB7J2XMY12N01QW1
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T05:24:16Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-026","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"REV-026.1","_mnemo.first_hlc":1796707456083,"_mnemo.hlc":1796707642037,"_mnemo.hlc_prev":[[1796707456083,3707650928309982109]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/bin/mnemo/hook.rs","mnemo/src/bin/mnemo/onboard.rs"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796707642,"by":"planner-a","from":"open","note":"Verified in hook.rs:1452-1508 and shipped ~/.gemini/antigravity/builtin/skills/agy-customizations/docs/hooks.md:1-80. Accepted into spec.v0230 rev 2, target v0230-1: TranscriptFormat::AntigravityJsonl, flat named hooks.json in .agents/plugins/mnemo/hooks.json, nested injectSteps.systemMessage.systemMessage, PreInvocation invocationNum==1 + turn gate, Stop NO_TOOL_CALL && !continuationActive continue + fast incremental tail save, and -C/cwd/workspacePaths resolution.","to":"accepted"}],"_mnemo.triage":"Verified in hook.rs:1452-1508 and shipped ~/.gemini/antigravity/builtin/skills/agy-customizations/docs/hooks.md:1-80. Accepted into spec.v0230 rev 2, target v0230-1: TranscriptFormat::AntigravityJsonl, flat named hooks.json in .agents/plugins/mnemo/hooks.json, nested injectSteps.systemMessage.systemMessage, PreInvocation invocationNum==1 + turn gate, Stop NO_TOOL_CALL && !continuationActive continue + fast incremental tail save, and -C/cwd/workspacePaths resolution.","_mnemo.triaged_by":"planner-a","_mnemo.ver":3696076670896140784}`
+
+```text
+v0.23.0 Antigravity hooks (v0230-1): exact hooks.json schema, live AntigravityJsonl transcript format, PreInvocation gating, and plugin-root placement
+
+EVIDENCE: Direct inspection of Antigravity 2.33.0 shipped docs (~/.gemini/antigravity/builtin/skills/agy-customizations/docs/hooks.md:1-442, plugins.md:62-70), live 1256-line Antigravity transcript.jsonl, and mnemo/src/bin/mnemo/hook.rs:1452-1508 (batch REV-026). FINDING: Five critical differences from Claude Code would silently break v0230-1 if modeled after ClaudeCode: (1) Transcript format is NOT ClaudeCodeJsonl (hook.rs:1499). Live Antigravity transcript.jsonl lines have step_index, source, type, status, created_at, content/thinking/tool_calls/error with types USER_INPUT (source USER_EXPLICIT, content wrapped in <USER_REQUEST>...</USER_REQUEST>), PLANNER_RESPONSE (source MODEL; final replies have content, intermediate tool turns have tool_calls without content; ignore thinking), GENERIC (tool outputs -- omit per ToolResults::Omit), CHECKPOINT, SYSTEM_MESSAGE, ERROR_MESSAGE. Add TranscriptFormat::AntigravityJsonl using step_index for idempotent incremental saves and stripping <USER_REQUEST> tags; read only the stdin transcriptPath (never walk sibling files). (2) hooks.json top-level schema is keyed by hook name (e.g. {"mnemo": {"SessionStart": [...], "PreInvocation": [...], "Stop": [...]}}), NOT {"hooks": {...}}, and SessionStart/PreInvocation/Stop are FLAT arrays of handler objects (NO matcher/hooks wrapper; only PreToolUse/PostToolUse are grouped). (3) SessionStart and PreInvocation stdout MUST use nested systemMessage: {"injectSteps": [{"systemMessage": {"systemMessage": "..."}}]} (not a plain string). Because PreInvocation fires before EVERY model call in a tool loop (stdin invocationNum) and injected systemMessage persists in trajectory (hooks.md:343), gate PreInvocation on invocationNum == 1 PLUS hook.turn.* delta/60s gate so tool loops are never spammed. (4) Stop stdin uses camelCase (conversationId, workspacePaths, transcriptPath, cwd, continuationActive, terminationReason, fullyIdle). Only continue when terminationReason == "NO_TOOL_CALL" AND continuationActive == false (never override USER_CANCELED, ERROR, MAX_INVOCATIONS, MAX_TOKEN_BUDGET_EXCEEDED); stdout returns {"decision": "continue", "reason": "..."} (NOT "block"), or {} to allow stop. Because Antigravity has no SessionEnd/PreCompact and hooks run synchronously (hooks.md:442), Stop must perform fast incremental tail saves (SAVE_BATCH, step_index > last_saved). (5) Hook process OS cwd is the directory containing hooks.json (hooks.md:131), NOT the repo root -- pass -C <repo> in local scope and resolve brain from -C else stdin cwd else workspacePaths[0]. Place hooks in .agents/plugins/mnemo/hooks.json (plugin root per plugins.md:62-70, NOT hooks/hooks.json) so disabling the MNemo plugin toggles MCP and hooks together without colliding with a users own .agents/hooks.json; never touch ~/.gemini/config/config.json. Hold v0.23.0? Yes, lock into spec.v0230 rev 2 before v0230-1.
+```
+
+## 01M9A1RJ2GH027JZ3ZY5Z977CT
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T05:24:29Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-026","_mnemo.category":"PLAN-REFINEMENT","_mnemo.finding_id":"REV-026.2","_mnemo.first_hlc":1796707469392,"_mnemo.hlc":1796707642170,"_mnemo.hlc_prev":[[1796707469392,2479539438715922376]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/bin/mnemo/mcp_install.rs","mnemo/src/bin/mnemo/onboard.rs"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796707642,"by":"planner-a","from":"open","note":"Verified against mcp_install.rs:27-29 and REV-015.1. Accepted into spec.v0230 rev 2, target v0230-2: .codex/config.toml [mcp_servers.mnemo] with comment-preserving section TOML editor (zero heavy crates), .codex/hooks.json without EVER forging [hooks.state] SHA-256 trust hashes, clear /hooks human step, and Codex detection via CODEX_HOME/~/.codex/.codex/codex on PATH.","to":"accepted"}],"_mnemo.triage":"Verified against mcp_install.rs:27-29 and REV-015.1. Accepted into spec.v0230 rev 2, target v0230-2: .codex/config.toml [mcp_servers.mnemo] with comment-preserving section TOML editor (zero heavy crates), .codex/hooks.json without EVER forging [hooks.state] SHA-256 trust hashes, clear /hooks human step, and Codex detection via CODEX_HOME/~/.codex/.codex/codex on PATH.","_mnemo.triaged_by":"planner-a","_mnemo.ver":3064941541320738101}`
+
+```text
+v0.23.0 OpenAI Codex wiring (v0230-2, REV-015.1): config.toml [mcp_servers.mnemo], TOML editing discipline, and never forging [hooks.state] SHA-256 trust
+
+EVIDENCE: Late-2026 official OpenAI Codex docs (developers.openai.com/codex, openai/codex) checked against mnemo/src/bin/mnemo/mcp_install.rs:27-29 and REV-015.1 (batch REV-026). FINDING: (1) MCP: Codex CLI, IDE extension, and desktop app share ~/.codex/config.toml (user) and .codex/config.toml (trusted project) using [mcp_servers.mnemo] with command, args = ["serve", "--mcp", "--shared"], optional cwd, startup_timeout_sec = 10, tool_timeout_sec = 60. Untrusted repos ignore project-scoped .codex/config.toml and .codex/hooks.json until the user approves project trust. (2) TOML editing: mnemo has no TOML crate today (mcp_install.rs:29); editing config.toml must preserve existing user comments and unrelated tables cleanly on both onboard and --undo (either invoke codex mcp add for user scope and use a strict section-scoped TOML block helper for [mcp_servers.mnemo] without adding heavy crates, or pin toml_edit after checking deny.toml/MSRV 1.94). (3) Hooks SHA-256 trust gate: Codex computes a SHA-256 hash of every non-managed hook in .codex/hooks.json (top-level event keys like PreToolUse/SessionStart/UserPromptSubmit/PreCompact/Stop with grouped matcher+hooks) and skips hooks until interactively approved via /hooks, storing [hooks.state."<sourcePath>:<event>:<group>:<hook>"] trusted_hash = "sha256:..." in ~/.codex/config.toml. RECOMMENDATION: (1) Wire Codex MCP ([mcp_servers.mnemo] in .codex/config.toml for local/project scope with .git/info/exclude in local scope, and ~/.codex/config.toml for mcp install --scope user) plus skill/rule guidance (never editing AGENTS.md per 12.2-onboard.md:440); (2) NEVER have mnemo onboard forge or pre-seed [hooks.state] SHA-256 entries in ~/.codex/config.toml -- bypassing an editors explicit security trust gate is an unacceptable security smell. Instead either write .codex/hooks.json cleanly (or gate behind --hooks) and always print a clear Next step: run /hooks in Codex once to trust MNemo hooks (and trust this repo if prompted); (3) Detect Codex via CODEX_HOME, ~/.codex/, .codex/, or codex on PATH. Hold v0.23.0? Lock into spec.v0230 rev 2 before v0230-2.
+```
+
+## 01M9A1S0XDXZMNHR4CCRHVDEHE
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T05:24:44Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-026","_mnemo.category":"PLAN-REFINEMENT","_mnemo.finding_id":"REV-026.3","_mnemo.first_hlc":1796707484589,"_mnemo.hlc":1796707642248,"_mnemo.hlc_prev":[[1796707484589,1101672622704784675]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/bin/mnemo/mcp_install.rs","mnemo/src/bin/mnemo/onboard.rs","mnemo/src/bin/mnemo/hook.rs"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796707642,"by":"planner-a","from":"open","note":"Verified against mcp_install.rs and REV-015.3/.4. Accepted into spec.v0230 rev 2, target v0230-2: VS Code (--client vscode, alias copilot) .vscode/mcp.json (servers + type:stdio, avoiding .mcp.json collision with Claude Code) + ~/.copilot/mcp-config.json (user) + .github/instructions/mnemo.instructions.md (defer preview .github/hooks/); Devin Desktop (--client devin, alias windsurf) .devin/mcp_config.local.json / .devin/mcp_config.json / ~/.config/devin/mcp_config.json (legacy windsurf fallback only when absent) + .devin/rules/mnemo.md + top-level .devin/hooks.v1.json + Client::Devin with stop_hook_active.","to":"accepted"}],"_mnemo.triage":"Verified against mcp_install.rs and REV-015.3/.4. Accepted into spec.v0230 rev 2, target v0230-2: VS Code (--client vscode, alias copilot) .vscode/mcp.json (servers + type:stdio, avoiding .mcp.json collision with Claude Code) + ~/.copilot/mcp-config.json (user) + .github/instructions/mnemo.instructions.md (defer preview .github/hooks/); Devin Desktop (--client devin, alias windsurf) .devin/mcp_config.local.json / .devin/mcp_config.json / ~/.config/devin/mcp_config.json (legacy windsurf fallback only when absent) + .devin/rules/mnemo.md + top-level .devin/hooks.v1.json + Client::Devin with stop_hook_active.","_mnemo.triaged_by":"planner-a","_mnemo.ver":2632300108117604747}`
+
+```text
+v0.23.0 VS Code Copilot and Windsurf/Devin Desktop wiring (v0230-2, REV-015.3/.4): avoid .mcp.json collision, exact .devin/hooks.v1.json top-level schema, and defer preview Copilot hooks
+
+EVIDENCE: Late-2026 official VS Code Copilot docs (code.visualstudio.com/docs/copilot, docs.github.com) and Cognition Devin Desktop docs (docs.devin.ai) checked against mnemo/src/bin/mnemo/mcp_install.rs:27-29, REV-015.3, and REV-015.4 (batch REV-026). FINDING: (1) VS Code / GitHub Copilot: VS Code supports both .vscode/mcp.json (root key "servers", explicit "type": "stdio", ${workspaceFolder}) and portable .mcp.json (root key "mcpServers"), while Claude Code project scope ALSO writes .mcp.json using incompatible ${CLAUDE_PROJECT_DIR:-.} variable expansion (mcp_install.rs:27-29). Writing .mcp.json for VS Code collides directly with Claude Code. Meanwhile .github/hooks/*.json remains preview with reported IDE-vs-CLI Stop parity and UserPromptSubmit additionalContext bugs. For instructions, overwriting a repos shared .github/copilot-instructions.md is destructive, whereas .github/instructions/mnemo.instructions.md (with YAML frontmatter applyTo: "**") is isolated and cleanly reversible with --undo. (2) Windsurf / Devin Desktop (transitioned June 2, 2026): MCP uses .devin/mcp_config.local.json (local scope, gitignored by Devin convention + .git/info/exclude), .devin/mcp_config.json (project scope), and ~/.config/devin/mcp_config.json (%APPDATA%\devin\mcp_config.json on Windows; legacy ~/.codeium/windsurf/mcp_config.json ONLY if .devin/ and ~/.config/devin/ are absent and legacy dir exists). Hooks live at .devin/hooks.v1.json with Claude-compatible events (SessionStart, UserPromptSubmit, PostCompaction, SessionEnd, Stop) placed directly at TOP LEVEL (NOT nested under "hooks": {...}), and verified 2026 docs confirm Stop stdin carries session_id, last_assistant_message, and stop_hook_active (output {"decision": "block", "reason": "..."}). Rules live at .devin/rules/mnemo.md (frontmatter trigger: always_on). RECOMMENDATION: (1) For VS Code (--client vscode, alias copilot): write .vscode/mcp.json ("servers" + "type": "stdio") in local/project scope (and ~/.copilot/mcp-config.json "mcpServers" for mcp install --scope user) + .github/instructions/mnemo.instructions.md (applyTo: "**"); defer .github/hooks/ out of default v0.23.0 onboard until stable; detect via .vscode/, code on PATH, or VS Code user config dir. (2) For Devin Desktop (--client devin, alias windsurf): wire .devin/mcp_config.local.json (local) or .devin/mcp_config.json (project), .devin/rules/mnemo.md, and .devin/hooks.v1.json (top-level event keys, Client::Devin reusing Claude hook contract with stop_hook_active); detect via .devin/, ~/.config/devin/, devin on PATH, with legacy .windsurf/ fallback only when present. Hold v0.23.0? Lock into spec.v0230 rev 2 before v0230-2.
+```
+
+## 01M9A1SE66VEXJJAWV91CGVNMN
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T05:24:58Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-026","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-026.4","_mnemo.first_hlc":1796707498182,"_mnemo.hlc":1796707642323,"_mnemo.hlc_prev":[[1796707498182,1422300653398633522]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/bin/mnemo.rs","mnemo/src/bin/mnemo/redact.rs"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796707642,"by":"planner-a","from":"open","note":"Accepted into spec.v0230 rev 2, target v0230-3 (with REV-018.3): mnemo import --from claude-memory|markdown with dot-and-slash-to-dash ~/.claude/projects/<encoded>/memory auto-discovery, nested metadata.type + top-level type frontmatter parsing, MEMORY.md link-index dedupe, deterministic keys for idempotent re-runs, redact::secrets, read-only --dry-run, and --format text|json.","to":"accepted"}],"_mnemo.triage":"Accepted into spec.v0230 rev 2, target v0230-3 (with REV-018.3): mnemo import --from claude-memory|markdown with dot-and-slash-to-dash ~/.claude/projects/<encoded>/memory auto-discovery, nested metadata.type + top-level type frontmatter parsing, MEMORY.md link-index dedupe, deterministic keys for idempotent re-runs, redact::secrets, read-only --dry-run, and --format text|json.","_mnemo.triaged_by":"planner-a","_mnemo.ver":4467103138602949509}`
+
+```text
+v0.23.0 mnemo import --from claude-memory|markdown (v0230-3, REV-018.3): live-verified Claude frontmatter metadata.type, dot-to-dash path encoding, and MEMORY.md index dedupe
+
+EVIDENCE: Direct inspection of real ~/.claude/projects/-Users-<user>-Documents-GitHub-mnemo-nosync/memory/ (MEMORY.md plus 11 topic .md files such as docs-only-pr-no-ci.md) alongside 2026 Claude Code auto-memory docs (batch REV-026). FINDING: Three concrete live-layout details would cause silent bugs if implemented from docs alone: (1) Path encoding replaces dots as well as slashes with hyphens: /Users/<user>/Documents/GitHub/mnemo.nosync maps to ~/.claude/projects/-Users-<user>-Documents-GitHub-mnemo-nosync/memory (NOT ...-mnemo.nosync). Naive / -> - replacement fails auto-discovery on any dot-containing repo path (including this repo). (2) Frontmatter type appears in TWO live shapes: official top-level type: feedback|user|project|reference AND actual Claude Code nested metadata.type (alongside metadata.node_type: memory, metadata.originSessionId, metadata.modified, plus top-level name and description). Parser must read metadata.type with fallback to top-level type. (3) MEMORY.md is an index of markdown links (- [Title](file.md) -- summary) pointing to sibling *.md topic files. Importing MEMORY.md blindly alongside sibling topic files creates a noisy duplicate blob. RECOMMENDATION: (1) Auto-discover ~/.claude/projects/<encoded>/memory when --from claude-memory is given without a path (encoding non-alphanumeric separators including / and . to -, plus explicit <PATH> override); (2) Parse both top-level type and metadata.type, mapping feedback -> procedural, project -> episodic, user/reference -> semantic, stamping metadata.imported_from, metadata.source_file, and metadata.claude_type; (3) When sibling *.md topic files exist alongside MEMORY.md, skip pure bullet-link index lines in MEMORY.md (importing MEMORY.md only if it contains standalone non-link prose or is the sole file); (4) Assign deterministic keys (import.claude.<stem> or import.md.<relpath-slug>, overridable via --prefix) so re-running mnemo import is idempotent (WriteOutcome::Unchanged when identical, supersedes when edited); (5) Run redact::secrets on every imported entry before writing and report redacted secret counts, --dry-run (strictly read-only), and --format text|json; in --from markdown mode support both single .md files (splitting on ## H2 headings when >1) and directories (skipping .git/, node_modules/, target/, respecting size bounds). Hold v0.23.0? Lock into spec.v0230 rev 2 before v0230-3.
+```
+
+## 01M9A1SQVQFQ1QN8Q85FCXEW3X
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T05:25:08Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-026","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-026.5","_mnemo.first_hlc":1796707508087,"_mnemo.hlc":1796707642403,"_mnemo.hlc_prev":[[1796707508087,4235309370551851831]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["mnemo/src/bin/mnemo/onboard.rs","mnemo/src/bin/mnemo/mcp_install.rs","gemini-extension.json"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796707642,"by":"planner-a","from":"open","note":"Verified gemini-extension.json already ships. Accepted into spec.v0230 rev 2, target v0230-2: --client gemini-cli MCP-only (.gemini/settings.json / ~/.gemini/settings.json mcpServers.mnemo, full --undo parity, never editing GEMINI.md, strict non-Antigravity detection via gemini on PATH or .gemini/settings.json / ~/.gemini/settings.json — NEVER ~/.gemini/ alone).","to":"accepted"}],"_mnemo.triage":"Verified gemini-extension.json already ships. Accepted into spec.v0230 rev 2, target v0230-2: --client gemini-cli MCP-only (.gemini/settings.json / ~/.gemini/settings.json mcpServers.mnemo, full --undo parity, never editing GEMINI.md, strict non-Antigravity detection via gemini on PATH or .gemini/settings.json / ~/.gemini/settings.json — NEVER ~/.gemini/ alone).","_mnemo.triaged_by":"planner-a","_mnemo.ver":2588675462662349891}`
+
+```text
+v0.23.0 Gemini CLI (.gemini/settings.json) scope call: include MCP-only wiring in v0230-2 with strict non-Antigravity detection
+
+EVIDENCE: Late-2026 official Gemini CLI docs (geminicli.com) checked against existing gemini-extension.json + integrations/gemini/ (shipped v0.21.1) and mnemo/src/bin/mnemo/mcp_install.rs (batch REV-026). FINDING: MNemo already ships a Gemini CLI extension (gemini-extension.json), yet mnemo onboard does not recognize Gemini CLI. Gemini CLI reads standard JSON mcpServers in .gemini/settings.json (project) and ~/.gemini/settings.json (user) -- identical to the order-preserving JSON merge mcp_install.rs already implements, with zero new dependencies. Its hooks (BeforeTool/AfterTool) are tool-focused rather than SessionStart/PreCompact/Stop transcript hooks, so no new mnemo hook client is needed. One detection trap: both Antigravity (~/.gemini/antigravity, ~/.gemini/config) and Gemini CLI (~/.gemini/settings.json) live under ~/.gemini/, so auto-detection must NEVER treat ~/.gemini/ existence alone as Gemini CLI. RECOMMENDATION: Include --client gemini-cli (MCP-only, no hooks, never editing GEMINI.md) in v0230-2: merge mcpServers.mnemo into .gemini/settings.json (local scope excluded via .git/info/exclude with absolute path + -C <repo>; project scope with bare mnemo pathless; mcp install --scope user targets ~/.gemini/settings.json) with full --undo parity. Detect Gemini CLI strictly via gemini on PATH, .gemini/settings.json, or ~/.gemini/settings.json (never ~/.gemini/ alone). Keep Gemini CLI hooks and other long-tail editors (Zed, Cline, OpenCode) deferred cleanly past v0.23.0. Hold v0.23.0? Optional -- low-risk ~60-LOC win for v0230-2.
 ```
 
 ## 01M7PEZYWFKE4Y6NHMM8XZSN57
@@ -12576,17 +13387,17 @@ Positioning: MNemo doesn't compete with vector databases; it competes with CLAUD
 Every task starts with a recall; its report says found, partial, not stored or not found. Unfixed SECURITY findings are private records, named by id only anywhere else.
 ```
 
-## 01M99CHR48FPR59FPRCQPK0M8X
+## 01M9A0FB8TYHT3DKSTTDA2VT8C
 
 - type: semantic
 - agent: `default`
 - scope: private
-- created: 2026-12-07T23:13:46Z
+- created: 2026-12-08T05:01:58Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796685226120,"_mnemo.hlc":1796685226120,"_mnemo.kind":"essence","_mnemo.section":"state","_mnemo.status":"open","_mnemo.status_history":[{"at":1796685226,"status":"open"}],"_mnemo.ver":2471978234488168091}`
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796706118938,"_mnemo.hlc":1796706118938,"_mnemo.kind":"essence","_mnemo.section":"state","_mnemo.status":"open","_mnemo.status_history":[{"at":1796706118,"status":"open"}],"_mnemo.ver":1877393596354102562}`
 
 ```text
-2026-12-07: v0.22.0 released (folder sync, 53 Kani proofs, MNSYNC1+HKDF, RB-022.1..3; tag 51fab51, run 47910416406; crates.io, PyPI, GitHub 14 assets, emnemo.com live; 0.22.0 installed). Pending user: MCP registry 0.22.0, plugin listings.
+2026-12-07: v0.22.1 released (wake/handoff + CoordinationSnapshot, term.rs + mnemo watch, refreshed mnemo inspect + screenshots; tag 2f3c37a, run 47985686656; crates.io, PyPI, GitHub 14 assets, emnemo.com live; 0.22.1 installed). Pending user: MCP registry 0.22.1.
 ```
 
 ## 01M7PEZZ06ZB9C0VRTDF2P6PE5
@@ -12609,10 +13420,10 @@ Carried: the shared_lock and EmbedQueueTests timing flakes (logged, change only 
 - scope: private
 - created: 2026-11-18T04:35:12Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1794976512784,"_mnemo.hlc":1796685342052,"_mnemo.hlc_prev":[[1796685226192,1621105500549611913],[1796585051283,4496327982828000488],[1796574120148,1831635503671887831],[1796412209688,2151311233500777596],[1795248598000,806540763651861197]],"_mnemo.kind":"essence","_mnemo.refs":["spec.perf-2","spec.inspect-date-filter"],"_mnemo.section":"next","_mnemo.status":"open","_mnemo.status_history":[{"at":1794976512,"status":"open"}],"_mnemo.updated_at":1796685342,"_mnemo.ver":3559999699348519192}`
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1794976512784,"_mnemo.hlc":1796706280383,"_mnemo.hlc_prev":[[1796706119012,1932312206809317966],[1796685342052,3559999699348519192],[1796685226192,1621105500549611913],[1796585051283,4496327982828000488],[1796574120148,1831635503671887831],[1796412209688,2151311233500777596],[1795248598000,806540763651861197]],"_mnemo.kind":"essence","_mnemo.refs":["spec.perf-2","spec.inspect-date-filter"],"_mnemo.section":"next","_mnemo.status":"open","_mnemo.status_history":[{"at":1794976512,"status":"open"}],"_mnemo.updated_at":1796706280,"_mnemo.ver":1432002916042783010}`
 
 ```text
-Roadmap (decision.roadmap-order): v0.22.0 shipped; v0.22.1 in flight (spec.v0221: wake/CoordinationSnapshot, term.rs + mnemo watch, enhanced mnemo inspect); next: more editors in onboard, smarter memory, attached brains, benchmarks, Node.js, mobile.
+Roadmap (decision.roadmap-order): v0.22.1 shipped; v0.23.0 in flight (spec.v0230 draft 1: more editors in onboard + Antigravity hooks + markdown import; v0230-0 + REV-026); next: smarter memory, attached brains, benchmarks, Node.js, mobile.
 ```
 
 ## 01M7PEZYPDHB7CVQMFQJ01P16S
@@ -12691,6 +13502,19 @@ SEO step 1 live 2026-11-21: Pages publishes through GitHub Actions (site-1, site
 
 ```text
 2026-12-06: v0.21.2 released (tag 8a0219f, run 47621351169; crates.io, PyPI, GitHub Release 14 assets, https://emnemo.com live; released 0.21.2 installed). Antigravity migration complete (both sessions live with wake). Pending user: MCP registry publish 0.21.2, plugin listings.
+```
+
+## 01M99CHR48FPR59FPRCQPK0M8X
+
+- type: semantic
+- agent: `default`
+- scope: private
+- created: 2026-12-07T23:13:46Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796685226120,"_mnemo.hlc":1796706118863,"_mnemo.hlc_prev":[[1796685226120,2471978234488168091]],"_mnemo.kind":"essence","_mnemo.section":"state","_mnemo.status":"resolved","_mnemo.status_history":[{"at":1796685226,"status":"open"},{"at":1796706118,"status":"resolved"}],"_mnemo.updated_at":1796706118,"_mnemo.ver":1078803218512946053}`
+
+```text
+2026-12-07: v0.22.0 released (folder sync, 53 Kani proofs, MNSYNC1+HKDF, RB-022.1..3; tag 51fab51, run 47910416406; crates.io, PyPI, GitHub 14 assets, emnemo.com live; 0.22.0 installed). Pending user: MCP registry 0.22.0, plugin listings.
 ```
 
 ## 01M7YZFDNEGTP8BNX33DPB9GAV
