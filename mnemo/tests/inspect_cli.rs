@@ -506,7 +506,7 @@ fn each_view_serves_the_right_json() {
 
     assert_eq!(ins.get("/api/nothing", "").0, 404);
     let page = ins.get("/", "").1;
-    assert!(page.contains("<title>mnemo inspect</title>"));
+    assert!(page.contains("<title>emnemo inspect</title>"));
 }
 
 #[test]
@@ -1150,4 +1150,370 @@ fn a_merged_file_counts_its_conflicts_and_lists_them() {
     let ins = spawn(&a, PW, &[]);
     assert_eq!(ins.json("/api/about", "")["conflicts"], 0);
     assert_eq!(ins.json("/api/memories", "conflict=yes")["total"], 0);
+}
+
+/// Extract every `#RGB` / `#RRGGBB` hex color token (uppercased) from `text`.
+fn extract_hex_colors(text: &str) -> std::collections::BTreeSet<String> {
+    let bytes = text.as_bytes();
+    let mut out = std::collections::BTreeSet::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'#' {
+            let start = i + 1;
+            let mut end = start;
+            while end < bytes.len() && bytes[end].is_ascii_hexdigit() {
+                end += 1;
+            }
+            let len = end - start;
+            if (len == 3 || len == 6) && (end == bytes.len() || !bytes[end].is_ascii_alphanumeric())
+            {
+                let prev_ok = i == 0 || !bytes[i - 1].is_ascii_alphanumeric();
+                if prev_ok {
+                    out.insert(format!("#{}", text[start..end].to_ascii_uppercase()));
+                }
+            }
+            i = end;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// v0.22.1 (`spec.v0212-inspect`, `REV-024.5`, `REV-025.1`): verify brand-color
+/// compliance (every hex in `inspect.html` comes from `docs/brand.md`), default
+/// `#overview` + legacy hashes, all 5 new GET routes, `brain: "project"`, live
+/// waiter sidecar refresh on `/api/reload?if_changed=1` without KDF, zero
+/// `group_key` leak, placeholder-turn sizing note, and strictly read-only zero
+/// file mutation.
+#[test]
+fn v0221_brand_refresh_overview_messages_live_waiters_and_zero_mutation() {
+    use mnemo_engine::{
+        sidecar_notes, FindingSpec, SyncInitOptions, TaskSpec, MNEMO_META_VISIBILITY,
+    };
+
+    // 1. Brand hex color audit: every hex in inspect.html must appear in docs/brand.md.
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let brand_md =
+        std::fs::read_to_string(manifest_dir.join("../docs/brand.md")).expect("docs/brand.md");
+    let inspect_html = std::fs::read_to_string(manifest_dir.join("src/bin/mnemo/inspect.html"))
+        .expect("inspect.html");
+    let allowed = extract_hex_colors(&brand_md);
+    let used = extract_hex_colors(&inspect_html);
+    assert!(!used.is_empty(), "inspect.html should contain brand hexes");
+    for hex in &used {
+        assert!(
+            allowed.contains(hex),
+            "inspect.html uses non-brand hex color {hex} (not in docs/brand.md)"
+        );
+    }
+
+    // 2. Build a rich brain: sync enabled (must never leak group_key), turns
+    //    with >25% marker-only placeholders, agents, tasks, findings, public &
+    //    private messages.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("project.mnemo");
+    let sync_dir = dir.path().join("sync-out");
+    let group_key_hex: String;
+    {
+        let cfg = MnemoConfig {
+            dimensions: 4,
+            kdf: KdfParams::fast(),
+            ..Default::default()
+        };
+        let mut db = Mnemo::create(&path, PW, cfg).unwrap();
+        db.set_embedder(Words).unwrap();
+        db.remember_keyed(
+            Memory::new(
+                "Decision: refresh inspect on brand",
+                MemoryType::Semantic,
+                vec![1.0, 0.5, 0.25, 1.0],
+            )
+            .with_agent("planner-a"),
+            "decision.inspect-refresh",
+        )
+        .unwrap();
+
+        // 4 turns: 3 marker-only placeholders + 1 real text -> 75% > 25% threshold.
+        let turns = vec![
+            ThreadTurn {
+                turn_id: "t0".into(),
+                role: "assistant".into(),
+                content: "[tool_use name=Bash]".into(),
+                timestamp: Some(1_794_389_400),
+            },
+            ThreadTurn {
+                turn_id: "t1".into(),
+                role: "assistant".into(),
+                content: "[thinking]".into(),
+                timestamp: Some(1_794_389_401),
+            },
+            ThreadTurn {
+                turn_id: "t2".into(),
+                role: "assistant".into(),
+                content: "[tool_use name=Read]".into(),
+                timestamp: Some(1_794_389_402),
+            },
+            ThreadTurn {
+                turn_id: "t3".into(),
+                role: "user".into(),
+                content: "Ship the emnemo inspect brand refresh".into(),
+                timestamp: Some(1_794_389_403),
+            },
+        ];
+        db.ingest_thread("ui-thread", &turns).unwrap();
+        db.essence_add(
+            EssenceScope::Project,
+            EssenceSection::State,
+            "Building v0.22.1 inspect refresh",
+            None,
+        )
+        .unwrap();
+
+        // Enable sync so we can verify zero group_key leakage.
+        let init = db
+            .sync_init(&SyncInitOptions {
+                device_label: Some("mac-inspect".into()),
+                default_dir: Some(sync_dir),
+                allow_git_repo: false,
+            })
+            .unwrap();
+        group_key_hex = init.state.group_id.clone();
+
+        // Presence, tasks, messages, findings.
+        db.set_author(Some("planner-a".into()));
+        db.touch_presence(Some("planner"), Some("mcp")).unwrap();
+        db.set_author(Some("worker-a".into()));
+        db.touch_presence(Some("worker"), Some("mcp")).unwrap();
+
+        db.set_author(Some("planner-a".into()));
+        let mut t1 = TaskSpec::new("Refresh inspect page");
+        t1.slug = Some("v0221-3".into());
+        t1.role = Some("worker".into());
+        db.task_add(&t1).unwrap();
+        let mut t2 = TaskSpec::new("Blocked release gate");
+        t2.slug = Some("v0221-4".into());
+        t2.role = Some("worker".into());
+        db.task_add(&t2).unwrap();
+
+        db.set_author(Some("worker-a".into()));
+        db.task_take("v0221-3", Some("worker")).unwrap();
+        db.task_take("v0221-4", Some("worker")).unwrap();
+        db.task_update("v0221-4", Some("blocked"), Some("needs approval"), None)
+            .unwrap();
+
+        db.set_author(Some("planner-a".into()));
+        db.post(
+            "worker-a",
+            "READ: v0221-3",
+            "Start inspect refresh",
+            &["v0221-3".into()],
+            None,
+            Some("planner-a"),
+            None,
+        )
+        .unwrap();
+        let priv_m = db
+            .post(
+                "worker-a",
+                "PRIVATE-SECRET-MSG",
+                "hidden body",
+                &[],
+                None,
+                Some("planner-a"),
+                None,
+            )
+            .unwrap();
+        let mut pmeta = serde_json::Map::new();
+        pmeta.insert(
+            MNEMO_META_VISIBILITY.into(),
+            Value::String("private".into()),
+        );
+        db.update(
+            &priv_m.id,
+            MemoryPatch {
+                metadata: Some(pmeta),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        db.set_author(Some("reviewer-a".into()));
+        db.finding_add(&FindingSpec::new(
+            "REV-025.1",
+            "DX/DOCS",
+            "MEDIUM",
+            "Terminal and inspect brand alignment",
+        ))
+        .unwrap();
+        db.close().unwrap();
+    }
+
+    let before = std::fs::read(&path).unwrap();
+    let ins = spawn(&path, PW, &[]);
+
+    // 3. Page markup checks: wordmark, logo.svg paths, default #overview, legacy
+    //    tabs, Brain picker, read-only badge, auto-refresh, theme toggle, zero sinks.
+    let page = ins.get("/", "").1;
+    assert!(page.contains("<title>emnemo inspect</title>"));
+    assert!(page.contains("<em>em</em>nemo"));
+    assert!(page.contains("viewBox=\"0 0 64 64\""));
+    assert!(page.contains("data-view=\"overview\" class=\"on\""));
+    assert!(page.contains("data-view=\"messages\""));
+    for tab in [
+        "overview",
+        "memories",
+        "keys",
+        "threads",
+        "tasks",
+        "findings",
+        "messages",
+        "snapshots",
+        "about",
+    ] {
+        assert!(
+            page.contains(&format!("data-view=\"{tab}\"")),
+            "missing tab {tab}"
+        );
+    }
+    assert!(page.contains("id=\"brain-picker\""));
+    assert!(page.contains("read-only view"));
+    assert!(page.contains("id=\"auto-refresh\""));
+    assert!(page.contains("id=\"theme-toggle\""));
+    assert!(page.contains("localStorage.setItem"));
+    assert!(page.contains(":root:not([data-theme=\"light\"])"));
+    assert!(page.contains(":root[data-theme=\"dark\"]"));
+    for sink in [
+        "innerHTML",
+        "outerHTML",
+        "insertAdjacentHTML",
+        "document.write",
+        "eval(",
+    ] {
+        assert!(!page.contains(sink), "forbidden HTML sink {sink}");
+    }
+
+    // 4. Every route carries `brain: "project"` and zero `group_key` leak.
+    for route in [
+        "/api/about",
+        "/api/overview",
+        "/api/messages",
+        "/api/presence",
+        "/api/size",
+        "/api/coordination",
+        "/api/memories",
+        "/api/threads",
+        "/api/tasks",
+        "/api/findings",
+        "/api/snapshots",
+    ] {
+        let (st, raw) = ins.get(route, "");
+        assert_eq!(st, 200, "{route}: {raw}");
+        assert!(!raw.contains("group_key"), "{route} leaked group_key!");
+        let v: Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(v["brain"], "project", "{route} missing brain:'project'");
+    }
+    let keys = ins.json("/api/keys", "");
+    assert_eq!(keys[0]["brain"], "project");
+
+    // 5. Verify /api/overview tiles, attention, recent.
+    let ov = ins.json("/api/overview", "");
+    assert_eq!(ov["tiles"]["turns"]["total"], 4);
+    assert_eq!(ov["tiles"]["turns"]["marker_only"], 3);
+    assert_eq!(ov["tiles"]["turns"]["real_text"], 1);
+    assert_eq!(ov["tiles"]["tasks"]["active"], 1);
+    assert_eq!(ov["tiles"]["tasks"]["blocked"], 1);
+    assert_eq!(ov["tiles"]["messages"]["unread"], 1);
+    assert_eq!(ov["tiles"]["essence"]["project"], 1);
+    assert_eq!(ov["attention"]["active_tasks"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        ov["attention"]["blocked_tasks"].as_array().unwrap().len(),
+        1
+    );
+    assert!(ov["attention"]["conflicts"].as_array().unwrap().is_empty());
+    assert!(!ov["recent"].as_array().unwrap().is_empty());
+
+    // 6. Verify /api/size placeholder-turn note (>25% marker-only turns).
+    let sz = ins.json("/api/size", "");
+    assert_eq!(sz["total_turns"], 4);
+    assert_eq!(sz["marker_only_turns"], 3);
+    assert_eq!(sz["show_placeholder_note"], true);
+    assert!(sz["file_bytes"].as_u64().unwrap() > 0);
+    assert_eq!(
+        sz["vector_bytes"].as_u64().unwrap()
+            + sz["records_and_indexes_bytes"].as_u64().unwrap()
+            + sz["snapshot_pinned_bytes"].as_u64().unwrap(),
+        sz["file_bytes"].as_u64().unwrap()
+    );
+
+    // 7. Verify /api/messages filtering and private-message exclusion.
+    let msgs = ins.json("/api/messages", "");
+    assert_eq!(msgs["total"], 1);
+    assert_eq!(msgs["unread"], 1);
+    assert_eq!(msgs["messages"][0]["subject"], "READ: v0221-3");
+    assert_eq!(
+        ins.json("/api/messages", "agent=planner-a&state=unread")["messages"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(ins.json("/api/messages", "state=acked")["messages"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+
+    // 8. Live waiter sidecar visibility WITHOUT reopening file (idle /api/reload?if_changed=1).
+    let pid = std::process::id();
+    let now_s = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    sidecar_notes::write(
+        &path,
+        &sidecar_notes::wait_note_name("planner-a"),
+        &format!("v1 tok-live {pid} waiting {now_s}"),
+    )
+    .unwrap();
+    let poll = ins.json("/api/reload", "if_changed=1");
+    assert_eq!(poll["brain"], "project");
+    assert_eq!(
+        poll["reloaded"], false,
+        "unchanged file must skip KDF reload"
+    );
+    assert_eq!(poll["waiters_refreshed"], true);
+
+    let pres = ins.json("/api/presence", "");
+    let planner = pres["agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["agent"] == "planner-a")
+        .expect("planner-a in /api/presence");
+    assert_eq!(planner["waiter"]["pid"], pid);
+    assert_eq!(planner["status_label"], "waiting");
+
+    let coord = ins.json("/api/coordination", "");
+    assert_eq!(coord["brain"], "project");
+    assert_eq!(coord["brain_stats"]["sync_enabled"], true);
+    assert_eq!(
+        coord["brain_stats"]["sync"]["group_prefix"],
+        &group_key_hex[..16]
+    );
+    let c_planner = coord["agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["agent"] == "planner-a")
+        .expect("planner-a in /api/coordination");
+    assert_eq!(c_planner["waiter"]["pid"], pid);
+    assert_eq!(c_planner["status_label"], "waiting");
+
+    // 9. Strictly read-only: brain file bytes untouched across all routes.
+    drop(ins);
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        before,
+        "new inspect routes must never mutate the brain file"
+    );
 }

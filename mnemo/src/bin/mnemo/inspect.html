@@ -4,115 +4,631 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>mnemo inspect</title>
+<title>emnemo inspect</title>
 <style>
   :root {
-    --bg: #ffffff; --fg: #1d1d1f; --muted: #6e6e73; --line: #e3e3e8;
-    --panel: #f6f6f8; --accent: #2f5fd0; --tag: #eef1fb; --warn: #9a5b00;
+    --bg: #FBFAF7;
+    --bg-2: #F5F3EE;
+    --surface: #FFFFFF;
+    --surface-2: #F4F2EC;
+    --ink: #15181E;
+    --ink-2: #4A5160;
+    --ink-3: #6E7583;
+    --line: #E7E3DA;
+    --line-2: #D9D4C8;
+    --accent: #0E7C74;
+    --accent-ink: #0A5E58;
+    --accent-tint: #E3F2EF;
+    --on-accent: #FFFFFF;
+    --amber: #A34B07;
+    --amber-tint: #FDF1E3;
+    --nav-bg: rgba(251,250,247,.85);
+    --fold: #5FD0C4;
+    --shackle: #F0A35A;
+    --crimson: #E5534B;
+    --crimson-tint: rgba(229,83,75,.12);
+    --sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --radius: 12px;
+    --radius-sm: 8px;
   }
   @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #161618; --fg: #ececf0; --muted: #9a9aa2; --line: #2e2e33;
-      --panel: #1f1f23; --accent: #8aa8ff; --tag: #262a3a; --warn: #f0b45a;
+    :root:not([data-theme="light"]) {
+      --bg: #0E1113;
+      --bg-2: #12161A;
+      --surface: #151A1D;
+      --surface-2: #1B2125;
+      --ink: #E8EAED;
+      --ink-2: #AEB5BD;
+      --ink-3: #848C96;
+      --line: #252C31;
+      --line-2: #333C42;
+      --accent: #2BB3A6;
+      --accent-ink: #6FD6CB;
+      --accent-tint: rgba(43,179,166,.13);
+      --on-accent: #06201D;
+      --amber: #F0A35A;
+      --amber-tint: rgba(240,163,90,.12);
+      --nav-bg: rgba(14,17,19,.82);
     }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0E1113;
+    --bg-2: #12161A;
+    --surface: #151A1D;
+    --surface-2: #1B2125;
+    --ink: #E8EAED;
+    --ink-2: #AEB5BD;
+    --ink-3: #848C96;
+    --line: #252C31;
+    --line-2: #333C42;
+    --accent: #2BB3A6;
+    --accent-ink: #6FD6CB;
+    --accent-tint: rgba(43,179,166,.13);
+    --on-accent: #06201D;
+    --amber: #F0A35A;
+    --amber-tint: rgba(240,163,90,.12);
+    --nav-bg: rgba(14,17,19,.82);
   }
   * { box-sizing: border-box; }
   body {
-    margin: 0; background: var(--bg); color: var(--fg);
-    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 14px/1.5 var(--sans);
   }
   header {
-    display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
-    padding: 12px 20px; border-bottom: 1px solid var(--line);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 24px;
+    border-bottom: 1px solid var(--line);
+    background: var(--nav-bg);
+    backdrop-filter: blur(10px);
   }
-  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
-  header .file { color: var(--muted); font-family: ui-monospace, Menlo, monospace; font-size: 12px; overflow-wrap: anywhere; }
-  header .spacer { flex: 1; }
-  nav { display: flex; gap: 4px; padding: 8px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-  nav button, .btn {
-    border: 1px solid transparent; background: none; color: var(--fg);
-    padding: 6px 12px; border-radius: 6px; cursor: pointer; font: inherit;
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
   }
-  nav button.on { background: var(--panel); border-color: var(--line); font-weight: 600; }
-  .btn { border-color: var(--line); background: var(--panel); }
-  main { padding: 16px 20px 40px; max-width: 1100px; }
-  .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
+  .brand svg {
+    display: block;
+    flex: none;
+  }
+  .wordmark {
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    font-size: 18px;
+    color: var(--ink);
+    line-height: 1;
+  }
+  .wordmark em {
+    font-style: italic;
+  }
+  .submark {
+    color: var(--ink-3);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .picker-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ink-3);
+    font-size: 12px;
+  }
+  .ro-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--accent-ink);
+    background: var(--accent-tint);
+    padding: 4px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  header .spacer { flex: 1 1 auto; min-width: 8px; }
+  .header-right {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .loaded-meta {
+    color: var(--ink-3);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  nav {
+    display: flex;
+    gap: 4px;
+    padding: 8px 24px;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg);
+    flex-wrap: wrap;
+  }
+  nav button, .btn, .icon-btn {
+    border: 1px solid transparent;
+    background: none;
+    color: var(--ink-2);
+    padding: 8px 14px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font: inherit;
+    font-size: 13px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  nav button:hover { color: var(--ink); background: var(--surface-2); }
+  nav button.on {
+    background: var(--surface);
+    border-color: var(--line-2);
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .btn {
+    border-color: var(--line-2);
+    background: var(--surface);
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent-ink); }
+  .btn-primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 600;
+    padding: 8px 16px;
+  }
+  .btn-primary:hover { opacity: 0.92; color: var(--on-accent); }
+  .icon-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px;
+    border: 1px solid var(--line-2);
+    background: var(--surface);
+    color: var(--ink-2);
+  }
+  .icon-btn:hover { border-color: var(--accent); color: var(--ink); }
+  button:focus-visible, input:focus-visible, select:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  main {
+    padding: 24px 24px 56px;
+    max-width: 1240px;
+    margin: 0 auto;
+  }
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+    align-items: center;
+  }
   input, select {
-    font: inherit; color: var(--fg); background: var(--bg);
-    border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px;
+    font: inherit;
+    font-size: 13px;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--line-2);
+    border-radius: var(--radius-sm);
+    padding: 8px 10px;
+    min-height: 44px;
   }
-  input[type=search] { min-width: 240px; flex: 1; }
-  .count { color: var(--muted); margin: 0 0 8px; }
-  .card { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
-  .card.old { opacity: 0.65; }
-  .meta { display: flex; flex-wrap: wrap; gap: 6px; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
-  .tag { background: var(--tag); border-radius: 4px; padding: 0 6px; color: var(--fg); }
-  .mono { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  input[type="search"] { min-width: 220px; flex: 1 1 240px; }
+  .count { color: var(--ink-3); margin: 0 0 10px; font-size: 13px; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    margin-bottom: 10px;
+  }
+  .card.old { opacity: 0.7; }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    color: var(--ink-3);
+    font-size: 12px;
+    margin-bottom: 6px;
+  }
+  .tag {
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 2px 8px;
+    color: var(--ink-2);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .tag.teal {
+    background: var(--accent-tint);
+    border-color: transparent;
+    color: var(--accent-ink);
+  }
+  .tag.amber {
+    background: var(--amber-tint);
+    border-color: transparent;
+    color: var(--amber);
+  }
+  .tag.crimson {
+    background: var(--crimson-tint);
+    border-color: transparent;
+    color: var(--crimson);
+  }
+  .mono { font-family: var(--mono); font-size: 12px; }
   .content { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; font: inherit; }
-  details { margin-top: 4px; }
-  summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  details { margin-top: 6px; }
+  summary { cursor: pointer; color: var(--ink-3); font-size: 12px; }
   pre.json, pre.essence {
-    background: var(--panel); border-radius: 6px; padding: 10px; overflow: auto;
-    white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 ui-monospace, Menlo, monospace; margin: 6px 0;
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: 12px;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: 12px/1.55 var(--mono);
+    margin: 8px 0;
   }
   table { border-collapse: collapse; width: 100%; }
-  td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { color: var(--muted); font-weight: 500; width: 220px; }
-  .layout { display: grid; grid-template-columns: minmax(200px, 280px) 1fr; gap: 16px; }
-  @media (max-width: 700px) { .layout { grid-template-columns: 1fr; } }
-  .list button {
-    display: block; width: 100%; text-align: left; border: 1px solid var(--line); background: var(--bg);
-    color: var(--fg); border-radius: 6px; padding: 8px 10px; margin-bottom: 6px; cursor: pointer; font: inherit;
+  td, th {
+    text-align: left;
+    padding: 10px 10px;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
   }
-  .list button.on { border-color: var(--accent); }
-  .list small { color: var(--muted); display: block; }
-  .error { color: var(--warn); }
-  .empty { color: var(--muted); }
-  .turn { border-left: 3px solid var(--line); padding: 4px 10px; margin: 6px 0; }
+  th { color: var(--ink-3); font-weight: 600; font-size: 12px; width: 220px; }
+  .layout { display: grid; grid-template-columns: minmax(220px, 290px) 1fr; gap: 18px; }
+  @media (max-width: 760px) { .layout { grid-template-columns: 1fr; } }
+  .list button {
+    display: block;
+    width: 100%;
+    text-align: left;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    font: inherit;
+    min-height: 44px;
+  }
+  .list button.on { border-color: var(--accent); background: var(--accent-tint); }
+  .list small { color: var(--ink-3); display: block; font-size: 12px; margin-top: 2px; }
+  .error {
+    color: var(--amber);
+    background: var(--amber-tint);
+    border-radius: var(--radius-sm);
+    padding: 12px 14px;
+  }
+  .empty { color: var(--ink-3); }
+  .turn { border-left: 3px solid var(--line-2); padding: 6px 12px; margin: 8px 0; }
   .turn b { font-weight: 600; }
-  h2 { font-size: 15px; margin: 18px 0 8px; }
+  h1.page-title {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+  }
+  h2 { font-size: 15px; font-weight: 700; margin: 0 0 10px; }
+  .section-h2 { margin-top: 20px; }
   table.data th { width: auto; }
   table.data tr.click { cursor: pointer; }
-  table.data tr.click:hover td, table.data tr.on td { background: var(--panel); }
-  .wrap { overflow-x: auto; }
+  table.data tr.click:hover td, table.data tr.on td { background: var(--surface-2); }
+  .wrap {
+    overflow-x: auto;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+  /* Overview layout */
+  .ov-stack { display: flex; flex-direction: column; gap: 20px; }
+  .ov-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; }
+  .ov-sub { color: var(--ink-3); font-size: 13px; }
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 12px;
+  }
+  .tile {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .tile-label { color: var(--ink-3); font-size: 12px; font-weight: 500; }
+  .tile-val {
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+  }
+  .tile-note { color: var(--ink-2); font-size: 12px; }
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 20px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .panel-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
+  .panel-head h2 { margin: 0; }
+  .ov-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 20px;
+  }
+  @media (max-width: 900px) { .ov-grid { grid-template-columns: 1fr; } }
+  .att-row {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+  }
+  .att-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .att-title { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+  .att-detail { color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
+  .agent-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .agent-row:last-child { border-bottom: 0; padding-bottom: 0; }
+  .dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex: none;
+    background: var(--line-2);
+  }
+  .dot.working { background: var(--accent); }
+  .dot.waiting { background: var(--fold); }
+  .dot.paused { background: var(--shackle); }
+  .dot.offline { background: var(--line-2); }
+  .agent-name { font-family: var(--mono); font-size: 13px; font-weight: 600; }
+  .agent-role { color: var(--ink-3); font-size: 12px; }
+  .agent-state { margin-left: auto; color: var(--ink-2); font-size: 12px; font-weight: 500; }
+  .agent-sub {
+    width: 100%;
+    padding-left: 19px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+  .progress-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    border: 1px solid var(--line);
+  }
+  .progress-meta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .progress-track {
+    height: 10px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--surface-2);
+  }
+  .progress-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 999px;
+  }
+  .seg-bar {
+    display: flex;
+    height: 18px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--surface-2);
+  }
+  .seg-vec { background: var(--accent); }
+  .seg-rec { background: var(--fold); }
+  .seg-snap { background: var(--shackle); }
+  .legend {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 12px;
+  }
+  .legend-item { display: flex; gap: 10px; align-items: flex-start; }
+  .swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    margin-top: 5px;
+    flex: none;
+  }
+  .callout-amber {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 10px 14px;
+    border-radius: var(--radius-sm);
+    background: var(--amber-tint);
+    color: var(--amber);
+    font-size: 13px;
+  }
+  .recent-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    align-items: baseline;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .recent-row:last-child { border-bottom: 0; }
+  .recent-time {
+    width: 118px;
+    color: var(--ink-3);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    flex: none;
+  }
+  .recent-kind {
+    width: 72px;
+    font-size: 12px;
+    color: var(--accent-ink);
+    font-weight: 600;
+    flex: none;
+  }
+  .recent-name { font-family: var(--mono); font-size: 12px; color: var(--ink); }
+  .recent-text { color: var(--ink-2); font-size: 13px; flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+  @media (max-width: 520px) {
+    header { padding: 10px 14px; gap: 8px; }
+    nav { padding: 6px 14px; }
+    main { padding: 16px 14px 44px; }
+    .panel { padding: 16px 14px; }
+    .picker-label select { max-width: 210px; }
+  }
 </style>
 </head>
 <body>
 <header>
-  <h1>mnemo inspect</h1>
-  <span class="file" id="file"></span>
+  <div class="brand">
+    <svg width="28" height="28" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <path d="M24 21v-7a8 8 0 0 1 16 0v7" stroke="#F0A35A" stroke-width="5.2" stroke-linecap="round"></path>
+      <path d="M17 20h26l9 9v26a5 5 0 0 1-5 5H17a5 5 0 0 1-5-5V25a5 5 0 0 1 5-5z" fill="#0E7C74"></path>
+      <path d="M43 20v6a3 3 0 0 0 3 3h6l-9-9z" fill="#5FD0C4"></path>
+      <path d="M22.5 51V33l9.5 9.5L41.5 33v18" stroke="#FFFFFF" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round"></path>
+    </svg>
+    <span class="wordmark"><em>em</em>nemo</span>
+    <span class="submark">inspect</span>
+  </div>
+  <label class="picker-label">
+    <span>Brain</span>
+    <select id="brain-picker" aria-label="Select brain">
+      <option value="project">project brain</option>
+    </select>
+  </label>
+  <span class="ro-pill">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
+    read-only view
+  </span>
   <span class="spacer"></span>
-  <span class="count" id="loaded" style="margin:0"></span>
-  <button class="btn" id="reload" title="Read the file again (one passphrase derivation)">Reload</button>
+  <div class="header-right">
+    <span class="loaded-meta" id="loaded"></span>
+    <label class="picker-label">
+      <span>Refresh</span>
+      <select id="auto-refresh" aria-label="Auto-refresh interval">
+        <option value="0">Off</option>
+        <option value="3000">3s</option>
+        <option value="5000">5s</option>
+        <option value="10000">10s</option>
+      </select>
+    </label>
+    <button class="icon-btn" id="theme-toggle" type="button" aria-label="Switch to dark theme" title="Toggle light/dark theme"></button>
+    <button class="btn btn-primary" id="reload" type="button" title="Read the file again">Reload</button>
+  </div>
 </header>
-<nav id="tabs">
-  <button data-view="memories" class="on">Memories</button>
-  <button data-view="keys">Keyed history</button>
-  <button data-view="threads">Threads</button>
-  <button data-view="findings">Findings</button>
-  <button data-view="tasks">Tasks</button>
-  <button data-view="snapshots">Snapshots</button>
-  <button data-view="about">About</button>
+<nav id="tabs" aria-label="Views">
+  <button type="button" data-view="overview" class="on">Overview</button>
+  <button type="button" data-view="memories">Memories</button>
+  <button type="button" data-view="keys">Keyed history</button>
+  <button type="button" data-view="threads">Threads</button>
+  <button type="button" data-view="tasks">Tasks</button>
+  <button type="button" data-view="findings">Findings</button>
+  <button type="button" data-view="messages">Messages</button>
+  <button type="button" data-view="snapshots">Snapshots</button>
+  <button type="button" data-view="about">About</button>
 </nav>
 <main id="main"></main>
 <script>
 "use strict";
-// The printed link carries a one-time code, not the token. The page takes it
-// out of the address bar and exchanges it once for the session token, which
-// it keeps for this tab only. The server refuses the code after that, so the
-// copy in the browser's history (and in `--open`'s forwarding page) is dead.
 const TOKEN_KEY = "mnemo-inspect-token";
+const THEME_KEY = "emnemo-inspect-theme";
 let TOKEN = "";
+let refreshTimer = null;
+
 function storedToken() {
   try { return sessionStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return ""; }
 }
+function readStoredTheme() {
+  try { return localStorage.getItem(THEME_KEY) || ""; } catch (e) { return ""; }
+}
+function saveStoredTheme(val) {
+  try { localStorage.setItem(THEME_KEY, val); } catch (e) {}
+}
+function effectiveTheme() {
+  const explicit = document.documentElement.getAttribute("data-theme");
+  if (explicit === "dark" || explicit === "light") return explicit;
+  return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+function svgNode(paths, w, h) {
+  const ns = "http://www.w3.org/2000/svg";
+  const s = document.createElementNS(ns, "svg");
+  s.setAttribute("width", String(w));
+  s.setAttribute("height", String(h));
+  s.setAttribute("viewBox", "0 0 24 24");
+  s.setAttribute("fill", "none");
+  s.setAttribute("stroke", "currentColor");
+  s.setAttribute("stroke-width", "2");
+  s.setAttribute("stroke-linecap", "round");
+  s.setAttribute("aria-hidden", "true");
+  for (const d of paths) {
+    const p = document.createElementNS(ns, "path");
+    p.setAttribute("d", d);
+    s.appendChild(p);
+  }
+  return s;
+}
+function syncThemeButton() {
+  const btn = document.getElementById("theme-toggle");
+  const isDark = effectiveTheme() === "dark";
+  btn.setAttribute("aria-label", isDark ? "Switch to light theme" : "Switch to dark theme");
+  btn.replaceChildren(isDark
+    ? svgNode(["M12 3v2", "M12 19v2", "M4.93 4.93l1.41 1.41", "M17.66 17.66l1.41 1.41", "M3 12h2", "M19 12h2", "M4.93 19.07l1.41-1.41", "M17.66 6.34l1.41-1.41", "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"], 18, 18)
+    : svgNode(["M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"], 18, 18));
+}
+(function initTheme() {
+  const saved = readStoredTheme();
+  if (saved === "light" || saved === "dark") {
+    document.documentElement.setAttribute("data-theme", saved);
+  }
+  syncThemeButton();
+})();
+
 async function session() {
   const code = new URLSearchParams(location.search).get("c");
   if (!code) return { token: storedToken() };
-  // The tab in the hash (`#findings`) stays; only the code goes.
   history.replaceState(null, "", location.pathname + location.hash);
-  // A page the browser renders ahead of time waits until it's shown, so a
-  // prerender that's thrown away doesn't use up the link.
   if (document.prerendering) {
     await new Promise(r => document.addEventListener("prerenderingchange", r, { once: true }));
   }
@@ -123,14 +639,18 @@ async function session() {
   try { sessionStorage.setItem(TOKEN_KEY, token); } catch (e) {}
   return { token };
 }
-const main = document.getElementById("main");
-let view = "memories";
-const state = { q: "", type: "", agent: "", keyed: "", thread: "", conflict: "", key: null, threadId: null,
-  fStatus: "", fCategory: "", fPriority: "", findingId: null, tStatus: "", taskSlug: null,
-  dFrom: "", dTo: "", tDate: "created" };
 
-// v0.19.0: one date range for every tab, From and To inclusive, in the
-// viewer's local time. The server filters (`since`, `until`, unix seconds).
+const main = document.getElementById("main");
+let view = "overview";
+const state = {
+  q: "", type: "", agent: "", keyed: "", thread: "", conflict: "",
+  key: null, threadId: null,
+  fStatus: "", fCategory: "", fPriority: "", findingId: null,
+  tStatus: "", taskSlug: null, tDate: "created",
+  mAgent: "", mState: "", msgId: null,
+  dFrom: "", dTo: ""
+};
+
 function dayStart(v) { const [y, m, d] = v.split("-").map(Number); return Math.floor(new Date(y, m - 1, d).getTime() / 1000); }
 function dayEnd(v) { const [y, m, d] = v.split("-").map(Number); return Math.floor(new Date(y, m - 1, d + 1).getTime() / 1000) - 1; }
 function withRange(params) {
@@ -142,18 +662,25 @@ function dateInputs() {
   const input = (key, label) => {
     const i = el("input", { type: "date", title: label, "aria-label": label });
     i.value = state[key];
-    i.addEventListener("change", e => { state[key] = e.target.value; state.findingId = null; state.taskSlug = null; render(); });
+    i.addEventListener("change", e => {
+      state[key] = e.target.value;
+      state.findingId = null;
+      state.taskSlug = null;
+      state.msgId = null;
+      render();
+    });
     return i;
   };
-  return [el("span", { class: "count", style: "margin:0" }, "From"), input("dFrom", "From (inclusive)"),
-    el("span", { class: "count", style: "margin:0" }, "to"), input("dTo", "To (inclusive)")];
+  return [
+    el("span", { class: "count", style: "margin:0" }, "From"), input("dFrom", "From (inclusive)"),
+    el("span", { class: "count", style: "margin:0" }, "to"), input("dTo", "To (inclusive)")
+  ];
 }
 const ranged = () => Boolean(state.dFrom || state.dTo);
 
-// RB-004.5 item 4: once the server has stopped (`--idle-timeout`, or
-// Ctrl-C), a request can't connect; say that instead of the browser's text.
 const STOPPED = "The inspector has stopped (after --idle-timeout without use, or Ctrl-C), " +
   "so this page can't read the file any more. Run `mnemo inspect <file>` again for a new link.";
+
 function api(path, params) {
   const u = new URLSearchParams(params || {});
   u.set("t", TOKEN);
@@ -168,7 +695,7 @@ function el(tag, attrs, ...kids) {
   for (const [k, v] of Object.entries(attrs || {})) {
     if (k === "class") e.className = v;
     else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
-    else e.setAttribute(k, v);
+    else if (v != null) e.setAttribute(k, v);
   }
   for (const k of kids.flat()) if (k != null) e.append(k instanceof Node ? k : String(k));
   return e;
@@ -177,20 +704,231 @@ function when(secs) {
   if (secs == null) return "—";
   return new Date(secs * 1000).toISOString().replace(".000Z", "Z").replace("T", " ");
 }
+function shortTime(secs) {
+  if (secs == null) return "—";
+  const d = new Date(secs * 1000);
+  const pad = n => String(n).padStart(2, "0");
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 function bytes(n) {
   if (n < 1024) return n + " B";
   if (n < 1048576) return (n / 1024).toFixed(1) + " KiB";
-  return (n / 1048576).toFixed(1) + " MiB";
+  return (n / 1048576).toFixed(1) + " MB";
+}
+function num(n) {
+  return Number(n || 0).toLocaleString();
 }
 function fail(e) { main.replaceChildren(el("p", { class: "error" }, String(e.message || e))); }
+
+function tile(label, value, note) {
+  return el("div", { class: "tile" },
+    el("span", { class: "tile-label" }, label),
+    el("span", { class: "tile-val" }, String(value)),
+    el("span", { class: "tile-note" }, note));
+}
+
+async function showOverview() {
+  const [ov, coord, sz] = await Promise.all([
+    api("/api/overview"),
+    api("/api/coordination"),
+    api("/api/size")
+  ]);
+
+  const head = el("div", { class: "ov-head" },
+    el("h1", { class: "page-title" }, "Overview"),
+    el("span", { class: "ov-sub" },
+      `${bytes(ov.file_bytes)} · format v${ov.format_version} · ${ov.dimensions}-dim · encrypted · ${num(ov.snapshots)} snapshot${ov.snapshots === 1 ? "" : "s"}`));
+
+  // 1. Six tiles
+  const t = ov.tiles;
+  const fParts = [];
+  if (t.findings.open) fParts.push(`${t.findings.open} open`);
+  if (t.findings.needs_user) fParts.push(`${t.findings.needs_user} needs-user`);
+  if (t.findings.accepted) fParts.push(`${t.findings.accepted} accepted`);
+  if (t.findings.deferred) fParts.push(`${t.findings.deferred} deferred`);
+  const fNote = (fParts.length ? fParts.join(", ") : "all clear") + ` · ${t.findings.verified} verified`;
+
+  const taskParts = [];
+  if (t.tasks.active) taskParts.push(`${t.tasks.active} active`);
+  if (t.tasks.blocked) taskParts.push(`${t.tasks.blocked} blocked`);
+  if (t.tasks.ready) taskParts.push(`${t.tasks.ready} ready`);
+  if (t.tasks.queued) taskParts.push(`${t.tasks.queued} queued`);
+  const taskNote = (taskParts.length ? taskParts.join(", ") : "none open") + ` · ${t.tasks.done} done`;
+
+  const tiles = el("section", { class: "tiles", "aria-label": "What the brain holds" },
+    tile("Facts", num(t.facts.count), `${num(t.facts.keyed)} keyed facts`),
+    tile("Saved turns", num(t.turns.total), `${num(t.turns.threads)} thread${t.turns.threads === 1 ? "" : "s"} · ${num(t.turns.real_text)} with real text`),
+    tile("Tasks", `${num(t.tasks.open)} open`, taskNote),
+    tile("Findings", `${num(t.findings.open_total)} open`, fNote),
+    tile("Messages", `${num(t.messages.unread)} unread`, `${num(t.messages.delivered)} delivered`),
+    tile("Essence", num(t.essence.items), `${num(t.essence.project)} project · ${num(t.essence.threads)} thread`));
+
+  // 2. Live Agents & Waiters panel (from CoordinationSnapshot)
+  const agentsChildren = [el("div", { class: "panel-head" }, el("h2", {}, "Live Agents & Waiters"))];
+  if (coord.wake_paused) {
+    agentsChildren.push(el("div", { class: "callout-amber" },
+      `Wake-ups paused by ${coord.wake_paused.by} at ${when(coord.wake_paused.at)}`));
+  }
+  const ms = coord.tasks && coord.tasks.milestones && coord.tasks.milestones[0];
+  if (ms) {
+    const pct = ms.total > 0 ? Math.round((ms.done * 100) / ms.total) : 0;
+    agentsChildren.push(el("div", { class: "progress-wrap" },
+      el("div", { class: "progress-meta" },
+        el("strong", {}, `Milestone ${ms.name}`),
+        el("span", {}, `${ms.done}/${ms.total} done (${pct}%)`)),
+      el("div", { class: "progress-track", role: "progressbar", "aria-valuenow": String(pct), "aria-valuemin": "0", "aria-valuemax": "100" },
+        el("div", { class: "progress-fill", style: `width: ${pct}%` }))));
+  }
+  if (!coord.agents || !coord.agents.length) {
+    agentsChildren.push(el("p", { class: "empty", style: "margin:0" }, "No agents recorded yet."));
+  } else {
+    for (const a of coord.agents) {
+      const kind = a.state_kind || "offline";
+      const label = a.status_label || "offline";
+      const subBits = [];
+      if (a.active_tasks && a.active_tasks.length) {
+        subBits.push(el("span", { class: "tag teal mono" }, "task " + a.active_tasks.join(", ")));
+      }
+      if (a.unread_messages > 0) {
+        subBits.push(el("span", { class: "tag amber" }, `${a.unread_messages} unread`));
+      }
+      if (a.waiter && a.waiter.detail) {
+        subBits.push(el("span", {}, a.waiter.detail));
+      }
+      agentsChildren.push(el("div", { class: "agent-row" },
+        el("span", { class: "dot " + kind, "aria-hidden": "true" }),
+        el("span", { class: "agent-name" }, a.agent),
+        a.role ? el("span", { class: "agent-role" }, a.role) : null,
+        el("span", { class: "agent-state" }, label),
+        subBits.length ? el("div", { class: "agent-sub" }, subBits) : null));
+    }
+  }
+  const agentsPanel = el("section", { class: "panel", "aria-label": "Live Agents and Waiters" }, agentsChildren);
+
+  // 3. Needs attention panel
+  const att = ov.attention;
+  const attRows = [];
+  for (const b of att.blocked_tasks) {
+    attRows.push(el("div", { class: "att-row" },
+      el("span", { class: "tag crimson" }, "blocked"),
+      el("div", { class: "att-body" },
+        el("span", { class: "att-title" }, `${b.slug}${b.owner ? " · " + b.owner : ""}`),
+        el("span", { class: "att-detail" }, b.latest_note ? `${b.title} — ${b.latest_note}` : b.title))));
+  }
+  for (const a of att.active_tasks) {
+    attRows.push(el("div", { class: "att-row" },
+      el("span", { class: "tag teal" }, "active"),
+      el("div", { class: "att-body" },
+        el("span", { class: "att-title" }, `${a.slug}${a.owner ? " · " + a.owner : ""}`),
+        el("span", { class: "att-detail" }, a.title))));
+  }
+  for (const r of att.ready_tasks) {
+    attRows.push(el("div", { class: "att-row" },
+      el("span", { class: "tag amber" }, "ready"),
+      el("div", { class: "att-body" },
+        el("span", { class: "att-title" }, `${r.slug}${r.owner ? " · " + r.owner : ""}`),
+        el("span", { class: "att-detail" }, r.latest_note ? `${r.title} (${r.latest_note})` : r.title))));
+  }
+  if (att.queued_tasks.length) {
+    const slugs = att.queued_tasks.map(q => q.slug).join(", ");
+    const titles = att.queued_tasks.slice(0, 3).map(q => q.title).join("; ");
+    attRows.push(el("div", { class: "att-row" },
+      el("span", { class: "tag" }, "queued"),
+      el("div", { class: "att-body" },
+        el("span", { class: "att-title" }, slugs),
+        el("span", { class: "att-detail" }, titles))));
+  }
+  if (att.conflicts.length) {
+    attRows.push(el("div", { class: "att-row" },
+      el("span", { class: "tag amber" }, "conflict"),
+      el("div", { class: "att-body" },
+        el("span", { class: "att-title" }, `${att.conflicts.length} merge conflict${att.conflicts.length === 1 ? "" : "s"}`),
+        el("span", { class: "att-detail" }, att.conflicts.slice(0, 3).map(c => (c.key ? c.key + ": " : "") + c.text).join(" · ")))));
+  } else {
+    attRows.push(el("div", { class: "att-row" },
+      el("span", { class: "tag" }, "conflict"),
+      el("div", { class: "att-body" },
+        el("span", { class: "att-title" }, "Merge conflicts: none"),
+        el("span", { class: "att-detail" }, "No records are flagged from a merge."))));
+  }
+  if (att.stale.length) {
+    attRows.push(el("div", { class: "att-row" },
+      el("span", { class: "tag amber" }, "stale"),
+      el("div", { class: "att-body" },
+        el("span", { class: "att-title" }, `${att.stale.length} stale record${att.stale.length === 1 ? "" : "s"}`),
+        el("span", { class: "att-detail" }, att.stale.slice(0, 3).map(s => `${s.what}: ${s.text}`).join(" · ")))));
+  } else {
+    attRows.push(el("div", { class: "att-row" },
+      el("span", { class: "tag" }, "stale"),
+      el("div", { class: "att-body" },
+        el("span", { class: "att-title" }, "Nothing stale"),
+        el("span", { class: "att-detail" }, "Essence items past 14 days, tasks idle past 3 days, unread messages past 3 days."))));
+  }
+  const attentionPanel = el("section", { class: "panel", "aria-label": "Needs attention" },
+    el("div", { class: "panel-head" }, el("h2", {}, "Needs attention")),
+    ...attRows);
+
+  const midGrid = el("div", { class: "ov-grid" }, agentsPanel, attentionPanel);
+
+  // 4. Where the space goes
+  const totalBytes = Math.max(1, sz.file_bytes || 1);
+  const vecPct = Math.max(0, Math.min(100, (sz.vector_bytes * 100) / totalBytes));
+  const recPct = Math.max(0, Math.min(100 - vecPct, (sz.records_and_indexes_bytes * 100) / totalBytes));
+  const snapPct = Math.max(0, 100 - vecPct - recPct);
+  const spaceChildren = [
+    el("div", { class: "panel-head" },
+      el("h2", {}, "Where the space goes"),
+      el("span", { class: "ov-sub" }, `${bytes(sz.file_bytes)} in all`)),
+    el("div", {
+      class: "seg-bar",
+      role: "img",
+      "aria-label": `Vectors ${bytes(sz.vector_bytes)}, records and indexes ${bytes(sz.records_and_indexes_bytes)}, snapshot history ${bytes(sz.snapshot_pinned_bytes)}`
+    },
+      el("span", { class: "seg-vec", style: `width: ${vecPct.toFixed(2)}%` }),
+      el("span", { class: "seg-rec", style: `width: ${recPct.toFixed(2)}%` }),
+      el("span", { class: "seg-snap", style: `width: ${snapPct.toFixed(2)}%` })),
+    el("div", { class: "legend" },
+      el("div", { class: "legend-item" },
+        el("span", { class: "swatch seg-vec", "aria-hidden": "true" }),
+        el("div", {}, el("strong", {}, `Vectors ${bytes(sz.vector_bytes)}`),
+          el("div", { class: "tile-note" }, `${sz.bytes_per_vector} bytes per record`))),
+      el("div", { class: "legend-item" },
+        el("span", { class: "swatch seg-rec", "aria-hidden": "true" }),
+        el("div", {}, el("strong", {}, `Records & indexes ${bytes(sz.records_and_indexes_bytes)}`),
+          el("div", { class: "tile-note" }, "Text, labels, catalog, keyword index"))),
+      el("div", { class: "legend-item" },
+        el("span", { class: "swatch seg-snap", "aria-hidden": "true" }),
+        el("div", {}, el("strong", {}, `Snapshot history ${bytes(sz.snapshot_pinned_bytes)}`),
+          el("div", { class: "tile-note" }, "Retained pages for restore points"))))
+  ];
+  if (sz.show_placeholder_note) {
+    spaceChildren.push(el("div", { class: "callout-amber" },
+      `${num(sz.marker_only_turns)} of ${num(sz.total_turns)} saved turns are placeholder-only markers (about ${bytes(sz.marker_only_vector_bytes)} of vectors).`));
+  }
+  const spacePanel = el("section", { class: "panel", "aria-label": "Where the space goes" }, spaceChildren);
+
+  // 5. Recent changes
+  const recentRows = ov.recent && ov.recent.length
+    ? ov.recent.map(r => el("div", { class: "recent-row" },
+        el("span", { class: "recent-time" }, shortTime(r.time)),
+        el("span", { class: "recent-kind" }, r.kind),
+        el("span", { class: "recent-name" }, r.name),
+        el("span", { class: "recent-text" }, r.text)))
+    : [el("p", { class: "empty", style: "margin:0" }, "No changes recorded yet.")];
+  const recentPanel = el("section", { class: "panel", "aria-label": "Recent changes" },
+    el("div", { class: "panel-head" }, el("h2", {}, "Recent changes")),
+    ...recentRows);
+
+  main.replaceChildren(el("div", { class: "ov-stack" }, head, tiles, midGrid, spacePanel, recentPanel));
+}
 
 function memoryCard(m) {
   const tags = [el("span", { class: "tag" }, m.type), el("span", {}, "agent " + m.agent)];
   if (m.key) tags.push(el("span", { class: "tag mono" }, "key " + m.key));
   if (m.thread) tags.push(el("span", { class: "tag mono" }, "thread " + m.thread));
   if (m.kind) tags.push(el("span", { class: "tag" }, m.kind));
-  if (m.private) tags.push(el("span", { class: "tag" }, "private"));
-  if (m.conflict) tags.push(el("span", { class: "tag" }, "merge conflict"));
+  if (m.private) tags.push(el("span", { class: "tag amber" }, "private"));
+  if (m.conflict) tags.push(el("span", { class: "tag amber" }, "merge conflict"));
   if (m.superseded_by) tags.push(el("span", {}, "superseded " + when(m.invalid_at)));
   if (m.score != null) tags.push(el("span", {}, "score " + m.score.toFixed(2)));
   tags.push(el("span", {}, when(m.created_at)), el("span", {}, "importance " + m.importance));
@@ -205,25 +943,28 @@ async function showMemories() {
   const params = withRange({ limit: 200 });
   for (const k of ["q", "type", "agent", "keyed", "thread", "conflict"]) if (state[k]) params[k] = state[k];
   const [data, threads] = await Promise.all([api("/api/memories", params), api("/api/threads")]);
-  const sel = (name, opts) => {
-    const s = el("select", { onchange: e => { state[name] = e.target.value; render(); } },
-      opts.map(([v, label]) => { const o = el("option", { value: v }, label); if (state[name] === v) o.selected = true; return o; }));
-    return s;
-  };
-  const search = el("input", { type: "search", placeholder: "Keyword search (BM25)", value: state.q });
+  const sel = (name, label, opts) => el("select", {
+    "aria-label": label,
+    onchange: e => { state[name] = e.target.value; render(); }
+  }, opts.map(([v, text]) => {
+    const o = el("option", { value: v }, text);
+    if (state[name] === v) o.selected = true;
+    return o;
+  }));
+  const search = el("input", { type: "search", placeholder: "Keyword search (BM25)", "aria-label": "Keyword search", value: state.q });
   search.addEventListener("keydown", e => { if (e.key === "Enter") { state.q = search.value.trim(); render(); } });
   const filters = el("div", { class: "filters" },
     search,
-    sel("type", [["", "All types"], ["semantic", "semantic"], ["episodic", "episodic"], ["procedural", "procedural"], ["working", "working"]]),
-    sel("agent", [["", "All agents"], ...data.agents.map(a => [a, a])]),
-    sel("keyed", [["", "Keyed or not"], ["yes", "Keyed"], ["no", "Not keyed"]]),
-    sel("thread", [["", "Any thread"], ...threads.threads.map(t => [t.id, t.id])]),
-    sel("conflict", [["", "Flagged or not"], ["yes", "Merge conflicts"]]),
+    sel("type", "Filter by type", [["", "All types"], ["semantic", "semantic"], ["episodic", "episodic"], ["procedural", "procedural"], ["working", "working"]]),
+    sel("agent", "Filter by agent", [["", "All agents"], ...data.agents.map(a => [a, a])]),
+    sel("keyed", "Filter keyed", [["", "Keyed or not"], ["yes", "Keyed"], ["no", "Not keyed"]]),
+    sel("thread", "Filter by thread", [["", "Any thread"], ...threads.threads.map(t => [t.id, t.id])]),
+    sel("conflict", "Filter conflicts", [["", "Flagged or not"], ["yes", "Merge conflicts"]]),
     ...dateInputs());
   const shown = data.memories.length;
   const note = shown < data.total ? `showing ${shown} of ${data.total}` : `${data.total} ${data.total === 1 ? "memory" : "memories"}`;
   main.replaceChildren(filters,
-    el("p", { class: "count" }, note + (state.q ? `, best match first` : "") + ". Thread turns are under Threads."),
+    el("p", { class: "count" }, note + (state.q ? ", best match first" : "") + ". Thread turns are under Threads."),
     ...(data.memories.length ? data.memories.map(memoryCard) : [el("p", { class: "empty" }, "Nothing matches.")]));
   if (state.q) search.focus();
 }
@@ -235,12 +976,12 @@ async function showKeys() {
   state.key = { key: pick.key, owner: pick.owner };
   const hist = await api("/api/history", { key: pick.key, owner: pick.owner });
   const list = el("div", { class: "list" }, keys.map(k =>
-    el("button", { class: k === pick ? "on" : "", onclick: () => { state.key = { key: k.key, owner: k.owner }; render(); } },
+    el("button", { type: "button", class: k === pick ? "on" : "", onclick: () => { state.key = { key: k.key, owner: k.owner }; render(); } },
       el("span", { class: "mono" }, k.key),
       el("small", {}, (k.owner ? "agent " + k.owner : "shared") + ` · ${k.versions} version${k.versions === 1 ? "" : "s"}`))));
   const chain = hist.versions.map((v, i) => el("div", { class: "card" + (v.current ? "" : " old") },
     el("div", { class: "meta" },
-      el("span", { class: "tag" }, v.current ? "current" : `version ${i + 1}`),
+      el("span", { class: v.current ? "tag teal" : "tag" }, v.current ? "current" : `version ${i + 1}`),
       el("span", {}, "written " + when(v.created_at)),
       v.current ? null : el("span", {}, "stopped being current " + when(v.invalid_at))),
     el("pre", { class: "content" }, v.content),
@@ -252,7 +993,7 @@ async function showKeys() {
 async function showThreads() {
   const data = await api("/api/threads");
   const project = data.project_essence
-    ? [el("h2", {}, "Project essence"), el("pre", { class: "essence" }, data.project_essence)] : [];
+    ? [el("h2", { class: "section-h2" }, "Project essence"), el("pre", { class: "essence" }, data.project_essence)] : [];
   if (!data.threads.length) {
     main.replaceChildren(...project, el("p", { class: "empty" }, "No threads in this file."));
     return;
@@ -261,7 +1002,7 @@ async function showThreads() {
   state.threadId = id;
   const t = await api("/api/thread", { id });
   const turnsBox = el("div", {});
-  const loadTurns = el("button", { class: "btn", onclick: async () => {
+  const loadTurns = el("button", { type: "button", class: "btn", onclick: async () => {
     loadTurns.disabled = true;
     try {
       const full = await api("/api/thread", { id, turns: "1" });
@@ -272,24 +1013,25 @@ async function showThreads() {
     } catch (e) { turnsBox.replaceChildren(el("p", { class: "error" }, e.message)); }
   } }, `Show the ${t.turn_count} archived turn${t.turn_count === 1 ? "" : "s"}`);
   const list = el("div", { class: "list" }, data.threads.map(x =>
-    el("button", { class: x.id === id ? "on" : "", onclick: () => { state.threadId = x.id; render(); } },
+    el("button", { type: "button", class: x.id === id ? "on" : "", onclick: () => { state.threadId = x.id; render(); } },
       el("span", { class: "mono" }, x.id),
       el("small", {}, `${x.turns} turn${x.turns === 1 ? "" : "s"} · ${x.essence_items} essence item${x.essence_items === 1 ? "" : "s"}`))));
   main.replaceChildren(el("div", { class: "layout" }, list, el("div", {},
-    el("h2", { style: "margin-top:0" }, "Essence"),
+    el("h2", {}, "Essence"),
     t.essence ? el("pre", { class: "essence" }, t.essence) : el("p", { class: "empty" }, "No essence for this thread."),
-    el("h2", {}, "Turn archive"), t.turn_count ? loadTurns : el("p", { class: "empty" }, "No turns."), turnsBox,
+    el("h2", { class: "section-h2" }, "Turn archive"), t.turn_count ? loadTurns : el("p", { class: "empty" }, "No turns."), turnsBox,
     ...project)));
 }
 
-// v0.18.1 (INSPECT-COORD): review findings and tasks, read-only. Everything
-// from the brain goes in as text (el() appends strings as text nodes), never
-// as HTML.
 function choose(key, label, values) {
-  return el("select", { onchange: e => { state[key] = e.target.value; state.findingId = null; state.taskSlug = null; render(); } },
-    [["", label], ...values.map(v => [v, v])].map(([v, l]) => {
-      const o = el("option", { value: v }, l); if (state[key] === v) o.selected = true; return o;
-    }));
+  return el("select", {
+    "aria-label": label,
+    onchange: e => { state[key] = e.target.value; state.findingId = null; state.taskSlug = null; state.msgId = null; render(); }
+  }, [["", label], ...values.map(v => [v, v])].map(([v, l]) => {
+    const o = el("option", { value: v }, l);
+    if (state[key] === v) o.selected = true;
+    return o;
+  }));
 }
 function countsLine(data, noun) {
   const parts = data.counts.map(c => `${c.count} ${c.status}`).join(", ");
@@ -303,6 +1045,15 @@ function historyTable(h) {
       el("td", {}, when(x.at)), el("td", {}, x.from ?? "—"), el("td", {}, x.to ?? "—"), el("td", {}, x.by ?? "—"),
       el("td", {}, el("pre", { class: "content" }, x.note ?? (x.reclaimed_from ? "reclaimed from " + x.reclaimed_from : "")))))));
 }
+
+function statusTag(status) {
+  const cls = status === "blocked" ? "tag crimson"
+    : (status === "active" || status === "done" || status === "verified") ? "tag teal"
+    : (status === "ready" || status === "open" || status === "needs-user" || status === "unread") ? "tag amber"
+    : "tag";
+  return el("span", { class: cls }, status);
+}
+
 function findingDetail(f) {
   const rows = [
     ["Status", f.status + (f.private ? " (private until verified)" : "")],
@@ -317,7 +1068,7 @@ function findingDetail(f) {
     el("pre", { class: "content" }, el("b", {}, f.title)),
     f.body ? el("pre", { class: "content" }, f.body) : null,
     el("table", {}, rows.map(([k, v]) => el("tr", {}, el("th", {}, k), el("td", {}, v)))),
-    el("h2", {}, "Status history"), historyTable(f.history));
+    el("h2", { class: "section-h2" }, "Status history"), historyTable(f.history));
 }
 async function showFindings() {
   const params = withRange({});
@@ -337,16 +1088,19 @@ async function showFindings() {
   const pick = data.findings.find(f => f.id === state.findingId);
   const table = data.findings.length ? el("div", { class: "wrap" }, el("table", { class: "data" },
     el("tr", {}, ["Id", "Category", "Priority", "Status", "Title", "Author", "Last change"].map(x => el("th", {}, x))),
-    data.findings.map(f => el("tr", { class: "click" + (f === pick ? " on" : ""),
-        onclick: () => { state.findingId = f.id === state.findingId ? null : f.id; render(); } },
-      el("td", { class: "mono" }, f.id), el("td", {}, f.category), el("td", {}, f.priority), el("td", {}, f.status),
-      el("td", {}, f.title, f.private ? [" ", el("span", { class: "tag" }, "private until verified")] : null),
+    data.findings.map(f => el("tr", {
+      class: "click" + (f === pick ? " on" : ""),
+      onclick: () => { state.findingId = f.id === state.findingId ? null : f.id; render(); }
+    },
+      el("td", { class: "mono" }, f.id), el("td", {}, f.category), el("td", {}, f.priority), el("td", {}, statusTag(f.status)),
+      el("td", {}, f.title, f.private ? [" ", el("span", { class: "tag amber" }, "private until verified")] : null),
       el("td", {}, f.author || "—"), el("td", {}, when(f.updated_at))))))
     : el("p", { class: "empty" }, ranged() && !data.total ? "Nothing in this date range." : "Nothing matches.");
   main.replaceChildren(countsLine(data, "finding"), filters,
     el("p", { class: "count" }, "Ordered by id. Click one for its body, triage, refs and history."),
     ...(pick ? [findingDetail(pick)] : []), table);
 }
+
 function taskDetail(t) {
   const rows = [
     ["Status", t.status + (t.pre_approved ? " (pre-approved)" : "")],
@@ -361,7 +1115,7 @@ function taskDetail(t) {
     el("pre", { class: "content" }, el("b", {}, t.title)),
     t.body ? el("pre", { class: "content" }, t.body) : null,
     el("table", {}, rows.map(([k, v]) => el("tr", {}, el("th", {}, k), el("td", {}, v)))),
-    el("h2", {}, "Status history"), historyTable(t.history));
+    el("h2", { class: "section-h2" }, "Status history"), historyTable(t.history));
 }
 async function showTasks() {
   const params = withRange({ date: state.tDate });
@@ -374,9 +1128,11 @@ async function showTasks() {
   const pick = data.tasks.find(t => t.slug === state.taskSlug);
   const table = data.tasks.length ? el("div", { class: "wrap" }, el("table", { class: "data" },
     el("tr", {}, ["Task", "Title", "Status", "Owner", "For", "After", "Last change"].map(x => el("th", {}, x))),
-    data.tasks.map(t => el("tr", { class: "click" + (t === pick ? " on" : ""),
-        onclick: () => { state.taskSlug = t.slug === state.taskSlug ? null : t.slug; render(); } },
-      el("td", { class: "mono" }, t.slug), el("td", {}, t.title), el("td", {}, t.status), el("td", {}, t.owner || "—"),
+    data.tasks.map(t => el("tr", {
+      class: "click" + (t === pick ? " on" : ""),
+      onclick: () => { state.taskSlug = t.slug === state.taskSlug ? null : t.slug; render(); }
+    },
+      el("td", { class: "mono" }, t.slug), el("td", {}, t.title), el("td", {}, statusTag(t.status)), el("td", {}, t.owner || "—"),
       el("td", {}, t.role || "anyone"), el("td", { class: "mono" }, t.after.join(", ") || "—"), el("td", {}, when(t.updated_at))))))
     : el("p", { class: "empty" }, ranged() && !data.total ? "Nothing in this date range." : "Nothing matches.");
   const byDate = el("select", { "aria-label": "Date of", onchange: e => { state.tDate = e.target.value; render(); } },
@@ -389,6 +1145,54 @@ async function showTasks() {
     ...(pick ? [taskDetail(pick)] : []), table);
 }
 
+async function showMessages() {
+  const params = withRange({});
+  if (state.mAgent) params.agent = state.mAgent;
+  if (state.mState) params.state = state.mState;
+  const data = await api("/api/messages", params);
+  if (!data.total && !ranged()) {
+    main.replaceChildren(el("p", { class: "empty" }, "No messages in this file. Agents send pointers with `mnemo post`."));
+    return;
+  }
+  const filters = el("div", { class: "filters" },
+    choose("mAgent", "Any agent", data.agents),
+    choose("mState", "Any state", data.states),
+    ...dateInputs());
+  const pick = data.messages.find(m => m.id === state.msgId);
+  const detail = pick ? el("div", { class: "card" },
+    el("div", { class: "meta" },
+      el("span", { class: "mono" }, `${pick.from} → ${pick.to}`),
+      statusTag(pick.status),
+      el("span", { class: "tag" }, pick.delivery),
+      el("span", { class: "mono" }, pick.id)),
+    el("pre", { class: "content" }, el("b", {}, pick.subject)),
+    pick.body ? el("pre", { class: "content" }, pick.body) : null,
+    pick.refs && pick.refs.length ? el("div", { class: "meta" }, "Refs: ", ...pick.refs.map(r => el("span", { class: "tag mono" }, r))) : null,
+    el("div", { class: "meta" },
+      el("span", {}, "Sent " + when(pick.created_at)),
+      pick.acked_at ? el("span", {}, "Acked " + when(pick.acked_at)) : null)) : null;
+
+  const table = data.messages.length ? el("div", { class: "wrap" }, el("table", { class: "data" },
+    el("tr", {}, ["From", "To", "Subject", "State", "Refs", "Time"].map(x => el("th", {}, x))),
+    data.messages.map(m => el("tr", {
+      class: "click" + (m === pick ? " on" : ""),
+      onclick: () => { state.msgId = m.id === state.msgId ? null : m.id; render(); }
+    },
+      el("td", { class: "mono" }, m.from || "—"),
+      el("td", { class: "mono" }, m.to || "—"),
+      el("td", {}, m.subject),
+      el("td", {}, statusTag(m.status), " ", el("span", { class: "tag" }, m.delivery)),
+      el("td", { class: "mono" }, (m.refs || []).join(", ") || "—"),
+      el("td", {}, when(m.created_at))))))
+    : el("p", { class: "empty" }, ranged() && !data.total ? "Nothing in this date range." : "Nothing matches.");
+
+  main.replaceChildren(
+    el("p", { class: "count" }, `${data.unread} unread (${data.total} message${data.total === 1 ? "" : "s"})`),
+    filters,
+    ...(detail ? [detail] : []),
+    table);
+}
+
 async function showSnapshots() {
   const s = await api("/api/snapshots");
   const rows = [
@@ -397,11 +1201,12 @@ async function showSnapshots() {
     ["Kept from reuse (pinned)", bytes(s.pinned_bytes)],
   ];
   main.replaceChildren(
-    el("table", {}, rows.map(([k, v]) => el("tr", {}, el("th", {}, k), el("td", {}, v)))),
+    el("div", { class: "card" }, el("table", {}, rows.map(([k, v]) => el("tr", {}, el("th", {}, k), el("td", {}, v))))),
     el("p", { class: "count" }, "These are the snapshots the file holds now; under heavy churn the retention cap can keep fewer than its policy. `mnemo restore` rolls back to one."),
-    el("h2", {}, "Snapshots, newest first"),
-    el("table", {}, el("tr", {}, el("th", {}, "Transaction"), el("th", {}, "Committed"), el("th", {}, "Memories")),
-      s.list.slice().reverse().map(x => el("tr", {}, el("td", { class: "mono" }, x.txn_id), el("td", {}, when(x.created_at)), el("td", {}, x.memory_count)))));
+    el("h2", { class: "section-h2" }, "Snapshots, newest first"),
+    el("div", { class: "wrap" }, el("table", { class: "data" },
+      el("tr", {}, el("th", {}, "Transaction"), el("th", {}, "Committed"), el("th", {}, "Memories")),
+      s.list.slice().reverse().map(x => el("tr", {}, el("td", { class: "mono" }, x.txn_id), el("td", {}, when(x.created_at)), el("td", {}, x.memory_count))))));
 }
 
 async function showAbout() {
@@ -417,7 +1222,7 @@ async function showAbout() {
     ["Dimensions", a.dimensions],
     ["Memories", `${a.memories} live, ${a.tombstoned} tombstoned`],
     ["Threads / keyed facts", `${a.threads} / ${a.keys}`],
-    ["Findings / tasks", `${a.findings} / ${a.tasks}`],
+    ["Findings / tasks / messages", `${a.findings} / ${a.tasks} / ${a.messages ?? 0}`],
     ["Merge conflicts", a.conflicts ? `${a.conflicts} (Memories, "Merge conflicts" lists them)` : "none"],
     ["Sync", a.sync && a.sync.enabled ? `enabled · group ${a.sync.group_id} · replica ${a.sync.replica_id}${a.sync.device_label ? ` (${a.sync.device_label})` : ""} · ${a.sync.peers} ${a.sync.peers === 1 ? "peer" : "peers"} · ${a.sync.conflicts} ${a.sync.conflicts === 1 ? "conflict" : "conflicts"}${a.sync.origin_notice ? " · WARNING: copy/move detected" : ""}` : "off"],
     ["Agents", a.agents.join(", ") || "—"],
@@ -428,46 +1233,113 @@ async function showAbout() {
     ["Result cache", `${a.cache.entries} entries, ${bytes(a.cache.bytes)}`],
     ["Created", when(a.created_at)],
   ];
-  main.replaceChildren(el("table", {}, rows.map(([k, v]) => el("tr", {}, el("th", {}, k), el("td", {}, v)))),
-    el("h2", {}, "Onboarding (mnemo about)"),
+  main.replaceChildren(
+    el("div", { class: "card" }, el("table", {}, rows.map(([k, v]) => el("tr", {}, el("th", {}, k), el("td", {}, v))))),
+    el("h2", { class: "section-h2" }, "Onboarding (mnemo about)"),
     ...(a.onboarding.length ? a.onboarding.map(o => el("div", { class: "card" },
-      el("div", { class: "meta" }, o.topic ? el("span", { class: "tag" }, o.topic) : null, el("span", { class: "mono" }, o.id)),
+      el("div", { class: "meta" }, o.topic ? el("span", { class: "tag teal" }, o.topic) : null, el("span", { class: "mono" }, o.id)),
       el("pre", { class: "content" }, o.content))) : [el("p", { class: "empty" }, "No onboarding memories.")]));
 }
 
-const views = { memories: showMemories, keys: showKeys, threads: showThreads, findings: showFindings,
-  tasks: showTasks, snapshots: showSnapshots, about: showAbout };
+const views = {
+  overview: showOverview,
+  memories: showMemories,
+  keys: showKeys,
+  threads: showThreads,
+  tasks: showTasks,
+  findings: showFindings,
+  messages: showMessages,
+  snapshots: showSnapshots,
+  about: showAbout
+};
 function render() { views[view]().catch(fail); }
+
+function updateHeaderFromAbout(a) {
+  const picker = document.getElementById("brain-picker");
+  const brains = Array.isArray(a.brains) && a.brains.length
+    ? a.brains
+    : [{ id: a.brain || "project", label: "project brain", display_path: a.path }];
+  picker.replaceChildren(...brains.map(b => {
+    const o = el("option", { value: b.id }, `${b.label} · ${b.display_path}`);
+    if (b.id === (a.brain || "project")) o.selected = true;
+    return o;
+  }));
+  const secs = a.load_ms != null ? `, ${(a.load_ms / 1000).toFixed(1)} s` : "";
+  document.getElementById("loaded").textContent = "Read " + when(a.loaded_at) + secs;
+}
 async function header() {
   try {
     const a = await api("/api/about");
-    document.getElementById("file").textContent = a.path + " · v" + a.format_version + " · read-only";
-    document.getElementById("loaded").textContent = "read " + when(a.loaded_at);
+    updateHeaderFromAbout(a);
   } catch (e) { fail(e); }
 }
+
 function selectTab(name) {
   // RB-015.2: own keys only, so `#__proto__` or `#toString` opens no tab.
   if (!Object.hasOwn(views, name)) return false;
   view = name;
-  for (const x of document.querySelectorAll("#tabs button")) x.classList.toggle("on", x.dataset.view === name);
+  for (const x of document.querySelectorAll("#tabs button")) {
+    const active = x.dataset.view === name;
+    x.classList.toggle("on", active);
+    x.setAttribute("aria-current", active ? "page" : "false");
+  }
   return true;
 }
+
+function setAutoRefresh(ms) {
+  if (refreshTimer != null) {
+    clearInterval(refreshTimer);
+    refreshTimer = null;
+  }
+  if (!ms || ms <= 0) return;
+  refreshTimer = setInterval(async () => {
+    if (!TOKEN || document.hidden) return;
+    try {
+      const a = await api("/api/reload", { if_changed: "1" });
+      updateHeaderFromAbout(a);
+      if (view === "overview" || a.reloaded) {
+        await views[view]();
+      }
+    } catch (e) {
+      document.getElementById("loaded").textContent = "refresh paused: " + (e.message || e);
+    }
+  }, ms);
+}
+
 document.getElementById("tabs").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
-  // v0.19.0: the tab is in the address (`#findings`), so a link can open it.
   if (selectTab(b.dataset.view)) history.replaceState(null, "", location.pathname + "#" + view);
   render();
+});
+document.getElementById("theme-toggle").addEventListener("click", () => {
+  const next = effectiveTheme() === "dark" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", next);
+  saveStoredTheme(next);
+  syncThemeButton();
+});
+document.getElementById("auto-refresh").addEventListener("change", e => {
+  setAutoRefresh(Number(e.target.value));
 });
 document.getElementById("reload").addEventListener("click", async () => {
   const btn = document.getElementById("reload");
   btn.disabled = true; btn.textContent = "Reading…";
-  try { await api("/api/reload"); await header(); render(); }
-  catch (e) { document.getElementById("loaded").textContent = "reload failed: " + e.message; }
-  finally { btn.disabled = false; btn.textContent = "Reload"; }
+  try {
+    const a = await api("/api/reload");
+    updateHeaderFromAbout(a);
+    render();
+  } catch (e) {
+    document.getElementById("loaded").textContent = "reload failed: " + e.message;
+  } finally {
+    btn.disabled = false; btn.textContent = "Reload";
+  }
+});
+window.addEventListener("hashchange", () => {
+  const target = location.hash.slice(1) || "overview";
+  if (selectTab(target)) render();
 });
 session().then(s => {
   TOKEN = s.token;
-  selectTab(location.hash.slice(1));
+  if (!selectTab(location.hash.slice(1))) selectTab("overview");
   if (TOKEN) { header(); render(); return; }
   main.replaceChildren(el("p", { class: "error" }, s.used
     ? "This link has already been used. Each link `mnemo inspect` prints opens one tab; run it again for a new one."
