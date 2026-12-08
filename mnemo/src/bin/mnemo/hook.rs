@@ -233,6 +233,9 @@ pub fn run_args(a: Args) {
             "mnemo: the hook did nothing (this mnemo may be older than the one that wrote \
              the hook; `mnemo onboard` writes it again)"
         );
+        if a.client == Some(Client::Antigravity) {
+            println!("{{}}");
+        }
         return;
     };
     if let Some(d) = &a.dir {
@@ -281,6 +284,9 @@ pub fn run(o: Opts) {
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| event(&o, &input)));
     if r.is_err() {
         eprintln!("mnemo: the hook stopped on an internal error; the session goes on");
+        if o.client == Client::Antigravity {
+            println!("{{}}");
+        }
     }
 }
 

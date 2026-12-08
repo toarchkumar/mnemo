@@ -403,8 +403,35 @@ fn coordination_snapshot_prefers_release_milestone_over_review_prefixes() {
     ro.close().unwrap();
     assert_eq!(
         snap.tasks.milestones[0].name, "v0230",
-        "release prefix v0230 must sort ahead of rev/rb: {:?}",
+        "open release prefix v0230 must sort ahead of open rev/rb: {:?}",
         snap.tasks.milestones
+    );
+
+    // RB-023.4: once all `v\d+` milestones are 100% done, an open `rev`/`rb`
+    // milestone leads instead of a completed release milestone.
+    {
+        let mut rw = Mnemo::open(&brain_path, PW).unwrap();
+        rw.set_author(Some("worker-a".into()));
+        for slug in ["v0230-1", "v0230-2"] {
+            rw.task_take(slug, Some("worker")).unwrap();
+            rw.task_update(slug, Some("ready"), Some("done"), None)
+                .unwrap();
+        }
+        rw.set_author(Some("planner-a".into()));
+        for slug in ["v0230-1", "v0230-2"] {
+            rw.task_update(slug, Some("done"), Some("verified"), None)
+                .unwrap();
+        }
+        rw.flush().unwrap();
+        rw.close().unwrap();
+    }
+    let mut ro_done = Mnemo::open_read_only(&brain_path, PW).unwrap();
+    let snap_done = ro_done.coordination_snapshot(None).unwrap();
+    ro_done.close().unwrap();
+    assert!(
+        snap_done.tasks.milestones[0].name == "rev" || snap_done.tasks.milestones[0].name == "rb",
+        "open review milestone should lead once v0230 is 100% done: {:?}",
+        snap_done.tasks.milestones
     );
 
     // Fallback: when NO `v\d+` tasks exist, fall back cleanly to non-release prefixes.
