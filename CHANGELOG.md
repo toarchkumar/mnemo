@@ -8,6 +8,80 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ## [Unreleased]
 
+## [0.22.1] — 2026-12-07
+
+Coordination observability, live terminal dashboard (`mnemo watch`), cohesive
+`emnemo` Terminal UI Design System, and an on-brand refresh of the existing
+`mnemo inspect` read-only web portal (no file format or encryption change —
+stays v9). The Swift and Android packages aren't published in this release:
+they stay at 0.20.0 (`.github/release-mobile` is `false`).
+
+### Added
+
+- **Shared read-only `CoordinationSnapshot` & live waiter visibility**
+  (`v0221-1`, `REV-024.4`, `REV-024.5`):
+  - Added `Mnemo::coordination_snapshot` and `SharedMnemo::coordination_snapshot`
+    (plus `CoordinationSnapshot::refresh_waiters` for zero-KDF sidecar polling),
+    returning `#[non_exhaustive]` `Serialize` structs covering brain/sync stats,
+    agents/waiters/cooldowns, unread inbox counts, tasks by status + milestone
+    rollups, and findings counts while excluding `group_key`, `private`
+    messages, and unverified `SECURITY` findings.
+  - Extended `hook.wait.<hash>` sidecars with backward-compatible live state
+    (`v1 <token> <pid> <state> <unix_ts> [detail]`), PID liveness checks, and
+    clean-exit removal; surfaced live waiter PIDs, `Held(...)` state, and
+    remaining cooldown in `mnemo claim who` (text & JSON) and MCP `claim who`.
+  - Added creator wake (`_mnemo.creator_wake_len`) on `ready`/`blocked` task
+    transitions (`creator != actor`, once per transition, deduped alongside
+    direct messages in one `WakeItems::Now` batch).
+- **Terminal UI Design System & `mnemo watch`** (`v0221-2`, `REV-025.1`,
+  `REV-024.5`):
+  - Added the `Terminal CLI` specification to `docs/brand.md` locking the
+    3-tier color downgrade (`TrueColor` -> `256-color` -> `16-color` -> plain
+    for `NO_COLOR`, `TERM=dumb`, non-TTY pipes, and `--format json`), default
+    terminal fg + dim ink rule, brand teal/mint/amber/crimson palette, ANSI
+    italic `emnemo` wordmark, unified UTF-8/ASCII glyphs paired with plain
+    English, borderless phone-safe layout (`<52` / `52–99` / `>=100` clamped
+    88 cols, hanging indents never bleeding to col 0, 10-col phone vs 16-col
+    standard ASCII `###` percentage bars), and compact 7-col sealed-file `M`
+    ASCII header (`<=28` cols total), strictly omitted on `--format json`,
+    non-TTY pipes, hooks, and `mnemo boot`.
+  - Extracted `onboard.rs`'s `Pen` into shared lightweight
+    `mnemo/src/bin/mnemo/term.rs` (zero `ratatui`/`crossterm`, preserving
+    `#![forbid(unsafe_code)]`, using existing `rustix` `termios` for safe Unix
+    TTY width detection), migrated `onboard.rs` tags from generic green/yellow
+    to brand teal/amber, and added compact interactive TTY headers to `onboard`,
+    `about`, and `sync status`.
+  - Added `mnemo watch` (`--once`, `--interval`, `--format text|json`,
+    `--no-clear`, `--width`), a strictly read-only live terminal dashboard over
+    `SharedMnemo::coordination_snapshot` with inline cursor-up redraw and
+    clean cursor restore.
+- **On-brand `mnemo inspect` web portal refresh** (`v0221-3`,
+  `spec.v0212-inspect`, `REV-024.5`, `REV-025.1`):
+  - Refreshed the existing read-only `mnemo inspect` page (`inspect.rs` +
+    `inspect.html`, strictly GET-only, loopback + Host + session token, zero
+    HTML sinks) with CSS variables solely from `docs/brand.md` (light default +
+    dark via `prefers-color-scheme` and theme toggle saved in `localStorage`
+    inside `try/catch`), inline 28px `logo.svg` + `emnemo inspect` wordmark,
+    labelled Brain picker, read-only badge, and Auto-refresh (`Off`/`3s`/`5s`/
+    `10s`) polling `/api/reload?if_changed=1` (skipping redundant KDF via
+    `Mnemo::file_stamp` while refreshing live `hook.wait.*` waiter sidecars).
+  - Added default `#overview` tab (preserving all legacy hashes) with 6 summary
+    tiles, Live Agents & Waiters panel (milestone bar + plain-English agent
+    states), Needs attention (blocked/active/ready/queued tasks, merge
+    conflicts, stale records), Where the space goes (segmented bar + legend +
+    placeholder-turn callout when `>25%` marker-only), and Recent changes;
+    added the new `Messages` tab with agent/state filters; and added GET-only
+    `/api/overview`, `/api/messages`, `/api/presence`, `/api/size`, and
+    `/api/coordination` routes (every JSON route carrying `brain: "project"`).
+
+### Changed
+
+- **Tuned wake-up guardrails for smoother multi-agent handoffs** (`v0221-1`,
+  `REV-024.4`): raised `WAKE_PER_HOUR` from `12` to `30`, lowered
+  `WAKE_COOLDOWN_SECS` from `60` to `15` (keeping `PAIR_BURST=8/600s` and
+  `HOP_CAP=8`), and tightened `mnemo wait`'s held re-check interval from `15s`
+  to `5s`.
+
 ## [0.22.0] — 2026-12-07
 
 End-to-end encrypted folder sync on disk (free, Apache-2.0, no file format
