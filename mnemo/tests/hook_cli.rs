@@ -2402,3 +2402,104 @@ fn antigravity_stop_continuation_guardrails_and_incremental_tail_save() {
     );
     assert_eq!(e.export("antigravity:agy-stop-1").len(), 5);
 }
+
+/// v0.23.0 (v0230-2, REV-026.2/.3): `Client::Codex` and `Client::Devin`
+/// (alias `windsurf`) follow the Claude-compatible hook contract
+/// (`SessionStart`, `UserPromptSubmit`, `PreCompact`/`PostCompaction`, `Stop`
+/// with `stop_hook_active` guard and `{"decision": "block", "reason": ...}`).
+#[test]
+fn codex_and_devin_hooks_follow_claude_contract_with_stop_hook_active() {
+    for (client_flag, thread_prefix, save_event) in [
+        ("codex", "codex", "pre-compact"),
+        ("devin", "devin", "post-compaction"),
+        ("windsurf", "devin", "session-end"),
+    ] {
+        let e = Env::new();
+        fill(&e);
+        let repo = std::fs::canonicalize(e.p("repo")).unwrap();
+
+        // 1. SessionStart returns Claude-compatible hookSpecificOutput.additionalContext.
+        let o = e.hook(
+            &repo,
+            &["session-start", "--client", client_flag],
+            &json!({"session_id": "s-1", "cwd": repo}),
+            false,
+        );
+        let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+        assert_eq!(v["hookSpecificOutput"]["hookEventName"], "SessionStart");
+        let ctx = v["hookSpecificOutput"]["additionalContext"]
+            .as_str()
+            .unwrap();
+        assert!(ctx.contains(&guide::card()), "{client_flag}: {ctx}");
+
+        // 2. UserPromptSubmit surfaces new work once.
+        e.ok_cmd(
+            &repo,
+            &["post", "worker-a", "READ: step-2", "--as", "planner-a"],
+        );
+        let up = e.hook_env(
+            &repo,
+            &["user-prompt", "--client", client_flag],
+            &json!({"session_id": "s-1", "cwd": repo}).to_string(),
+            WORKER,
+        );
+        let uv: Value = serde_json::from_slice(&up.stdout).unwrap();
+        assert_eq!(
+            uv["hookSpecificOutput"]["hookEventName"],
+            "UserPromptSubmit"
+        );
+        assert!(uv["hookSpecificOutput"]["additionalContext"]
+            .as_str()
+            .unwrap()
+            .contains("READ: step-2"));
+
+        // 3. Stop respects `stop_hook_active: true` (returns empty) and blocks on
+        //    `stop_hook_active: false` with actionable wake work.
+        e.ok_cmd(
+            &repo,
+            &["post", "worker-a", "READ: wake-msg", "--as", "planner-a"],
+        );
+        let blocked_guard = e.hook_env(
+            &repo,
+            &["stop", "--client", client_flag],
+            &json!({"session_id": "s-1", "cwd": repo, "stop_hook_active": true}).to_string(),
+            WORKER,
+        );
+        assert!(
+            blocked_guard.stdout.is_empty(),
+            "{client_flag} stop_hook_active must suppress"
+        );
+
+        let go = e.hook_env(
+            &repo,
+            &["stop", "--client", client_flag],
+            &json!({"session_id": "s-1", "cwd": repo, "stop_hook_active": false}).to_string(),
+            WORKER,
+        );
+        let gv: Value = serde_json::from_slice(&go.stdout).unwrap();
+        assert_eq!(gv["decision"], "block", "{client_flag}: {gv}");
+        assert!(gv["reason"].as_str().unwrap().contains("1 message to you"));
+
+        // 4. Transcript save (`pre-compact` / `post-compaction` / `session-end`).
+        let tr = e.transcript(
+            "t.jsonl",
+            &[("user", json!("hello")), ("assistant", json!("world"))],
+        );
+        let sv = e.hook(
+            &repo,
+            &[save_event, "--client", client_flag],
+            &json!({"session_id": "s-1", "cwd": repo, "transcript_path": tr}),
+            true,
+        );
+        assert!(sv.status.success(), "{client_flag}: {}", stderr(&sv));
+        if client_flag == "codex" {
+            let stdout = String::from_utf8_lossy(&sv.stdout);
+            assert!(
+                stdout.contains("codex:s-1"),
+                "Codex PreCompact prints compaction instructions: {stdout}"
+            );
+        }
+        let turns = e.export(&format!("{thread_prefix}:s-1"));
+        assert_eq!(turns.len(), 2, "{client_flag}: {turns:?}");
+    }
+}

@@ -1589,8 +1589,8 @@ enum Command {
         #[arg(long, value_enum, default_value = "markdown", requires = "guide")]
         format: GuideFormat,
     },
-    /// The hooks `mnemo onboard` installs for Claude Code, Cursor and
-    /// Antigravity (12.2, v0.23.0).
+    /// The hooks `mnemo onboard` installs for Claude Code, Cursor,
+    /// Antigravity, Codex and Devin Desktop (12.2, v0.23.0).
     ///
     /// Reads the client's hook JSON on stdin. `session-start` adds the
     /// guide's card, the project's notes and essence, and a short recall to
@@ -2000,13 +2000,14 @@ enum McpCmd {
     /// command. It shows a diff first (environment values masked) and asks,
     /// unless `--yes`; `--print` shows it and writes nothing. Clients:
     /// claude-code (through `claude mcp add-json` when `claude` is on the
-    /// PATH, else `.mcp.json`), cursor, claude-desktop.
+    /// PATH, else `.mcp.json`), cursor, claude-desktop, codex, vscode
+    /// (alias copilot), devin (alias windsurf), gemini-cli.
     Install {
         /// The client.
         #[arg(long, value_enum)]
         client: mcp_install::Client,
         /// Where: `project` (the default inside a git work tree), `local`
-        /// (Claude Code only) or `user` (the default elsewhere).
+        /// (per-user project config) or `user` (the default elsewhere).
         #[arg(long, value_enum)]
         scope: Option<mcp_install::Scope>,
         /// The server's name in the client.

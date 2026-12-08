@@ -67,6 +67,18 @@ pub enum Target {
     /// Google Antigravity (v0.21.2, hooks in v0.23.0): workspace plugin
     /// (MCP server + hooks), rule, and `agy` CLI allow rules.
     Antigravity,
+    /// OpenAI Codex (v0.23.0, REV-026.2): `.codex/config.toml` + `.codex/hooks.json`.
+    Codex,
+    /// VS Code / GitHub Copilot (v0.23.0, REV-026.3): `.vscode/mcp.json` +
+    /// `.github/instructions/mnemo.instructions.md`.
+    #[value(alias = "copilot")]
+    Vscode,
+    /// Windsurf / Devin Desktop (v0.23.0, REV-026.3): `.devin/mcp_config*.json`,
+    /// `.devin/rules/mnemo.md`, and `.devin/hooks.v1.json`.
+    #[value(alias = "windsurf")]
+    Devin,
+    /// Gemini CLI (v0.23.0, REV-026.5): MCP-only `.gemini/settings.json`.
+    GeminiCli,
 }
 
 /// `onboard`'s options.
@@ -115,6 +127,23 @@ const ANTIGRAVITY_EVENTS: [(&str, &str, u64); 3] = [
     ("session-start", "SessionStart", 15),
     ("user-prompt", "PreInvocation", 10),
     ("stop", "Stop", 30),
+];
+/// v0.23.0 (REV-026.2): OpenAI Codex `.codex/hooks.json` top-level events
+/// (grouped `matcher` + `hooks`).
+const CODEX_EVENTS: [(&str, &str, u64); 4] = [
+    ("session-start", "SessionStart", 15),
+    ("user-prompt", "UserPromptSubmit", 10),
+    ("pre-compact", "PreCompact", 30),
+    ("stop", "Stop", 10),
+];
+/// v0.23.0 (REV-026.3): Windsurf / Devin Desktop `.devin/hooks.v1.json`
+/// top-level events (grouped `matcher` + `hooks`, NOT nested under `"hooks"`).
+const DEVIN_EVENTS: [(&str, &str, u64); 5] = [
+    ("session-start", "SessionStart", 15),
+    ("user-prompt", "UserPromptSubmit", 10),
+    ("post-compaction", "PostCompaction", 30),
+    ("session-end", "SessionEnd", 30),
+    ("stop", "Stop", 10),
 ];
 
 /// 13a: `onboard --wake`: whether the Stop continuation is written.
@@ -237,6 +266,10 @@ enum Section {
     ClaudeCode,
     Cursor,
     Antigravity,
+    Codex,
+    Vscode,
+    Devin,
+    GeminiCli,
     Git,
     Other,
 }
@@ -249,6 +282,10 @@ impl Section {
             Section::ClaudeCode => "Claude Code",
             Section::Cursor => "Cursor",
             Section::Antigravity => "Antigravity",
+            Section::Codex => "Codex",
+            Section::Vscode => "VS Code",
+            Section::Devin => "Devin",
+            Section::GeminiCli => "Gemini CLI",
             Section::Git => "Git",
             Section::Other => "Clients",
         }
@@ -335,22 +372,24 @@ fn command(ctx: &Ctx) -> String {
 
 /// The hook command for `event`.
 fn hook_command(ctx: &Ctx, client: Client, event: &str) -> String {
+    let client_word = match client {
+        Client::ClaudeCode => "claude-code",
+        Client::Cursor => "cursor",
+        Client::Antigravity => "antigravity",
+        Client::Codex => "codex",
+        Client::Devin => "devin",
+    };
     let mut c = match (client, ctx.scope) {
-        // REV-026.1: Antigravity runs hook commands with OS cwd = directory
-        // containing hooks.json, so local scope passes `-C <repo>`.
-        (Client::Antigravity, Scope::Local) => format!(
-            "{} -C {} hook {event} --client antigravity",
+        // Antigravity (plugin dir cwd), Codex, and Devin pass `-C <repo>` in
+        // local scope so hooks resolve the project brain from any cwd.
+        (Client::Antigravity | Client::Codex | Client::Devin, Scope::Local) => format!(
+            "{} -C {} hook {event} --client {client_word}",
             quote(&command(ctx)),
             quote(&ctx.root.display().to_string()),
         ),
         _ => format!(
-            "{} hook {event} --client {}",
-            quote(&command(ctx)),
-            match client {
-                Client::ClaudeCode => "claude-code",
-                Client::Cursor => "cursor",
-                Client::Antigravity => "antigravity",
-            }
+            "{} hook {event} --client {client_word}",
+            quote(&command(ctx))
         ),
     };
     if event == "session-start" {
@@ -823,9 +862,9 @@ fn shown_hooks(old_hooks: &Option<Value>, ours: &[(String, String, u64)]) -> Str
     out
 }
 
-/// The text with server `name` removed from `mcpServers`.
-fn without_server(old: &str, name: &str) -> Result<String, String> {
-    let Some(Value::Object(mut servers)) = member(old, "mcpServers")? else {
+/// The text with server `name` removed from `<root_key>`.
+fn without_server_under(old: &str, root_key: &str, name: &str) -> Result<String, String> {
+    let Some(Value::Object(mut servers)) = member(old, root_key)? else {
         return Ok(old.to_string());
     };
     servers.remove(name);
@@ -833,7 +872,7 @@ fn without_server(old: &str, name: &str) -> Result<String, String> {
     // is left empty, and removed.
     let v = Value::Object(servers);
     let empty = v.as_object().is_some_and(|o| o.is_empty());
-    set_member(old, "mcpServers", (!empty).then_some(&v))
+    set_member(old, root_key, (!empty).then_some(&v))
 }
 
 fn read(path: &Path) -> Result<Option<String>, String> {
@@ -885,11 +924,25 @@ fn same_server(have: &Value, want: &Value) -> bool {
     norm(have) == norm(want)
 }
 
-/// An MCP server merged into (or, on undo, out of) a JSON config file.
-/// `keep`: the client made the file, so undo never removes it, even empty.
+/// An MCP server merged into (or, on undo, out of) a JSON config file under
+/// `"mcpServers"`. `keep`: the client made the file, so undo never removes it.
 fn plan_server_file(
     ctx: &Ctx,
     path: &Path,
+    entry: &Value,
+    keep: bool,
+    undo: bool,
+    items: &mut Vec<Item>,
+) {
+    plan_server_file_under(ctx, path, "mcpServers", entry, keep, undo, items);
+}
+
+/// An MCP server merged into (or, on undo, out of) a JSON config file under
+/// `root_key` (`"mcpServers"`, or VS Code's `"servers"`).
+fn plan_server_file_under(
+    ctx: &Ctx,
+    path: &Path,
+    root_key: &str,
     entry: &Value,
     keep: bool,
     undo: bool,
@@ -901,7 +954,7 @@ fn plan_server_file(
         Err(e) => return items.push(Item::Failed(format!("{label}: {e}"))),
     };
     let text = old.clone().unwrap_or_default();
-    let existing = match member(&text, "mcpServers") {
+    let existing = match member(&text, root_key) {
         Ok(v) => v.and_then(|s| s.get(NAME).cloned()),
         Err(e) => return items.push(Item::Failed(format!("{label}: {e}"))),
     };
@@ -916,7 +969,7 @@ fn plan_server_file(
         if existing.is_none() {
             return;
         }
-        match without_server(&text, NAME) {
+        match without_server_under(&text, root_key, NAME) {
             Ok(new) if keep => items.push(Item::Write {
                 path: path.to_path_buf(),
                 old,
@@ -941,9 +994,9 @@ fn plan_server_file(
             what: format!("the MCP server ({label})"),
         });
     }
-    match mi::merged(&text, NAME, entry) {
+    match mi::merged_under(&text, root_key, NAME, entry) {
         Ok((new, previous)) => {
-            let shown = mi::shown_change(&text, NAME, &previous, entry);
+            let shown = mi::shown_change_with(&text, root_key, NAME, &previous, entry, false);
             let mark = if existing.is_some() {
                 Mark::Change
             } else {
@@ -1038,7 +1091,9 @@ fn plan_hooks_file(ctx: &Ctx, client: Client, path: &Path, undo: bool, items: &m
                         .find(|(e, _)| e == event)
                         .map(|(_, c)| c.to_string())
                         .unwrap(),
-                    Client::Antigravity => unreachable!("Antigravity uses plan_antigravity_hooks"),
+                    Client::Antigravity | Client::Codex | Client::Devin => {
+                        unreachable!("Antigravity, Codex and Devin use dedicated hook planners")
+                    }
                 };
                 (name, hook_command(ctx, client, event), *timeout)
             })
@@ -1047,7 +1102,9 @@ fn plan_hooks_file(ctx: &Ctx, client: Client, path: &Path, undo: bool, items: &m
     let new_hooks = match client {
         Client::ClaudeCode => claude_hooks(hooks.clone(), &ours),
         Client::Cursor => cursor_hooks(hooks.clone(), &ours),
-        Client::Antigravity => unreachable!("Antigravity uses plan_antigravity_hooks"),
+        Client::Antigravity | Client::Codex | Client::Devin => {
+            unreachable!("Antigravity, Codex and Devin use dedicated hook planners")
+        }
     };
     let empty = new_hooks.as_object().is_some_and(|o| o.is_empty());
     let mut new = match set_member(&text, "hooks", (!empty).then_some(&new_hooks)) {
@@ -1754,6 +1811,349 @@ fn plan_antigravity(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
     }
 }
 
+/// Top-level grouped hooks JSON (`{"SessionStart": [{"matcher": "", "hooks": [...]}], ...}`):
+/// used by OpenAI Codex (`.codex/hooks.json`, REV-026.2) and Windsurf / Devin
+/// Desktop (`.devin/hooks.v1.json`, REV-026.3). Preserves unrelated top-level
+/// event keys and user handlers verbatim; deletes the file on `--undo` if left
+/// empty.
+fn plan_top_level_grouped_hooks(
+    ctx: &Ctx,
+    client: Client,
+    path: &Path,
+    events: &[(&str, &str, u64)],
+    undo: bool,
+    items: &mut Vec<Item>,
+) {
+    let lbl = label(ctx, path);
+    let old = match read(path) {
+        Ok(o) => o,
+        Err(e) => return items.push(Item::Failed(format!("{lbl}: {e}"))),
+    };
+    if undo && old.is_none() {
+        return;
+    }
+    let text = old.clone().unwrap_or_default();
+    let old_val: Option<Value> = if text.trim().is_empty() {
+        None
+    } else {
+        match serde_json::from_str::<Value>(&text) {
+            Ok(v) if v.is_object() => Some(v),
+            Ok(_) => {
+                return items.push(Item::Failed(format!("{lbl}: expected a JSON object")));
+            }
+            Err(e) => {
+                return items.push(Item::Failed(format!(
+                    "{lbl}: can't parse it ({e}); nothing was written"
+                )));
+            }
+        }
+    };
+    let include_stop = ctx.wake != Some(Wake::Off);
+    let ours: Vec<(String, String, u64)> = if undo {
+        Vec::new()
+    } else {
+        events
+            .iter()
+            .filter(|(ev, _, _)| *ev != "stop" || include_stop)
+            .map(|(ev, name, timeout)| {
+                ((*name).to_string(), hook_command(ctx, client, ev), *timeout)
+            })
+            .collect()
+    };
+    // Merge grouped `{"matcher": "", "hooks": [{"type": "command", ...}]}` entries
+    // directly at the top level while removing only `is_our_hook` handlers.
+    let mut obj = match old_val.clone() {
+        Some(Value::Object(m)) => m,
+        _ => serde_json::Map::new(),
+    };
+    for (_, arr) in obj.iter_mut() {
+        if let Some(groups) = arr.as_array_mut() {
+            for g in groups.iter_mut() {
+                if let Some(hs) = g.get_mut("hooks").and_then(Value::as_array_mut) {
+                    hs.retain(|h| {
+                        !h.get("command")
+                            .and_then(Value::as_str)
+                            .is_some_and(is_our_hook)
+                    });
+                }
+            }
+            groups.retain(|g| {
+                g.get("hooks")
+                    .and_then(Value::as_array)
+                    .is_none_or(|hs| !hs.is_empty())
+            });
+        }
+    }
+    obj.retain(|_, v| v.as_array().is_none_or(|a| !a.is_empty()));
+    for (event, cmd, timeout) in &ours {
+        let group = json!({
+            "matcher": "",
+            "hooks": [{"type": "command", "command": cmd, "timeout": timeout}]
+        });
+        if let Some(a) = obj
+            .entry(event.clone())
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+        {
+            a.push(group);
+        }
+    }
+    // Apply per-key updates with `set_member` so unrelated user keys keep their
+    // original order and formatting verbatim.
+    let mut new = if text.trim().is_empty() {
+        "{}\n".to_string()
+    } else {
+        text.clone()
+    };
+    let existing_keys: Vec<String> = old_val
+        .as_ref()
+        .and_then(Value::as_object)
+        .map(|m| m.keys().cloned().collect())
+        .unwrap_or_default();
+    for k in &existing_keys {
+        let updated = obj.get(k);
+        if old_val.as_ref().and_then(|v| v.get(k)) != updated {
+            new = match set_member(&new, k, updated) {
+                Ok(t) => t,
+                Err(e) => return items.push(Item::Failed(format!("{lbl}: {e}"))),
+            };
+        }
+    }
+    for (event, _, _) in &ours {
+        if !existing_keys.contains(event) {
+            if let Some(v) = obj.get(event) {
+                new = match set_member(&new, event, Some(v)) {
+                    Ok(t) => t,
+                    Err(e) => return items.push(Item::Failed(format!("{lbl}: {e}"))),
+                };
+            }
+        }
+    }
+    if undo {
+        let new_val: Option<Value> = serde_json::from_str(&new).ok();
+        if old_val == new_val {
+            return;
+        }
+        let shown = "- mnemo's hooks\n".to_string();
+        let tty = vec![(Mark::Remove, format!("mnemo's hooks ({lbl})"))];
+        items.push(remove_or_write(path, old, new, shown, tty));
+        return;
+    }
+    if old.as_deref() == Some(new.as_str()) {
+        return items.push(Item::Ok {
+            line: format!("{lbl}: the hooks are already right"),
+            what: hooks_count(ours.len()),
+        });
+    }
+    let shown = shown_hooks(&old_val, &ours);
+    let tty = hook_changes(&old_val, &ours, &lbl);
+    items.push(Item::Write {
+        path: path.to_path_buf(),
+        old,
+        new,
+        shown,
+        tty,
+    });
+}
+
+/// v0.23.0 (REV-026.2): OpenAI Codex `[mcp_servers.mnemo]` in
+/// `.codex/config.toml` via our strict section-scoped comment-preserving TOML
+/// block editor. NEVER touches `[hooks.state]`.
+fn plan_codex_toml(ctx: &Ctx, path: &Path, entry: &Value, undo: bool, items: &mut Vec<Item>) {
+    let lbl = label(ctx, path);
+    let old = match read(path) {
+        Ok(o) => o,
+        Err(e) => return items.push(Item::Failed(format!("{lbl}: {e}"))),
+    };
+    let text = old.clone().unwrap_or_default();
+    let existing = match mi::toml_mcp::read_server(&text, NAME) {
+        Ok(v) => v,
+        Err(e) => return items.push(Item::Failed(format!("{lbl}: {e}"))),
+    };
+    if let Some(e) = &existing {
+        if !is_our_server(e) {
+            return items.push(Item::Note(format!(
+                "{lbl}: a server named {NAME} that isn't mnemo's is there; left alone"
+            )));
+        }
+    }
+    if undo {
+        if existing.is_none() {
+            return;
+        }
+        match mi::toml_mcp::remove_server(&text, NAME) {
+            Ok(new) if new.trim().is_empty() => items.push(Item::Remove {
+                path: path.to_path_buf(),
+            }),
+            Ok(new) => items.push(Item::Write {
+                path: path.to_path_buf(),
+                old,
+                new,
+                shown: format!("- [mcp_servers.{NAME}]\n"),
+                tty: vec![(Mark::Remove, format!("the MCP server ({lbl})"))],
+            }),
+            Err(e) => items.push(Item::Failed(format!("{lbl}: {e}"))),
+        }
+        return;
+    }
+    if existing.as_ref().is_some_and(|e| same_server(e, entry)) {
+        return items.push(Item::Ok {
+            line: format!("{lbl}: the MCP server is already right"),
+            what: format!("the MCP server ({lbl})"),
+        });
+    }
+    match mi::toml_mcp::merge_server(&text, NAME, entry) {
+        Ok((new, previous)) => {
+            let shown = mi::shown_change_with(&text, "mcp_servers", NAME, &previous, entry, true);
+            let mark = if existing.is_some() {
+                Mark::Change
+            } else {
+                Mark::Add
+            };
+            items.push(Item::Write {
+                path: path.to_path_buf(),
+                old,
+                new,
+                shown,
+                tty: vec![(mark, format!("the MCP server ({lbl})"))],
+            });
+        }
+        Err(e) => items.push(Item::Failed(format!("{lbl}: {e}"))),
+    }
+}
+
+/// v0.23.0 (REV-026.2): OpenAI Codex gets `[mcp_servers.mnemo]` in
+/// `.codex/config.toml` and top-level grouped hooks in `.codex/hooks.json`.
+/// NEVER writes `[hooks.state]` SHA-256 trust hashes and NEVER edits `AGENTS.md`.
+fn plan_codex(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
+    let entry = match ctx.scope {
+        Scope::Local => json!({
+            "command": ctx.exe,
+            "args": ["-C", ctx.root.display().to_string(), "serve", "--mcp", "--shared"],
+            "startup_timeout_sec": 10,
+            "tool_timeout_sec": 60,
+        }),
+        Scope::Project => json!({
+            "command": "mnemo",
+            "args": ["serve", "--mcp", "--shared"],
+            "startup_timeout_sec": 10,
+            "tool_timeout_sec": 60,
+        }),
+    };
+    plan_codex_toml(
+        ctx,
+        &ctx.root.join(".codex/config.toml"),
+        &entry,
+        undo,
+        items,
+    );
+    plan_top_level_grouped_hooks(
+        ctx,
+        Client::Codex,
+        &ctx.root.join(".codex/hooks.json"),
+        &CODEX_EVENTS,
+        undo,
+        items,
+    );
+}
+
+/// v0.23.0 (REV-026.3): VS Code / GitHub Copilot gets `.vscode/mcp.json`
+/// (root key `"servers"`, explicit `"type": "stdio"`, avoiding `.mcp.json`
+/// collision with Claude Code) and `.github/instructions/mnemo.instructions.md`
+/// (YAML frontmatter `applyTo: "**"`, never touching `.github/copilot-instructions.md`
+/// and deferring preview `.github/hooks/`).
+fn plan_vscode(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
+    let entry = json!({
+        "type": "stdio",
+        "command": command(ctx),
+        "args": ["-C", "${workspaceFolder}", "serve", "--mcp", "--shared"],
+    });
+    plan_server_file_under(
+        ctx,
+        &ctx.root.join(".vscode/mcp.json"),
+        "servers",
+        &entry,
+        false,
+        undo,
+        items,
+    );
+    plan_generated(
+        ctx,
+        &ctx.root.join(".github/instructions/mnemo.instructions.md"),
+        mnemo_engine::guide::vscode_instructions(),
+        "the instructions",
+        undo,
+        items,
+    );
+}
+
+/// v0.23.0 (REV-026.3): Windsurf / Devin Desktop gets
+/// `.devin/mcp_config.local.json` (local) or `.devin/mcp_config.json` (project),
+/// `.devin/rules/mnemo.md` (`trigger: always_on`), and top-level
+/// `.devin/hooks.v1.json`.
+fn plan_devin(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
+    let (mcp_path, entry) = match ctx.scope {
+        Scope::Local => (
+            ctx.root.join(".devin/mcp_config.local.json"),
+            json!({
+                "type": "stdio",
+                "command": ctx.exe,
+                "args": ["-C", ctx.root.display().to_string(), "serve", "--mcp", "--shared"],
+            }),
+        ),
+        Scope::Project => (
+            ctx.root.join(".devin/mcp_config.json"),
+            json!({
+                "type": "stdio",
+                "command": "mnemo",
+                "args": ["serve", "--mcp", "--shared"],
+            }),
+        ),
+    };
+    plan_server_file(ctx, &mcp_path, &entry, false, undo, items);
+    plan_generated(
+        ctx,
+        &ctx.root.join(".devin/rules/mnemo.md"),
+        mnemo_engine::guide::devin_rule(),
+        "the rule",
+        undo,
+        items,
+    );
+    plan_top_level_grouped_hooks(
+        ctx,
+        Client::Devin,
+        &ctx.root.join(".devin/hooks.v1.json"),
+        &DEVIN_EVENTS,
+        undo,
+        items,
+    );
+}
+
+/// v0.23.0 (REV-026.5): Gemini CLI is MCP-only (no hooks, never edits
+/// `GEMINI.md`), merging `mcpServers.mnemo` into `.gemini/settings.json`.
+fn plan_gemini_cli(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
+    let entry = match ctx.scope {
+        Scope::Local => json!({
+            "type": "stdio",
+            "command": ctx.exe,
+            "args": ["-C", ctx.root.display().to_string(), "serve", "--mcp", "--shared"],
+        }),
+        Scope::Project => json!({
+            "type": "stdio",
+            "command": "mnemo",
+            "args": ["serve", "--mcp", "--shared"],
+        }),
+    };
+    plan_server_file(
+        ctx,
+        &ctx.root.join(".gemini/settings.json"),
+        &entry,
+        false,
+        undo,
+        items,
+    );
+}
+
 /// `.git/info/exclude`'s block: the work-tree files written for this user.
 fn plan_exclude(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
     let path = project::exclude_path(&ctx.common);
@@ -2063,6 +2463,21 @@ fn context(o: &Opts) -> Result<Ctx, String> {
     })
 }
 
+/// VS Code's per-user configuration directory on this OS.
+fn vscode_user_dir(ctx: &Ctx) -> PathBuf {
+    if cfg!(target_os = "macos") {
+        ctx.home.join("Library/Application Support/Code")
+    } else if cfg!(windows) {
+        std::env::var_os("APPDATA")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| ctx.home.clone())
+            .join("Code")
+    } else {
+        ctx.home.join(".config/Code")
+    }
+}
+
 /// The clients to wire: those given, else those found.
 fn clients(o: &Opts, ctx: &Ctx) -> Vec<Target> {
     if !o.clients.is_empty() {
@@ -2079,6 +2494,39 @@ fn clients(o: &Opts, ctx: &Ctx) -> Vec<Target> {
     // app's own.
     if mi::on_path("agy").is_some() || ctx.home.join(".gemini").join("antigravity").is_dir() {
         out.push(Target::Antigravity);
+    }
+    // OpenAI Codex (REV-026.2): CODEX_HOME, ~/.codex/, .codex/, or codex on PATH.
+    if std::env::var_os("CODEX_HOME").is_some_and(|v| !v.is_empty())
+        || ctx.home.join(".codex").is_dir()
+        || ctx.root.join(".codex").is_dir()
+        || mi::on_path("codex").is_some()
+    {
+        out.push(Target::Codex);
+    }
+    // VS Code / Copilot (REV-026.3): .vscode/, code on PATH, or VS Code user dir.
+    if ctx.root.join(".vscode").is_dir()
+        || mi::on_path("code").is_some()
+        || vscode_user_dir(ctx).is_dir()
+    {
+        out.push(Target::Vscode);
+    }
+    // Windsurf / Devin Desktop (REV-026.3): .devin/, ~/.config/devin/ (or %APPDATA%\devin),
+    // devin on PATH, with legacy .windsurf/ or ~/.codeium/windsurf/ fallback only when present.
+    if ctx.root.join(".devin").is_dir()
+        || mi::devin_user_dir(&ctx.home).is_dir()
+        || mi::on_path("devin").is_some()
+        || ctx.root.join(".windsurf").is_dir()
+        || ctx.home.join(".codeium").join("windsurf").is_dir()
+    {
+        out.push(Target::Devin);
+    }
+    // Gemini CLI (REV-026.5): STRICT non-Antigravity detection — ONLY gemini on PATH,
+    // .gemini/settings.json, or ~/.gemini/settings.json (NEVER ~/.gemini/ alone!).
+    if mi::on_path("gemini").is_some()
+        || ctx.root.join(".gemini").join("settings.json").is_file()
+        || ctx.home.join(".gemini").join("settings.json").is_file()
+    {
+        out.push(Target::GeminiCli);
     }
     out
 }
@@ -2363,7 +2811,7 @@ fn summary_tty(
             }
         ));
     }
-    steps.extend(person_steps(o, human).iter().map(|s| sentence(s)));
+    steps.extend(person_steps(o, human, clients).iter().map(|s| sentence(s)));
     steps.extend(trust_step(ctx, clients));
     let pen = crate::term::Pen::new(
         crate::term::ColorTier::Plain,
@@ -2586,8 +3034,9 @@ pub fn run(o: Opts) -> Result<(), String> {
     if clients.is_empty() {
         sections.push((Section::Other, items.len()));
         items.push(Item::Skip(
-            "no client found (Claude Code, Cursor or Antigravity): nothing to wire. Pass \
-             --client claude-code,cursor,antigravity to wire one anyway"
+            "no client found (Claude Code, Cursor, Antigravity, Codex, VS Code, Devin or Gemini \
+             CLI): nothing to wire. Pass --client \
+             claude-code,cursor,antigravity,codex,vscode,devin,gemini-cli to wire one anyway"
                 .into(),
         ));
     }
@@ -2604,6 +3053,22 @@ pub fn run(o: Opts) -> Result<(), String> {
             Target::Antigravity => {
                 sections.push((Section::Antigravity, items.len()));
                 plan_antigravity(&ctx, o.undo, &mut items)
+            }
+            Target::Codex => {
+                sections.push((Section::Codex, items.len()));
+                plan_codex(&ctx, o.undo, &mut items)
+            }
+            Target::Vscode => {
+                sections.push((Section::Vscode, items.len()));
+                plan_vscode(&ctx, o.undo, &mut items)
+            }
+            Target::Devin => {
+                sections.push((Section::Devin, items.len()));
+                plan_devin(&ctx, o.undo, &mut items)
+            }
+            Target::GeminiCli => {
+                sections.push((Section::GeminiCli, items.len()));
+                plan_gemini_cli(&ctx, o.undo, &mut items)
             }
         }
     }
@@ -2661,7 +3126,7 @@ pub fn run(o: Opts) -> Result<(), String> {
         print!("{}", mnemo_engine::guide::markdown());
     }
     let done: Vec<String> = done.into_iter().map(|d| d.plain).collect();
-    let steps = summary(&ctx, &o, &done, &human);
+    let steps = summary(&ctx, &o, &done, &human, &clients);
     if steps > 0 && !interactive() {
         println!(
             "mnemo: the human steps above are for the person you work for: pass them on word for \
@@ -2757,7 +3222,13 @@ fn run_person(v: &View, o: &Opts, changes: usize) -> Result<(), String> {
             let end = v.sections.get(i + 1).map_or(v.items.len(), |(_, e)| *e);
             matches!(
                 sec,
-                Section::ClaudeCode | Section::Cursor | Section::Antigravity
+                Section::ClaudeCode
+                    | Section::Cursor
+                    | Section::Antigravity
+                    | Section::Codex
+                    | Section::Vscode
+                    | Section::Devin
+                    | Section::GeminiCli
             ) && (*start..end)
                 .any(|k| v.items[k].is_change() && matches!(outcomes[k], Outcome::Done))
         })
@@ -2772,7 +3243,7 @@ fn run_person(v: &View, o: &Opts, changes: usize) -> Result<(), String> {
 }
 
 /// The summary, with the human steps last. Returns how many there were.
-fn summary(ctx: &Ctx, o: &Opts, done: &[String], human: &[String]) -> usize {
+fn summary(ctx: &Ctx, o: &Opts, done: &[String], human: &[String], clients: &[Target]) -> usize {
     println!();
     for d in done {
         println!("{d}");
@@ -2789,7 +3260,7 @@ fn summary(ctx: &Ctx, o: &Opts, done: &[String], human: &[String]) -> usize {
             println!("to delete the model: remove {}", d.display());
         }
     }
-    let steps = human_steps(o, human);
+    let steps = human_steps(o, human, clients);
     if let Some(line) = keychain_delete_line(&ctx.brain) {
         println!("to delete this brain's keychain entry: {line}");
     }
@@ -2801,8 +3272,8 @@ fn summary(ctx: &Ctx, o: &Opts, done: &[String], human: &[String]) -> usize {
 
 /// The steps only the person can do, the trust prompt last (an agent's
 /// view; a person's view words the trust step by what's known).
-fn human_steps(o: &Opts, human: &[String]) -> Vec<String> {
-    let mut steps = person_steps(o, human);
+fn human_steps(o: &Opts, human: &[String], clients: &[Target]) -> Vec<String> {
+    let mut steps = person_steps(o, human, clients);
     if !o.undo {
         steps.push(
             "Claude Code and Cursor run hooks only in a trusted workspace: accept the trust \
@@ -2814,9 +3285,16 @@ fn human_steps(o: &Opts, human: &[String]) -> Vec<String> {
 }
 
 /// The person's steps but the trust prompt.
-fn person_steps(o: &Opts, human: &[String]) -> Vec<String> {
+fn person_steps(o: &Opts, human: &[String], clients: &[Target]) -> Vec<String> {
     let mut steps: Vec<String> = human.to_vec();
     if !o.undo {
+        if clients.contains(&Target::Codex) {
+            steps.push(
+                "In Codex, run /hooks once to trust MNemo hooks (and approve project trust if \
+                 prompted)"
+                    .into(),
+            );
+        }
         if o.no_model {
             steps.push(
                 "the hooks save transcripts only once the model is installed: run `mnemo \

@@ -120,7 +120,11 @@ impl Env {
         c.args(args);
         for (k, _) in std::env::vars_os() {
             let k = k.to_string_lossy().to_string();
-            if k.starts_with("MNEMO_") || k.starts_with("CLAUDE") || k.starts_with("GIT_") {
+            if k.starts_with("MNEMO_")
+                || k.starts_with("CLAUDE")
+                || k.starts_with("GIT_")
+                || k == "CODEX_HOME"
+            {
                 c.env_remove(k);
             }
         }
@@ -1951,4 +1955,384 @@ fn antigravity_at_a_terminal() {
     }
     assert!(!tagged_lines(&t).is_empty());
     assert!(!t.contains("trust this folder"), "{t}");
+}
+
+/// v0.23.0 (v0230-2, REV-026.2): OpenAI Codex gets `[mcp_servers.mnemo]` in
+/// `.codex/config.toml` (comment-preserving TOML block editor), top-level
+/// grouped `.codex/hooks.json`, and the `/hooks` human step — NEVER forging
+/// `[hooks.state]` in `~/.codex/config.toml` and NEVER editing `AGENTS.md`.
+#[test]
+fn codex_onboard_toml_hooks_never_forges_trust_and_undo() {
+    for scope in ["local", "project"] {
+        let e = Env::new();
+        std::fs::create_dir_all(e.p("repo/.codex")).unwrap();
+        std::fs::create_dir_all(e.p("home/.codex")).unwrap();
+        let existing_toml = concat!(
+            "# Project Codex config\n",
+            "model = \"gpt-5\"\n",
+            "\n",
+            "[mcp_servers.sqlite]\n",
+            "command = \"sqlite-mcp\"\n",
+            "args = [\"/tmp/db\"]\n",
+        );
+        std::fs::write(e.p("repo/.codex/config.toml"), existing_toml).unwrap();
+        let user_toml_before = concat!(
+            "# Global Codex config\n",
+            "[hooks.state.\"/other/.codex/hooks.json:SessionStart:0:0\"]\n",
+            "trusted_hash = \"sha256:0123456789abcdef\"\n",
+        );
+        std::fs::write(e.p("home/.codex/config.toml"), user_toml_before).unwrap();
+        let agents_md = "# Project AGENTS.md — never edit\n";
+        std::fs::write(e.p("repo/AGENTS.md"), agents_md).unwrap();
+
+        let ex_before = e.read("repo/.git/info/exclude");
+        let args = ["--client", "codex", "--no-model", "--scope", scope];
+        let plan = e.ok(&[&args[..], &["--print"]].concat());
+        assert!(plan.contains("update .codex/config.toml"), "{plan}");
+        assert!(plan.contains("create .codex/hooks.json"), "{plan}");
+        assert!(plan.contains("+ SessionStart:"), "{plan}");
+        assert!(plan.contains("+ PreCompact:"), "{plan}");
+
+        let applied = e.ok(&[&args[..], &["--yes"]].concat());
+        assert!(
+            applied.contains(
+                "In Codex, run /hooks once to trust MNemo hooks (and approve project trust if prompted)"
+            ),
+            "{applied}"
+        );
+        // NEVER touches ~/.codex/config.toml or AGENTS.md; zero [hooks.state] forgery.
+        assert_eq!(e.read("home/.codex/config.toml"), user_toml_before);
+        assert_eq!(e.read("repo/AGENTS.md"), agents_md);
+
+        let toml_after = e.read("repo/.codex/config.toml");
+        assert!(
+            toml_after.contains("# Project Codex config"),
+            "{toml_after}"
+        );
+        assert!(toml_after.contains("[mcp_servers.sqlite]"), "{toml_after}");
+        assert!(toml_after.contains("[mcp_servers.mnemo]"), "{toml_after}");
+        assert!(
+            toml_after.contains("startup_timeout_sec = 10"),
+            "{toml_after}"
+        );
+        assert!(toml_after.contains("tool_timeout_sec = 60"), "{toml_after}");
+        assert!(!toml_after.contains("[hooks.state"), "{toml_after}");
+        if scope == "project" {
+            assert!(
+                toml_after
+                    .contains("command = \"mnemo\"\nargs = [\"serve\", \"--mcp\", \"--shared\"]"),
+                "{toml_after}"
+            );
+        } else {
+            assert!(toml_after.contains("\"-C\""), "{toml_after}");
+        }
+
+        // Top-level grouped `.codex/hooks.json` (no `"hooks"` wrapper at root).
+        let hooks: Value = serde_json::from_str(&e.read("repo/.codex/hooks.json")).unwrap();
+        assert!(hooks.get("hooks").is_none(), "{hooks}");
+        for (ev, sub) in [
+            ("SessionStart", "session-start"),
+            ("UserPromptSubmit", "user-prompt"),
+            ("PreCompact", "pre-compact"),
+            ("Stop", "stop"),
+        ] {
+            let group = &hooks[ev][0];
+            assert_eq!(group["matcher"], "", "{ev}: {group}");
+            let h = &group["hooks"][0];
+            assert_eq!(h["type"], "command", "{ev}: {h}");
+            let c = h["command"].as_str().unwrap();
+            assert!(
+                c.ends_with(&format!(" hook {sub} --client codex")),
+                "{scope} {ev}: {c}"
+            );
+        }
+
+        // Local scope excludes newly created `.codex/hooks.json` (config.toml existed before).
+        let ex = e.read("repo/.git/info/exclude");
+        if scope == "local" {
+            assert!(ex.contains("/.codex/hooks.json"), "{ex}");
+        } else {
+            assert_eq!(ex, ex_before);
+        }
+
+        // Idempotent re-run writes nothing.
+        let before = tree(&e);
+        let rerun = e.ok(&[&args[..], &["--yes"]].concat());
+        assert!(rerun.contains("already set up"), "{rerun}");
+        assert_eq!(tree(&e), before);
+
+        // Undo restores `.codex/config.toml` comments + other servers verbatim and removes hooks.json.
+        e.ok(&["--client", "codex", "--undo", "--yes"]);
+        assert_eq!(e.read("repo/.codex/config.toml"), existing_toml);
+        assert!(!e.exists("repo/.codex/hooks.json"));
+        assert_eq!(e.read("home/.codex/config.toml"), user_toml_before);
+        assert_eq!(e.read("repo/AGENTS.md"), agents_md);
+    }
+
+    // Auto-detection via `~/.codex/` and TTY next step.
+    let e = Env::new();
+    std::fs::create_dir_all(e.p("home/.codex")).unwrap();
+    let (t, err, code) = at_tty(&e, &["--no-model", "--yes"], false, &[]);
+    assert_eq!(code, 0, "{err}");
+    let flat = squash(&t);
+    assert!(flat.contains("Codex:"), "{t}");
+    assert!(
+        flat.contains("In Codex, run /hooks once to trust MNemo hooks"),
+        "{t}"
+    );
+    assert!(e.exists("repo/.codex/config.toml"));
+    assert!(e.exists("repo/.codex/hooks.json"));
+    // Undo removes brand-new config.toml completely too.
+    e.ok(&["--client", "codex", "--undo", "--yes"]);
+    assert!(!e.exists("repo/.codex/config.toml"));
+    assert!(!e.exists("repo/.codex/hooks.json"));
+}
+
+/// v0.23.0 (v0230-2, REV-026.3): VS Code / Copilot (`vscode` / `copilot`)
+/// writes `.vscode/mcp.json` (`servers` + `type: stdio`, avoiding `.mcp.json`
+/// collision with Claude Code) and `.github/instructions/mnemo.instructions.md`
+/// (`applyTo: "**"`, never touching `.github/copilot-instructions.md` or
+/// creating preview `.github/hooks/`).
+#[test]
+fn vscode_copilot_onboard_no_mcp_json_collision_and_undo() {
+    for (client_flag, scope) in [("vscode", "local"), ("copilot", "project")] {
+        let e = Env::new();
+        // Existing Claude Code `.mcp.json` and shared `.github/copilot-instructions.md`
+        // MUST NEVER be modified.
+        let claude_mcp = r#"{"mcpServers":{"claude-only":{"command":"x","args":[]}}}"#;
+        std::fs::write(e.p("repo/.mcp.json"), claude_mcp).unwrap();
+        std::fs::create_dir_all(e.p("repo/.github")).unwrap();
+        let shared_inst = "# Repo shared Copilot instructions\n";
+        std::fs::write(e.p("repo/.github/copilot-instructions.md"), shared_inst).unwrap();
+        std::fs::create_dir_all(e.p("repo/.vscode")).unwrap();
+        let existing_vscode =
+            json!({"servers": {"other": {"type": "stdio", "command": "x", "args": []}}});
+        std::fs::write(
+            e.p("repo/.vscode/mcp.json"),
+            format!(
+                "{}\n",
+                serde_json::to_string_pretty(&existing_vscode).unwrap()
+            ),
+        )
+        .unwrap();
+
+        let args = ["--client", client_flag, "--no-model", "--scope", scope];
+        e.ok(&[&args[..], &["--yes"]].concat());
+
+        // Zero collision with `.mcp.json`, zero edits to shared copilot-instructions.md,
+        // zero preview `.github/hooks/`.
+        assert_eq!(e.read("repo/.mcp.json"), claude_mcp);
+        assert_eq!(e.read("repo/.github/copilot-instructions.md"), shared_inst);
+        assert!(!e.exists("repo/.github/hooks"));
+
+        let mcp: Value = serde_json::from_str(&e.read("repo/.vscode/mcp.json")).unwrap();
+        assert!(mcp.get("mcpServers").is_none(), "{mcp}");
+        assert_eq!(mcp["servers"]["other"], existing_vscode["servers"]["other"]);
+        let mn = &mcp["servers"]["mnemo"];
+        assert_eq!(mn["type"], "stdio", "{mn}");
+        assert_eq!(
+            mn["args"],
+            json!(["-C", "${workspaceFolder}", "serve", "--mcp", "--shared"])
+        );
+        if scope == "project" {
+            assert_eq!(mn["command"], "mnemo");
+        } else {
+            assert!(Path::new(mn["command"].as_str().unwrap()).is_absolute());
+        }
+
+        let inst = e.read("repo/.github/instructions/mnemo.instructions.md");
+        assert_eq!(inst, guide::vscode_instructions());
+        assert!(inst.starts_with("---\napplyTo: \"**\"\n---\n"), "{inst}");
+
+        // Idempotent re-run.
+        let before = tree(&e);
+        assert!(e
+            .ok(&[&args[..], &["--yes"]].concat())
+            .contains("already set up"));
+        assert_eq!(tree(&e), before);
+
+        // Undo preserves user's `other` server, removes mnemo instructions & mnemo server.
+        e.ok(&["--client", client_flag, "--undo", "--yes"]);
+        let after: Value = serde_json::from_str(&e.read("repo/.vscode/mcp.json")).unwrap();
+        assert_eq!(after, existing_vscode);
+        assert!(!e.exists("repo/.github/instructions/mnemo.instructions.md"));
+        assert_eq!(e.read("repo/.mcp.json"), claude_mcp);
+        assert_eq!(e.read("repo/.github/copilot-instructions.md"), shared_inst);
+    }
+
+    // Auto-detection via `.vscode/` directory.
+    let e = Env::new();
+    std::fs::create_dir_all(e.p("repo/.vscode")).unwrap();
+    let plan = e.ok(&["--no-model", "--print"]);
+    assert!(plan.contains("create .vscode/mcp.json"), "{plan}");
+    assert!(
+        plan.contains("create .github/instructions/mnemo.instructions.md"),
+        "{plan}"
+    );
+}
+
+/// v0.23.0 (v0230-2, REV-026.3): Windsurf / Devin Desktop (`devin` / `windsurf`)
+/// writes `.devin/mcp_config.local.json` (local) / `.devin/mcp_config.json`
+/// (project), `.devin/rules/mnemo.md` (`trigger: always_on`), and top-level
+/// `.devin/hooks.v1.json` (NOT nested under `"hooks"`).
+#[test]
+fn devin_windsurf_onboard_top_level_hooks_and_undo() {
+    for (client_flag, scope) in [("devin", "local"), ("windsurf", "project")] {
+        let e = Env::new();
+        // Existing user hook in `.devin/hooks.v1.json` to test merge & undo preservation.
+        std::fs::create_dir_all(e.p("repo/.devin")).unwrap();
+        let user_hooks = json!({
+            "PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "./guard.sh"}]}]
+        });
+        std::fs::write(
+            e.p("repo/.devin/hooks.v1.json"),
+            format!("{}\n", serde_json::to_string_pretty(&user_hooks).unwrap()),
+        )
+        .unwrap();
+
+        let args = ["--client", client_flag, "--no-model", "--scope", scope];
+        e.ok(&[&args[..], &["--yes"]].concat());
+
+        let mcp_rel = if scope == "local" {
+            "repo/.devin/mcp_config.local.json"
+        } else {
+            "repo/.devin/mcp_config.json"
+        };
+        assert!(e.exists(mcp_rel), "expected {mcp_rel}");
+        let mcp: Value = serde_json::from_str(&e.read(mcp_rel)).unwrap();
+        assert_eq!(mcp["mcpServers"]["mnemo"]["type"], "stdio");
+        if scope == "local" {
+            assert!(e
+                .read("repo/.git/info/exclude")
+                .contains("/.devin/mcp_config.local.json"));
+            assert!(!e.exists("repo/.devin/mcp_config.json"));
+        } else {
+            assert_eq!(mcp["mcpServers"]["mnemo"]["command"], "mnemo");
+            assert!(!e.exists("repo/.devin/mcp_config.local.json"));
+        }
+
+        let rule = e.read("repo/.devin/rules/mnemo.md");
+        assert_eq!(rule, guide::devin_rule());
+        assert!(rule.starts_with("---\ntrigger: always_on\n---\n"), "{rule}");
+
+        // Top-level events (NOT nested under `"hooks"`), preserving user's PreToolUse.
+        let hooks: Value = serde_json::from_str(&e.read("repo/.devin/hooks.v1.json")).unwrap();
+        assert!(hooks.get("hooks").is_none(), "{hooks}");
+        assert_eq!(hooks["PreToolUse"], user_hooks["PreToolUse"]);
+        for (ev, sub) in [
+            ("SessionStart", "session-start"),
+            ("UserPromptSubmit", "user-prompt"),
+            ("PostCompaction", "post-compaction"),
+            ("SessionEnd", "session-end"),
+            ("Stop", "stop"),
+        ] {
+            let h = &hooks[ev][0]["hooks"][0];
+            let c = h["command"].as_str().unwrap();
+            assert!(
+                c.ends_with(&format!(" hook {sub} --client devin")),
+                "{scope} {ev}: {c}"
+            );
+        }
+
+        // Idempotent re-run.
+        let before = tree(&e);
+        assert!(e
+            .ok(&[&args[..], &["--yes"]].concat())
+            .contains("already set up"));
+        assert_eq!(tree(&e), before);
+
+        // Undo preserves user's PreToolUse and removes all mnemo files.
+        e.ok(&["--client", client_flag, "--scope", scope, "--undo", "--yes"]);
+        assert!(!e.exists(mcp_rel));
+        assert!(!e.exists("repo/.devin/rules/mnemo.md"));
+        let after_hooks: Value =
+            serde_json::from_str(&e.read("repo/.devin/hooks.v1.json")).unwrap();
+        assert_eq!(after_hooks, user_hooks);
+    }
+
+    // Auto-detection via legacy `.windsurf/` when `.devin/` is absent.
+    let e = Env::new();
+    std::fs::create_dir_all(e.p("repo/.windsurf")).unwrap();
+    let plan = e.ok(&["--no-model", "--print"]);
+    assert!(
+        plan.contains("create .devin/mcp_config.local.json"),
+        "{plan}"
+    );
+    assert!(plan.contains("create .devin/hooks.v1.json"), "{plan}");
+}
+
+/// v0.23.0 (v0230-2, REV-026.5): Gemini CLI is MCP-only (`.gemini/settings.json`,
+/// no hooks, never edits `GEMINI.md`) with STRICT non-Antigravity auto-detection
+/// (NEVER detects from `~/.gemini/` or `~/.gemini/antigravity` alone).
+#[test]
+fn gemini_cli_onboard_mcp_only_strict_non_antigravity_detection() {
+    // 1. Antigravity folders under `~/.gemini/` MUST NOT trigger Gemini CLI detection!
+    let e = Env::new();
+    std::fs::create_dir_all(e.p("home/.gemini/antigravity")).unwrap();
+    std::fs::create_dir_all(e.p("home/.gemini/config")).unwrap();
+    std::fs::write(e.p("home/.gemini/config/config.json"), "{}").unwrap();
+    let plan = e.ok(&["--no-model", "--print"]);
+    assert!(
+        plan.contains("create .agents/plugins/mnemo/plugin.json"),
+        "Antigravity should be detected: {plan}"
+    );
+    assert!(
+        !plan.contains(".gemini/settings.json"),
+        "Gemini CLI MUST NOT be detected from ~/.gemini/ or ~/.gemini/antigravity alone: {plan}"
+    );
+
+    // 2. Adding `~/.gemini/settings.json` DOES detect Gemini CLI.
+    std::fs::write(e.p("home/.gemini/settings.json"), "{}\n").unwrap();
+    let plan2 = e.ok(&["--no-model", "--print"]);
+    assert!(
+        plan2.contains("create .gemini/settings.json"),
+        "Gemini CLI should be detected from ~/.gemini/settings.json: {plan2}"
+    );
+
+    // 3. Explicit `--client gemini-cli` in local & project scope: MCP-only, preserves
+    //    existing settings, never edits GEMINI.md, clean --undo.
+    for scope in ["local", "project"] {
+        let e = Env::new();
+        let gemini_md = "# User GEMINI.md — never edit\n";
+        std::fs::write(e.p("repo/GEMINI.md"), gemini_md).unwrap();
+        std::fs::create_dir_all(e.p("repo/.gemini")).unwrap();
+        let existing = json!({
+            "theme": "Default",
+            "mcpServers": {"other": {"command": "x", "args": []}}
+        });
+        std::fs::write(
+            e.p("repo/.gemini/settings.json"),
+            format!("{}\n", serde_json::to_string_pretty(&existing).unwrap()),
+        )
+        .unwrap();
+
+        let args = ["--client", "gemini-cli", "--no-model", "--scope", scope];
+        e.ok(&[&args[..], &["--yes"]].concat());
+        assert_eq!(e.read("repo/GEMINI.md"), gemini_md);
+        let cfg: Value = serde_json::from_str(&e.read("repo/.gemini/settings.json")).unwrap();
+        assert_eq!(cfg["theme"], "Default");
+        assert_eq!(cfg["mcpServers"]["other"], existing["mcpServers"]["other"]);
+        assert!(cfg.get("hooks").is_none(), "MCP-only: {cfg}");
+        let mn = &cfg["mcpServers"]["mnemo"];
+        if scope == "project" {
+            assert_eq!(mn["command"], "mnemo");
+            assert_eq!(mn["args"], json!(["serve", "--mcp", "--shared"]));
+        } else {
+            assert!(Path::new(mn["command"].as_str().unwrap()).is_absolute());
+            assert_eq!(mn["args"][0], "-C");
+        }
+
+        // Idempotent re-run.
+        let before = tree(&e);
+        assert!(e
+            .ok(&[&args[..], &["--yes"]].concat())
+            .contains("already set up"));
+        assert_eq!(tree(&e), before);
+
+        // Undo preserves theme + other server and leaves GEMINI.md untouched.
+        e.ok(&["--client", "gemini-cli", "--undo", "--yes"]);
+        let after: Value = serde_json::from_str(&e.read("repo/.gemini/settings.json")).unwrap();
+        assert_eq!(after, existing);
+        assert_eq!(e.read("repo/GEMINI.md"), gemini_md);
+    }
 }

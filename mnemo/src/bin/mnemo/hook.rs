@@ -1,5 +1,5 @@
 //! 12.2 step 4: `mnemo hook <event> --client <client>`, the hooks `onboard`
-//! installs for Claude Code, Cursor and (v0.23.0) Antigravity
+//! installs for Claude Code, Cursor, Antigravity, Codex and Devin Desktop
 //! (`docs/design/12.2-onboard.md`, sections 4 and 5).
 //!
 //! - **`session-start`** adds the guide's card, then (after the framing
@@ -42,7 +42,8 @@ pub enum Event {
     SessionStart,
     /// The context is about to be compacted.
     PreCompact,
-    /// The session ends.
+    /// The session ends (or Devin Desktop's `PostCompaction` save).
+    #[value(alias = "post-compaction")]
     SessionEnd,
     /// 13a: a turn starts (Claude Code's `UserPromptSubmit`, Cursor's
     /// `postToolUse`, Antigravity's `PreInvocation`): what's new for this
@@ -65,6 +66,11 @@ pub enum Client {
     Cursor,
     /// Google Antigravity (v0.23.0, REV-026.1).
     Antigravity,
+    /// OpenAI Codex (v0.23.0, REV-026.2).
+    Codex,
+    /// Windsurf / Devin Desktop (v0.23.0, REV-026.3).
+    #[value(alias = "windsurf")]
+    Devin,
 }
 
 impl Client {
@@ -73,6 +79,8 @@ impl Client {
             Client::ClaudeCode => "claude-code",
             Client::Cursor => "cursor",
             Client::Antigravity => "antigravity",
+            Client::Codex => "codex",
+            Client::Devin => "devin",
         }
     }
 }
@@ -306,7 +314,9 @@ pub fn event(o: &Opts, input: &Value) {
             let id = session_id(o.client, input);
             // The instructions first, so a save that fails for any reason
             // doesn't cost the summary its pointer (RB-011.1).
-            if o.event == Event::PreCompact && o.client == Client::ClaudeCode {
+            if o.event == Event::PreCompact
+                && matches!(o.client, Client::ClaudeCode | Client::Codex)
+            {
                 if let Some(id) = &id {
                     use std::io::Write;
                     print!("{}", compact_instructions(o.client, id));
@@ -323,7 +333,7 @@ pub fn event(o: &Opts, input: &Value) {
 /// The session id, if it's one the hook accepts.
 pub fn session_id(client: Client, input: &Value) -> Option<String> {
     let field = match client {
-        Client::ClaudeCode => "session_id",
+        Client::ClaudeCode | Client::Codex | Client::Devin => "session_id",
         Client::Cursor => "conversation_id",
         Client::Antigravity => "conversationId",
     };
@@ -343,8 +353,7 @@ pub fn valid_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
 }
 
-/// The session's thread: `claude-code:<id>`, `cursor:<id>`, or
-/// `antigravity:<id>`.
+/// The session's thread: `<client>:<id>`.
 pub fn thread_id(client: Client, id: &str) -> String {
     format!("{}:{id}", client.word())
 }
@@ -356,7 +365,9 @@ fn input_dir(client: Client, input: &Value) -> Option<PathBuf> {
         (p.is_absolute() && p.is_dir()).then_some(p)
     };
     match client {
-        Client::ClaudeCode => existing_abs(input.get("cwd").and_then(Value::as_str)),
+        Client::ClaudeCode | Client::Codex | Client::Devin => {
+            existing_abs(input.get("cwd").and_then(Value::as_str))
+        }
         Client::Cursor => existing_abs(
             input
                 .get("workspace_roots")
@@ -377,15 +388,14 @@ fn input_dir(client: Client, input: &Value) -> Option<PathBuf> {
     }
 }
 
-/// Where the brain is looked for: `-C`, then `CLAUDE_PROJECT_DIR` (non-Antigravity),
-/// then the input's directory (`cwd`, else `workspacePaths[0]` for Antigravity),
-/// then the working directory.
+/// Where the brain is looked for: `-C`, then `CLAUDE_PROJECT_DIR` (Claude Code),
+/// then the input's directory, then the working directory.
 fn start_dir(o: &Opts, input: &Value) -> Option<PathBuf> {
     let cwd = std::env::current_dir().ok();
     if o.moved {
         return cwd;
     }
-    if o.client != Client::Antigravity {
+    if o.client == Client::ClaudeCode {
         if let Some(d) = std::env::var_os("CLAUDE_PROJECT_DIR").map(PathBuf::from) {
             if d.is_absolute() {
                 return Some(d);
@@ -975,7 +985,7 @@ fn fit_plain(text: &str, max: usize) -> String {
 /// Print `session-start`'s context in the client's shape.
 fn print_context(client: Client, text: &str) {
     let v = match client {
-        Client::ClaudeCode => json!({
+        Client::ClaudeCode | Client::Codex | Client::Devin => json!({
             "hookSpecificOutput": {
                 "hookEventName": "SessionStart",
                 "additionalContext": text,
@@ -1268,7 +1278,7 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
     if !work.is_empty() {
         let text = turn_text(&work, cnow);
         let v = match o.client {
-            Client::ClaudeCode => json!({
+            Client::ClaudeCode | Client::Codex | Client::Devin => json!({
                 "hookSpecificOutput": {
                     "hookEventName": "UserPromptSubmit",
                     "additionalContext": text,
@@ -1328,7 +1338,7 @@ fn stop(o: &Opts, input: &Value) {
         return;
     }
     let again = match o.client {
-        Client::ClaudeCode => input
+        Client::ClaudeCode | Client::Codex | Client::Devin => input
             .get("stop_hook_active")
             .and_then(Value::as_bool)
             .unwrap_or(false),
@@ -1355,7 +1365,9 @@ fn stop(o: &Opts, input: &Value) {
         return;
     };
     let v = match o.client {
-        Client::ClaudeCode => json!({"decision": "block", "reason": reason}),
+        Client::ClaudeCode | Client::Codex | Client::Devin => {
+            json!({"decision": "block", "reason": reason})
+        }
         Client::Cursor => json!({"followup_message": reason}),
         Client::Antigravity => unreachable!(),
     };
@@ -1781,7 +1793,9 @@ fn read_transcript(client: Client, path: &Path) -> Result<Vec<ThreadTurn>, Strin
     };
     let format = match client {
         Client::Antigravity => mnemo_engine::TranscriptFormat::AntigravityJsonl,
-        Client::ClaudeCode | Client::Cursor => mnemo_engine::TranscriptFormat::ClaudeCodeJsonl,
+        Client::ClaudeCode | Client::Cursor | Client::Codex | Client::Devin => {
+            mnemo_engine::TranscriptFormat::ClaudeCodeJsonl
+        }
     };
     mnemo_engine::read_transcript_with(&buf[..], format, opts).map_err(|e| {
         format!(
