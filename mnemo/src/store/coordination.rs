@@ -3421,6 +3421,30 @@ impl Mnemo {
     }
 }
 
+impl CoordinationSnapshot {
+    /// v0.22.1 (`REV-024.5`): refresh live `hook.wait.*` sidecars and remaining
+    /// cooldown timers in place without reopening or decrypting the `.mnemo`
+    /// file (used by `mnemo inspect` idle auto-refresh polling).
+    pub fn refresh_waiters(&mut self, brain_path: &Path, now: i64) {
+        let elapsed = now.saturating_sub(self.captured_at).max(0);
+        self.captured_at = now;
+        for a in &mut self.agents {
+            let had_waiter = a.waiter.is_some();
+            a.waiter = read_live_waiter(brain_path, None, &a.agent);
+            if a.waiter.is_some() {
+                a.alive = Alive::Yes;
+            } else if had_waiter && a.alive == Alive::Yes && a.active_tasks.is_empty() {
+                a.alive = if a.tool.as_deref() == Some("cli") {
+                    Alive::Unknown
+                } else {
+                    Alive::No
+                };
+            }
+            a.cooldown_remaining_secs = a.cooldown_remaining_secs.saturating_sub(elapsed);
+        }
+    }
+}
+
 impl SharedMnemo {
     /// v0.22.1 (`REV-024.5`): read-only [`Mnemo::coordination_snapshot`] inside
     /// a shared read window.

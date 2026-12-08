@@ -20,6 +20,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -27,9 +28,9 @@ use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
 
 use mnemo_engine::{
-    EssenceScope, KeywordIndex, Memory, Mnemo, MnemoError, Scope, MNEMO_META_INVALID_AT,
-    MNEMO_META_KEY, MNEMO_META_KIND, MNEMO_META_KIND_TURN, MNEMO_META_SUPERSEDED_BY,
-    MNEMO_META_THREAD,
+    AgentSnapshot, Alive, CoordinationSnapshot, EssenceScope, KeywordIndex, Memory, Mnemo,
+    MnemoError, Scope, MNEMO_META_INVALID_AT, MNEMO_META_KEY, MNEMO_META_KIND,
+    MNEMO_META_KIND_TURN, MNEMO_META_MARKERS_ONLY, MNEMO_META_SUPERSEDED_BY, MNEMO_META_THREAD,
 };
 use serde_json::{json, Map, Value};
 
@@ -125,7 +126,22 @@ pub struct Loaded {
     findings: Vec<Value>,
     /// v0.18.1 (INSPECT-COORD): the tasks, in `task list`'s order.
     tasks: Vec<Value>,
+    /// v0.22.1 (spec.v0212-inspect): non-private messages, newest first.
+    messages: Vec<Value>,
+    /// Sorted unique sender/recipient names across `messages`.
+    message_agents: Vec<String>,
+    /// v0.22.1 (REV-024.5): shared read-only coordination snapshot (live
+    /// waiter sidecars refreshed without reopening the file).
+    coordination: CoordinationSnapshot,
+    /// v0.22.1 (spec.v0212-inspect): precomputed `/api/size` breakdown.
+    size: Value,
+    /// v0.22.1 (spec.v0212-inspect): precomputed `/api/overview` payload.
+    overview: Value,
+    /// File stamp read immediately before opening, so idle auto-refresh skips
+    /// redundant KDF when the file hasn't changed.
+    file_stamp: Option<String>,
     loaded_at: i64,
+    load_ms: u64,
 }
 
 /// When a finding or task last changed: its last history entry, else when
@@ -300,9 +316,119 @@ fn memory_json(m: &Memory) -> Value {
     Value::Object(r)
 }
 
+/// Whether a saved turn holds only tool/thinking placeholders (`[tool_use ...]`).
+fn is_placeholder_turn(m: &Memory) -> bool {
+    if m.metadata
+        .get(MNEMO_META_MARKERS_ONLY)
+        .and_then(Value::as_bool)
+        == Some(true)
+    {
+        return true;
+    }
+    let mut any = false;
+    for line in m.content.lines() {
+        let l = line.trim();
+        if l.is_empty() {
+            continue;
+        }
+        if !(l.starts_with('[') && l.ends_with(']') && l.len() >= 2) {
+            return false;
+        }
+        any = true;
+    }
+    any
+}
+
+/// First non-empty line, trimmed and capped to `max_chars` characters.
+fn first_line(s: &str, max_chars: usize) -> String {
+    let line = s
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .unwrap_or("")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if line.chars().count() <= max_chars {
+        line
+    } else {
+        let mut out: String = line.chars().take(max_chars.saturating_sub(1)).collect();
+        out.push('…');
+        out
+    }
+}
+
+/// Path shown in the Brain picker: relative to cwd when inside it, else the file name.
+fn display_path(path: &str) -> String {
+    let p = Path::new(path);
+    if let Ok(cwd) = std::env::current_dir() {
+        if let Ok(rel) = p.strip_prefix(&cwd) {
+            let s = rel.display().to_string();
+            if !s.is_empty() {
+                return s;
+            }
+        }
+        if let (Ok(cp), Ok(cc)) = (std::fs::canonicalize(p), std::fs::canonicalize(&cwd)) {
+            if let Ok(rel) = cp.strip_prefix(&cc) {
+                let s = rel.display().to_string();
+                if !s.is_empty() {
+                    return s;
+                }
+            }
+        }
+    }
+    p.file_name()
+        .and_then(|n| n.to_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or(path)
+        .to_string()
+}
+
+/// Plain-English live status label and severity for an agent.
+fn agent_status_label(a: &AgentSnapshot) -> (&'static str, String) {
+    if !a.active_tasks.is_empty() {
+        return ("working", "working".to_string());
+    }
+    if let Some(w) = &a.waiter {
+        if w.state == "held:cooldown" || a.cooldown_remaining_secs > 0 {
+            let secs = a.cooldown_remaining_secs.max(1);
+            return ("paused", format!("paused cooldown {secs}s"));
+        }
+        if w.state == "held:paused" {
+            return ("paused", "paused by user".to_string());
+        }
+        if w.state == "held:rate_limit" {
+            return ("paused", "paused hourly limit".to_string());
+        }
+        if w.state == "held:pair_burst" {
+            return ("paused", "paused burst limit".to_string());
+        }
+        if w.state == "held:hop_cap" {
+            return ("paused", "paused hop limit".to_string());
+        }
+        if w.state.starts_with("held:") {
+            return ("paused", "paused guardrail".to_string());
+        }
+        return ("waiting", "waiting".to_string());
+    }
+    if a.cooldown_remaining_secs > 0 {
+        return (
+            "paused",
+            format!("paused cooldown {}s", a.cooldown_remaining_secs),
+        );
+    }
+    if a.alive == Alive::Yes {
+        return ("working", "working".to_string());
+    }
+    ("offline", "offline".to_string())
+}
+
 /// Open `path` read-only, read everything, and close it. The open waits
 /// up to `--wait` for a writer (12.4), alongside other readers.
 pub fn load(path: &str, secret: &Secret) -> Result<Loaded, String> {
+    let started = Instant::now();
+    // Read file_stamp BEFORE opening (matching wait.rs invariant).
+    let file_stamp = Mnemo::file_stamp(Path::new(path));
     let mut db = match secret {
         Secret::Passphrase(p) => Mnemo::open_read_only_waiting(path, p, crate::wait_opts()),
         Secret::Key(k) => Mnemo::open_read_only_waiting_with_key(path, k, crate::wait_opts()),
@@ -331,11 +457,16 @@ pub fn load(path: &str, secret: &Secret) -> Result<Loaded, String> {
         })
         .collect();
     let cache = db.cache_stats(None);
+    let coordination = db.coordination_snapshot(None).map_err(e)?;
+    let stale_records = db.stale().map_err(e)?;
     let all = db.memories().map_err(e)?;
 
     let mut thread_ids: BTreeSet<String> = BTreeSet::new();
     let mut essence_counts: BTreeMap<String, usize> = BTreeMap::new();
     let mut project_items = 0usize;
+    let mut thread_essence_total = 0usize;
+    let mut total_turns = 0usize;
+    let mut marker_only_turns = 0usize;
     let mut keys: BTreeMap<(String, String), Vec<Version>> = BTreeMap::new();
     let mut shown: Vec<&Memory> = Vec::new();
     for m in &all {
@@ -344,12 +475,17 @@ pub fn load(path: &str, secret: &Secret) -> Result<Loaded, String> {
             thread_ids.insert(t.to_string());
             if kind == Some("essence") {
                 *essence_counts.entry(t.to_string()).or_default() += 1;
+                thread_essence_total += 1;
             }
         }
         if kind == Some("essence") && meta_str(m, MNEMO_META_THREAD).is_none() {
             project_items += 1;
         }
         if kind == Some(MNEMO_META_KIND_TURN) {
+            total_turns += 1;
+            if is_placeholder_turn(m) {
+                marker_only_turns += 1;
+            }
             continue;
         }
         if let Some(k) = meta_str(m, MNEMO_META_KEY) {
@@ -395,19 +531,149 @@ pub fn load(path: &str, secret: &Secret) -> Result<Loaded, String> {
     // In the file's order, as `task list` lists them (the order they were
     // added; a change keeps a task's place). Not by id: two ids from the
     // same millisecond aren't ordered.
-    let tasks: Vec<Value> = all
+    let raw_tasks: Vec<mnemo_engine::Task> = all
         .iter()
         .filter_map(mnemo_engine::Task::from_memory)
-        .map(|t| task_json(&t))
         .collect();
+    let tasks: Vec<Value> = raw_tasks.iter().map(task_json).collect();
+
+    // v0.22.1: non-private messages, newest first.
+    let mut raw_messages: Vec<mnemo_engine::Message> = all
+        .iter()
+        .filter(|m| mnemo_engine::visibility_of(m) != "private")
+        .filter_map(mnemo_engine::Message::from_memory)
+        .collect();
+    raw_messages.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(b.id.cmp(&a.id)));
+    let mut msg_agent_set: BTreeSet<String> = BTreeSet::new();
+    let mut msg_unread = 0usize;
+    let mut msg_delivered = 0usize;
+    let mut msg_acked = 0usize;
+    let messages: Vec<Value> = raw_messages
+        .iter()
+        .map(|m| {
+            if !m.from.is_empty() {
+                msg_agent_set.insert(m.from.clone());
+            }
+            if !m.to.is_empty() {
+                msg_agent_set.insert(m.to.clone());
+            }
+            if m.status == "unread" {
+                msg_unread += 1;
+            } else if m.status == "acked" {
+                msg_acked += 1;
+            }
+            if m.delivery != "sent" {
+                msg_delivered += 1;
+            }
+            json!({
+                "id": m.id.to_string(),
+                "from": m.from,
+                "to": m.to,
+                "subject": m.subject,
+                "body": m.body,
+                "status": m.status,
+                "delivery": m.delivery,
+                "refs": m.refs,
+                "hops": m.hops,
+                "created_at": m.created_at,
+                "acked_at": m.acked_at,
+            })
+        })
+        .collect();
+    let message_agents: Vec<String> = msg_agent_set.into_iter().collect();
+
+    // v0.22.1: 10 newest changes across facts, decisions, statuses, messages,
+    // and task moves (non-private only).
+    let mut recent_items: Vec<(i64, String, String, String)> = Vec::new();
+    for m in &shown {
+        if mnemo_engine::visibility_of(m) == "private" {
+            continue;
+        }
+        let kind = meta_str(m, MNEMO_META_KIND);
+        if kind.is_some() {
+            continue;
+        }
+        if meta_str(m, MNEMO_META_SUPERSEDED_BY).is_some() {
+            continue;
+        }
+        if let Some(k) = meta_str(m, MNEMO_META_KEY) {
+            let label = if k.starts_with("decision.") {
+                "decision"
+            } else if k.starts_with("status.") {
+                "status"
+            } else if k.starts_with("spec.") {
+                "spec"
+            } else if k.starts_with("report.") {
+                "report"
+            } else {
+                "fact"
+            };
+            recent_items.push((
+                m.created_at,
+                label.to_string(),
+                k.to_string(),
+                first_line(&m.content, 140),
+            ));
+        } else {
+            recent_items.push((
+                m.created_at,
+                "fact".to_string(),
+                m.agent_id.clone(),
+                first_line(&m.content, 140),
+            ));
+        }
+    }
+    for m in &raw_messages {
+        recent_items.push((
+            m.created_at,
+            "message".to_string(),
+            format!("{} → {}", m.from, m.to),
+            format!("{} ({})", first_line(&m.subject, 120), m.status),
+        ));
+    }
+    for t in &raw_tasks {
+        let ts = last_change(&t.history, t.created_at);
+        recent_items.push((
+            ts,
+            "task".to_string(),
+            t.slug.clone(),
+            format!("{} ({})", first_line(&t.title, 120), t.status),
+        ));
+    }
+    recent_items.sort_by(|a, b| b.0.cmp(&a.0).then(a.2.cmp(&b.2)));
+    let recent: Vec<Value> = recent_items
+        .into_iter()
+        .take(10)
+        .map(|(time, kind, name, text)| {
+            json!({
+                "time": time,
+                "kind": kind,
+                "name": name,
+                "text": text,
+            })
+        })
+        .collect();
+    drop(raw_messages);
+    drop(raw_tasks);
+
     let contents = KeywordIndex::new(shown.iter().map(|m| m.content.as_str()));
     let memories: Vec<Value> = shown.iter().map(|m| memory_json(m)).collect();
     // v0.21.0 (13.7): every record a merge flagged (a merge never flags a
     // turn, so the shown records hold them all).
-    let conflicts = memories
+    let conflict_items: Vec<Value> = memories
         .iter()
         .filter(|m| m.get("conflict").is_some())
-        .count();
+        .map(|m| {
+            json!({
+                "id": m["id"],
+                "key": m.get("key").cloned().unwrap_or(Value::Null),
+                "agent": m["agent"],
+                "created_at": m["created_at"],
+                "text": first_line(m["content"].as_str().unwrap_or(""), 120),
+            })
+        })
+        .collect();
+    let conflicts = conflict_items.len();
     let agents: Vec<String> = shown
         .iter()
         .map(|m| m.agent_id.clone())
@@ -467,6 +733,169 @@ pub fn load(path: &str, secret: &Secret) -> Result<Loaded, String> {
         None => json!({ "enabled": false }),
     };
 
+    // v0.22.1: `/api/size` breakdown (vectors, records & indexes, snapshot history).
+    let bytes_per_vector: u64 = if summary.format_version >= 9 {
+        summary.dimensions as u64 * 2 + 4
+    } else {
+        summary.dimensions as u64 * 4
+    };
+    let vector_bytes = if summary.format_version >= 9 {
+        summary.vector_column_bytes
+    } else {
+        (summary.memories as u64).saturating_mul(bytes_per_vector)
+    }
+    .min(summary.file_bytes);
+    let snapshot_pinned_bytes = summary
+        .snapshot_pinned_bytes
+        .min(summary.file_bytes.saturating_sub(vector_bytes));
+    let records_and_indexes_bytes = summary
+        .file_bytes
+        .saturating_sub(vector_bytes)
+        .saturating_sub(snapshot_pinned_bytes);
+    let real_text_turns = total_turns.saturating_sub(marker_only_turns);
+    let marker_only_vector_bytes = (marker_only_turns as u64).saturating_mul(bytes_per_vector);
+    let marker_only_ratio = if total_turns == 0 {
+        0.0
+    } else {
+        marker_only_turns as f64 / total_turns as f64
+    };
+    let show_placeholder_note =
+        total_turns > 0 && marker_only_turns.saturating_mul(4) > total_turns;
+    let size = json!({
+        "file_bytes": summary.file_bytes,
+        "vector_bytes": vector_bytes,
+        "records_and_indexes_bytes": records_and_indexes_bytes,
+        "snapshot_pinned_bytes": snapshot_pinned_bytes,
+        "bytes_per_vector": bytes_per_vector,
+        "total_turns": total_turns,
+        "real_text_turns": real_text_turns,
+        "marker_only_turns": marker_only_turns,
+        "marker_only_ratio": marker_only_ratio,
+        "marker_only_vector_bytes": marker_only_vector_bytes,
+        "show_placeholder_note": show_placeholder_note,
+    });
+
+    // Findings counts across all findings (matching Findings tab).
+    let mut f_open = 0usize;
+    let mut f_needs_user = 0usize;
+    let mut f_accepted = 0usize;
+    let mut f_deferred = 0usize;
+    let mut f_rejected = 0usize;
+    let mut f_verified = 0usize;
+    for f in &findings {
+        match f["status"].as_str().unwrap_or("") {
+            "open" => f_open += 1,
+            "needs-user" => f_needs_user += 1,
+            "accepted" => f_accepted += 1,
+            "deferred" => f_deferred += 1,
+            "rejected" => f_rejected += 1,
+            "verified" => f_verified += 1,
+            _ => {}
+        }
+    }
+    let f_open_total = f_open + f_needs_user + f_accepted + f_deferred;
+
+    let tc = &coordination.tasks.counts;
+    let stale_json: Vec<Value> = stale_records
+        .iter()
+        .map(|s| {
+            json!({
+                "id": s.id.to_string(),
+                "what": s.what,
+                "since": s.since,
+                "text": s.text,
+                "whose": s.whose,
+                "visibility": s.visibility,
+            })
+        })
+        .collect();
+
+    let load_ms = started.elapsed().as_millis() as u64;
+    let loaded_at = now();
+
+    let overview = json!({
+        "loaded_at": loaded_at,
+        "load_ms": load_ms,
+        "file_bytes": summary.file_bytes,
+        "format_version": summary.format_version,
+        "dimensions": summary.dimensions,
+        "encrypted": true,
+        "snapshots": summary.snapshots_retained,
+        "recall_mode": summary.recall_mode.as_str(),
+        "tiles": {
+            "facts": {
+                "count": coordination.brain.facts,
+                "keyed": keys.len(),
+            },
+            "turns": {
+                "total": total_turns,
+                "real_text": real_text_turns,
+                "marker_only": marker_only_turns,
+                "threads": thread_ids.len(),
+            },
+            "tasks": {
+                "open": tc.active + tc.blocked + tc.queued + tc.ready,
+                "active": tc.active,
+                "blocked": tc.blocked,
+                "queued": tc.queued,
+                "ready": tc.ready,
+                "done": tc.done,
+                "total": tc.total,
+            },
+            "findings": {
+                "open_total": f_open_total,
+                "open": f_open,
+                "needs_user": f_needs_user,
+                "accepted": f_accepted,
+                "deferred": f_deferred,
+                "rejected": f_rejected,
+                "verified": f_verified,
+                "total": findings.len(),
+            },
+            "messages": {
+                "unread": msg_unread,
+                "delivered": msg_delivered,
+                "acked": msg_acked,
+                "total": messages.len(),
+            },
+            "essence": {
+                "items": project_items + thread_essence_total,
+                "project": project_items,
+                "threads": thread_essence_total,
+            },
+        },
+        "attention": {
+            "active_tasks": coordination.tasks.active.iter().map(|t| json!({
+                "slug": t.slug,
+                "title": t.title,
+                "owner": t.owner,
+                "updated_at": t.updated_at,
+            })).collect::<Vec<_>>(),
+            "blocked_tasks": coordination.tasks.blocked.iter().map(|t| json!({
+                "slug": t.slug,
+                "title": t.title,
+                "owner": t.owner,
+                "latest_note": t.latest_note,
+                "updated_at": t.updated_at,
+            })).collect::<Vec<_>>(),
+            "queued_tasks": coordination.tasks.queued.iter().map(|t| json!({
+                "slug": t.slug,
+                "title": t.title,
+                "role": t.role,
+                "after": t.after,
+            })).collect::<Vec<_>>(),
+            "ready_tasks": coordination.tasks.ready.iter().map(|t| json!({
+                "slug": t.slug,
+                "title": t.title,
+                "owner": t.owner,
+                "latest_note": t.latest_note,
+            })).collect::<Vec<_>>(),
+            "conflicts": conflict_items,
+            "stale": stale_json,
+        },
+        "recent": recent,
+    });
+
     let about = json!({
         "path": path,
         "format_version": summary.format_version,
@@ -494,6 +923,7 @@ pub fn load(path: &str, secret: &Secret) -> Result<Loaded, String> {
         "keys": keys.len(),
         "findings": findings.len(),
         "tasks": tasks.len(),
+        "messages": messages.len(),
         "conflicts": conflicts,
         "sync": sync_json,
     });
@@ -515,25 +945,68 @@ pub fn load(path: &str, secret: &Secret) -> Result<Loaded, String> {
         snapshots,
         findings,
         tasks,
-        loaded_at: now(),
+        messages,
+        message_agents,
+        coordination,
+        size,
+        overview,
+        file_stamp,
+        loaded_at,
+        load_ms,
     })
 }
 
-/// The server's state: the last load, and what it needs to reload.
-pub struct State {
+/// One brain held by the inspector (v0.22.1 holds a 1-element list so attached
+/// brains in roadmap 4b can add entries without changing any API shape).
+struct BrainEntry {
+    id: String,
+    label: String,
     path: String,
+    display_path: String,
     secret: Secret,
     loaded: Loaded,
 }
 
+/// The server's state: a list of loaded brains (currently 1: `project`) and
+/// what each needs to reload.
+pub struct State {
+    brains: Vec<BrainEntry>,
+}
+
 impl State {
-    /// Wrap a first load.
+    /// Wrap a first load as the single `project` brain.
     pub fn new(path: String, secret: Secret, loaded: Loaded) -> Self {
+        let display_path = display_path(&path);
         Self {
-            path,
-            secret,
-            loaded,
+            brains: vec![BrainEntry {
+                id: "project".to_string(),
+                label: "project brain".to_string(),
+                path,
+                display_path,
+                secret,
+                loaded,
+            }],
         }
+    }
+
+    fn brains_meta(&self) -> Value {
+        Value::Array(
+            self.brains
+                .iter()
+                .map(|b| {
+                    json!({
+                        "id": b.id,
+                        "label": b.label,
+                        "display_path": b.display_path,
+                        "path": b.path,
+                    })
+                })
+                .collect(),
+        )
+    }
+
+    fn primary_mut(&mut self) -> &mut BrainEntry {
+        &mut self.brains[0]
     }
 }
 
@@ -625,8 +1098,10 @@ pub fn serve(
             std::thread::sleep(Duration::from_millis(250));
             if watch.idle_for() >= idle {
                 let mut st = state.lock().unwrap_or_else(|p| p.into_inner());
-                // Dropping wipes it (Zeroizing).
-                st.secret = Secret::Key(Zeroizing::new([0u8; 32]));
+                // Dropping wipes every secret (Zeroizing).
+                for b in &mut st.brains {
+                    b.secret = Secret::Key(Zeroizing::new([0u8; 32]));
+                }
                 println!(
                     "stopping: no request for {}s (--idle-timeout)",
                     idle.as_secs()
@@ -868,31 +1343,137 @@ fn handle(
     // requests.
     let (status, body) = {
         let mut st = state.lock().unwrap_or_else(|p| p.into_inner());
+        let brains_meta = st.brains_meta();
+        let entry = st.primary_mut();
         if req.path == "/api/reload" {
-            match load(&st.path, &st.secret) {
-                Ok(l) => {
-                    st.loaded = l;
-                    ("200 OK", about(&st.loaded))
+            let if_changed = req.query.get("if_changed").map(String::as_str) == Some("1");
+            let current_stamp = Mnemo::file_stamp(Path::new(&entry.path));
+            if if_changed && current_stamp.is_some() && current_stamp == entry.loaded.file_stamp {
+                // File unchanged: skip redundant KDF, refresh live waiter sidecars in place.
+                entry
+                    .loaded
+                    .coordination
+                    .refresh_waiters(Path::new(&entry.path), now());
+                let mut v = about(&entry.loaded, &entry.id, &brains_meta);
+                v["reloaded"] = json!(false);
+                v["waiters_refreshed"] = json!(true);
+                ("200 OK", v)
+            } else {
+                match load(&entry.path, &entry.secret) {
+                    Ok(l) => {
+                        entry.loaded = l;
+                        let mut v = about(&entry.loaded, &entry.id, &brains_meta);
+                        v["reloaded"] = json!(true);
+                        ("200 OK", v)
+                    }
+                    // The previous load stays, so the views keep working.
+                    Err(e) => ("409 Conflict", json!({ "error": e, "brain": entry.id })),
                 }
-                // The previous load stays, so the views keep working.
-                Err(e) => ("409 Conflict", json!({ "error": e })),
             }
         } else {
-            match route(&st.loaded, &req) {
+            // Refresh live hook.wait.* sidecars before serving live coordination routes.
+            if matches!(
+                req.path.as_str(),
+                "/api/presence" | "/api/coordination" | "/api/overview"
+            ) {
+                entry
+                    .loaded
+                    .coordination
+                    .refresh_waiters(Path::new(&entry.path), now());
+            }
+            match route(&entry.loaded, &entry.id, &brains_meta, &req) {
                 Ok(Some(v)) => ("200 OK", v),
-                Ok(None) => ("404 Not Found", json!({ "error": "not found" })),
+                Ok(None) => (
+                    "404 Not Found",
+                    json!({ "error": "not found", "brain": entry.id }),
+                ),
                 // v0.19.0: a malformed parameter (a date) is the caller's.
-                Err(e) => ("400 Bad Request", json!({ "error": e })),
+                Err(e) => ("400 Bad Request", json!({ "error": e, "brain": entry.id })),
             }
         }
     };
     respond_json(&mut s, status, &body)
 }
 
-fn about(l: &Loaded) -> Value {
+fn with_brain(mut v: Value, brain_id: &str) -> Value {
+    match &mut v {
+        Value::Object(map) => {
+            map.insert("brain".into(), json!(brain_id));
+        }
+        Value::Array(arr) => {
+            for item in arr {
+                if let Value::Object(map) = item {
+                    map.insert("brain".into(), json!(brain_id));
+                }
+            }
+        }
+        _ => {}
+    }
+    v
+}
+
+fn about(l: &Loaded, brain_id: &str, brains_meta: &Value) -> Value {
     let mut a = l.about.clone();
+    a["brain"] = json!(brain_id);
+    a["brains"] = brains_meta.clone();
     a["loaded_at"] = json!(l.loaded_at);
+    a["load_ms"] = json!(l.load_ms);
     a
+}
+
+fn presence_json(l: &Loaded, brain_id: &str) -> Value {
+    let snap = &l.coordination;
+    let agents: Vec<Value> = snap
+        .agents
+        .iter()
+        .map(|a| {
+            let (state_kind, status_label) = agent_status_label(a);
+            json!({
+                "agent": a.agent,
+                "role": a.role,
+                "tool": a.tool,
+                "last_active": a.last_active,
+                "alive": a.alive,
+                "claims": a.claims,
+                "waiter": a.waiter,
+                "cooldown_remaining_secs": a.cooldown_remaining_secs,
+                "wakes_in_hour": a.wakes_in_hour,
+                "wake_per_hour": a.wake_per_hour,
+                "unread_messages": a.unread_messages,
+                "active_tasks": a.active_tasks,
+                "state_kind": state_kind,
+                "status_label": status_label,
+            })
+        })
+        .collect();
+    json!({
+        "brain": brain_id,
+        "captured_at": snap.captured_at,
+        "wake_paused": snap.wake_paused,
+        "agents": agents,
+    })
+}
+
+fn coordination_json(l: &Loaded, brain_id: &str) -> Value {
+    let mut v = serde_json::to_value(&l.coordination).unwrap_or_else(|_| json!({}));
+    if let Some(obj) = v.as_object_mut() {
+        // Preserve SnapshotBrainStats under `brain_stats` so top-level `brain`
+        // consistently identifies the active brain (`"project"`) on every route.
+        if let Some(stats) = obj.remove("brain") {
+            obj.insert("brain_stats".into(), stats);
+        }
+        obj.insert("brain".into(), json!(brain_id));
+    }
+    if let Some(arr) = v.get_mut("agents").and_then(Value::as_array_mut) {
+        for (item, a) in arr.iter_mut().zip(&l.coordination.agents) {
+            let (state_kind, status_label) = agent_status_label(a);
+            if let Some(obj) = item.as_object_mut() {
+                obj.insert("state_kind".into(), json!(state_kind));
+                obj.insert("status_label".into(), json!(status_label));
+            }
+        }
+    }
+    v
 }
 
 /// v0.19.0: the date range a request asks for: `since` and `until`, each a
@@ -919,16 +1500,27 @@ fn in_range(t: &Value, (since, until): (Option<i64>, Option<i64>)) -> bool {
     since.is_none_or(|s| t >= s) && until.is_none_or(|u| t <= u)
 }
 
-fn route(l: &Loaded, req: &Request) -> Result<Option<Value>, String> {
+fn route(
+    l: &Loaded,
+    brain_id: &str,
+    brains_meta: &Value,
+    req: &Request,
+) -> Result<Option<Value>, String> {
     let range = date_range(req)?;
     match req.query.get("date").map(String::as_str) {
         None | Some("") | Some("created") | Some("updated") => {}
         Some(v) => return Err(format!("date: {v:?} isn't created or updated")),
     }
-    Ok(route_in(l, req, range))
+    Ok(route_in(l, brain_id, brains_meta, req, range).map(|v| with_brain(v, brain_id)))
 }
 
-fn route_in(l: &Loaded, req: &Request, range: (Option<i64>, Option<i64>)) -> Option<Value> {
+fn route_in(
+    l: &Loaded,
+    brain_id: &str,
+    brains_meta: &Value,
+    req: &Request,
+    range: (Option<i64>, Option<i64>),
+) -> Option<Value> {
     let q = |k: &str| {
         req.query
             .get(k)
@@ -936,7 +1528,38 @@ fn route_in(l: &Loaded, req: &Request, range: (Option<i64>, Option<i64>)) -> Opt
             .filter(|v| !v.is_empty())
     };
     match req.path.as_str() {
-        "/api/about" => Some(about(l)),
+        "/api/about" => Some(about(l, brain_id, brains_meta)),
+        "/api/overview" => Some(l.overview.clone()),
+        "/api/size" => Some(l.size.clone()),
+        "/api/presence" => Some(presence_json(l, brain_id)),
+        "/api/coordination" => Some(coordination_json(l, brain_id)),
+        "/api/messages" => {
+            let dated: Vec<Value> = l
+                .messages
+                .iter()
+                .filter(|m| in_range(&m["created_at"], range))
+                .cloned()
+                .collect();
+            let list: Vec<Value> = dated
+                .iter()
+                .filter(|m| {
+                    q("agent").is_none_or(|a| m["from"] == a || m["to"] == a)
+                        && q("state").is_none_or(|s| m["status"] == s || m["delivery"] == s)
+                })
+                .cloned()
+                .collect();
+            let unread = dated
+                .iter()
+                .filter(|m| m["status"].as_str() == Some("unread"))
+                .count();
+            Some(json!({
+                "total": dated.len(),
+                "unread": unread,
+                "agents": l.message_agents,
+                "states": ["unread", "acked", "sent", "delivered", "seen", "done"],
+                "messages": list,
+            }))
+        }
         "/api/memories" => {
             let order: Vec<(usize, Option<f32>)> = match q("q") {
                 Some(text) => l
