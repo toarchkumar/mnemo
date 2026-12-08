@@ -208,13 +208,14 @@ impl Mark {
             Mark::Skip => "Will skip",
         }
     }
-    /// The ANSI colour of the word, as systemd colours it.
-    fn colour(self) -> &'static str {
+    /// The brand colour of the word, via the shared `term.rs` palette.
+    fn tone(self) -> crate::term::Tone {
+        use crate::term::Tone;
         match self {
-            Mark::Same | Mark::Add => "32",
-            Mark::Change | Mark::Remove | Mark::Warn => "33",
-            Mark::Failed => "31",
-            Mark::Skip => "2",
+            Mark::Same | Mark::Add => Tone::Teal,
+            Mark::Change | Mark::Remove | Mark::Warn => Tone::Amber,
+            Mark::Failed => Tone::Crimson,
+            Mark::Skip => Tone::Dim,
         }
     }
 }
@@ -1987,96 +1988,17 @@ fn show(ctx: &Ctx, items: &[Item], undo: bool) {
 // --- At a terminal (ONBOARD-UX) ------------------------------------------------------
 
 /// Whether a person reads the output: stdout is a terminal. (A dev-hooks
-/// build takes `MNEMO_DEV_ONBOARD_TTY` for tests.) Without one, the output
-/// is v0.16.1's, for an agent: the plan, the guide, the human steps last.
-fn at_terminal() -> bool {
-    #[cfg(feature = "dev-hooks")]
-    if std::env::var_os("MNEMO_DEV_ONBOARD_TTY").is_some() {
-        return true;
-    }
-    use std::io::IsTerminal;
-    std::io::stdout().is_terminal()
-}
-
-/// Colour at a terminal, unless `NO_COLOR` is set (and not empty) or the
-/// terminal is `dumb`.
-fn use_colour() -> bool {
-    std::env::var_os("NO_COLOR").is_none_or(|v| v.is_empty())
-        && std::env::var("TERM").map_or(true, |t| t != "dumb")
-}
-
-/// How a person's view is drawn.
-struct Pen {
-    colour: bool,
-}
-
 /// A tag's width with its brackets and the space after it: wrapped text
 /// lines up under the text, not the tag.
 const TAG_WIDTH: usize = 10;
 
-impl Pen {
-    fn paint(&self, code: &str, text: &str) -> String {
-        if self.colour {
-            format!("\x1b[{code}m{text}\x1b[0m")
-        } else {
-            text.to_string()
-        }
-    }
-    /// `[ WORD ]`, with only the word coloured.
-    fn tag(&self, m: Mark) -> String {
-        let word = m.tag();
-        let lead = word.len() - word.trim_start().len();
-        let tail = word.len() - word.trim_end().len();
-        format!(
-            "[{}{}{}]",
-            &word[..lead],
-            self.paint(m.colour(), word.trim()),
-            &word[word.len() - tail..]
-        )
-    }
-    /// `text` after `lead`, wrapped at 80 columns with a hanging indent.
-    /// A command in backticks is never split, so it copies whole.
-    fn line(&self, lead: &str, lead_width: usize, text: &str) -> String {
-        let room = 80usize.saturating_sub(lead_width).max(30);
-        let mut words: Vec<String> = Vec::new();
-        let mut open = false;
-        for w in text.split_whitespace() {
-            match words.last_mut() {
-                Some(last) if open => {
-                    last.push(' ');
-                    last.push_str(w);
-                }
-                _ => words.push(w.to_string()),
-            }
-            if w.matches('`').count() % 2 == 1 {
-                open = !open;
-            }
-        }
-        let mut out = String::new();
-        let mut cur = String::new();
-        for w in &words {
-            if !cur.is_empty() && cur.chars().count() + 1 + w.chars().count() > room {
-                out.push_str(&cur);
-                out.push('\n');
-                out.push_str(&" ".repeat(lead_width));
-                cur.clear();
-            }
-            if !cur.is_empty() {
-                cur.push(' ');
-            }
-            cur.push_str(w);
-        }
-        out.push_str(&cur);
-        format!("{lead}{out}")
-    }
-    /// `[ TAG ] <Section>: <text>`.
-    fn tagged(&self, m: Mark, section: Section, text: &str) -> String {
-        self.line(
-            &format!("{} ", self.tag(m)),
-            TAG_WIDTH,
-            &format!("{}: {text}", section.title()),
-        )
-    }
+/// `[ TAG ] <Section>: <text>`, using the shared `term::Pen`.
+fn format_tagged(pen: &crate::term::Pen, m: Mark, section: Section, text: &str) -> String {
+    pen.line(
+        &format!("{} ", pen.bracket_tag(m.tag(), m.tone())),
+        TAG_WIDTH,
+        &format!("{}: {text}", section.title()),
+    )
 }
 
 /// `p` with the home directory as `~`.
@@ -2205,7 +2127,7 @@ fn view_lines(
 }
 
 /// The tagged lines: what's true or done.
-fn show_tags(view: &[(Section, Vec<ViewLine>)], pen: &Pen) {
+fn show_tags(view: &[(Section, Vec<ViewLine>)], pen: &crate::term::Pen) {
     for (section, lines) in view {
         for l in lines {
             let text = if l.collapsed {
@@ -2213,13 +2135,13 @@ fn show_tags(view: &[(Section, Vec<ViewLine>)], pen: &Pen) {
             } else {
                 l.text.clone()
             };
-            println!("{}", pen.tagged(l.mark, *section, &text));
+            println!("{}", format_tagged(pen, l.mark, *section, &text));
         }
     }
 }
 
 /// The plan before a write, untagged and in the future tense, by section.
-fn show_plan(view: &[(Section, Vec<ViewLine>)], pen: &Pen) {
+fn show_plan(view: &[(Section, Vec<ViewLine>)], pen: &crate::term::Pen) {
     for (section, lines) in view {
         if lines.is_empty() {
             continue;
@@ -2290,7 +2212,11 @@ fn summary_tty(
     }
     steps.extend(person_steps(o, human).iter().map(|s| sentence(s)));
     steps.extend(trust_step(ctx, clients));
-    let pen = Pen { colour: false };
+    let pen = crate::term::Pen::new(
+        crate::term::ColorTier::Plain,
+        crate::term::detect_width(None),
+        false,
+    );
     if !steps.is_empty() {
         println!();
         println!("Next:");
@@ -2405,7 +2331,7 @@ fn apply_one(
     match it {
         Item::CreateBrain => {
             // A person's view says it (its `[ ADDED ]` line).
-            let say = (!at_terminal()).then(|| ctx.brain.display().to_string());
+            let say = (!crate::term::onboard_is_tty()).then(|| ctx.brain.display().to_string());
             create_brain(&ctx.brain, say.as_deref(), human)?;
             done.push(Done::file(format!("created: {}", ctx.brain.display())));
         }
@@ -2530,12 +2456,10 @@ pub fn run(o: Opts) -> Result<(), String> {
     }
     sections.push((Section::Git, items.len()));
     plan_exclude(&ctx, o.undo, &mut items);
-    let person = at_terminal();
+    let person = crate::term::onboard_is_tty();
     let changes = items.iter().filter(|i| i.is_change()).count();
     if person {
-        let pen = Pen {
-            colour: use_colour(),
-        };
+        let pen = crate::term::Pen::for_stdout(true, None);
         let view = View {
             ctx: &ctx,
             items: &items,
@@ -2609,7 +2533,7 @@ struct View<'a> {
     items: &'a [Item],
     sections: &'a [(Section, usize)],
     clients: &'a [Target],
-    pen: &'a Pen,
+    pen: &'a crate::term::Pen,
 }
 
 /// ONBOARD-UX: a person's run. Tags report what's true or done, so they
@@ -2617,6 +2541,15 @@ struct View<'a> {
 /// plan comes first in the future tense, then the question, then the tags.
 fn run_person(v: &View, o: &Opts, changes: usize) -> Result<(), String> {
     let ctx = v.ctx;
+    let brain_name = crate::term::brain_label(&ctx.brain.display().to_string());
+    let scope_line = format!("{} scope", ctx.scope.word());
+    for line in v
+        .pen
+        .compact_header(Some("onboard"), &brain_name, &scope_line)
+    {
+        println!("{line}");
+    }
+    println!();
     println!(
         "mnemo onboard{}: {} ({} scope)",
         if o.undo { " --undo" } else { "" },

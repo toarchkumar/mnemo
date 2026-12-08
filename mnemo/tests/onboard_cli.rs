@@ -1308,7 +1308,9 @@ fn at_a_terminal_lines_are_tagged_like_a_boot_log() {
     assert_eq!(code, 0, "{err}");
     let flat = squash(&t);
     assert!(
-        t.starts_with("mnemo onboard: ") && t.contains("(local scope)"),
+        t.contains("emnemo onboard")
+            && t.contains("mnemo onboard: ")
+            && t.contains("(local scope)"),
         "{t}"
     );
     assert!(!tagged_lines(&t).is_empty(), "{t}");
@@ -1342,7 +1344,11 @@ fn at_a_terminal_lines_are_tagged_like_a_boot_log() {
         assert!(!t.contains(gone), "{gone:?} in {t}");
     }
     assert!(!t.contains('\x1b'), "NO_COLOR: {t}");
-    for l in t.lines().skip(1) {
+    for l in t
+        .lines()
+        .skip_while(|l| !l.starts_with("mnemo onboard:"))
+        .skip(1)
+    {
         assert!(!l.contains(&root), "a path from the repository: {l}");
     }
     // One hook gone and the skill a line behind.
@@ -1398,9 +1404,14 @@ fn at_a_terminal_lines_are_tagged_like_a_boot_log() {
         assert!(!t.contains("Done:"), "{t}");
     }
     assert!(!t.contains("Restart"), "{t}");
+    let teal_ok = [
+        "[  \x1b[38;2;43;179;166mOK\x1b[0m   ] Brain: ",
+        "[  \x1b[38;5;37mOK\x1b[0m   ] Brain: ",
+        "[  \x1b[36mOK\x1b[0m   ] Brain: ",
+    ];
     assert!(
-        t.contains("[  \x1b[32mOK\x1b[0m   ] Brain: "),
-        "colour: {t}"
+        teal_ok.iter().any(|p| t.contains(p)),
+        "brand teal colour: {t}"
     );
     // Undo: REMOVED, then what's kept, the keychain line whole.
     let (t, err, code) = at_tty(&e, &with(&["--undo", "--yes"]), false, &[]);

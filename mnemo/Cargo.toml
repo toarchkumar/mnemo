@@ -193,7 +193,7 @@ ureq = { version = "=3.5.2", default-features = false, features = ["rustls"], op
 # the sidecar directory is checked and used without `unsafe`. Already in the
 # tree through fs4 (same version); this adds the `process` feature.
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "=0.38.44", default-features = false, features = ["std", "fs", "process"] }
+rustix = { version = "=0.38.44", default-features = false, features = ["std", "fs", "process", "termios"] }
 
 # 12.3 step 2: the OS keychain behind the `keychain` feature (off for the
 # library; on for the release CLI binaries and wheels). Since step 5a
