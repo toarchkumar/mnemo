@@ -1762,7 +1762,12 @@ fn antigravity_mcp_server_and_rule() {
                     c.contains(" -C "),
                     "{scope} {event} must pass -C <repo>: {c}"
                 );
-                assert!(c.contains(&root_str), "{scope} {event}: {c}");
+                // `quote` writes `/` on Windows and `project::plain` strips `\\?\`.
+                let want_root = root_str.trim_start_matches(r"\\?\").replace('\\', "/");
+                assert!(
+                    c.contains(&want_root),
+                    "{scope} {event}: {c} (want {want_root})"
+                );
             } else {
                 assert!(
                     c == format!("\"mnemo\" hook {subcmd} --client antigravity"),
