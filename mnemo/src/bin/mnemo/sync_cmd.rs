@@ -624,7 +624,8 @@ pub(crate) fn run(
                         if crate::term::stdout_is_tty() {
                             let pen = crate::term::Pen::for_stdout(true, None);
                             let name = crate::term::brain_label(brain);
-                            for line in pen.compact_header(Some("sync"), &name, "not enabled") {
+                            for line in pen.compact_header(Some("sync"), &name, "not enabled", None)
+                            {
                                 println!("{line}");
                             }
                             println!("{}", pen.hairline());
@@ -653,7 +654,7 @@ pub(crate) fn run(
                                 pen.dot(),
                                 st.conflict_count
                             );
-                            for line in pen.compact_header(Some("sync"), &name, &counts) {
+                            for line in pen.compact_header(Some("sync"), &name, &counts, None) {
                                 println!("{line}");
                             }
                             println!("{}", pen.hairline());

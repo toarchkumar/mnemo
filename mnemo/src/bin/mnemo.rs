@@ -4871,11 +4871,17 @@ fn run() -> std::result::Result<(), String> {
                     if term::stdout_is_tty() {
                         let pen = term::Pen::for_stdout(true, None);
                         let live_mems = stats.memories.saturating_sub(counts.tombstones);
-                        let counts_line = format!("{live_mems} mem {} {conflicts} conf", pen.dot());
+                        let counts_line = format!(
+                            "{} mem {} {} conf",
+                            term::fmt_commas(live_mems),
+                            pen.dot(),
+                            term::fmt_commas(conflicts)
+                        );
                         for line in pen.compact_header(
                             Some("about"),
                             &term::brain_label(&path),
                             &counts_line,
+                            None,
                         ) {
                             println!("{line}");
                         }

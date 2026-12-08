@@ -2545,7 +2545,7 @@ fn run_person(v: &View, o: &Opts, changes: usize) -> Result<(), String> {
     let scope_line = format!("{} scope", ctx.scope.word());
     for line in v
         .pen
-        .compact_header(Some("onboard"), &brain_name, &scope_line)
+        .compact_header(Some("onboard"), &brain_name, &scope_line, None)
     {
         println!("{line}");
     }
