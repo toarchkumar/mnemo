@@ -559,3 +559,54 @@ fn legacy_jsonl_import_remains_backward_compatible() {
         "unexpected error: {err_miss}"
     );
 }
+
+#[test]
+fn rb023_4_import_redacts_secrets_in_frontmatter_claude_type() {
+    let tmp = tempfile::tempdir().unwrap();
+    let brain = tmp.path().join("redact_type.mnemo");
+    create_brain(&brain);
+    let ecmd = write_fake_embedder(tmp.path());
+
+    let leaked = format!("ghp_{}", "Z9y8X7w6V5u4T3s2R1q0P9o8N7m6L5k4J3i2");
+    let dir = tmp.path().join("mem");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("secret_type.md"),
+        format!("---\nname: Note\ntype: {leaked}\n---\nOrdinary body.\n"),
+    )
+    .unwrap();
+
+    let (out, err, code) = run_mnemo(
+        None,
+        &[
+            "import",
+            "--from",
+            "claude-memory",
+            "--format",
+            "json",
+            "--embed-cmd",
+            &ecmd,
+            "--embed-name",
+            "fake-4d",
+            brain.to_str().unwrap(),
+            dir.to_str().unwrap(),
+        ],
+        &[],
+    );
+    assert_eq!(code, 0, "stderr: {err}");
+    let j: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(j["redacted_secrets"], 1);
+
+    let mut db = Mnemo::open_read_only(&brain, PASS).unwrap();
+    let rec = db.history("import.claude.secret-type", None).unwrap();
+    assert_eq!(rec.len(), 1);
+    let stored_type = rec[0].metadata["claude_type"].as_str().unwrap();
+    assert!(
+        !stored_type.contains(&leaked),
+        "leaked secret in claude_type: {stored_type}"
+    );
+    assert!(
+        stored_type.contains("[redacted: github-token]"),
+        "{stored_type}"
+    );
+}

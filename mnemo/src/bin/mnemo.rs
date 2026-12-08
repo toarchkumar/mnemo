@@ -1612,20 +1612,23 @@ enum Command {
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// Set up this project's memory for Claude Code, Cursor and Antigravity
-    /// (12.2; Antigravity since v0.21.2), and print the guide. Safe to run
-    /// again.
+    /// Set up this project's memory for Claude Code, Cursor, Antigravity,
+    /// Codex, VS Code / GitHub Copilot, Devin Desktop / Windsurf, and Gemini
+    /// CLI (12.2; expanded in v0.21.2 & v0.23.0), and print the guide. Safe to
+    /// run again.
     ///
     /// In a git repository, it finds or creates the project brain
     /// (`.git/mnemo/project.mnemo`) with a generated key kept in the
-    /// keychain, installs the built-in model, and wires each client: the MCP
-    /// server, the hooks that load and save memory, and a skill or rule
-    /// file with the guide's card (Antigravity: its global MCP file and
-    /// `.agents/rules/mnemo.md`, no hooks). It shows the plan first and asks once;
-    /// `--yes` writes without asking, `--print` only shows. With no
-    /// terminal and no `--yes` it writes nothing and exits 3. `--undo`
-    /// removes what it wrote, never the brain, its key or the model.
-    /// `--guide` prints only the guide, which is built into this binary.
+    /// keychain, installs the built-in model, and wires each detected or
+    /// selected client: the MCP server, the hooks that load and save memory
+    /// (Claude Code, Cursor, Antigravity's workspace plugin
+    /// `.agents/plugins/mnemo/hooks.json`, Codex `.codex/hooks.json`, and
+    /// Devin `.devin/hooks.v1.json`), and a skill, rule, or instructions file
+    /// with the guide's card. It shows the plan first and asks once; `--yes`
+    /// writes without asking, `--print` only shows. With no terminal and no
+    /// `--yes` it writes nothing and exits 3. `--undo` removes what it wrote,
+    /// never the brain, its key or the model. `--guide` prints only the guide,
+    /// which is built into this binary.
     Onboard {
         /// Print only the guide, and touch nothing.
         #[arg(long)]

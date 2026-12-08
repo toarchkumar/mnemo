@@ -22,20 +22,25 @@ is `false`).
 
 - **Antigravity full hook parity** (`v0230-1`, `REV-026.1`):
   - Added `TranscriptFormat::AntigravityJsonl` to parse Antigravity's JSONL
-    transcripts (`timestamp`/`role`/`content`, dropping tool output and
+    transcripts (`step_index`/`source`/`type` — `USER_INPUT`,
+    `PLANNER_RESPONSE`, `GENERIC`, stripping `<USER_REQUEST>`,
+    `<CONTEXT_SUMMARY>`, `<ADDITIONAL_METADATA>`, and
+    `<USER_SETTINGS_CHANGE>` wrappers, omitting tool output by default, and
     redacting known secret shapes) in `mnemo/src/transcript.rs` and
     `mnemo thread ingest --format antigravity-jsonl`.
   - Added `Client::Antigravity` to `mnemo hook` (`session-start`,
-    `user-prompt`, `pre-compact`, `session-end`).
+    `user-prompt` / `pre-invocation`, and `stop`, with `{}` JSON fallback on
+    early no-op exits).
   - Wired plugin-root `.agents/plugins/mnemo/hooks.json` (flat named-hook
     schema) into `mnemo onboard --client antigravity` (plus idempotent re-run
     and clean `--undo`), and bundled `integrations/antigravity/hooks.json`.
 - **Four more editors in `mnemo onboard`, `mcp install`, `hook`, and `--undo`**
-  (`v0230-2`, `REV-026.2`, `REV-026.3`, `REV-015.4`, `REV-019.6`, `REV-021.3`):
+  (`v0230-2`, `REV-026.2`, `REV-026.3`, `REV-026.5`, `REV-015.1`, `REV-015.3`,
+  `REV-015.4`):
   - **OpenAI Codex:** zero-dependency section-scoped comment-preserving TOML
-    editor (`[mcp_servers.mnemo]` in `.codex/config.toml`), `.codex/hooks.json`
-    (`Client::Codex`, never forging `[hooks.state]` or trust flags), and
-    workspace skill `.agents/skills/mnemo/SKILL.md`.
+    editor (`[mcp_servers.mnemo]` in `.codex/config.toml`) and
+    `.codex/hooks.json` (`Client::Codex`, never forging `[hooks.state]` or
+    trust flags).
   - **VS Code / GitHub Copilot:** `.vscode/mcp.json` (`servers.mnemo` with
     `"type": "stdio"`) and isolated `.github/instructions/mnemo.instructions.md`
     (never colliding with Claude Code's `.mcp.json` or modifying a repo's

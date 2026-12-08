@@ -1848,7 +1848,40 @@ fn plan_top_level_grouped_hooks(
             }
         }
     };
-    let include_stop = ctx.wake != Some(Wake::Off);
+    let (has_any_ours, has_our_stop) = old_val.as_ref().map_or((false, false), |root| {
+        let mut any = false;
+        let mut stop = false;
+        let mut walk = vec![root];
+        while let Some(v) = walk.pop() {
+            match v {
+                Value::Object(o) => {
+                    if let Some(c) = o.get("command").and_then(Value::as_str) {
+                        if is_our_hook(c) {
+                            any = true;
+                            if hook_subcmd(c).is_some_and(|s| s.starts_with("stop")) {
+                                stop = true;
+                            }
+                        }
+                    }
+                    walk.extend(o.values());
+                }
+                Value::Array(a) => walk.extend(a.iter()),
+                _ => {}
+            }
+        }
+        (any, stop)
+    });
+    let include_stop = match ctx.wake {
+        Some(Wake::Stop) => true,
+        Some(Wake::Off) => false,
+        None => {
+            if has_any_ours {
+                has_our_stop
+            } else {
+                true
+            }
+        }
+    };
     let ours: Vec<(String, String, u64)> = if undo {
         Vec::new()
     } else {

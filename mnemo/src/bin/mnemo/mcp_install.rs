@@ -690,14 +690,18 @@ pub(super) mod toml_mcp {
     }
 
     /// Scan table headers across lines, tracking multi-line `"""` / `'''`
-    /// strings so bracketed text inside a multiline string is never treated
-    /// as a table header.
+    /// strings as well as `[...]` / `{...}` nesting outside strings/comments
+    /// so bracketed text inside a multiline string or multiline array is never
+    /// treated as a table header. Uses byte-slice matching (`&[u8]`) so indices
+    /// never slice `&str` across non-ASCII UTF-8 char boundaries.
     fn scan_headers(lines: &[&str]) -> Result<Vec<Header>, String> {
         let mut headers = Vec::new();
-        let mut ml: Option<&'static str> = None;
+        let mut ml: Option<&'static [u8]> = None;
+        let mut bracket_depth: usize = 0;
+        let mut brace_depth: usize = 0;
         for (idx, &raw_line) in lines.iter().enumerate() {
             let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
-            if ml.is_none() {
+            if ml.is_none() && bracket_depth == 0 && brace_depth == 0 {
                 let trimmed = strip_comment(line).trim();
                 if trimmed.starts_with('[') {
                     let inner = if let Some(rest) = trimmed
@@ -721,18 +725,18 @@ pub(super) mod toml_mcp {
                     continue;
                 }
             }
-            // Update multi-line string delimiter state across this line.
+            // Update multi-line string delimiter and bracket/brace depth across this line.
             let bytes = line.as_bytes();
             let mut i = 0;
             let mut in_basic = false;
             let mut in_lit = false;
             while i < bytes.len() {
                 if let Some(delim) = ml {
-                    if delim == "\"\"\"" && bytes[i] == b'\\' {
-                        i += 2;
+                    if delim == b"\"\"\"" && bytes[i] == b'\\' {
+                        i += if i + 1 < bytes.len() { 2 } else { 1 };
                         continue;
                     }
-                    if line[i..].starts_with(delim) {
+                    if bytes[i..].starts_with(delim) {
                         ml = None;
                         i += 3;
                         continue;
@@ -743,24 +747,42 @@ pub(super) mod toml_mcp {
                 if !in_basic && !in_lit && bytes[i] == b'#' {
                     break;
                 }
-                if !in_lit && !in_basic && line[i..].starts_with("\"\"\"") {
-                    ml = Some("\"\"\"");
+                if !in_lit && !in_basic && bytes[i..].starts_with(b"\"\"\"") {
+                    ml = Some(b"\"\"\"");
                     i += 3;
                     continue;
                 }
-                if !in_basic && !in_lit && line[i..].starts_with("'''") {
-                    ml = Some("'''");
+                if !in_basic && !in_lit && bytes[i..].starts_with(b"'''") {
+                    ml = Some(b"'''");
                     i += 3;
                     continue;
                 }
                 match bytes[i] {
-                    b'\\' if in_basic => i += 2,
+                    b'\\' if in_basic => {
+                        i += if i + 1 < bytes.len() { 2 } else { 1 };
+                    }
                     b'"' if !in_lit => {
                         in_basic = !in_basic;
                         i += 1;
                     }
                     b'\'' if !in_basic => {
                         in_lit = !in_lit;
+                        i += 1;
+                    }
+                    b'[' if !in_basic && !in_lit => {
+                        bracket_depth += 1;
+                        i += 1;
+                    }
+                    b']' if !in_basic && !in_lit => {
+                        bracket_depth = bracket_depth.saturating_sub(1);
+                        i += 1;
+                    }
+                    b'{' if !in_basic && !in_lit => {
+                        brace_depth += 1;
+                        i += 1;
+                    }
+                    b'}' if !in_basic && !in_lit => {
+                        brace_depth = brace_depth.saturating_sub(1);
                         i += 1;
                     }
                     _ => i += 1,
@@ -774,38 +796,47 @@ pub(super) mod toml_mcp {
     }
 
     fn parse_basic_string(s: &str, start: usize) -> Result<(String, usize), String> {
-        let bytes = s.as_bytes();
-        if bytes.get(start) != Some(&b'"') {
+        if s.as_bytes().get(start) != Some(&b'"') {
             return Err("expected '\"'".into());
         }
         let mut out = String::new();
-        let mut i = start + 1;
-        while i < bytes.len() {
-            match bytes[i] {
-                b'"' => return Ok((out, i + 1)),
-                b'\\' => {
-                    i += 1;
-                    let esc = *bytes.get(i).ok_or("unterminated TOML escape")?;
+        let rest = &s[start + 1..];
+        let mut chars = rest.char_indices();
+        while let Some((idx, ch)) = chars.next() {
+            match ch {
+                '"' => return Ok((out, start + 1 + idx + 1)),
+                '\\' => {
+                    let (_, esc) = chars.next().ok_or("unterminated TOML escape")?;
                     match esc {
-                        b'"' => out.push('"'),
-                        b'\\' => out.push('\\'),
-                        b'n' => out.push('\n'),
-                        b'r' => out.push('\r'),
-                        b't' => out.push('\t'),
-                        b'b' => out.push('\u{0008}'),
-                        b'f' => out.push('\u{000C}'),
-                        _ => {
+                        '"' => out.push('"'),
+                        '\\' => out.push('\\'),
+                        'n' => out.push('\n'),
+                        'r' => out.push('\r'),
+                        't' => out.push('\t'),
+                        'b' => out.push('\u{0008}'),
+                        'f' => out.push('\u{000C}'),
+                        'u' | 'U' => {
+                            let n = if esc == 'u' { 4 } else { 8 };
+                            let mut hex = String::with_capacity(n);
+                            for _ in 0..n {
+                                let (_, h) = chars
+                                    .next()
+                                    .ok_or("unterminated Unicode escape in TOML string")?;
+                                hex.push(h);
+                            }
+                            let code = u32::from_str_radix(&hex, 16)
+                                .map_err(|_| format!("invalid Unicode escape \\{esc}{hex}"))?;
+                            let decoded = char::from_u32(code)
+                                .ok_or_else(|| format!("invalid Unicode scalar \\{esc}{hex}"))?;
+                            out.push(decoded);
+                        }
+                        other => {
                             out.push('\\');
-                            out.push(esc as char);
+                            out.push(other);
                         }
                     }
-                    i += 1;
                 }
-                _ => {
-                    let ch = s[i..].chars().next().unwrap();
-                    out.push(ch);
-                    i += ch.len_utf8();
-                }
+                other => out.push(other),
             }
         }
         Err("unterminated TOML basic string".into())
@@ -910,8 +941,10 @@ pub(super) mod toml_mcp {
     }
 
     /// Compute the exclusive end line of a section's OWN body (`start..next`),
-    /// leaving trailing blank lines and trailing `# comment` lines right above
-    /// the next table header intact for that next table.
+    /// leaving contiguous `# comment` lines immediately preceding the next
+    /// table header (and the blank-line separator above them) intact for that
+    /// next table, without walking back past a blank-line boundary into
+    /// comments or multiline strings belonging to this section.
     fn own_body_end(lines: &[&str], start: usize, next: usize, has_next: bool) -> usize {
         if !has_next {
             let mut end = next;
@@ -921,14 +954,15 @@ pub(super) mod toml_mcp {
             return end;
         }
         let mut end = next;
-        // Walk back over trailing blank lines and comments attached to the next section.
-        while end > start + 1 {
-            let t = lines[end - 1].trim();
-            if t.is_empty() || t.starts_with('#') {
-                end -= 1;
-            } else {
-                break;
-            }
+        // First walk back over contiguous `#` comment lines directly attached to `next`.
+        while end > start + 1 && lines[end - 1].trim().starts_with('#') {
+            end -= 1;
+        }
+        // Then walk back over the blank-line separator immediately before those
+        // comments / `next`, stopping at the first non-blank line so we never
+        // cross a blank line back into this section's own comments/body.
+        while end > start + 1 && lines[end - 1].trim().is_empty() {
+            end -= 1;
         }
         end
     }
@@ -972,19 +1006,36 @@ pub(super) mod toml_mcp {
     pub fn read_server(old: &str, name: &str) -> Result<Option<Value>, String> {
         let lines: Vec<&str> = old.lines().collect();
         let headers = scan_headers(&lines)?;
-        // Refuse an inline `<name> = { ... }` under `[mcp_servers]` so we never
-        // duplicate a hand-written inline table.
+        // Refuse top-level `mcp_servers.<name> = ...` or `mcp_servers.<name>.* = ...`
+        // before the first table header so appending `[mcp_servers.<name>]` never
+        // produces a duplicate-table TOML error.
+        let first_hdr = headers.first().map_or(lines.len(), |h| h.line_idx);
+        for &raw in &lines[..first_hdr] {
+            let t = strip_comment(raw).trim();
+            if let Some((k, _)) = t.split_once('=') {
+                if let Ok(segs) = parse_header_segments(k.trim()) {
+                    if segs.len() >= 2 && segs[0] == "mcp_servers" && segs[1] == name {
+                        return Err(format!(
+                            "dotted/inline mcp_servers.{name} entry at top level; edit it by hand"
+                        ));
+                    }
+                }
+            }
+        }
+        // Refuse inline `<name> = { ... }` or dotted `<name>.* = ...` under
+        // `[mcp_servers]` so we never duplicate a hand-written entry.
         for (i, h) in headers.iter().enumerate() {
             if h.segments.len() == 1 && h.segments[0] == "mcp_servers" {
                 let next = headers.get(i + 1).map_or(lines.len(), |n| n.line_idx);
                 for &raw in &lines[h.line_idx + 1..next] {
                     let t = strip_comment(raw).trim();
                     if let Some((k, _)) = t.split_once('=') {
-                        let k = k.trim().trim_matches('"').trim_matches('\'');
-                        if k == name {
-                            return Err(format!(
-                                "inline mcp_servers.{name} entry in [mcp_servers]; edit it by hand"
-                            ));
+                        if let Ok(segs) = parse_header_segments(k.trim()) {
+                            if segs.first().map(String::as_str) == Some(name) {
+                                return Err(format!(
+                                    "inline/dotted mcp_servers.{name} entry in [mcp_servers]; edit it by hand"
+                                ));
+                            }
                         }
                     }
                 }
@@ -1103,7 +1154,11 @@ pub(super) mod toml_mcp {
         }
         if target_spans.is_empty() {
             let trimmed_end = old.trim_end_matches(['\r', '\n']);
-            return Ok((format!("{trimmed_end}\n\n{rendered}\n"), previous));
+            let text = format!("{trimmed_end}\n\n{rendered}\n");
+            let check: Vec<&str> = text.lines().collect();
+            scan_headers(&check)
+                .map_err(|e| format!("internal: merged TOML validation failed: {e}"))?;
+            return Ok((text, previous));
         }
         let mut out_lines: Vec<String> = Vec::with_capacity(lines.len() + 8);
         let mut inserted = false;
@@ -1131,6 +1186,9 @@ pub(super) mod toml_mcp {
         if !text.ends_with('\n') {
             text.push('\n');
         }
+        let check: Vec<&str> = text.lines().collect();
+        scan_headers(&check)
+            .map_err(|e| format!("internal: merged TOML validation failed: {e}"))?;
         Ok((text, previous))
     }
 
@@ -1178,7 +1236,11 @@ pub(super) mod toml_mcp {
         if out_lines.is_empty() {
             Ok(String::new())
         } else {
-            Ok(format!("{}\n", out_lines.join("\n")))
+            let text = format!("{}\n", out_lines.join("\n"));
+            let check: Vec<&str> = text.lines().collect();
+            scan_headers(&check)
+                .map_err(|e| format!("internal: merged TOML validation failed: {e}"))?;
+            Ok(text)
         }
     }
 
@@ -1696,5 +1758,82 @@ mod tests {
         // 5. Undo removes only `[mcp_servers.mnemo]`, restoring comments & tables.
         let undone = toml_mcp::remove_server(&merged1, "mnemo").unwrap();
         assert_eq!(undone, existing);
+    }
+
+    #[test]
+    fn rb023_1_toml_mcp_utf8_multiline_arrays_unicode_escapes_walkback_and_dotted_keys() {
+        let entry = json!({
+            "command": "mnemo",
+            "args": ["serve", "--mcp", "--shared"],
+            "startup_timeout_sec": 10,
+            "tool_timeout_sec": 60,
+        });
+
+        // 1. Non-ASCII UTF-8 (em-dash, accented, CJK, emoji) inside multiline
+        //    basic & literal strings + nested multiline arrays starting with `[`.
+        let rich = concat!(
+            "developer_instructions = \"\"\"\n",
+            "Use MNemo — 日本語 & café 🚀\n",
+            "[not_a_table]\n",
+            "\"\"\"\n",
+            "literal_note = '''\n",
+            "Em-dash — naïve 日本語\n",
+            "'''\n",
+            "matrix = [\n",
+            "  [1, 2],\n",
+            "  [\"prod\"],\n",
+            "]\n",
+            "inline_obj = {\n",
+            "  nested = [\"a\", \"b\"]\n",
+            "}\n",
+        );
+        let (merged, prev) = toml_mcp::merge_server(rich, "mnemo", &entry).unwrap();
+        assert!(prev.is_none());
+        assert!(merged.contains("Use MNemo — 日本語 & café 🚀"), "{merged}");
+        assert!(merged.contains("[\"prod\"]"), "{merged}");
+        assert!(merged.contains("[mcp_servers.mnemo]"), "{merged}");
+        assert_eq!(toml_mcp::remove_server(&merged, "mnemo").unwrap(), rich);
+
+        // 2. `\uXXXX`, `\UXXXXXXXX`, and unknown non-ASCII escape `\é` in basic strings.
+        let escaped_toml = concat!(
+            "[mcp_servers.mnemo]\n",
+            "command = \"/opt/caf\\u00e9/\\U0001F680/mnemo\"\n",
+            "args = [\"serve\", \"--note\", \"a\\éb\"]\n",
+            "startup_timeout_sec = 10\n",
+            "tool_timeout_sec = 60\n",
+        );
+        let parsed = toml_mcp::read_server(escaped_toml, "mnemo")
+            .unwrap()
+            .unwrap();
+        assert_eq!(parsed["command"], "/opt/café/🚀/mnemo");
+        assert_eq!(parsed["args"][2], "a\\éb");
+
+        // 3. Comment walkback stops at blank-line boundary (never slices into
+        //    a comment or `# ... """` closing line belonging to `[mcp_servers.mnemo]`).
+        let walkback = concat!(
+            "[mcp_servers.mnemo]\n",
+            "command = \"old-mnemo\"\n",
+            "args = [\"serve\"]\n",
+            "note = \"\"\"\n",
+            "hello\n",
+            "# end \"\"\"\n",
+            "\n",
+            "# Comment for sqlite\n",
+            "[mcp_servers.sqlite]\n",
+            "command = \"sqlite-mcp\"\n",
+        );
+        let (replaced, _) = toml_mcp::merge_server(walkback, "mnemo", &entry).unwrap();
+        assert!(!replaced.contains("# end"), "{replaced}");
+        assert!(
+            replaced.contains("\n\n# Comment for sqlite\n[mcp_servers.sqlite]"),
+            "{replaced}"
+        );
+
+        // 4. Dotted keys under `[mcp_servers]` and top-level `mcp_servers.mnemo.*`
+        //    are refused instead of producing duplicate tables.
+        let dotted_under_table = "[mcp_servers]\nmnemo.command = \"mnemo\"\n";
+        assert!(toml_mcp::merge_server(dotted_under_table, "mnemo", &entry).is_err());
+        let dotted_top_level = "mcp_servers.mnemo.command = \"mnemo\"\n";
+        assert!(toml_mcp::merge_server(dotted_top_level, "mnemo", &entry).is_err());
     }
 }

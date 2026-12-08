@@ -2336,3 +2336,53 @@ fn gemini_cli_onboard_mcp_only_strict_non_antigravity_detection() {
         assert_eq!(e.read("repo/GEMINI.md"), gemini_md);
     }
 }
+
+#[test]
+fn rb023_4_codex_and_devin_preserve_wake_off_across_plain_rerun() {
+    let e = Env::new();
+    // First onboard Codex and Devin with `--wake off`: Stop hook must be omitted.
+    e.ok(&[
+        "--client",
+        "codex,devin",
+        "--no-model",
+        "--wake",
+        "off",
+        "--yes",
+    ]);
+    for rel in ["repo/.codex/hooks.json", "repo/.devin/hooks.v1.json"] {
+        let v: Value = serde_json::from_str(&e.read(rel)).unwrap();
+        assert!(
+            v.get("Stop").is_none(),
+            "{rel} should omit Stop after --wake off: {v}"
+        );
+        assert!(v.get("SessionStart").is_some(), "{rel}: {v}");
+    }
+
+    // Plain re-run without `--wake` MUST preserve `--wake off` (not re-add Stop).
+    let rerun = e.ok(&["--client", "codex,devin", "--no-model", "--yes"]);
+    assert!(rerun.contains("already set up"), "{rerun}");
+    for rel in ["repo/.codex/hooks.json", "repo/.devin/hooks.v1.json"] {
+        let v: Value = serde_json::from_str(&e.read(rel)).unwrap();
+        assert!(
+            v.get("Stop").is_none(),
+            "{rel} must preserve --wake off on plain re-run: {v}"
+        );
+    }
+
+    // Explicit `--wake stop` re-enables Stop cleanly.
+    e.ok(&[
+        "--client",
+        "codex,devin",
+        "--no-model",
+        "--wake",
+        "stop",
+        "--yes",
+    ]);
+    for rel in ["repo/.codex/hooks.json", "repo/.devin/hooks.v1.json"] {
+        let v: Value = serde_json::from_str(&e.read(rel)).unwrap();
+        assert!(
+            v.get("Stop").is_some(),
+            "{rel} should add Stop on --wake stop: {v}"
+        );
+    }
+}

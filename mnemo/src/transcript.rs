@@ -241,17 +241,36 @@ fn parse_claude_code_line(v: &Value, tool_results: ToolResults) -> Result<Option
     }))
 }
 
-/// Strip Antigravity's `<USER_REQUEST>...</USER_REQUEST>` wrapper cleanly
-/// (including a truncated turn that has the opening tag without a closing tag).
+/// Strip Antigravity's `<USER_REQUEST>...</USER_REQUEST>` wrapper cleanly,
+/// including leading `<CONTEXT_SUMMARY>...</CONTEXT_SUMMARY>` blocks, trailing
+/// `<ADDITIONAL_METADATA>` / `<USER_SETTINGS_CHANGE>` blocks, and truncated
+/// turns that lack a closing `</USER_REQUEST>` tag.
 fn strip_user_request_tags(s: &str) -> String {
-    let mut t = s.trim();
-    if let Some(rest) = t.strip_prefix("<USER_REQUEST>") {
-        t = rest;
-        if let Some(inner) = t.strip_suffix("</USER_REQUEST>") {
-            t = inner;
-        }
+    let t = s.trim();
+    if let Some(open_idx) = t.find("<USER_REQUEST>") {
+        let after_open = &t[open_idx + "<USER_REQUEST>".len()..];
+        let body = if let Some(close_idx) = after_open.find("</USER_REQUEST>") {
+            &after_open[..close_idx]
+        } else {
+            let cut = ["<ADDITIONAL_METADATA>", "<USER_SETTINGS_CHANGE>"]
+                .iter()
+                .filter_map(|tag| after_open.find(tag))
+                .min();
+            match cut {
+                Some(i) => &after_open[..i],
+                None => after_open,
+            }
+        };
+        return body.trim().to_string();
     }
-    t.trim().to_string()
+    let cut = ["<ADDITIONAL_METADATA>", "<USER_SETTINGS_CHANGE>"]
+        .iter()
+        .filter_map(|tag| t.find(tag))
+        .min();
+    match cut {
+        Some(i) => t[..i].trim().to_string(),
+        None => t.to_string(),
+    }
 }
 
 /// Parse one Antigravity `transcript.jsonl` line (`REV-026.1`).
@@ -704,5 +723,18 @@ mod tests {
         assert_eq!(turns.len(), 1);
         assert_eq!(turns[0].turn_id, "step-0");
         assert_eq!(turns[0].content, "hello");
+    }
+
+    #[test]
+    fn rb023_2_antigravity_strips_context_summary_and_trailing_metadata_wrappers() {
+        let src = r#"{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","content":"<USER_REQUEST>\nFix RB-023.2 cleanly\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-12-08T01:00:00-08:00\n</ADDITIONAL_METADATA>"}
+{"step_index":1,"source":"USER_EXPLICIT","type":"USER_INPUT","content":"<CONTEXT_SUMMARY>\nPrior session summary...\n</CONTEXT_SUMMARY>\n<USER_REQUEST>\nContinue with tests\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\ntime=now\n</ADDITIONAL_METADATA>\n<USER_SETTINGS_CHANGE>\nmode=auto\n</USER_SETTINGS_CHANGE>"}
+{"step_index":2,"source":"USER_EXPLICIT","type":"USER_INPUT","content":"<USER_REQUEST>\nTruncated without closing tag\n<ADDITIONAL_METADATA>\nignored\n</ADDITIONAL_METADATA>"}"#;
+
+        let turns = read_transcript(src.as_bytes(), TranscriptFormat::AntigravityJsonl).unwrap();
+        assert_eq!(turns.len(), 3);
+        assert_eq!(turns[0].content, "Fix RB-023.2 cleanly");
+        assert_eq!(turns[1].content, "Continue with tests");
+        assert_eq!(turns[2].content, "Truncated without closing tag");
     }
 }

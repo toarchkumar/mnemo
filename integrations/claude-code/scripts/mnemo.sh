@@ -22,6 +22,14 @@ or from source: cargo install mnemo-engine --features keychain,embed-candle
 More: https://emnemo.com/
 EOF
 if [ "${1:-}" = hook ]; then
+  prev=""
+  for arg in "$@"; do
+    if [ "$arg" = "--client=antigravity" ] || { [ "$prev" = "--client" ] && [ "$arg" = "antigravity" ]; }; then
+      printf '{}\n'
+      break
+    fi
+    prev="$arg"
+  done
   exit 0
 fi
 exit 127

@@ -3351,9 +3351,9 @@ impl Mnemo {
             let b_rel = is_release_milestone(&b.name);
             let a_open = a.total > a.done;
             let b_open = b.total > b.done;
-            b_rel
-                .cmp(&a_rel)
-                .then(b_open.cmp(&a_open))
+            b_open
+                .cmp(&a_open)
+                .then(b_rel.cmp(&a_rel))
                 .then(b_ts.cmp(a_ts))
                 .then(a.name.cmp(&b.name))
         });

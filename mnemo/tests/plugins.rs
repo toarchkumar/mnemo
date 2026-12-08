@@ -232,6 +232,16 @@ fn the_launcher_runs_mnemo_or_says_how_to_install_it() {
             "{err}"
         );
     }
+    // RB-023.2: Antigravity hook invocation prints `{}` on stdout when mnemo is missing.
+    for args in [
+        &["hook", "session-start", "--client", "antigravity"][..],
+        &["hook", "session-start", "--client=antigravity"][..],
+    ] {
+        let o = run(args, None);
+        let err = String::from_utf8_lossy(&o.stderr);
+        assert_eq!(o.status.code(), Some(0), "{args:?}: {err}");
+        assert_eq!(String::from_utf8_lossy(&o.stdout).trim(), "{}", "{args:?}");
+    }
 }
 
 /// Antigravity loads the root `AGENTS.md` as a rule and cuts each rule file

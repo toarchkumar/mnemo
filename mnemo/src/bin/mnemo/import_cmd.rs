@@ -695,12 +695,33 @@ fn load_claude_memory(
     let mut skipped = Vec::new();
     let mut used_keys: HashSet<String> = HashSet::new();
 
+    if md_files.len() > MAX_MD_FILES {
+        for overflow in md_files.split_off(MAX_MD_FILES) {
+            let file_name = overflow
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("memory.md")
+                .to_string();
+            skipped.push(SkippedFile {
+                source_file: file_name,
+                reason: format!("exceeds {MAX_MD_FILES} file limit"),
+            });
+        }
+    }
+
     for path in md_files {
         let file_name = path
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("memory.md")
             .to_string();
+        if candidates.len() >= MAX_IMPORT_ENTRIES {
+            skipped.push(SkippedFile {
+                source_file: file_name,
+                reason: format!("exceeds {MAX_IMPORT_ENTRIES} entry limit"),
+            });
+            continue;
+        }
         let meta = std::fs::metadata(&path).map_err(|e| format!("stat {}: {e}", path.display()))?;
         if meta.len() > MAX_MD_FILE_BYTES {
             skipped.push(SkippedFile {
@@ -743,13 +764,6 @@ fn load_claude_memory(
             });
             continue;
         };
-        if candidates.len() >= MAX_IMPORT_ENTRIES {
-            skipped.push(SkippedFile {
-                source_file: file_name,
-                reason: format!("exceeds {MAX_IMPORT_ENTRIES} entry limit"),
-            });
-            continue;
-        }
         candidates.push(cand);
     }
 
@@ -805,7 +819,12 @@ fn build_claude_candidate(
         "source_file".to_string(),
         Value::String(file_name.to_string()),
     );
-    if let Some(ct) = fm.claude_type {
+    let clean_claude_type = fm.claude_type.as_deref().map(|s| {
+        let r = redact::secrets(s.trim());
+        total_redacted += r.total();
+        r.text.into_owned()
+    });
+    if let Some(ct) = clean_claude_type.filter(|s| !s.is_empty()) {
         metadata.insert("claude_type".to_string(), Value::String(ct));
     }
     if let Some(n) = clean_name.filter(|s| !s.is_empty()) {
@@ -1160,7 +1179,7 @@ fn load_markdown(
                 break;
             }
             let r = redact::secrets(sec_text.trim());
-            let redacted_count = r.total();
+            let mut redacted_count = r.total();
             let clean_text = r.text.into_owned();
             if clean_text.trim().is_empty() {
                 continue;
@@ -1177,7 +1196,12 @@ fn load_markdown(
             );
             metadata.insert("source_file".to_string(), Value::String(rel_slash.clone()));
             if let Some(ct) = &fm.claude_type {
-                metadata.insert("claude_type".to_string(), Value::String(ct.clone()));
+                let r_ct = redact::secrets(ct.trim());
+                redacted_count += r_ct.total();
+                let clean_ct = r_ct.text.into_owned();
+                if !clean_ct.is_empty() {
+                    metadata.insert("claude_type".to_string(), Value::String(clean_ct));
+                }
             }
             candidates.push(Candidate {
                 key,

@@ -2503,3 +2503,17 @@ fn codex_and_devin_hooks_follow_claude_contract_with_stop_hook_active() {
         assert_eq!(turns.len(), 2, "{client_flag}: {turns:?}");
     }
 }
+
+#[test]
+fn rb023_2_antigravity_unknown_event_exits_0_and_prints_empty_json() {
+    let e = Env::new();
+    let repo = e.p("repo");
+    let out = e.hook(
+        &repo,
+        &["future-unknown-event", "--client", "antigravity"],
+        &json!({}),
+        false,
+    );
+    assert!(out.status.success(), "stderr: {}", stderr(&out));
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "{}");
+}
