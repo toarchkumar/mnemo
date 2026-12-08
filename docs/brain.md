@@ -1,6 +1,6 @@
 # mnemo export
 
-The brain's backup, written by mnemo 0.22.0 with `--git` to be committed beside the project, from a `.mnemo` file (format v9, 384 dimensions). It's plaintext: read the diff before committing.
+The brain's backup, written by mnemo 0.22.1 with `--git` to be committed beside the project, from a `.mnemo` file (format v9, 384 dimensions). It's plaintext: read the diff before committing.
 
 Keyed memories by key, then tasks, findings and the project essence, then the rest by id. Left out: vectors, thread turns, thread essence, messages, claims, presence, private records, access stats, and security findings until they're verified against a release.
 
@@ -1621,6 +1621,20 @@ User decision 2026-12-06 ("go"): start v0.22.0 — Sync change sets on disk (dec
 
 ```text
 User decision 2026-11-24 ('Go' and 'Change sets first'): v0.22.0 is sync change sets on disk (docs/design/sync.md section 12 step 2: mnemo sync export --since <vector> and mnemo sync import, the envelope, padding, idempotent apply), free, after v0.21.1 ships. It starts with Kani proofs over the pure merge/replay core (decision.formal-check, REV-020.1). It touches the encryption, so REVIEWER-B checks the spec before the build (as RB-019 did for merge) and reviews at READY. Spec: spec.v0220, drafted by planner-a. Don't rush (decision.merge-no-rush applies).
+```
+
+## 01M99CN8RBS1JKRMSAAJKKFF6X
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `decision.v0221-go`
+- scope: private
+- created: 2026-12-07T23:15:41Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796685341451,"_mnemo.hlc":1796685341451,"_mnemo.key":"decision.v0221-go","_mnemo.ver":3294150770073993372}`
+
+```text
+User gave 'Go' 2026-12-07 to start v0.22.1 (decision.v0221-plan): REV-024.4 (wake/handoff fixes & live waiter presence), REV-024.5 (shared CoordinationSnapshot, mnemo watch CLI, live Agents/DB refresh in existing mnemo inspect), REV-025.1 (term.rs Terminal UI Design System & docs/brand.md CLI section), and spec.v0212-inspect (existing inspect page brand refresh). Patch release: no file format change, no encryption change, .github/release-mobile stays false.
 ```
 
 ## 01M96D0N281SXE36ZRD3DN0SJW
@@ -6430,6 +6444,486 @@ CI checks on PR #215:
 - pages/assemble the site: PASS (8s); pages/deploy skipped on pull_request (0 failing, 0 cancelled).
 ```
 
+## 01M995C1CEG4QG81H2GZMJW8S8
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `report.v0220-8`
+- scope: private
+- created: 2026-12-07T21:08:18Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796677698958,"_mnemo.hlc":1796680478199,"_mnemo.hlc_prev":[[1796677698958,871319947550824838]],"_mnemo.invalid_at":1796680478,"_mnemo.key":"report.v0220-8","_mnemo.superseded_by":"01M9980VF8276K44RRBJMT6D9V","_mnemo.ver":4247118796460897650}`
+
+```text
+BLOCKED on GitHub Actions macOS Intel runner queue timeout during release.yml on tag v0.22.0 (nothing published yet).
+
+Recall: found (report.v0212-9, RELEASING.md brain backup step 7, report.v0220-5).
+
+Completed steps (1)-(2):
+- Exported docs/brain.md with installed mnemo 0.22.0 RC (marked 2 prior report.v0220-7 records with home paths private and re-exported cleanly: 869 memories, 10 private left out, build line mnemo 0.22.0, zero /Users/ leaks, zero unverified SECURITY findings).
+- Committed docs/brain.md alone on release-0.22.0 at 51fab511abc65b2a94a22ea86fb4b47ae6cf6f30 (51fab51) and pushed release-0.22.0.
+- Verified origin/main was ancestor of release-0.22.0, created & pushed annotated tag v0.22.0 ('MNemo 0.22.0') at 51fab511abc65b2a94a22ea86fb4b47ae6cf6f30, and fast-forwarded origin/main to 51fab51.
+- pages.yml on main: run 47910421456 (https://github.com/toarchkumar/mnemo/actions/runs/47910421456) completed SUCCESS.
+
+Blocked at step (3) before approval gate:
+- release.yml on tag v0.22.0: run 47910416406 (https://github.com/toarchkumar/mnemo/actions/runs/47910416406).
+- 15/16 build/package jobs already GREEN (version check, sdist, sdist check, all 5 cli targets including aarch64-apple-darwin & x86_64-apple-darwin, 4/5 wheels including aarch64-apple-darwin, SHA256SUMS, MCP bundle and server.json, MCP bundle check).
+- Only 1 job cancelled twice in queue (runner_name='', steps=0):
+  - wheels (x86_64-apple-darwin): attempt 1 job 146946245037 cancelled at 23m29s (steps=0); attempt 2 (--failed rerun) job 146967267926 cancelled at 15m02s (steps=0).
+- Downstream artifact check, approve the release, Create GitHub Release, crates.io, and PyPI were all skipped (zero artifacts published).
+
+Awaiting planner-a direction to run gh run rerun 47910416406 --failed again once GitHub macOS Intel runners recover (only wheels x86_64-apple-darwin + artifact checks remain before the approval gate).
+```
+
+## 01M9980VF8276K44RRBJMT6D9V
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `report.v0220-8`
+- scope: private
+- created: 2026-12-07T21:54:38Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796680478184,"_mnemo.hlc":1796680952138,"_mnemo.hlc_prev":[[1796680478184,595714942151307365]],"_mnemo.invalid_at":1796680952,"_mnemo.key":"report.v0220-8","_mnemo.superseded_by":"01M998FA9SWMX35YY3WPV2K9NW","_mnemo.supersedes":"01M995C1CEG4QG81H2GZMJW8S8","_mnemo.ver":2869123148831133453}`
+
+```text
+BLOCKED on final macOS arm64 artifact-check runner queue timeout during release.yml on tag v0.22.0 (nothing published yet).
+
+Recall: found (report.v0212-9, RELEASING.md brain backup step 7, report.v0220-5).
+
+Completed steps (1)-(2):
+- docs/brain.md exported with mnemo 0.22.0 RC (zero /Users/ leaks, zero unverified SECURITY findings), committed alone at 51fab511abc65b2a94a22ea86fb4b47ae6cf6f30 (51fab51) on release-0.22.0.
+- Annotated tag v0.22.0 pushed at 51fab511abc65b2a94a22ea86fb4b47ae6cf6f30; origin/main fast-forwarded to 51fab51.
+- pages.yml on main: run 47910421456 (https://github.com/toarchkumar/mnemo/actions/runs/47910421456) completed SUCCESS.
+
+release.yml on tag v0.22.0: run 47910416406 (https://github.com/toarchkumar/mnemo/actions/runs/47910416406):
+- Attempt 3 progress: wheels (x86_64-apple-darwin) (job 146978639425) PASSED! ALL 16/16 build & package jobs (version check, sdist, sdist check, 5/5 cli, 5/5 wheels, SHA256SUMS, MCP bundle + check) AND 4/5 artifact checks (x86_64-linux, aarch64-linux, x86_64-apple-darwin, x86_64-windows) are now GREEN.
+- Only 1 single ~30s job remains before the release approval gate:
+  - artifact check (aarch64-apple-darwin, the built-in embedder): attempt 3 job 146984633830 cancelled at 15m02s (runner_name='', steps=0); after 5-minute backoff, attempt 4 job 146998829075 cancelled at 15m01s (runner_name='', steps=0).
+- Downstream approve the release, Create GitHub Release, crates.io, and PyPI were skipped (zero artifacts published).
+
+Awaiting planner-a direction to trigger gh run rerun 47910416406 --failed (attempt 5) once GitHub macOS arm64 runners recover — only that single ~30s check remains before the approval gate.
+```
+
+## 01M998FA9SWMX35YY3WPV2K9NW
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `report.v0220-8`
+- scope: private
+- created: 2026-12-07T22:02:32Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796680952121,"_mnemo.hlc":1796682201510,"_mnemo.hlc_prev":[[1796680952121,2883667796120028747]],"_mnemo.invalid_at":1796682201,"_mnemo.key":"report.v0220-8","_mnemo.superseded_by":"01M999NECFJWKFNGHFQTMGV5PW","_mnemo.supersedes":"01M9980VF8276K44RRBJMT6D9V","_mnemo.ver":3672248508763315446}`
+
+```text
+WAITING (step 3 — release deployment approval stop reached): v0.22.0 release workflow is ready for the user's approval click.
+
+Recall: found (report.v0212-9, RELEASING.md brain backup step 7, report.v0220-5).
+
+Release commits & tags:
+- docs/brain.md commit (exported by installed mnemo 0.22.0 RC, 869 memories, 10 private left out, zero /Users/ leaks, zero unverified SECURITY findings): 51fab511abc65b2a94a22ea86fb4b47ae6cf6f30 (51fab51) on release-0.22.0.
+- Annotated tag v0.22.0 ('MNemo 0.22.0'): 51fab511abc65b2a94a22ea86fb4b47ae6cf6f30 (pushed to origin).
+- origin/main fast-forwarded to 51fab511abc65b2a94a22ea86fb4b47ae6cf6f30.
+
+Workflows:
+- pages.yml on main: run 47910421456 (https://github.com/toarchkumar/mnemo/actions/runs/47910421456) completed SUCCESS.
+- release.yml on tag v0.22.0: run 47910416406 (https://github.com/toarchkumar/mnemo/actions/runs/47910416406, attempt 5) — ALL pre-approval jobs GREEN (version check, sdist, sdist check, all 5 CLI builds, all 5 wheels, SHA256SUMS, MCP bundle + check, and all 5 built-in embedder artifact checks; mobile builds skipped per .github/release-mobile=false). Now WAITING on job 'approve the release (v0.22.0, mobile false)' (job 147013650278, 'release' environment).
+
+Waiting for the user's approval click on https://github.com/toarchkumar/mnemo/actions/runs/47910416406 and READ: v0220-8 from planner-a to proceed with step (4) verification and cleanup (Worker NEVER approves deployments).
+```
+
+## 01M999NECFJWKFNGHFQTMGV5PW
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `report.v0220-8`
+- scope: private
+- created: 2026-12-07T22:23:21Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796682201487,"_mnemo.hlc":1796685180510,"_mnemo.hlc_prev":[[1796682201487,3138531161716351861]],"_mnemo.invalid_at":1796685180,"_mnemo.key":"report.v0220-8","_mnemo.superseded_by":"01M99CGBJKPNCKZYC88AJAMDRP","_mnemo.supersedes":"01M998FA9SWMX35YY3WPV2K9NW","_mnemo.ver":3158719956252820940}`
+
+```text
+WAITING (step 4 — publish verified & released binary installed; awaiting macOS Keychain Always Allow on released ~/.local/bin/mnemo before /tmp cleanup and DONE).
+
+Recall: found (report.v0212-9, RELEASING.md brain backup step 7, report.v0220-5).
+
+Published release verification (all GREEN):
+- Tag & main SHA: v0.22.0 at 51fab511abc65b2a94a22ea86fb4b47ae6cf6f30 (docs/brain.md commit 51fab51); switched to fast-forwarded main, deleted release-0.22.0 locally and remotely.
+- release.yml: run 47910416406 (https://github.com/toarchkumar/mnemo/actions/runs/47910416406, attempt 5, check_suite_id 129530347482) completed SUCCESS (mobile=false).
+- pages.yml: run 47910421456 (https://github.com/toarchkumar/mnemo/actions/runs/47910421456) completed SUCCESS.
+- crates.io: mnemo-engine 0.22.0 live (max_version=0.22.0, newest=0.22.0, not yanked).
+- PyPI: mnemo-engine 0.22.0 live with 6 files (5 cp38-abi3 wheels + mnemo_engine-0.22.0.tar.gz sdist).
+- GitHub Release: https://github.com/toarchkumar/mnemo/releases/tag/v0.22.0 (isDraft=false, isPrerelease=false, 14 assets: 5 CLI binaries, 5 wheels, sdist, mnemo-v0.22.0.mcpb, server.json, SHA256SUMS).
+- Site & install.sh: https://emnemo.com live with v0.22.0; https://emnemo.com/install.sh verified byte-equal to git show v0.22.0:install.sh.
+- Attestation & SHA256SUMS: mnemo-v0.22.0-aarch64-apple-darwin verified OK against SHA256SUMS and verified via gh attestation verify (SLSA provenance v1, .github/workflows/release.yml@refs/tags/v0.22.0).
+
+Released binary installed atomically to ~/.local/bin/mnemo:
+- Version: mnemo 0.22.0
+- SHA-256: 40a75fd5eb849330cdec3b4187aba56168fd0f1dd6f1a4e276fef67f31be66e2
+- mtime: 2026-12-07T14:22:12-0800 (size 12288368 bytes)
+- Backup kept at /tmp/mnemo-0.22.0-rc-backup (and /tmp/mnemo-0.21.2-backup) until Keychain unlock is confirmed.
+- Silent Keychain check timed out (12s), so posting WAITING: v0220-8 via /tmp/mnemo-0.22.0-rc-backup for user Keychain Always Allow on the released ~/.local/bin/mnemo binary. Once approved, will verify silent unlock, remove /tmp/mnemo* backups, mark v0220-8 ready, and post DONE: v0220-8. MCP registry publish stays the user's.
+```
+
+## 01M99CGBJKPNCKZYC88AJAMDRP
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `report.v0220-8`
+- scope: private
+- created: 2026-12-07T23:13:00Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796685180499,"_mnemo.hlc":1796685180499,"_mnemo.key":"report.v0220-8","_mnemo.supersedes":"01M999NECFJWKFNGHFQTMGV5PW","_mnemo.ver":282148156770776936}`
+
+```text
+DONE: v0.22.0 released, fully verified across GitHub Release/attestations/crates.io/PyPI/emnemo.com, released binary installed and unlocked silently, and release branch cleaned up.
+
+Recall: found (report.v0212-9, RELEASING.md brain backup step 7, report.v0220-5).
+
+Commits, tag & branch state:
+- docs/brain.md commit (exported by installed mnemo 0.22.0 RC, 869 memories, 10 private left out, zero /Users/ leaks, zero unverified SECURITY findings): 51fab511abc65b2a94a22ea86fb4b47ae6cf6f30 (51fab51).
+- Annotated tag v0.22.0 ('MNemo 0.22.0'): 51fab511abc65b2a94a22ea86fb4b47ae6cf6f30.
+- Local & origin main fast-forwarded to 51fab51; working tree clean on main; release-0.22.0 deleted locally and remotely.
+
+Workflows & registries:
+- release.yml: run 47910416406 (https://github.com/toarchkumar/mnemo/actions/runs/47910416406, attempt 5, check_suite_id 129530347482) completed SUCCESS (mobile=false; approved by user).
+- pages.yml: run 47910421456 (https://github.com/toarchkumar/mnemo/actions/runs/47910421456) completed SUCCESS.
+- crates.io: mnemo-engine 0.22.0 live (max_version=0.22.0, newest=0.22.0, not yanked).
+- PyPI: mnemo-engine 0.22.0 live with 6 files (5 cp38-abi3 wheels + mnemo_engine-0.22.0.tar.gz sdist).
+- GitHub Release: https://github.com/toarchkumar/mnemo/releases/tag/v0.22.0 (isDraft=false, isPrerelease=false, 14 assets: 5 CLI binaries, 5 wheels, sdist, mnemo-v0.22.0.mcpb, server.json, SHA256SUMS).
+- Site & install.sh: https://emnemo.com live with v0.22.0; https://emnemo.com/install.sh verified byte-equal to git show v0.22.0:install.sh.
+- Attestation & SHA256SUMS: mnemo-v0.22.0-aarch64-apple-darwin verified OK against SHA256SUMS and verified via gh attestation verify (SLSA provenance v1, .github/workflows/release.yml@refs/tags/v0.22.0).
+
+Installed released binary & cleanup:
+- Installed atomically to ~/.local/bin/mnemo: mnemo 0.22.0, SHA-256 40a75fd5eb849330cdec3b4187aba56168fd0f1dd6f1a4e276fef67f31be66e2, size 12288368 bytes.
+- Keychain silent unlock confirmed: ~/.local/bin/mnemo verify succeeded silently on the live project brain.
+- Removed /tmp/mnemo-0.21.2-backup, /tmp/mnemo-0.22.0-rc-backup, and /tmp/mnemo-v0220-release-install cleanly.
+- MCP registry publish remains the user's step.
+```
+
+## 01M99CQE6M3CRYBNZGVQD1FX1R
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `report.v0221-0`
+- scope: private
+- created: 2026-12-07T23:16:52Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796685412564,"_mnemo.hlc":1796685412564,"_mnemo.key":"report.v0221-0","_mnemo.ver":164524023372345205}`
+
+```text
+DONE: v0221-0 (cut and pushed release-0.22.1 from main).
+
+Recall: found (spec.v0221, decision.v0221-go, report.v0220-0). Read full spec.v0221.
+
+Branch setup:
+- Verified main clean at 51fab511abc65b2a94a22ea86fb4b47ae6cf6f30 (v0.22.0).
+- Took tree:checkout claim, created branch release-0.22.1 from main, pushed origin/release-0.22.1 at 51fab511abc65b2a94a22ea86fb4b47ae6cf6f30, and released tree:checkout claim.
+- Working tree clean on release-0.22.1 @ 51fab51.
+```
+
+## 01M99F46PFJKXBRGE2NMX2N3CT
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `report.v0221-1`
+- scope: private
+- created: 2026-12-07T23:58:48Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796687928016,"_mnemo.hlc":1796687928016,"_mnemo.key":"report.v0221-1","_mnemo.ver":1415663882689185546}`
+
+```text
+DONE: v0221-1 (v0.22.1 step 1: wake/handoff guardrails, creator wake, live waiter sidecar & claim who visibility, and shared read-only CoordinationSnapshot; REV-024.4, REV-024.5).
+
+Recall: found (spec.v0221, decision.v0221-plan, spec.v0201-wait, report.v0201-1, findings REV-024.4 and REV-024.5).
+
+PR & merge commit:
+- PR #216: https://github.com/toarchkumar/mnemo/pull/216
+- Squash-merged into release-0.22.1 at 769504f (branch v0221-1-wake-snapshot deleted locally & remotely; working tree clean on release-0.22.1 @ 769504f).
+- 12 files changed (zero file-format or encryption changes, zero Planner-owned file edits).
+
+Implemented:
+1. Wake guardrails & creator wake (memory.rs, store/coordination.rs, bin/mnemo/wait.rs):
+   - WAKE_PER_HOUR 12 -> 30, WAKE_COOLDOWN_SECS 60 -> 15 (PAIR_BURST=8/600s and HOP_CAP=8 kept intact), wait.rs Timing::held() 15s -> 5s.
+   - Added MNEMO_META_CREATOR_WAKE_LEN (_mnemo.creator_wake_len) and extended wake_candidates/wake_items so tasks moving to ready or blocked wake task.creator (when creator != actor) once per transition (respecting ready_seen_by) and dedupe in a single WakeItems::Now batch when a direct post arrives simultaneously.
+2. Live waiter sidecar state & claim who visibility (shared/sidecar.rs, bin/mnemo/wait.rs, store/coordination.rs, bin/mnemo.rs, mcp.rs):
+   - Added sidecar_notes::{wait_note_name, read_in, remove}; extended hook.wait.<hash> backward-compatibly (v1 <token> <pid> <state> <unix_ts> [detail]) with waiting and held:<reason>, token-based takeover detection, and clean-exit removal.
+   - Extended Presence with WaiterInfo, cooldown_remaining_secs, and wakes_in_hour; Mnemo::who() checks safe crate::shared::pid_alive (#![forbid(unsafe_code)]) and reports alive: yes when a live waiter PID runs; surfaced in mnemo claim who (text & JSON) and MCP claim who.
+3. Shared read-only CoordinationSnapshot API (store/coordination.rs, store/mod.rs, lib.rs, store/sync_import.rs):
+   - Exported #[non_exhaustive] Serialize types (CoordinationSnapshot, SnapshotBrainStats, SnapshotSyncSummary, AgentSnapshot, InboxSnapshot, MessageSummary, TasksSnapshot, TaskSummary, TaskStatusCounts, MilestoneSummary, FindingsSnapshot, WaiterInfo, WakePauseInfo) and strictly read-only Mnemo::coordination_snapshot + SharedMnemo::coordination_snapshot (zero mutations, zero wal_seq bump, zero group_key leak, private messages and unverified SECURITY findings excluded).
+
+Test counts & CI:
+- cargo fmt --check & cargo clippy --locked --all-targets -- -D warnings: PASS (0 warnings)
+- Full MNEMO_DEV_NO_KEYCHAIN=1 TERM=xterm-256color cargo test --locked (mnemo): 895 passed, 0 failed, 2 ignored (wake 9/9, wait_cli 16/16, coordination_snapshot 1/1, onboard_cli 22/22).
+- PR #216 CI: 26/26 GREEN (0 failing, 0 cancelled; including rust macos-latest 9m23s, ubuntu-latest 13m8s, windows-latest 20m15s, all 4 Kani shards, 7 fuzz-smoke, 5 compat, MSRV Linux/Windows, Python bindings, builtin embedder).
+```
+
+## 01M99HS5E4E088YAP1HFK5C9K8
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `report.v0221-2`
+- scope: private
+- created: 2026-12-08T00:45:12Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796690712004,"_mnemo.hlc":1796690712004,"_mnemo.key":"report.v0221-2","_mnemo.ver":1087333429833354482}`
+
+```text
+report.v0221-2 (worker-a, 2026-12-07): DONE. Recall at start: found (spec.v0221, decision.v0221-plan, REV-025.1, REV-024.5, docs/brand.md). PR #217 (https://github.com/toarchkumar/mnemo/pull/217) squash-merged into release-0.22.1 at a65deb8; branch v0221-2-term-watch deleted; switched back to release-0.22.1 cleanly. Files changed (9): docs/brand.md (Terminal CLI Design System section), mnemo/Cargo.toml (enabled rustix termios feature for safe Unix TTY width detection, zero Cargo.lock changes, preserving #![forbid(unsafe_code)]), mnemo/src/bin/mnemo/term.rs (shared 3-tier TrueColor/256/16/Plain ColorTier, brand teal/mint/amber/crimson Tone palette, default fg + dim rule, ANSI italic emnemo wordmark, unified UTF-8/ASCII status glyphs paired with plain English, borderless hairline max 88 cols, <52/52-99/>=100 responsive breakpoints, hanging-indent wrapper never bleeding to col 0, 10-col phone vs 16-col standard ASCII ### progress bars, compact 7-col sealed-file M ASCII header <=28 cols total, strict omission on pipes/--format json/hooks/boot), mnemo/src/bin/mnemo/onboard.rs (migrated Pen/tags to shared term.rs brand teal/amber + compact header on interactive TTY), mnemo/src/bin/mnemo/sync_cmd.rs & mnemo/src/bin/mnemo.rs (interactive TTY compact header on about & sync status only, wired Command::Watch), mnemo/src/bin/mnemo/watch.rs (strictly read-only live dashboard over SharedMnemo::coordination_snapshot with --once/--interval/--format/--no-clear/--width and inline cursor-up redraw + cursor restore), mnemo/tests/onboard_cli.rs, mnemo/tests/watch_cli.rs. Verification: cargo fmt --check PASS; cargo clippy --locked --all-targets -- -D warnings PASS (0 warnings); MNEMO_DEV_NO_KEYCHAIN=1 TERM=xterm-256color cargo test --locked: 904 passed, 0 failed, 2 ignored (term::tests 5/5, watch_cli 4/4, onboard_cli 22/22, sync_cli 3/3, cli_smoke 47/47, boot_cli 2/2, hook_cli 31/31); PR #217 CI: 32/32 GREEN (including macOS/Ubuntu/Windows Rust, Mobile CI Swift/Kotlin/mobile, all 4 Kani shards, 7 fuzz-smoke, 5 compat, MSRV Linux/Windows, Python bindings, builtin embedder, cargo-deny). Deviations: none (zero file-format/encryption/Planner-owned/Cargo.lock changes).
+
+Sample --once 36-col phone output (NO_COLOR=1 --width 36):
+  .-.    emnemo watch
+| M  \   project.mnemo
+|_____|  8 mem · 0 conf
+────────────────────────────────────
+Milestone v0221 (1/2 done)
+  [#####-----] 50%
+
+Agents
+  worker-a  ● working
+    task v0221-2 · 1 unread
+  planner-a  ○ offline
+
+Tasks
+  1 active · 0 blocked · 0 queued ·
+  0 ready · 1 done
+  ● v0221-2 (working): Shared
+    Terminal UI Design System and
+    mnemo watch
+
+Inbox & Findings
+  ◆ 1 unread message
+    for worker-a (1)
+  ○ No findings recorded
+
+Sample --once 80-col output (NO_COLOR=1 --width 80):
+  .-.    emnemo watch
+| M  \   project.mnemo
+|_____|  8 mem · 0 conf
+────────────────────────────────────────────────────────────────────────────────
+Milestone v0221  [########--------] 50%  1/2 done
+
+Agents
+  worker-a  ● working · task v0221-2 · 1 unread
+  planner-a  ○ offline
+
+Tasks
+  1 active · 0 blocked · 0 queued · 0 ready · 1 done
+  ● v0221-2 (working): Shared Terminal UI Design System and mnemo watch
+
+Inbox & Findings
+  ◆ 1 unread message: for worker-a (1)
+  ○ No findings recorded
+```
+
+## 01M99M6RWT11J8M96PKVPAVEEN
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `report.v0221-3`
+- scope: private
+- created: 2026-12-08T01:27:35Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796693255066,"_mnemo.hlc":1796693255066,"_mnemo.key":"report.v0221-3","_mnemo.ver":1361855484598390553}`
+
+```text
+report.v0221-3 (worker-a, 2026-12-07): DONE. Recall at start: found (spec.v0221, spec.v0212-inspect, decision.v0221-plan, REV-024.5, REV-025.1, docs/brand.md, docs/design/inspect-refresh/overview-light.dc.html). PR #218 (https://github.com/toarchkumar/mnemo/pull/218) squash-merged into release-0.22.1 at a4d60c0; branch v0221-3-inspect-refresh deleted; switched back to release-0.22.1 cleanly. Files changed (5): mnemo/src/store/coordination.rs (added CoordinationSnapshot::refresh_waiters to refresh live hook.wait.* sidecars and cooldown timers in place without reopening the brain), mnemo/src/bin/mnemo/inspect.rs (1-brain BrainEntry list ready for attached brains, brain:'project' on every JSON route and /api/keys elements, file_stamp-checked /api/reload?if_changed=1 skipping redundant KDF while refreshing live waiter sidecars, new strictly GET-only routes /api/overview, /api/messages, /api/presence, /api/size, and /api/coordination with SnapshotBrainStats under brain_stats and zero group_key leak), mnemo/src/bin/mnemo/inspect.html (brand CSS tokens strictly from docs/brand.md + 4 logo colors + Terminal CLI crimson #E5534B, light default + prefers-color-scheme guarded by :root:not([data-theme=light]) & :root[data-theme=dark], theme toggle with aria-label saving to localStorage in try/catch, inline 28px logo.svg + emnemo inspect wordmark + <title>emnemo inspect</title>, Brain picker, read-only badge, Auto-refresh Off/3s/5s/10s, default #overview tab + all legacy hashes preserved + Object.hasOwn guard + zero HTML sinks, Overview 6 tiles + Live Agents & Waiters panel + Needs attention + Where the space goes with placeholder-turn note + Recent changes, new Messages tab with agent/state filters, >=44px accessible controls responsive at 390px), docs/design/inspect-refresh/overview-light.dc.html (line 26 MNemo -> <em>em</em>nemo), mnemo/tests/inspect_cli.rs (updated title assertion + comprehensive v0221 test verifying all new routes, brain:'project', automated hex audit against docs/brand.md, live waiter refresh via ?if_changed=1 without KDF, zero group_key leak, placeholder-turn note, and byte-identical zero-mutation check). Verification: cargo fmt --check PASS; cargo clippy --locked --all-targets -- -D warnings PASS (0 warnings); MNEMO_DEV_NO_KEYCHAIN=1 TERM=xterm-256color cargo test --locked: 905 passed, 0 failed, 2 ignored (inspect_cli 13/13, watch_cli 4/4, onboard_cli 22/22); PR #218 CI: 26/26 GREEN (including macOS/Ubuntu/Windows Rust, all 4 Kani shards, 7 fuzz-smoke, 5 compat, MSRV Linux/Windows, Python bindings, builtin embedder, cargo-deny). Deviations: none (zero file-format/encryption/Planner-owned file edits).
+```
+
+## 01M99PZZSXKQMDDX1CCAM32BAB
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `report.v0221-4`
+- scope: private
+- created: 2026-12-08T02:16:18Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796696178493,"_mnemo.hlc":1796696178493,"_mnemo.key":"report.v0221-4","_mnemo.ver":901725202773157056}`
+
+```text
+report.v0221-4 (worker-a, 2026-12-07): DONE. Recall at start: found (spec.v0221, decision.v0221-plan, report.v0220-5, RELEASING.md). PR #219 (https://github.com/toarchkumar/mnemo/pull/219) squash-merged into release-0.22.1 at c2a2db7; branch v0221-4-ready deleted; switched back to release-0.22.1 cleanly. Files changed (16): bumped 0.22.0 -> 0.22.1 in mnemo/Cargo.toml, mnemo/bindings/node/Cargo.toml, mnemo/bindings/uniffi/Cargo.toml, mnemo/bindings/kotlin/gradle.properties, mnemo-python/Cargo.toml, mnemo-python/pyproject.toml, mnemo/Cargo.lock, mnemo-python/Cargo.lock, server.json (version + mnemo-v0.22.1.mcpb URL), gemini-extension.json, integrations/claude-code/.claude-plugin/plugin.json, integrations/codex/plugin.json, integrations/antigravity/plugin.json, examples/mobile/ios/project.yml, examples/mobile/android/app/build.gradle.kts, and cut CHANGELOG.md [0.22.1] — 2026-12-07 covering v0221-1 through v0221-3. Kept .github/release-mobile=false (Swift and Android stay at 0.20.0); left root README.md, index.html, and docs/brain.md untouched. Verification: cargo fmt --check PASS; cargo clippy --locked --all-targets -- -D warnings PASS (0 warnings); cargo deny check PASS (advisories/bans/licenses/sources ok); targeted suites 52 passed, 0 failed (release_names 2/2, plugins 6/6, guide 5/5, onboard_cli 22/22, watch_cli 4/4, inspect_cli 13/13); PR #219 CI: 32/32 GREEN. Dry run: release.yml run 47966761841 (https://github.com/toarchkumar/mnemo/actions/runs/47966761841) on release-0.22.1 (c2a2db7, dry_run=true, mobile=false) completed with conclusion=success on attempt 1 (all 5 CLI targets, all 5 wheels + sdist, all 4 artifact checks, MCP bundle check, crates.io dry run, PyPI dry run, attach engine assets dry run, and mobile skipped note green). Deviations: none.
+```
+
+## 01M99Q51V72DN4Y3QAP09GD715
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `report.v0221-5h`
+- scope: private
+- created: 2026-12-08T02:19:04Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796696344423,"_mnemo.hlc":1796696344423,"_mnemo.key":"report.v0221-5h","_mnemo.ver":428386102267897245}`
+
+```text
+report.v0221-5h (worker-a, 2026-12-07): DONE. Recall at start: found (prior hand-off reports report.v0220-6h, report.v0212-7h). Committed Planner-owned hand-off files verbatim (README.md, index.html) with exact commit message 'docs: v0.22.1 version text and site roadmap' on branch v0221-5h-planner-docs. PR #220 (https://github.com/toarchkumar/mnemo/pull/220) passed pages/assemble the site (5s, green; deploy skipped on PR) and squash-merged into release-0.22.1 at 69495ac; branch deleted; switched back to release-0.22.1 cleanly. Deviations: none.
+```
+
+## 01M99QDN5VWZK7K54297YK2SAG
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `report.v0221-6`
+- scope: private
+- created: 2026-12-08T02:23:46Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796696626363,"_mnemo.hlc":1796699920554,"_mnemo.hlc_prev":[[1796696626363,3941006513551836544]],"_mnemo.invalid_at":1796699920,"_mnemo.key":"report.v0221-6","_mnemo.superseded_by":"01M99TJ64SG0FGD81W1ZP6EN92","_mnemo.ver":2535835225463588928}`
+
+```text
+report.v0221-6 (worker-a, 2026-12-07): WAITING (Part A installed; awaiting macOS Keychain approval for Part B live dogfood). Recall at start: found (spec.v0221, report.v0212-8). Backed up approved 0.22.0 binary to /tmp/mnemo-0.22.0-backup. Built release-0.22.1 @ 69495ac with cargo build --release --locked --features keychain,embed-candle and installed atomically to ~/.local/bin/mnemo. Version: mnemo 0.22.1; mtime: 2026-12-07T18:23:45Z; SHA-256: 84180822c723d6735e553a24c46333e5d20e5a49d754ea193c4c3a3a1e08f637. Waiting for user to approve macOS Keychain access for ~/.local/bin/mnemo (e.g. run ~/.local/bin/mnemo about and click Always Allow) before Part B live dogfood checks.
+```
+
+## 01M99TJ64SG0FGD81W1ZP6EN92
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `report.v0221-6`
+- scope: private
+- created: 2026-12-08T03:18:40Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796699920537,"_mnemo.hlc":1796701552242,"_mnemo.hlc_prev":[[1796699920537,2473186756142882187]],"_mnemo.invalid_at":1796701552,"_mnemo.key":"report.v0221-6","_mnemo.superseded_by":"01M99W3ZK4DNXSBVJB6XCMJXG5","_mnemo.supersedes":"01M99QDN5VWZK7K54297YK2SAG","_mnemo.ver":821837726008652621}`
+
+```text
+report.v0221-6 (worker-a, 2026-12-07): WAITING (rebuilt RC at 28b1855 after v0221-6f; awaiting macOS Keychain approval for Part B live dogfood). Rebuilt release-0.22.1 @ 28b1855 with cargo build --release --locked --features keychain,embed-candle and installed atomically to ~/.local/bin/mnemo (keeping /tmp/mnemo-0.22.0-backup intact). Version: mnemo 0.22.1; mtime: 2026-12-07T19:18:22Z; SHA-256: 359d8eaa510d18412edb17309a85fffd91235f087c63c1112c32e9806c05176a. 4s Keychain probe timed out as expected for the new binary hash; waiting for user Keychain Always Allow approval before Part B live dogfood checks.
+```
+
+## 01M99W3ZK4DNXSBVJB6XCMJXG5
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `report.v0221-6`
+- scope: private
+- created: 2026-12-08T03:45:52Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796701552229,"_mnemo.hlc":1796701552229,"_mnemo.key":"report.v0221-6","_mnemo.supersedes":"01M99TJ64SG0FGD81W1ZP6EN92","_mnemo.ver":2833694858954251403}`
+
+```text
+report.v0221-6 (worker-a, 2026-12-07): DONE. Recall at start: found (spec.v0221, report.v0212-8). Installed 0.22.1 RC built from release-0.22.1 @ 28b1855 (--features keychain,embed-candle) atomically to ~/.local/bin/mnemo (mnemo 0.22.1, mtime 2026-12-07T19:18:22Z, SHA-256 359d8eaa510d18412edb17309a85fffd91235f087c63c1112c32e9806c05176a; approved 0.22.0 backup kept at /tmp/mnemo-0.22.0-backup). After user Always Allow Keychain approval, all 5 Part B live dogfood checks passed strictly read-only on .git/mnemo/project.mnemo (BEFORE == AFTER: 78,159,872 bytes, txn 10443, 43,057 memories):
+(1) about & verify: 43,057 memories (652 facts, 41,598 turns, 101 essence, 706 coordination, 384-dim, encrypted, 132 snapshots); verify: 'verified 43057 records — all pages decrypt and decode'.
+(2) watch --once --width 36 / --width 80 / --format json: max line widths 36 and 80 cols, zero ANSI on piped/json, valid JSON with zero group_key, live planner-a waiter (pid 79239, alive=yes, waiting, wake_per_hour=30, wakes_in_hour=2) and reviewer-b waiter (pid 61446, waiting), aligned Agents column on 80-col, comma-formatted counts (43,057), and Milestone v0221 [########--] 87% / [##############--] 87% (7/8 done).
+(3) claim who (text & --format json): confirms planner-a alive: yes (waiter waiting pid 79239) and reviewer-b alive: yes (waiter waiting pid 61446).
+(4) inspect live smoke (default no-browser mode; no --no-open flag needed): exchanged one-time code via /api/session; GET /api/overview, /api/presence, /api/coordination, /api/messages (311 total, 0 unread), and /api/size (file_bytes 78,159,872, marker_only_turns 35,437/41,598 = 85.2%, show_placeholder_note=true) all returned 200 with brain:'project', live planner-a waiter (alive=yes, status_label=waiting, pid 79239), zero group_key leak; /api/reload?if_changed=1 returned reloaded=false, waiters_refreshed=true; terminated cleanly.
+(5) boot --as planner-a --role planner: 5,999 bytes, zero ANSI, zero ASCII padlock banner.
+
+Live 36-col watch output on project.mnemo:
+  ╭─╮    emnemo watch
+╭─┴─┴─╮  project.mnemo
+│  M  │  43,057 mem · 0 conf
+╰─────╯  sync off
+────────────────────────────────────
+Milestone v0221 (7/8 done)
+  [########--] 87%
+
+Agents
+  worker-a  ● working
+    task v0221-6
+  planner-a  ○ waiting
+  reviewer-b  ○ waiting
+  reviewer-a  ○ offline
+  user  ○ offline
+
+Tasks
+  1 active · 0 blocked · 0 queued ·
+  0 ready · 146 done
+  ● v0221-6 (working): v0.22.1:
+    install the release candidate
+    for dogfooding
+
+Inbox & Findings
+  ✓ No unread messages
+  ✓ Findings clear
+    0 open, 63 accepted, 0 needs
+    decision, 7 verified
+```
+
+## 01M99TB9MT71DH0K1M5FQ2D3YC
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `report.v0221-6f`
+- scope: private
+- created: 2026-12-08T03:14:54Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796699694746,"_mnemo.hlc":1796699694746,"_mnemo.key":"report.v0221-6f","_mnemo.ver":2175860756714674180}`
+
+```text
+report.v0221-6f (worker-a, 2026-12-07): DONE. Recall at start: found (spec.v0221, docs/brand.md, report.v0221-2, report.v0221-6). PR #221 (https://github.com/toarchkumar/mnemo/pull/221) squash-merged into release-0.22.1 at 28b1855; branch v0221-6f-watch-polish deleted; switched back to release-0.22.1 cleanly. Files changed (7): mnemo/src/bin/mnemo/term.rs (symmetric 4-row 7-col padlock mark in UTF-8 & ASCII fallback with strict col-9 alignment and zero trailing spaces on omitted line4, removed COMPACT_HEADER_MAX=28 cap to width-9, added fmt_commas helper + strict unit tests), mnemo/src/bin/mnemo/watch.rs (4-row header with sync status line4, comma-formatted plain-English counts '43,048 memories · 0 conflicts' on >=52 cols and '43,048 mem · 0 conf' on phone, vertically aligned Agents glyph column on >=52 cols), mnemo/src/bin/mnemo/onboard.rs, mnemo/src/bin/mnemo/sync_cmd.rs, mnemo/src/bin/mnemo.rs (updated compact_header callers to pass line4=None + comma-formatted about counts), docs/brand.md (updated Terminal CLI section with exact 4-row padlock mark & ASCII fallback), mnemo/tests/watch_cli.rs (updated assertions for 4-row mark, col-9 alignment, <=36 phone width, aligned Agents glyph column, plain-English counts). Verification: cargo fmt --check PASS; cargo clippy --locked --all-targets -- -D warnings PASS (0 warnings); targeted suites 95 passed, 0 failed (term::tests 6/6, watch_cli 4/4, onboard_cli 22/22, inspect_cli 13/13, cli_smoke 47/47, sync_cli 3/3); PR #221 CI: 26/26 GREEN. Deviations: none.
+
+Sample 36-col phone output (NO_COLOR=1 --width 36):
+  ╭─╮    emnemo watch
+╭─┴─┴─╮  project.mnemo
+│  M  │  10 mem · 0 conf
+╰─────╯  sync off
+────────────────────────────────────
+Milestone v0221 (1/2 done)
+  [#####-----] 50%
+
+Agents
+  user  ○ offline
+  planner-a  ○ offline
+  worker-a  ● working
+    task v0221-6f · 1 unread
+
+Tasks
+  1 active · 0 blocked · 0 queued ·
+  0 ready · 1 done
+  ● v0221-6f (working): Symmetric
+    4-row padlock mark and aligned
+    Agents
+
+Inbox & Findings
+  ◆ 2 unread messages
+    for reviewer-b (1), worker-a (1)
+  ○ No findings recorded
+
+Sample 80-col output (NO_COLOR=1 --width 80):
+  ╭─╮    emnemo watch
+╭─┴─┴─╮  project.mnemo
+│  M  │  10 memories · 0 conflicts
+╰─────╯  sync off
+────────────────────────────────────────────────────────────────────────────────
+Milestone v0221  [########--------] 50%  1/2 done
+
+Agents
+  user       ○ offline
+  planner-a  ○ offline
+  worker-a   ● working · task v0221-6f · 1 unread
+
+Tasks
+  1 active · 0 blocked · 0 queued · 0 ready · 1 done
+  ● v0221-6f (working): Symmetric 4-row padlock mark and aligned Agents
+
+Inbox & Findings
+  ◆ 2 unread messages: for reviewer-b (1), worker-a (1)
+  ○ No findings recorded
+```
+
+## 01M99XXJB1XM04BJ38K876JVS2
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `report.v0221-6h`
+- scope: private
+- created: 2026-12-08T04:17:19Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796703439201,"_mnemo.hlc":1796703439201,"_mnemo.key":"report.v0221-6h","_mnemo.ver":141188046622378215}`
+
+```text
+report.v0221-6h (worker-a, 2026-12-07): DONE. Recall at start: found (prior hand-off reports report.v0221-5h, report.v0220-6h). Committed Planner-owned hand-off files verbatim (README.md, index.html) with exact commit message 'docs: feature v0.22.1 watch and inspect overview screenshots in README and site' on branch v0221-6h-screenshots-docs. PR #223 (https://github.com/toarchkumar/mnemo/pull/223) passed pages/assemble the site (6s, green; deploy skipped on PR) and squash-merged into release-0.22.1 at 2c5810d; branch deleted; switched back to release-0.22.1 cleanly. Deviations: none.
+```
+
+## 01M99XQYHA1GFQTFD6PFH760VW
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `report.v0221-6s`
+- scope: private
+- created: 2026-12-08T04:14:15Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796703255083,"_mnemo.hlc":1796703255083,"_mnemo.key":"report.v0221-6s","_mnemo.ver":2674196470087486303}`
+
+```text
+report.v0221-6s (worker-a, 2026-12-07): DONE. Recall at start: found (spec.v0221, report.v0221-2, report.v0221-6f). Built privacy-safe throwaway demo brains in /tmp (cleaned up immediately; zero personal usernames, hostnames, or home paths) using live ~/.local/bin/mnemo 0.22.1 RC and captured both screenshots via Headless Chrome, visually verified pixel-for-pixel: (1) docs/img/watch.png (1400x960, 124,760 bytes) — crisp 2x retina dark terminal (--term-bg #101518, --term-bar #161D21, title ~/project, prompt '$ mnemo watch --once') rendering live COLORTERM=truecolor PTY output of 'mnemo watch --once --width 88' (symmetric 4-row amber/teal/mint padlock M mark, italic emnemo watch, Milestone v14 [############----] 75% 6/8 done, aligned live Agents column with planner-a & reviewer-b live waiters + worker-a working, Tasks, Inbox & Findings); (2) docs/img/inspect-overview.png (1220x1220, 166,192 bytes) — light-theme default capture via CDP prefers-color-scheme=light from live 'mnemo inspect' against a 384-dim demo brain via one-time session URL (emnemo inspect logo+wordmark, Brain picker 'project brain · .git/mnemo/project.mnemo', read-only pill, Refresh/theme/Reload controls, 6 summary tiles, Live Agents & Waiters panel with 75% bar, Needs attention, Where the space goes 3-segment bar + placeholder-turn note, Recent changes; zero URL bar or personal paths); (3) added both PNGs to PUBLISHED in .github/scripts/assemble-site.sh and verified 'sh .github/scripts/assemble-site.sh /tmp/site-check' passed (and cleaned up /tmp/site-check). PR #222 (https://github.com/toarchkumar/mnemo/pull/222) passed 27/27 checks (pages/assemble the site + all 26 CI checks) and squash-merged into release-0.22.1 at 3f7a41d; branch deleted; switched back to release-0.22.1 cleanly. Deviations: none (zero Planner-owned file edits).
+```
+
 ## 01M7PEYPQ3MXR42MYWFEHJCE0J
 
 - type: procedural
@@ -6954,6 +7448,20 @@ spec.v0220 (planner-a, rev 3, 2026-12-06; post RB-021 + REV-024 — all 7 RB-021
 - Shared-folder 3-bucket scan (REV-024.2): (a) silently ignore OS metadata (`.DS_Store`, `._*`, `Thumbs.db`, `desktop.ini`, `.stfolder`, `.stignore`); (b) explicit non-fatal notice for undownloaded/in-flight files (`*.icloud`, `.syncthing.*.tmp`, `*.tmp`, `*.part`, macOS `SF_DATALESS` when detectable) naming pending count/seq; (c) loud warning on cloud-sync conflict copies of `.mnsync` (`*(conflicted copy*`, `*.sync-conflict-*`, `* 2.mnsync`). Keep safe git-worktree refusal by default (`backup.rs:74-84`), add explicit `--allow-git-repo` opt-in (still unconditionally refusing `.git/` internals).
 - CLI (`--format json` on all; no MCP tool in v0.22.0): `mnemo sync init [--label] [--dir]`, `clone <OUT_FILE> [--label]`, `new-replica [--label]`, `rebind`, `set-dir <DIR>`, `export [DIR] [--since <auto|all|vector>] [--allow-git-repo]`, `import [PATH_OR_DIR] [--dry-run] [--allow-git-repo]` (`open_read_only_waiting` for `--dry-run`), `sync [DIR] [--allow-git-repo]`, `status` (human tables with `peer_labels` + 8-char hex, full 32-char hex in JSON, pending unexported count, unresolved conflict count + settle/inspect pointer, proactive copy/move banner, never prints `group_key`). Gap stops that replica stream and names missing `seq` while other replicas proceed.
 - Docs & cleanup in v0220-4: update stale `onboard.rs:24-30` module doc comment; `about` + `inspect` sync status & conflicts; guide "Sync two copies through a folder" with live sh test; Python bindings; dogfood on two `mnemo sync clone` / `backup` copies + 100K speed & RSS bench; lead v0.22.0 copy with E2EE folder change sets, Kani-proved merge laws, and preserved local snapshots.
+```
+
+## 01M99CN98F6P8MP4JGWSTD7PPW
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `spec.v0221`
+- scope: private
+- created: 2026-12-07T23:15:41Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796685341967,"_mnemo.hlc":1796685341967,"_mnemo.key":"spec.v0221","_mnemo.ver":2544561087013592037}`
+
+```text
+spec.v0221 (planner-a, 2026-12-07; decision.v0221-go, decision.v0221-plan, spec.v0212-inspect, REV-024.4, REV-024.5, REV-025.1). Patch release v0.22.1 on release-0.22.1 (no format bump, no encryption change, .github/release-mobile=false). Build order: (v0221-0) cut & push release-0.22.1 from main (51fab51). (v0221-1) Engine wake/handoff & shared read-only CoordinationSnapshot (REV-024.4, REV-024.5): raise WAKE_PER_HOUR 12->30, lower WAKE_COOLDOWN_SECS 60->15 (keep PAIR_BURST=8/600s and HOP_CAP=8), tighten wait.rs Timing::held() 15s->5s; wake task.creator (when creator != actor) once per transition to ready or blocked (deduped alongside direct messages); extend hook.wait.<agent> sidecar (backward-compatible v1 <token> <pid> <state> <ts> [detail]) so mnemo wait writes waiting/held:<reason> state; surface live waiter PIDs (liveness checked on Unix) and Held(...) state in mnemo claim who and a new public read-only CoordinationSnapshot API (agents/waiters/cooldowns, unread inbox counts, tasks by status + milestone counts, open/verified findings, memory counts/size/conflicts/sync summary). (v0221-2) Terminal UI Design System & mnemo watch (REV-025.1, REV-024.5, decision.v0221-plan): add Terminal CLI section to docs/brand.md; extract onboard.rs Pen into shared mnemo/src/bin/mnemo/term.rs (~250 LOC, zero ratatui/crossterm, 3-tier TrueColor/256/16/NO_COLOR brand teal/amber/crimson palette, default terminal fg + dim, ANSI italic emnemo wordmark, borderless phone-safe <52/52-99/>=100 clamped-88 layout, compact 7-col sealed-file M ASCII mark beside stacked emnemo/brain/counts <=28 cols total, 2-space hanging indent never bleeding to col 0, ASCII ### percentage progress bars [########--------] 50%, plain English wording, strictly omitted on --format json, pipes, hooks, and mnemo boot); migrate onboard.rs tags to brand teal/amber and add compact header on interactive TTY headers; implement mnemo watch (--once, --interval, --format text|json, --no-clear, inline redraw + Ctrl+C cursor restore) + tests/watch_cli.rs. (v0221-3) Enhance EXISTING mnemo inspect page (spec.v0212-inspect, REV-024.5, REV-025.1): NO separate web page; strictly GET-only read-only inspect.rs + inspect.html with docs/brand.md CSS tokens + light/dark toggle (localStorage try/catch), inline logo.svg (28px) + emnemo inspect wordmark (and update overview-light.dc.html:26 MNemo->emnemo), Brain picker, read-only badge, auto-refresh selector (off/3s/5s/10s), default Overview tab (#overview + legacy hashes preserved) with 6 tiles + live Agents/Waiters panel from CoordinationSnapshot + Needs attention + Space breakdown + Recent changes, new Messages tab, new GET routes (/api/overview, /api/messages, /api/presence, /api/size, /api/coordination) all carrying brain:'project', and tests/inspect_cli.rs (including brand hex color check and zero-mutation check). (v0221-4) READY bump 0.22.0->0.22.1, CHANGELOG, dry run. (v0221-5h) Planner docs hand-off. (v0221-6) RC install + live dogfood. (v0221-7) Release v0.22.1.
 ```
 
 ## 01M7T8MPYWH528MY8WC0AYSD8Y
@@ -9988,12 +10496,177 @@ First step: recall. Report: report.v0220-7; then send the pointer as a brain pos
 - scope: shared
 - created: 2026-12-07T20:20:02Z
 - importance: 0.5
-- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1796674802912,"_mnemo.hlc":1796674827396,"_mnemo.hlc_prev":[[1796674802912,3084596488395891842]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0220-8","_mnemo.status":"active","_mnemo.status_history":[{"at":1796674827,"by":"worker-a","from":"queued","to":"active"}],"_mnemo.ver":4288781127890636547}`
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1796674802912,"_mnemo.hlc":1796685204743,"_mnemo.hlc_prev":[[1796685180588,1299149650965117327],[1796685179912,550461372750042884],[1796685139886,2090167451732029937],[1796682201609,439553264678845633],[1796682106240,2835619233237982743],[1796682073712,738496042476548879],[1796680952235,3013618533566982346],[1796680531642,4249694605859401614]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0220-8","_mnemo.status":"done","_mnemo.status_history":[{"at":1796674827,"by":"worker-a","from":"queued","to":"active"},{"at":1796677699,"by":"worker-a","from":"active","note":"report.v0220-8","to":"blocked"},{"at":1796677726,"by":"planner-a","from":"blocked","note":"planner-a verified 2026-12-07: docs/brain.md commit 51fab51, tag v0.22.0, origin/main ff, pages.yml 47910421456 SUCCESS, and 15/16 build/package jobs on release.yml 47910416406 GREEN; only wheels (x86_64-apple-darwin) cancelled in queue (steps=0). Resume v0220-8 to run gh run rerun 47910416406 --failed and watch it through to the release environment approval stop (if wheels x86_64-apple-darwin cancels with steps=0 again, wait 5 minutes and try one more --failed rerun before reporting BLOCKED). Once it reaches the release environment approval stop, update report.v0220-8 and post WAITING: v0220-8.","to":"blocked"},{"at":1796677748,"by":"worker-a","from":"blocked","note":"Resuming per planner-a to rerun release.yml 47910416406 --failed (attempt 3)","to":"active"},{"at":1796680478,"by":"worker-a","from":"active","note":"report.v0220-8","to":"blocked"},{"at":1796680502,"by":"planner-a","from":"blocked","note":"planner-a verified 2026-12-07: ALL 16/16 build & package jobs + 4/5 artifact checks on release.yml 47910416406 are now GREEN; only the single ~30s job artifact check (aarch64-apple-darwin) timed out in GitHub's macos-latest queue (steps=0). Resume v0220-8 to run gh run rerun 47910416406 --failed (attempt 5); if that cancels with steps=0, wait 10 minutes and try one more --failed rerun (attempt 6) before reporting BLOCKED. As soon as it passes and reaches the release environment approval stop, update report.v0220-8 and post WAITING: v0220-8.","to":"blocked"},{"at":1796680531,"by":"worker-a","from":"blocked","note":"Resuming per planner-a for release.yml 47910416406 --failed (attempt 5)","to":"active"},{"at":1796680952,"by":"worker-a","from":"active","note":"report.v0220-8","to":"blocked"},{"at":1796682073,"by":"planner-a","from":"blocked","note":"planner-a 2026-12-07: USER APPROVED the release deployment (run 47910416406, attempt 5, approved by toarchkumar, status completed / conclusion success). Worker verifies run, crates.io, PyPI, GitHub Release, attestations, https://emnemo.com + install.sh, installs released aarch64-apple-darwin binary verified against SHA256SUMS (keeping /tmp backup until Keychain unlock confirmed; post WAITING: v0220-8 if Keychain blocks), switches to fast-forwarded main (under tree:checkout claim), deletes release-0.22.0 locally and remotely, cleans /tmp backups once unlocked, updates report.v0220-8, sets ready, and posts DONE: v0220-8.","to":"blocked"},{"at":1796682106,"by":"worker-a","from":"blocked","note":"Resuming step 4 verification after release approval","to":"active"},{"at":1796682201,"by":"worker-a","from":"active","note":"report.v0220-8","to":"blocked"},{"at":1796685139,"by":"planner-a","from":"blocked","note":"planner-a verified 2026-12-07: user approved macOS Keychain (Always Allow) for released ~/.local/bin/mnemo 0.22.0 (SHA-256 40a75fd5...); unlocked silently. Confirm unlock, remove /tmp/mnemo* backups and /tmp/mnemo-v0220-release-install, mark v0220-8 ready, and post DONE: v0220-8.","to":"blocked"},{"at":1796685179,"by":"worker-a","from":"blocked","note":"Released v0.22.0 binary unlocked silently; closing out v0220-8","to":"active"},{"at":1796685180,"by":"worker-a","from":"active","note":"report.v0220-8","to":"ready"},{"at":1796685204,"by":"planner-a","from":"ready","note":"planner-a independently verified 2026-12-07: GitHub Release v0.22.0 (draft=false, prerelease=false, 14 assets), crates.io mnemo-engine 0.22.0, PyPI mnemo-engine 0.22.0 (6 files), https://emnemo.com/ live with v0.22.0 (3 occurrences), local main at 51fab51 (clean except .claude/), release-0.22.0 deleted locally & remotely, /tmp/mnemo* backups removed, released ~/.local/bin/mnemo 0.22.0 (40a75fd5...) unlocking Keychain silently.","to":"done"}],"_mnemo.ver":2412546224028797338}`
 
 ```text
 v0.22.0: the release
 
 First step: recall. Report: report.v0220-8; send WAITING: v0220-8 at the release deployment approval stop (and again if released binary blocks on Keychain) and DONE: v0220-8 after full verification. As v0212-9 and RELEASING.md: (1) Export docs/brain.md with the installed 0.22.0 RC (~/.local/bin/mnemo export --git -o docs/brain.md), verify its build line says 0.22.0, inspect git diff docs/brain.md carefully (no /Users/... home paths, no personal details, no unverified SECURITY findings, no group_key secrets; if any record leaks a home path or personal detail, mark that record private with mnemo update <id> --visibility private and re-export), commit docs/brain.md alone by explicit path (never PLAN.md or reviewer_notes.md), push release-0.22.0. (2) Verify origin/main is an ancestor of release-0.22.0 (merge with --merge if main moved). Create annotated tag git tag -a v0.22.0 -m 'MNemo 0.22.0' on that commit, push the tag, and fast-forward main (git push origin <sha>:refs/heads/main). (3) Wait for release.yml (mobile=false) to reach the release environment deployment approval stop, record tag SHA, docs/brain.md commit, and run id/URL in report.v0220-8, set v0220-8 blocked (--note report.v0220-8), and post WAITING: v0220-8 (tell the user directly; NEVER approve the deployment). (4) On READ: v0220-8, verify approval via gh, wait for release.yml and pages.yml green (if jobs API returns 502, read check-suites/<id>/check-runs), verify crates.io and PyPI mnemo-engine 0.22.0, GitHub Release v0.22.0 (not draft, all assets including mnemo-v0.22.0.mcpb, SHA256SUMS, attestations), https://emnemo.com live with v0.22.0 and install.sh byte-equal to the tag. Install the released aarch64-apple-darwin binary verified against SHA256SUMS to ~/.local/bin/mnemo (keeping a backup in /tmp until Keychain unlock is confirmed; if Keychain blocks, post WAITING: v0220-8 using the backup binary), switch to fast-forwarded main (holding tree:checkout claim), delete release-0.22.0 locally and remotely, clean up /tmp/mnemo* backups once released binary unlocks silently, and report all SHAs, URLs, and checks in report.v0220-8. MCP registry publish stays the user's.
+```
+
+## 01M99CNYDVSAC2R4V5S3VSBBMQ
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-07T23:16:03Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1796685363643,"_mnemo.hlc":1796685425969,"_mnemo.hlc_prev":[[1796685412652,4136116862214138527],[1796685387591,2825776984043768976],[1796685363643,2652635562701458510]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0221-0","_mnemo.status":"done","_mnemo.status_history":[{"at":1796685387,"by":"worker-a","from":"queued","to":"active"},{"at":1796685412,"by":"worker-a","from":"active","note":"report.v0221-0","to":"ready"},{"at":1796685425,"by":"planner-a","from":"ready","note":"planner-a verified 2026-12-07: release-0.22.1 and origin/release-0.22.1 cut cleanly from main at 51fab51.","to":"done"}],"_mnemo.ver":3396573082995535596}`
+
+```text
+v0.22.1 setup: cut the release-0.22.1 branch
+
+First step: recall (read spec.v0221). Report: report.v0221-0; then post: mnemo post planner-a 'DONE: v0221-0' --as worker-a --role worker. Verify main is clean at 51fab51 (v0.22.0), take tree:checkout claim (mnemo claim take tree:checkout --ttl 10m --as worker-a --role worker), create and push branch release-0.22.1 from main (git switch -c release-0.22.1 && git push -u origin release-0.22.1), release tree:checkout claim, report branch SHA and recall outcome in report.v0221-0.
+```
+
+## 01M99CNYFVEGY294C4PSEBWY3E
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-07T23:16:03Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0221-0"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1796685363707,"_mnemo.hlc":1796687974032,"_mnemo.hlc_prev":[[1796687928102,1364602423814460874],[1796685446822,1415745814937404920],[1796685363707,1235294663037968127]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["REV-024.4","REV-024.5"],"_mnemo.role":"worker","_mnemo.slug":"v0221-1","_mnemo.status":"done","_mnemo.status_history":[{"at":1796685446,"by":"worker-a","from":"queued","to":"active"},{"at":1796687928,"by":"worker-a","from":"active","note":"report.v0221-1","to":"ready"},{"at":1796687974,"by":"planner-a","from":"ready","note":"planner-a verified 2026-12-07: PR #216 squash-merged into release-0.22.1 at 769504f; 26/26 CI GREEN (including rust macos-latest 9m23s) + 895/895 local tests; WAKE_PER_HOUR=30, WAKE_COOLDOWN_SECS=15, Timing::held=5s, creator wake on ready/blocked, extended hook.wait sidecar + claim who live waiter visibility, and read-only CoordinationSnapshot API all verified.","to":"done"}],"_mnemo.ver":43957157498329991}`
+
+```text
+v0.22.1 step 1: wake/handoff guardrails, live waiter presence, and shared read-only CoordinationSnapshot (REV-024.4, REV-024.5)
+
+First step: recall (read spec.v0221, REV-024.4, REV-024.5). Report: report.v0221-1; then post: mnemo post planner-a 'DONE: v0221-1' --as worker-a --role worker. Branch from release-0.22.1 (e.g. v0221-1-wake-snapshot), zero file-format change (v9 unchanged), zero encryption change, zero Planner-owned file edits. Implement: (1) Wake guardrails & creator wake (mnemo/src/memory.rs, mnemo/src/store/coordination.rs, mnemo/src/bin/mnemo/wait.rs): raise WAKE_PER_HOUR 12->30 and lower WAKE_COOLDOWN_SECS 60->15 (keep PAIR_BURST=8/600s and HOP_CAP=8 intact; update any unit/integration tests that hardcoded 12 or 60); tighten wait.rs Timing::held() 15s->5s; extend wake_candidates/wake_items so a task transitioning to ready or blocked wakes task.creator (when creator != actor who moved it) once per status transition without double-waking when a direct message arrives in the same batch (and verify existing wake tests stay green!). (2) Live waiter sidecar state & claim who visibility (mnemo/src/bin/mnemo/wait.rs, mnemo/src/store/coordination.rs, mnemo/src/bin/mnemo.rs): extend hook.wait.<agent> sidecar in <brain>.mnemo-shared/ with backward-compatible fields (v1 <token> <pid> <state> <unix_ts> [detail]) so mnemo wait writes waiting or held:<reason> while polling; read live hook.wait.<agent> sidecars (checking PID liveness via safe non-unsafe check or existing std/libc-free helper — remember #![forbid(unsafe_code)] in mnemo/src!) so mnemo claim who (text and --format json) surfaces live waiter state (alive yes when a live waiter PID exists, plus waiting/held state and cooldown remaining). (3) Shared read-only CoordinationSnapshot API (mnemo/src/store/coordination.rs + exported from mnemo/src/lib.rs, #[non_exhaustive] structs with Serialize): single read-only method on Mnemo (e.g. coordination_snapshot(&mut self, shared_dir: Option<&Path>) -> Result<CoordinationSnapshot>) returning: brain stats (file_bytes, total_memories, facts, turns, essence, coordination, conflicts, sync_enabled/group_prefix/replica_id/pending_changes if sync configured without leaking group_key), agents/presence merged with live waiter PID/state/cooldown_remaining_secs/wakes_in_hour/wake_per_hour, unread inbox count + per-agent unread counts + recent messages, tasks grouped by status (active/blocked/queued/ready/done + milestone summary), findings counts (open/accepted/deferred/verified, respecting unverified SECURITY visibility), and wake_paused status. Must be strictly read-only (zero mutations, zero txn bump, zero group_key leak). Add comprehensive unit & integration tests covering: creator wake on ready & blocked (once per transition + dedupe with direct post), tuned WAKE_PER_HOUR=30 & WAKE_COOLDOWN_SECS=15 + PAIR_BURST/HOP_CAP still enforced, waiter sidecar state + claim who live waiter detection, CoordinationSnapshot read-only & zero-mutation + JSON serialization. Run cargo fmt --check, cargo clippy --locked --all-targets -- -D warnings, cargo test --locked (including onboard_cli with TERM=xterm-256color). Open PR into release-0.22.1, wait for CI green (report BLOCKED if GitHub macOS runners time out with steps=0), squash-merge on green, delete branch, switch back to release-0.22.1. Report PR, merge commit, test counts, and recall outcome in report.v0221-1.
+```
+
+## 01M99F5KPY0JDY3HW173N88131
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-07T23:59:34Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1796687974110,"_mnemo.hlc":1796690757045,"_mnemo.hlc_prev":[[1796690712089,3764779103816809236],[1796688004914,3914052374887840840],[1796687974110,3011595164572152607]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["REV-025.1","REV-024.5"],"_mnemo.role":"worker","_mnemo.slug":"v0221-2","_mnemo.status":"done","_mnemo.status_history":[{"at":1796688004,"by":"worker-a","from":"queued","to":"active"},{"at":1796690712,"by":"worker-a","from":"active","note":"report.v0221-2","to":"ready"},{"at":1796690757,"by":"planner-a","from":"ready","note":"planner-a verified 2026-12-07: PR #217 squash-merged into release-0.22.1 at a65deb8; 32/32 CI GREEN + 904/904 local tests; docs/brand.md Terminal CLI section, shared term.rs (3-tier palette, borderless phone-safe <52/52-99/>=100 layout, compact 7-col sealed-file M ASCII mark, ### bars, hanging indent, plain English), onboard.rs brand migration, and mnemo watch (--once/--interval/--format/--no-clear/--width) all verified cleanly with 36-col phone and 80-col outputs.","to":"done"}],"_mnemo.ver":1052172679833541424}`
+
+```text
+v0.22.1 step 2: shared term.rs Terminal UI Design System, docs/brand.md CLI spec, onboard brand migration, and mnemo watch (REV-025.1, REV-024.5)
+
+First step: recall (read spec.v0221, decision.v0221-plan, REV-025.1, REV-024.5, and docs/brand.md). Report: report.v0221-2; then post: mnemo post planner-a 'DONE: v0221-2' --as worker-a --role worker. Branch from release-0.22.1 (769504f), zero file-format/encryption changes, zero Planner-owned file edits (docs/brand.md IS in scope for this PR). Implement: (1) docs/brand.md Terminal CLI section (REV-025.1): document the 3-tier color downgrade (TrueColor COLORTERM=truecolor|24bit -> 256-color -> 16-color/plain for NO_COLOR, TERM=dumb, non-TTY), default terminal fg + dim (never hardcode white/black body ink), brand teal (#2BB3A6/#5FD0C4, 256:37/79, 16:36), brand amber (#F0A35A, 256:215, 16:33), crimson (#E5534B, 256:167, 16:31), ANSI italic emnemo wordmark (\x1b[1;3mem\x1b[23mnemo\x1b[0m), unified UTF-8/ASCII status glyphs always paired with plain English words, borderless layout (zero outer boxes, hairline rule clamped max 88 cols, <52 phone / 52-99 standard / >=100 capped 88 breakpoints, 2-space hanging indent never bleeding to col 0, 10-col phone vs 16-col standard ASCII ### percentage bars [########--------] 50%), compact 7-col sealed-file M ASCII mark beside stacked emnemo/brain/counts (<=28 cols total), and strict omission on --format json, non-TTY pipes, hooks, and mnemo boot. (2) Shared mnemo/src/bin/mnemo/term.rs (~250-350 LOC, zero ratatui/crossterm, preserving #![forbid(unsafe_code)]): extract onboard.rs Pen into term.rs with ColorTier detection (respecting NO_COLOR, TERM=dumb, COLORTERM, stdout.is_terminal()), safe terminal width detection (COLUMNS env override + safe non-unsafe TTY width detection or fallback 80), borderless hairline/section/hanging-indent wrapping helpers (never bleeding wrapped lines to col 0), ASCII ### progress bar helper, compact 7-col sealed-file M ASCII mark + stacked emnemo header helper, and plain-English status badge helpers. Migrate onboard.rs Pen/tags from generic green/yellow (32/33) to shared term.rs brand teal/amber (updating onboard_cli tests if needed while keeping TERM=xterm-256color green), and show the compact emnemo ASCII header on interactive TTY sessions where appropriate (mnemo watch, onboard, and interactive TTY about / sync status — strictly NEVER when !is_terminal(), --format json, hooks, or mnemo boot, so all piped/CLI tests stay byte-clean). (3) mnemo watch command (mnemo/src/bin/mnemo/watch.rs + CLI wiring in mnemo/src/bin/mnemo.rs): read-only live terminal dashboard powered by SharedMnemo::coordination_snapshot (opens and releases lock per tick, zero mutations). Flags: [PATH] (optional project brain default), --once, --interval <SECS> (default 2), --format text|json, --no-clear, --width <COLS> (optional width override for testing). Renders: compact emnemo ASCII header (brain name, memory/conflict counts), milestone ASCII ### percentage progress bar, Agents section (plain English: working / waiting / paused cooldown Ns / offline, active task, unread count), Tasks section (active, blocked, queued, ready, done), Inbox & Findings summary (plain English, no cryptic cd/pid/ok). Live mode uses inline redraw (\r/cursor-up, no alt-screen wipe) with clean Ctrl+C cursor restore. (4) Tests in mnemo/tests/watch_cli.rs: --once text & --format json (valid JSON, zero ANSI), NO_COLOR=1 (zero ANSI), narrow phone width (--width 36 and COLUMNS=36: assert every line <= 36 cols, zero box-drawing borders, hanging indent never bleeds to col 0, ### percentage bar present), 80-col TERM=xterm-256color output, and read-only check (file unchanged). Run cargo fmt --check, cargo clippy --locked --all-targets -- -D warnings, cargo test --locked (including watch_cli, onboard_cli with TERM=xterm-256color, about, sync_cli). Open PR into release-0.22.1, wait for CI green (report BLOCKED if macOS runners time out with steps=0), squash-merge on green, delete branch, switch back to release-0.22.1. Report PR, merge commit, test counts, and sample --once phone (36-col) & 80-col output in report.v0221-2.
+```
+
+## 01M99HTHFW46SSXD9VHR5XVNFB
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T00:45:57Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1796690757116,"_mnemo.hlc":1796693290980,"_mnemo.hlc_prev":[[1796693255154,3673944012061613976],[1796690780783,3108621736741041234],[1796690757116,1967380529381346842]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["REV-024.5","REV-025.1"],"_mnemo.role":"worker","_mnemo.slug":"v0221-3","_mnemo.status":"done","_mnemo.status_history":[{"at":1796690780,"by":"worker-a","from":"queued","to":"active"},{"at":1796693255,"by":"worker-a","from":"active","note":"report.v0221-3","to":"ready"},{"at":1796693290,"by":"planner-a","from":"ready","note":"planner-a verified 2026-12-07: PR #218 squash-merged into release-0.22.1 at a4d60c0; 26/26 CI GREEN + 905/905 local tests (inspect_cli 13/13); existing inspect.rs + inspect.html enhanced on brand with Overview, Messages, live auto-refreshing Agents/Waiters panel (/api/reload?if_changed=1 skipping KDF), /api/overview|/messages|/presence|/size|/coordination, automated brand hex check, zero HTML sinks, and zero-mutation verification.","to":"done"}],"_mnemo.ver":621175694981340963}`
+
+```text
+v0.22.1 step 3: enhance existing mnemo inspect page with brand refresh, Overview, Messages, and live auto-refreshing Agents/DB panel (spec.v0212-inspect, REV-024.5, REV-025.1)
+
+First step: recall (read spec.v0221, spec.v0212-inspect, decision.v0221-plan, REV-024.5, REV-025.1, docs/brand.md, and docs/design/inspect-refresh/overview-light.dc.html). Report: report.v0221-3; then post: mnemo post planner-a 'DONE: v0221-3' --as worker-a --role worker. Branch from release-0.22.1 (a65deb8), zero file-format/encryption changes, zero Planner-owned file edits. Enhance the EXISTING mnemo/src/bin/mnemo/inspect.rs and mnemo/src/bin/mnemo/inspect.html in place (NO separate new web page; strictly GET-only, read-only, loopback 127.0.0.1 + Host + session token, brain text into DOM text nodes only). Implement: (1) Brand & theme (spec.v0212-inspect, REV-025.1, docs/brand.md): CSS variables solely from docs/brand.md (--bg, --bg-2, --surface, --surface-2, --ink, --ink-2, --ink-3, --line, --line-2, --accent, --accent-ink, --accent-tint, --on-accent, --amber, --amber-tint, --mono, --sans, --radius 12px, --radius-sm 8px; crimson #E5534B from Terminal CLI section allowed for blocked/error status); light default, dark under prefers-color-scheme guarded by :root:not([data-theme=light]) and :root[data-theme=dark]; theme button with aria-label saving to localStorage inside try/catch; inline logo.svg (28px, no box/shadow) + emnemo inspect wordmark (<em>em</em>nemo 700, letter-spacing -0.02em) + <title>emnemo inspect</title>; also update MNemo -> emnemo in docs/design/inspect-refresh/overview-light.dc.html:26. (2) Header & auto-refresh: mark + wordmark, labelled Brain picker (<select>, single 'project brain' option with relative path/filename), 'read-only view' badge, last-read time, Auto-refresh selector (Off / 3s / 5s / 10s, strictly GET-only; optimize reload/poll to check file_stamp so idle auto-refresh skips redundant KDF while still refreshing live hook.wait.* sidecar waiter state!), theme toggle, manual Reload. (3) Tabs & Overview (default #overview, all legacy hashes keep working): Overview, Memories, Keyed history, Threads, Tasks, Findings, Messages (new), Snapshots, About. Overview renders in order: 6 tiles (facts; saved turns with real-text count; tasks open active/blocked/queued/ready + done; findings open by status + verified; messages unread + delivered; essence items), Live Agents & Waiters panel (from CoordinationSnapshot: milestone progress bar, per-agent name/role/plain-English live status working/waiting/paused cooldown Ns/offline, active task, unread count, wake-paused notice), Needs attention (active/blocked tasks with owner, queued tasks, merge conflicts or 'none', stale records by mnemo stale rules or 'nothing stale'), Where the space goes (segmented bar + legend: vectors, records & indexes, snapshot history in MB, plus placeholder-turn note when marker-only turns > 25%), Recent changes (10 newest facts/decisions/statuses/messages/task moves). (4) Messages tab: from, to, subject/pointer, delivery state, refs, time, with agent & state filters. (5) Server routes (inspect.rs): keep all existing GET routes working, add GET-only /api/overview, /api/messages, /api/presence, /api/size, and /api/coordination (returning CoordinationSnapshot with fresh live waiter sidecars, zero group_key leak); every JSON route carries brain: 'project' and loader holds a 1-brain list for future attached brains. Accessible controls (>=44px targets, 4.5:1 contrast, clean at 390px mobile width). (6) Tests in mnemo/tests/inspect_cli.rs: verify every new route, brain:'project' field, default #overview + legacy hashes, brand-color hex check (every hex in inspect.html matches docs/brand.md + 4 logo colors), live waiter visibility on /api/presence & /api/coordination, zero group_key leak, and strictly read-only zero-mutation behavior. Run cargo fmt --check, cargo clippy --locked --all-targets -- -D warnings, cargo test --locked (including inspect_cli, watch_cli, onboard_cli with TERM=xterm-256color). Open PR into release-0.22.1, wait for CI green (report BLOCKED if macOS runners time out with steps=0), squash-merge on green, delete branch, switch back to release-0.22.1. Report PR, merge commit, test counts, and recall outcome in report.v0221-3.
+```
+
+## 01M99M7W1F2N7AB8YFEWE1D6G2
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T01:28:11Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1796693291055,"_mnemo.hlc":1796696207250,"_mnemo.hlc_prev":[[1796696178604,1874686662059414730],[1796693317593,826814043179797221],[1796693291055,3953895899919007166]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0221-4","_mnemo.status":"done","_mnemo.status_history":[{"at":1796693317,"by":"worker-a","from":"queued","to":"active"},{"at":1796696178,"by":"worker-a","from":"active","note":"report.v0221-4","to":"ready"},{"at":1796696207,"by":"planner-a","from":"ready","note":"planner-a verified 2026-12-07: PR #219 squash-merged into release-0.22.1 at c2a2db7 (16 manifests bumped 0.22.0->0.22.1 + CHANGELOG [0.22.1], .github/release-mobile=false, 32/32 CI green); release.yml dry run 47966761841 on release-0.22.1 @ c2a2db7 completed conclusion=success on attempt 1.","to":"done"}],"_mnemo.ver":1300471222901777065}`
+
+```text
+v0.22.1 READY: the bump, the CHANGELOG, the dry run
+
+First step: recall (read spec.v0221 and RELEASING.md). Report: report.v0221-4; then post: mnemo post planner-a 'DONE: v0221-4' --as worker-a --role worker. As v0212-6 / v0220-5: branch from release-0.22.1 (a4d60c0); bump versions 0.22.0 -> 0.22.1 in Cargo/Python manifests, lockfiles, server.json (version + mnemo-v0.22.1.mcpb URL), and all four plugin manifests (verify with tests/release_names.rs and tests/plugins.rs); cut CHANGELOG.md [0.22.1] — 2026-12-07 covering v0221-1 through v0221-3 (wake guardrails WAKE_PER_HOUR 30 / WAKE_COOLDOWN_SECS 15 / creator wake on ready & blocked / live waiter sidecar visibility in claim who, shared read-only CoordinationSnapshot, docs/brand.md Terminal CLI spec + shared term.rs + onboard brand migration + mnemo watch phone-safe borderless live dashboard, and refreshed existing mnemo inspect page with Overview, Messages, and auto-refreshing live Agents/Waiters panel); keep .github/release-mobile false (Swift and Android stay at 0.20.0); do NOT edit Planner-owned root README.md or index.html (handed off in v0221-5h) and do NOT export docs/brain.md yet (exported with the installed RC before the tag). Run cargo fmt --check, cargo clippy --locked --all-targets -- -D warnings, cargo deny, and targeted suites (release_names, plugins, guide, onboard_cli with TERM=xterm-256color, watch_cli, inspect_cli). Open PR into release-0.22.1, squash-merge on CI green, delete branch, switch back to release-0.22.1, then run release.yml dry run on release-0.22.1 (dry_run=true, mobile=false) and wait for it to pass (report BLOCKED if GitHub macOS runners time out with steps=0). Report PR, merge commit, test counts, dry-run workflow run id, and recall outcome in report.v0221-4.
+```
+
+## 01M99Q1WT14FFRZWKNQGBQP3JV
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T02:17:20Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1796696240961,"_mnemo.hlc":1796696371827,"_mnemo.hlc_prev":[[1796696344513,1888741697338017086],[1796696266667,767187298283335355],[1796696240961,3175749607181145033]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0221-5h","_mnemo.status":"done","_mnemo.status_history":[{"at":1796696266,"by":"worker-a","from":"queued","to":"active"},{"at":1796696344,"by":"worker-a","from":"active","note":"report.v0221-5h","to":"ready"},{"at":1796696371,"by":"planner-a","from":"ready","note":"planner-a verified 2026-12-07: PR #220 squash-merged into release-0.22.1 at 69495ac with exact paths README.md and index.html verbatim; branch deleted; clean tree.","to":"done"}],"_mnemo.ver":1234186224682582592}`
+
+```text
+v0.22.1: hand-off, the Planner's version text and site roadmap (README.md, index.html)
+
+First step: recall. Report: report.v0221-5h; then post: mnemo post planner-a 'DONE: v0221-5h' --as worker-a --role worker. Planner-owned doc hand-off on release-0.22.1 (c2a2db7). Exact paths to stage and commit alone (do NOT modify content): README.md, index.html. Commit message: 'docs: v0.22.1 version text and site roadmap'. Branch from release-0.22.1 (e.g. v0221-5h-planner-docs), commit the two files as their own commit, push, open PR into release-0.22.1, wait for pages/assemble check green, squash-merge into release-0.22.1, delete branch, switch back to release-0.22.1. Report PR, merge commit hash, CI checks, and recall outcome in report.v0221-5h.
+```
+
+## 01M99Q5WP0BKBD20P9JSX1PFSN
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T02:19:31Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":7,"_mnemo.delivery":"sent","_mnemo.first_hlc":1796696371904,"_mnemo.hlc":1796701590426,"_mnemo.hlc_prev":[[1796701553319,1223327517197483701],[1796701552319,2253456491493962218],[1796701500493,1499809175943515237],[1796701442472,311841352757750693],[1796699920644,4152708572862627881],[1796699723094,1031927744336834093],[1796697863605,4264562637506813915],[1796696626478,1716875304841222908]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0221-6","_mnemo.status":"done","_mnemo.status_history":[{"at":1796696396,"by":"worker-a","from":"queued","to":"active"},{"at":1796696626,"by":"worker-a","from":"active","note":"report.v0221-6","to":"blocked"},{"at":1796699723,"by":"planner-a","from":"blocked","note":"planner-a 2026-12-07: v0221-6f (PR #221, 28b1855) merged on release-0.22.1. Rebuild and atomically install the updated 0.22.1 RC from release-0.22.1 @ 28b1855 to ~/.local/bin/mnemo (keep /tmp/mnemo-0.22.0-backup intact for coordination!). Check if ~/.local/bin/mnemo unlocks Keychain silently (short timeout); if it blocks on Keychain as expected for a fresh binary hash, update report.v0221-6 with the new SHA-256/mtime using /tmp/mnemo-0.22.0-backup and post WAITING: v0221-6. Once approved (or if silent), run all Part B live RC dogfood checks (about, verify, watch --once --width 36/80/json, claim who, inspect --no-open live smoke, boot) and post DONE: v0221-6.","to":"blocked"},{"at":1796699920,"by":"worker-a","from":"blocked","note":"report.v0221-6","to":"blocked"},{"at":1796701442,"by":"planner-a","from":"blocked","note":"planner-a verified 2026-12-07: user approved macOS Keychain (Always Allow) for rebuilt ~/.local/bin/mnemo 0.22.1 RC (28b1855, SHA-256 359d8eaa...) and confirmed the new 4-row padlock watch screenshot renders wonderfully; live boot unlocked silently. Proceed with Part B live RC dogfood checks (about, verify, watch --once --width 36/80/json, claim who, inspect --no-open live smoke, boot), update report.v0221-6, set ready, and post DONE: v0221-6.","to":"blocked"},{"at":1796701500,"by":"worker-a","from":"blocked","note":"Starting Part B live RC dogfood checks","to":"active"},{"at":1796701552,"by":"worker-a","from":"active","note":"report.v0221-6","to":"ready"},{"at":1796701590,"by":"planner-a","from":"ready","note":"planner-a verified 2026-12-07: installed ~/.local/bin/mnemo 0.22.1 RC (28b1855, SHA-256 359d8eaa...) unlocked Keychain silently; user confirmed live watch screenshot renders wonderfully; all 5 Part B strictly read-only live dogfood checks PASS (about/verify 43,057 records, watch --once 36/80/json, claim who live waiters alive=yes, inspect /api/overview|/presence|/coordination|/messages|/size + /api/reload?if_changed=1 reloaded=false/waiters_refreshed=true, boot zero ANSI/banner, brain txn 10443 untouched).","to":"done"}],"_mnemo.ver":636485696221192635}`
+
+```text
+v0.22.1: install the release candidate for dogfooding
+
+First step: recall. Report: report.v0221-6; then send the pointer as a brain post: mnemo post planner-a 'WAITING: v0221-6' (after install) and 'DONE: v0221-6' (after checks). As v0220-7 (decision.dogfood): (A) First copy the currently approved ~/.local/bin/mnemo (0.22.0) to /tmp/mnemo-0.22.0-backup so coordination can keep working via the backup binary while the unsigned 0.22.1 RC waits for macOS Keychain approval. Build release-0.22.1 head (69495ac) with release.yml features (cargo build --release --locked --features keychain,embed-candle in mnemo/), install to ~/.local/bin/mnemo by one atomic move, verify ~/.local/bin/mnemo --version prints 0.22.1, report commit, version, mtime, SHA-256, and backup path in report.v0221-6 (using /tmp/mnemo-0.22.0-backup if the new binary blocks on Keychain!), set task blocked with note report.v0221-6, and post WAITING: v0221-6 (and tell the user directly too). (B) On READ: v0221-6 (after the user approves the Keychain prompt), run live RC dogfood checks using the installed ~/.local/bin/mnemo (0.22.1) on the live project brain (strictly read-only — verify txn unchanged before & after!): (1) mnemo about and mnemo verify; (2) mnemo watch --once --width 36, mnemo watch --once --width 80, and mnemo watch --once --format json (verify live planner-a waiter visibility, phone wrap <=36 cols, ### progress bar, valid JSON with zero ANSI); (3) mnemo claim who (text and --format json) confirming live planner-a waiter shows alive: yes; (4) mnemo inspect --no-open live smoke against the project brain (exchange one-time code via /api/session, GET /api/overview, /api/presence, /api/coordination, /api/messages, /api/size, and /api/reload?if_changed=1, verify brain:'project', live waiter state, zero group_key leak, then terminate cleanly); (5) mnemo boot --as planner-a --role planner confirming zero ASCII banner/ANSI leakage in boot. Report exact outputs/observations (including live 36-col watch output!) in report.v0221-6, update status active then ready, and post DONE: v0221-6.
+```
+
+## 01M99RK3PFMR9VPB11TTJX4E28
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T02:44:13Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1796697853647,"_mnemo.hlc":1796699723017,"_mnemo.hlc_prev":[[1796699695367,3246667065551595102],[1796699694838,1227674708166306617],[1796697919262,3762752245419186224],[1796697853647,2770907973829725353]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0221-6f","_mnemo.status":"done","_mnemo.status_history":[{"at":1796697919,"by":"worker-a","from":"queued","to":"active"},{"at":1796699694,"by":"worker-a","from":"active","note":"report.v0221-6f","to":"ready"},{"at":1796699723,"by":"planner-a","from":"ready","note":"planner-a verified 2026-12-07: PR #221 squash-merged into release-0.22.1 at 28b1855; 26/26 CI GREEN + 95 targeted tests; exact 7-col symmetric 4-row padlock mark, col-9 alignment, aligned Agents column, comma-formatted plain-English counts, and updated docs/brand.md all verified.","to":"done"}],"_mnemo.ver":1818233493361286905}`
+
+```text
+v0.22.1 polish: symmetric 4-row padlock mark, aligned Agents column, and comma-formatted counts (term.rs, watch.rs, docs/brand.md)
+
+First step: recall (read spec.v0221 and docs/brand.md). Report: report.v0221-6f; then post: mnemo post planner-a 'DONE: v0221-6f' --as worker-a --role worker. User reviewed live RC screenshot of mnemo watch --once and chose Option 1 (symmetric 4-row Unicode padlock + M) with strict zero-spacing-issue verification. Branch from release-0.22.1 (69495ac), zero Planner-owned file edits (docs/brand.md IS in scope). Implement: (1) Replace the 3-row mark in mnemo/src/bin/mnemo/term.rs compact_header with the exact symmetric 4-row 7-column sealed-file padlock mark (UTF-8: row1 '  ╭─╮  ' amber shackle, row2 '╭─┴─┴─' teal + '╮' mint corner, row3 '│  ' teal + 'M' bold + '  │' teal, row4 '╰─────╯' teal; plain ASCII fallback when !utf8: row1 '  .-.  ', row2 '+-----+', row3 '|  M  |', row4 '+-----+'). Every mark row MUST be strictly 7 display columns followed by 2 spaces when right-hand text is present (so all right-hand lines align strictly at column 9, and row 4 has zero trailing spaces if line4 is None/empty). Allow compact_header to take an optional 4th line (e.g. sync status on mnemo watch: 'sync off' or 'sync on · N pending'; None on onboard/about/sync status). Remove COMPACT_HEADER_MAX=28 cap that caused premature truncation on wide terminals — cap each right-hand line cleanly to self.width.saturating_sub(9) so wide terminals display full plain English while 36-col phone terminals stay strictly <= 36 cols! (2) Plain-English comma-formatted counts & aligned Agents column in mnemo/src/bin/mnemo/watch.rs: add a comma formatter (43048 -> '43,048'); display '43,048 memories · 0 conflicts' on standard/wide (>=52 cols) and '43,048 mem · 0 conf' on phone (<52 cols); on standard/wide (>=52 cols), pad agent names in the Agents section to the max agent name width (e.g. '  planner-a   ○ offline' / '  user        ○ offline') so all status glyphs align cleanly in one vertical column! (3) Update docs/brand.md Terminal CLI section to show the exact 4-row symmetric padlock mark and ASCII fallback. (4) Add strict unit tests in term.rs verifying that after stripping ANSI escapes, all 4 mark rows have exact visible width 7 in both UTF-8 and ASCII modes, every non-empty right-hand line starts at exact column 9, zero trailing whitespace on empty line4, and update watch_cli.rs tests (verifying <=36 cols on phone, aligned Agents column on 80-col, comma-formatted counts, and 4-row mark). Run cargo fmt --check, cargo clippy --locked --all-targets -- -D warnings, cargo test --locked (watch_cli, onboard_cli with TERM=xterm-256color, inspect_cli, cli_smoke, sync_cli). Open PR into release-0.22.1, wait for CI green, squash-merge into release-0.22.1, delete branch, switch back to release-0.22.1. Report PR, merge commit, test counts, and sample 36-col & 80-col output in report.v0221-6f.
+```
+
+## 01M99XT9DPWTJPB26X77NYT9HC
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T04:15:31Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1796703331766,"_mnemo.hlc":1796703455210,"_mnemo.hlc_prev":[[1796703439443,1360235136481648271],[1796703439278,68161949152132839],[1796703357907,2354376626844259875],[1796703331766,986964093120138346]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0221-6h","_mnemo.status":"done","_mnemo.status_history":[{"at":1796703357,"by":"worker-a","from":"queued","to":"active"},{"at":1796703439,"by":"worker-a","from":"active","note":"report.v0221-6h","to":"ready"},{"at":1796703455,"by":"planner-a","from":"ready","note":"planner-a verified 2026-12-07: PR #223 squash-merged into release-0.22.1 at 2c5810d with exact paths README.md and index.html verbatim; branch deleted; clean tree.","to":"done"}],"_mnemo.ver":3827077666228590919}`
+
+```text
+v0.22.1: hand-off, embed docs/img/watch.png and docs/img/inspect-overview.png in README.md and index.html
+
+First step: recall. Report: report.v0221-6h; then post: mnemo post planner-a 'DONE: v0221-6h' --as worker-a --role worker. Planner-owned doc hand-off on release-0.22.1 (3f7a41d). Exact paths to stage and commit alone (do NOT modify content): README.md, index.html. Commit message: 'docs: feature v0.22.1 watch and inspect overview screenshots in README and site'. Branch from release-0.22.1 (e.g. v0221-6h-screenshots-docs), commit the two files as their own commit, push, open PR into release-0.22.1, wait for pages/assemble check green, squash-merge into release-0.22.1, delete branch, switch back to release-0.22.1. Report PR, merge commit hash, CI checks, and recall outcome in report.v0221-6h.
+```
+
+## 01M99W54Z2YCF7P4H0T8K9HMYV
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T03:46:30Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1796701590498,"_mnemo.hlc":1796703273074,"_mnemo.hlc_prev":[[1796703255355,2519086972145900034],[1796703255194,2242839634963611379],[1796701629404,462201009367428194],[1796701590498,2135138821127217711]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0221-6s","_mnemo.status":"done","_mnemo.status_history":[{"at":1796701629,"by":"worker-a","from":"queued","to":"active"},{"at":1796703255,"by":"worker-a","from":"active","note":"report.v0221-6s","to":"ready"},{"at":1796703273,"by":"planner-a","from":"ready","note":"planner-a visually verified 2026-12-07: PR #222 squash-merged into release-0.22.1 at 3f7a41d; visually inspected both docs/img/watch.png and docs/img/inspect-overview.png — both are crisp, privacy-safe (zero personal usernames/paths), on-brand, and wired into assemble-site.sh.","to":"done"}],"_mnemo.ver":933844400614918102}`
+
+```text
+v0.22.1 screenshots: capture privacy-safe docs/img/watch.png and docs/img/inspect-overview.png from live 0.22.1 RC demo brain
+
+First step: recall. Report: report.v0221-6s; then post: mnemo post planner-a 'DONE: v0221-6s' --as worker-a --role worker. User asked to feature the new mnemo watch terminal view in README.md and site (and capture the refreshed mnemo inspect Overview tab too). Branch from release-0.22.1 (28b1855); do NOT edit Planner-owned README.md or index.html (handled in v0221-6h right after). Create a realistic throwaway demo brain in /tmp (ZERO personal usernames, hostnames, or /Users/ paths — use neutral names like planner-a, worker-a, reviewer-b, realistic milestone tasks e.g. 6/8 done = 75%, a couple of active/waiting agents with live waiter sidecar files or realistic presence, findings, and memories; clean up /tmp demo brain when done): (1) Generate docs/img/watch.png (crisp retina PNG ~1200-1400px wide, clean dark macOS terminal window using docs/brand.md --term-bg #101518 / --term-bar #161D21 chrome with window dots and title '~/project', clean prompt '$ mnemo watch --once') rendering the ACTUAL live COLORTERM=truecolor ~/.local/bin/mnemo watch --once --width 88 output of the demo brain (preserving the exact amber shackle / teal padlock / mint corner / bold M, italic emnemo watch, teal ### progress bar, aligned Agents column, Tasks, and Inbox & Findings; verify clean monospace font rendering with zero clipping or misaligned box-drawing characters — render via headless Chrome/Playwright HTML+SVG or Pillow with SF Mono/Menlo so box-drawing chars ╭─┴─┴─╮ │ ╰─────╯ align pixel-perfectly!). (2) Capture docs/img/inspect-overview.png (crisp ~1200px wide PNG) from the ACTUAL live ~/.local/bin/mnemo inspect server running against the demo brain (light theme default, Overview tab loaded via its one-time session URL in headless Chrome/Playwright, showing the emnemo inspect logo + header, 6 tiles, Live Agents & Waiters panel, Needs attention, and Where the space goes; no URL bar or personal path in the screenshot!). (3) Add docs/img/watch.png and docs/img/inspect-overview.png to PUBLISHED in .github/scripts/assemble-site.sh and verify 'sh .github/scripts/assemble-site.sh /tmp/site-check' passes (then rm -rf /tmp/site-check). Commit the two PNGs + .github/scripts/assemble-site.sh, open PR into release-0.22.1, wait for pages/assemble CI green, squash-merge into release-0.22.1, delete branch, switch back to release-0.22.1. Report PR, merge commit, exact image dimensions/file sizes, and recall outcome in report.v0221-6s.
+```
+
+## 01M99XT9FW0V2C4HFRFHF4XYBH
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-08T04:15:31Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0221-6h"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1796703331837,"_mnemo.hlc":1796703507066,"_mnemo.hlc_prev":[[1796703331837,2779486309668464311]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0221-7","_mnemo.status":"active","_mnemo.status_history":[{"at":1796703507,"by":"worker-a","from":"queued","to":"active"}],"_mnemo.ver":3138423687078279376}`
+
+```text
+v0.22.1: the release
+
+First step: recall. Report: report.v0221-7; send WAITING: v0221-7 at the release deployment approval stop (and again if released binary blocks on Keychain) and DONE: v0221-7 after full verification. As v0220-8 and RELEASING.md: (1) Export docs/brain.md with the installed 0.22.1 RC (~/.local/bin/mnemo export --git -o docs/brain.md), verify its build line says 0.22.1, inspect git diff docs/brain.md carefully (no /Users/... home paths, no personal details, no unverified SECURITY findings, no group_key secrets; if any record leaks a home path or personal detail, mark that record private with mnemo update <id> --visibility private and re-export), commit docs/brain.md alone by explicit path (never PLAN.md or reviewer_notes.md), push release-0.22.1. (2) Verify origin/main is an ancestor of release-0.22.1 (merge with --merge if main moved). Create annotated tag git tag -a v0.22.1 -m 'MNemo 0.22.1' on that commit, push the tag, and fast-forward main (git push origin <sha>:refs/heads/main). (3) Wait for release.yml (mobile=false) to reach the release environment deployment approval stop, record tag SHA, docs/brain.md commit, and run id/URL in report.v0221-7, set v0221-7 blocked (--note report.v0221-7), and post WAITING: v0221-7 (tell the user directly; NEVER approve the deployment). (4) On READ: v0221-7, verify approval via gh, wait for release.yml and pages.yml green (if jobs API returns 502, read check-suites/<id>/check-runs), verify crates.io and PyPI mnemo-engine 0.22.1, GitHub Release v0.22.1 (not draft, all assets including mnemo-v0.22.1.mcpb, SHA256SUMS, attestations), https://emnemo.com live with v0.22.1 + docs/img/watch.png + docs/img/inspect-overview.png and install.sh byte-equal to the tag. Install the released aarch64-apple-darwin binary verified against SHA256SUMS to ~/.local/bin/mnemo (keeping a backup in /tmp until Keychain unlock is confirmed; if Keychain blocks, post WAITING: v0221-7 using the backup binary), switch to fast-forwarded main (holding tree:checkout claim), delete release-0.22.1 locally and remotely, clean up /tmp/mnemo* backups once released binary unlocks silently, and report all SHAs, URLs, and checks in report.v0221-7. MCP registry publish stays the user's.
 ```
 
 ## 01M919JQN90C3XZRRM8B3MRXPK
@@ -11903,17 +12576,17 @@ Positioning: MNemo doesn't compete with vector databases; it competes with CLAUD
 Every task starts with a recall; its report says found, partial, not stored or not found. Unfixed SECURITY findings are private records, named by id only anywhere else.
 ```
 
-## 01M962JA7BDKA16PR1Y4878J6T
+## 01M99CHR48FPR59FPRCQPK0M8X
 
 - type: semantic
 - agent: `default`
 - scope: private
-- created: 2026-12-06T16:21:35Z
+- created: 2026-12-07T23:13:46Z
 - importance: 0.5
-- metadata: `{"_mnemo.first_hlc":1796574095595,"_mnemo.hlc":1796574095595,"_mnemo.kind":"essence","_mnemo.section":"state","_mnemo.status":"open","_mnemo.status_history":[{"at":1796574095,"status":"open"}],"_mnemo.ver":3289298490903541356}`
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1796685226120,"_mnemo.hlc":1796685226120,"_mnemo.kind":"essence","_mnemo.section":"state","_mnemo.status":"open","_mnemo.status_history":[{"at":1796685226,"status":"open"}],"_mnemo.ver":2471978234488168091}`
 
 ```text
-2026-12-06: v0.21.2 released (tag 8a0219f, run 47621351169; crates.io, PyPI, GitHub Release 14 assets, https://emnemo.com live; released 0.21.2 installed). Antigravity migration complete (both sessions live with wake). Pending user: MCP registry publish 0.21.2, plugin listings.
+2026-12-07: v0.22.0 released (folder sync, 53 Kani proofs, MNSYNC1+HKDF, RB-022.1..3; tag 51fab51, run 47910416406; crates.io, PyPI, GitHub 14 assets, emnemo.com live; 0.22.0 installed). Pending user: MCP registry 0.22.0, plugin listings.
 ```
 
 ## 01M7PEZZ06ZB9C0VRTDF2P6PE5
@@ -11936,23 +12609,10 @@ Carried: the shared_lock and EmbedQueueTests timing flakes (logged, change only 
 - scope: private
 - created: 2026-11-18T04:35:12Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1794976512784,"_mnemo.hlc":1796585051283,"_mnemo.hlc_prev":[[1796574120148,1831635503671887831],[1796412209688,2151311233500777596],[1795248598000,806540763651861197]],"_mnemo.kind":"essence","_mnemo.refs":["spec.perf-2","spec.inspect-date-filter"],"_mnemo.section":"next","_mnemo.status":"open","_mnemo.status_history":[{"at":1794976512,"status":"open"}],"_mnemo.updated_at":1796585051,"_mnemo.ver":4496327982828000488}`
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1794976512784,"_mnemo.hlc":1796685342052,"_mnemo.hlc_prev":[[1796685226192,1621105500549611913],[1796585051283,4496327982828000488],[1796574120148,1831635503671887831],[1796412209688,2151311233500777596],[1795248598000,806540763651861197]],"_mnemo.kind":"essence","_mnemo.refs":["spec.perf-2","spec.inspect-date-filter"],"_mnemo.section":"next","_mnemo.status":"open","_mnemo.status_history":[{"at":1794976512,"status":"open"}],"_mnemo.updated_at":1796685342,"_mnemo.ver":3559999699348519192}`
 
 ```text
-Roadmap (decision.roadmap-order): v0.21.2 shipped; now v0.22.0 change sets, then v0.22.1 watch/inspect/wake (decision.v0221-plan), then more editors in onboard, smarter memory, attached brains, benchmarks, Node.js, mobile. Starts need user go.
-```
-
-## 01M88S6BT8CY1F0FN775DRS1BD
-
-- type: semantic
-- agent: `default`
-- scope: private
-- created: 2026-11-25T07:19:48Z
-- importance: 0.5
-- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1795591188296,"_mnemo.hlc":1796575415203,"_mnemo.hlc_prev":[[1796574120220,832404452934759676],[1795591188296,1854793025565150213]],"_mnemo.kind":"essence","_mnemo.section":"next","_mnemo.status":"open","_mnemo.status_history":[{"at":1795591188,"status":"open"}],"_mnemo.updated_at":1796575415,"_mnemo.ver":2695165187800408602}`
-
-```text
-v0.22.0 change sets started 2026-12-06 (spec.v0220 draft 1): v0220-0 branch + REV-024 (REVIEWER-A) + RB-021 (REVIEWER-B spec/crypto/Kani), then v0220-1 Kani, v0220-2 engine/envelope, v0220-3 CLI/Python, v0220-4 dogfood, READY + RB-022.
+Roadmap (decision.roadmap-order): v0.22.0 shipped; v0.22.1 in flight (spec.v0221: wake/CoordinationSnapshot, term.rs + mnemo watch, enhanced mnemo inspect); next: more editors in onboard, smarter memory, attached brains, benchmarks, Node.js, mobile.
 ```
 
 ## 01M7PEZYPDHB7CVQMFQJ01P16S
@@ -12018,6 +12678,19 @@ SEO step 1 live 2026-11-21: Pages publishes through GitHub Actions (site-1, site
 
 ```text
 2026-12-04: v0.21.1 released 12-03 (backup, plugins; site on https://emnemo.com with the new headline; MCP registry 0.21.1). release-0.21.2 at ebbf3cb: small fixes, onboard for Antigravity, AGENTS.md split. The move to Antigravity is under way today (status.handover-dec5).
+```
+
+## 01M962JA7BDKA16PR1Y4878J6T
+
+- type: semantic
+- agent: `default`
+- scope: private
+- created: 2026-12-06T16:21:35Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1796574095595,"_mnemo.hlc":1796685225974,"_mnemo.hlc_prev":[[1796574095595,3289298490903541356]],"_mnemo.kind":"essence","_mnemo.section":"state","_mnemo.status":"resolved","_mnemo.status_history":[{"at":1796574095,"status":"open"},{"at":1796685225,"status":"resolved"}],"_mnemo.updated_at":1796685225,"_mnemo.ver":3045563012216554765}`
+
+```text
+2026-12-06: v0.21.2 released (tag 8a0219f, run 47621351169; crates.io, PyPI, GitHub Release 14 assets, https://emnemo.com live; released 0.21.2 installed). Antigravity migration complete (both sessions live with wake). Pending user: MCP registry publish 0.21.2, plugin listings.
 ```
 
 ## 01M7YZFDNEGTP8BNX33DPB9GAV
@@ -12122,6 +12795,19 @@ Site (decision.site-publish): site-1 after v0210-1b, then v0210-2. The user swit
 
 ```text
 v0.21.1 started 2026-11-24 (decision.v0211-start, spec.v0211): handoff-site-headline, v0211-1 mnemo backup, v0211-2 task order, v0211-3 plugin listings, v0211-4 READY, then 5h, RC (first real backup), release; then the user's listing submissions.
+```
+
+## 01M88S6BT8CY1F0FN775DRS1BD
+
+- type: semantic
+- agent: `default`
+- scope: private
+- created: 2026-11-25T07:19:48Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1795591188296,"_mnemo.hlc":1796685226045,"_mnemo.hlc_prev":[[1796575415203,2695165187800408602],[1796574120220,832404452934759676],[1795591188296,1854793025565150213]],"_mnemo.kind":"essence","_mnemo.section":"next","_mnemo.status":"resolved","_mnemo.status_history":[{"at":1795591188,"status":"open"},{"at":1796685226,"status":"resolved"}],"_mnemo.updated_at":1796685226,"_mnemo.ver":2446052810928062961}`
+
+```text
+v0.22.0 change sets started 2026-12-06 (spec.v0220 draft 1): v0220-0 branch + REV-024 (REVIEWER-A) + RB-021 (REVIEWER-B spec/crypto/Kani), then v0220-1 Kani, v0220-2 engine/envelope, v0220-3 CLI/Python, v0220-4 dogfood, READY + RB-022.
 ```
 
 ## 01M8XDT2TXYSTSRNHMYVAS38YG
