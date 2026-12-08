@@ -21,8 +21,11 @@ local-first, with no server and no account, and it's free.
 ```sh
 curl -fsSL https://emnemo.com/install.sh | sh
 mnemo onboard     # in your repository: shows the plan, asks once
+mnemo watch       # live terminal view of your agents, tasks and brain
 mnemo inspect     # see what your agents remember, in your browser
 ```
+
+![mnemo watch on a demo brain: the emnemo sealed-file padlock mark, milestone progress bar, aligned live agent and waiter statuses, active and queued tasks, and unread inbox and findings summary.](docs/img/watch.png)
 
 ![A terminal demo: Claude Code saves a keyed decision into an encrypted .mnemo file, then Cursor recalls it from the same file and saves a refined version, which replaces the old one while its history is kept.](docs/img/demo.gif)
 
@@ -152,12 +155,12 @@ client it finds: the MCP server, the hooks (Claude Code and Cursor; Antigravity
 has none), and a short guide for the agent. Re-running it repairs what's missing, and `mnemo onboard --undo`
 removes what it wrote. `mnemo onboard --guide` prints the guide.
 
-To see what's in it, run `mnemo inspect`. It prints a link to a
-read-only page in your browser: search, each fact's history, and your
-agents' tasks and review findings. It reads the file once and writes
-nothing.
+To watch agents in your terminal, run `mnemo watch` (or `mnemo watch --once`).
+To see everything in your browser, run `mnemo inspect` — it prints a link to a
+read-only page with an auto-refreshing Overview, search, each fact's history,
+messages, tasks, and review findings. Both are strictly read-only.
 
-![mnemo inspect on a demo brain: the Findings tab, a table of review findings with their status, and filters for status, category, priority and a date range](docs/img/inspect-findings.png)
+![mnemo inspect on a demo brain: the Overview tab with summary tiles, Live Agents & Waiters panel, Needs attention, Where the space goes breakdown, and Recent changes.](docs/img/inspect-overview.png)
 
 For a file of your own, the CLI. `init` makes a key and keeps it in your OS keychain, and the built-in
 embedder fetches its model (91 MB) once, on first use:
