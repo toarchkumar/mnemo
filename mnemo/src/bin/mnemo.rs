@@ -11,6 +11,8 @@ use std::process::ExitCode;
 mod export;
 #[path = "mnemo/hook.rs"]
 mod hook;
+#[path = "mnemo/import_cmd.rs"]
+mod import_cmd;
 #[path = "mnemo/inspect.rs"]
 mod inspect;
 #[path = "mnemo/mcp_install.rs"]
@@ -77,6 +79,7 @@ fn brain_arg(cmd: &mut Command) -> Option<&mut String> {
         | Command::Info { path, .. }
         | Command::Verify { path, .. }
         | Command::Backup { path, .. }
+        | Command::Import { path, .. }
         | Command::Remember { path, .. }
         | Command::About { path, .. }
         | Command::Boot { path, .. }
@@ -164,6 +167,44 @@ fn shift_get_args(cmd: &mut Command) -> std::result::Result<(), String> {
                 return Err("`backup` needs a directory: `mnemo backup [PATH] <DIR>`".into());
             }
             *to = Some(std::mem::take(path));
+        }
+        return Ok(());
+    }
+    // v0.23.0: `import --from claude-memory|markdown` allows omitting the brain
+    // path (project brain) and, for `claude-memory`, omitting the source path
+    // (auto-discovers `~/.claude/projects/<encoded>/memory`). Default `--from jsonl`
+    // keeps both `<PATH>` and `<FILE>` required for 100% backward compatibility.
+    if let Command::Import {
+        path, file, from, ..
+    } = cmd
+    {
+        match from {
+            import_cmd::ImportFrom::Jsonl => {
+                if path.is_empty() || file.is_none() {
+                    return Err(
+                        "`import` with `--from jsonl` requires both <PATH> and <FILE> \
+                         (required: `mnemo import <PATH> <FILE>`)"
+                            .into(),
+                    );
+                }
+            }
+            import_cmd::ImportFrom::ClaudeMemory => {
+                if file.is_none() && !path.is_empty() && !path.ends_with(".mnemo") {
+                    *file = Some(std::mem::take(path));
+                }
+            }
+            import_cmd::ImportFrom::Markdown => {
+                if file.is_none() {
+                    if path.is_empty() || path.ends_with(".mnemo") {
+                        return Err(
+                            "`import --from markdown` requires a source <FILE> or directory: \
+                             `mnemo import --from markdown [PATH] <FILE>`"
+                                .into(),
+                        );
+                    }
+                    *file = Some(std::mem::take(path));
+                }
+            }
         }
         return Ok(());
     }
@@ -550,16 +591,57 @@ enum Command {
         #[arg(long)]
         recover: bool,
     },
-    /// Import memories from a JSON Lines file.
+    /// Import memories from JSON Lines, Claude Code auto-memory, or Markdown files.
     ///
-    /// Each line: {"content": "...", "vector": [..], "memory_type": "semantic",
-    /// "agent_id": "...", "importance": 0.5}. Only `content` and `vector` are
-    /// required.
+    /// Default (`--from jsonl`): each line is `{"content": "...", "vector": [..],
+    /// "memory_type": "semantic", "agent_id": "...", "importance": 0.5}`.
+    /// With `--from claude-memory`: imports `~/.claude/projects/<encoded>/memory`
+    /// (auto-discovered when omitted, or an explicit path) using deterministic
+    /// keys and secret redaction.
+    /// With `--from markdown`: imports a single `.md` file (splitting on `##` H2
+    /// headings when >1 H2 section exists) or walks a directory of `.md` files.
     Import {
-        /// Path to the `.mnemo` file.
+        /// Path to the `.mnemo` file. Optional for `--from claude-memory` and
+        /// `--from markdown` (defaults to this project's brain).
+        #[arg(default_value = "", hide_default_value = true)]
         path: String,
-        /// JSONL file to import.
-        file: String,
+        /// Source file or directory to import. Required for `--from jsonl` and
+        /// `--from markdown`; optional for `--from claude-memory` (auto-discovers
+        /// `~/.claude/projects/<encoded>/memory`).
+        file: Option<String>,
+        /// Source format: `jsonl` (default), `claude-memory`, or `markdown`.
+        #[arg(long, value_enum, default_value_t = import_cmd::ImportFrom::Jsonl)]
+        from: import_cmd::ImportFrom,
+        /// Override the default key prefix (`import.claude` or `import.md`).
+        #[arg(long)]
+        prefix: Option<String>,
+        /// Preview what would be added, updated, unchanged, or skipped without
+        /// writing to the brain (strictly read-only).
+        #[arg(long)]
+        dry_run: bool,
+        /// Output format: `text` (default) or `json`.
+        #[arg(long, value_enum, default_value_t = import_cmd::ImportFormat::Text)]
+        format: import_cmd::ImportFormat,
+        /// Store imported memories under this agent slot (defaults to the brain's
+        /// default agent).
+        #[arg(long)]
+        agent: Option<String>,
+        /// External embedder command (replaces the built-in embedder for
+        /// `claude-memory` / `markdown`).
+        #[arg(long)]
+        embed_cmd: Option<String>,
+        /// Embedder name for `--embed-cmd`.
+        #[arg(long)]
+        embed_name: Option<String>,
+        /// L2-normalize vectors produced by `--embed-cmd`.
+        #[arg(long)]
+        embed_normalize: bool,
+        /// Query convention string for `--embed-cmd`.
+        #[arg(long)]
+        embed_query: Option<String>,
+        /// Timeout in seconds for `--embed-cmd`.
+        #[arg(long, default_value_t = 30)]
+        embed_timeout: u64,
         #[arg(long)]
         passphrase: Option<String>,
     },
@@ -4489,26 +4571,35 @@ fn run() -> std::result::Result<(), String> {
         Command::Import {
             path,
             file,
+            from,
+            prefix,
+            dry_run,
+            format,
+            agent,
+            embed_cmd,
+            embed_name,
+            embed_normalize,
+            embed_query,
+            embed_timeout,
             passphrase: pp,
         } => {
-            let pp = secret_for(&path, &pp, &None)?;
-            // Read the input before taking the lock, then one exclusive hold
-            // through the lock layer (12.4, RB-007.4) for the whole import.
-            let text =
-                std::fs::read_to_string(&file).map_err(|e| format!("cannot read {file}: {e}"))?;
-            let mut db = open_w(&path, &pp, "import").map_err(fmt)?;
-            let mut count = 0usize;
-            for (lineno, line) in text.lines().enumerate() {
-                let line = line.trim();
-                if line.is_empty() {
-                    continue;
-                }
-                let m = memory_from_json(line).map_err(|e| format!("line {}: {e}", lineno + 1))?;
-                db.remember(m).map_err(fmt)?;
-                count += 1;
-            }
-            db.flush_noting()?;
-            println!("imported {count} memories into {path}");
+            let secret = secret_for(&path, &pp, &None)?;
+            import_cmd::run(import_cmd::Opts {
+                path,
+                file,
+                from,
+                prefix,
+                dry_run,
+                format,
+                agent,
+                embed_cmd,
+                embed_name,
+                embed_normalize,
+                embed_query,
+                embed_timeout,
+                secret,
+                moved,
+            })?;
         }
         Command::Remember {
             path,

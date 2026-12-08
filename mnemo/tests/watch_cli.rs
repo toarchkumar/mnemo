@@ -546,3 +546,71 @@ fn watch_once_80_col_256color_and_truecolor_brand_tokens() {
         "missing sections: {sections:?}"
     );
 }
+
+#[test]
+fn watch_live_mode_clamps_to_lines_env_and_omits_trailing_newline() {
+    use std::io::Read;
+    use std::process::Stdio;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = build_fixture_brain(dir.path());
+
+    // Spawn live `mnemo watch` with `MNEMO_DEV_TTY=1` and `LINES=12` (smaller
+    // than the full ~24-line frame) so inline-redraw clamps to 12 rows.
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_mnemo"));
+    cmd.args([
+        "watch",
+        path.to_str().unwrap(),
+        "--interval",
+        "60",
+        "--width",
+        "80",
+    ]);
+    cmd.env("MNEMO_PASSPHRASE", PASS);
+    cmd.env("MNEMO_DEV_NO_KEYCHAIN", "1");
+    cmd.env("MNEMO_DEV_TTY", "1");
+    cmd.env("TERM", "xterm-256color");
+    cmd.env("LINES", "12");
+    cmd.env_remove("NO_COLOR");
+    cmd.env_remove("COLORTERM");
+    cmd.stdout(Stdio::piped());
+    cmd.stderr(Stdio::piped());
+
+    let mut child = cmd.spawn().expect("spawn live mnemo watch");
+    let mut stdout = child.stdout.take().unwrap();
+    let mut buf = Vec::new();
+    let mut chunk = [0u8; 512];
+    let marker = b"\x1b[J\x1b[?25h";
+    while !buf.windows(marker.len()).any(|w| w == marker) {
+        let n = stdout.read(&mut chunk).expect("read live watch stdout");
+        if n == 0 {
+            break;
+        }
+        buf.extend_from_slice(&chunk[..n]);
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+
+    let raw = String::from_utf8_lossy(&buf);
+    assert!(
+        raw.contains("\x1b[J\x1b[?25h"),
+        "expected complete atomic live frame, got:\n{raw:?}"
+    );
+    // Isolate the first atomic frame up through `\x1b[J\x1b[?25h`.
+    let end = raw.find("\x1b[J\x1b[?25h").unwrap() + "\x1b[J\x1b[?25h".len();
+    let frame = &raw[..end];
+    // 12 clamped rows -> exactly 11 `\n` separators (NO trailing `\n` on row 12!).
+    assert_eq!(
+        frame.matches('\n').count(),
+        11,
+        "12-row clamped live frame must have 11 newlines (no trailing newline):\n{frame:?}"
+    );
+    assert!(
+        frame.contains("more lines (resize taller or use --once)"),
+        "expected truncation notice in 12-row frame:\n{frame:?}"
+    );
+    assert!(
+        frame.contains("\x1b[2m... "),
+        "truncation notice must be dim-styled:\n{frame:?}"
+    );
+}

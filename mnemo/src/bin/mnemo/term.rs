@@ -256,6 +256,31 @@ pub fn detect_width(explicit: Option<usize>) -> usize {
     80
 }
 
+/// Detect terminal height (rows) safely (preserving `#![forbid(unsafe_code)]`).
+///
+/// Precedence: explicit -> `LINES` env -> Unix `tcgetwinsize` -> `24`.
+pub fn detect_height(explicit: Option<usize>) -> usize {
+    if let Some(h) = explicit.filter(|&h| h > 0) {
+        return h;
+    }
+    if let Ok(rows) = std::env::var("LINES") {
+        if let Ok(h) = rows.trim().parse::<usize>() {
+            if h > 0 {
+                return h;
+            }
+        }
+    }
+    #[cfg(unix)]
+    if stdout_is_tty() {
+        if let Ok(ws) = rustix::termios::tcgetwinsize(std::io::stdout()) {
+            if ws.ws_row > 0 {
+                return ws.ws_row as usize;
+            }
+        }
+    }
+    24
+}
+
 /// Effective content width clamped to [`MAX_WIDTH`] (88 cols) when `raw >= 100`.
 pub fn content_width(raw: usize) -> usize {
     if raw >= 100 {

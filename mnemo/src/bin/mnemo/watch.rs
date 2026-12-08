@@ -62,7 +62,10 @@ impl Drop for CursorGuard {
     fn drop(&mut self) {
         if self.active {
             let mut out = std::io::stdout().lock();
-            let _ = out.write_all(b"\x1b[?25h");
+            // Live frames omit the trailing newline on their last row so a
+            // full-height frame never scrolls the terminal; finish with `\n`
+            // so the shell prompt lands on a clean line after Ctrl+C.
+            let _ = out.write_all(b"\n\x1b[?25h");
             let _ = out.flush();
         }
     }
@@ -98,19 +101,8 @@ pub fn run(o: Opts) -> Result<(), String> {
                 let frame = render_text(&snap, &path_str, &pen, live_hint);
                 let mut out = std::io::stdout().lock();
                 if inline_redraw {
-                    let lines: Vec<&str> = frame.lines().collect();
-                    let mut buf = String::with_capacity(frame.len() + 128);
-                    // Hide cursor only for the atomic frame write, then show it
-                    // immediately so Ctrl+C during sleep never hides the cursor.
-                    buf.push_str("\x1b[?25l");
-                    if prev_lines > 0 {
-                        buf.push_str(&format!("\x1b[{prev_lines}A\r"));
-                    }
-                    for line in &lines {
-                        buf.push_str(line);
-                        buf.push_str("\x1b[K\n");
-                    }
-                    buf.push_str("\x1b[J\x1b[?25h");
+                    let rows = term::detect_height(None);
+                    let (buf, drawn_lines) = format_live_frame(&frame, rows, prev_lines, &pen);
                     if out
                         .write_all(buf.as_bytes())
                         .and_then(|_| out.flush())
@@ -118,7 +110,7 @@ pub fn run(o: Opts) -> Result<(), String> {
                     {
                         return Ok(());
                     }
-                    prev_lines = lines.len();
+                    prev_lines = drawn_lines;
                 } else {
                     if prev_lines > 0 && writeln!(out).is_err() {
                         return Ok(());
@@ -549,5 +541,117 @@ fn render_prefixed_badge(
                 format!("{first}\n{second}")
             }
         }
+    }
+}
+
+/// Format a live inline-redraw frame clamped to `rows` terminal rows.
+///
+/// - When `frame` exceeds `rows`, replaces the last visible row with a dim
+///   `... N more lines (resize taller or use --once)` notice so the terminal
+///   never scrolls.
+/// - Omits the trailing `\n` on the final line (writes `\n` only between lines
+///   `0..len-1`) so a `rows`-line frame in a `rows`-tall terminal stays on row
+///   `rows` without scrolling row 1 off screen.
+/// - Moves the cursor up `prev_lines.saturating_sub(1)` rows (`\r` only when
+///   `prev_lines == 1`, nothing on the first frame when `prev_lines == 0`).
+pub(crate) fn format_live_frame(
+    frame: &str,
+    rows: usize,
+    prev_lines: usize,
+    pen: &Pen,
+) -> (String, usize) {
+    let max_rows = rows.max(1);
+    let raw_lines: Vec<&str> = frame.lines().collect();
+    let mut visible: Vec<String> = if raw_lines.len() > max_rows {
+        let keep = max_rows.saturating_sub(1);
+        let hidden = raw_lines.len() - keep;
+        let notice_raw = format!("... {hidden} more lines (resize taller or use --once)");
+        let notice_fit = term::truncate_cols(&notice_raw, pen.width().max(1), pen.utf8());
+        let mut v: Vec<String> = raw_lines[..keep].iter().map(|s| (*s).to_string()).collect();
+        v.push(pen.paint(Tone::Dim, &notice_fit));
+        v
+    } else {
+        raw_lines.iter().map(|s| (*s).to_string()).collect()
+    };
+    if visible.is_empty() {
+        visible.push(String::new());
+    }
+
+    let mut buf = String::with_capacity(frame.len() + 128);
+    // Hide cursor only for the atomic frame write, then show it immediately so
+    // Ctrl+C during sleep never leaves the cursor hidden.
+    buf.push_str("\x1b[?25l");
+    if prev_lines > 1 {
+        let up = prev_lines.saturating_sub(1);
+        buf.push_str(&format!("\x1b[{up}A\r"));
+    } else if prev_lines == 1 {
+        buf.push('\r');
+    }
+    let last_idx = visible.len() - 1;
+    for (i, line) in visible.iter().enumerate() {
+        buf.push_str(line);
+        buf.push_str("\x1b[K");
+        if i < last_idx {
+            buf.push('\n');
+        }
+    }
+    buf.push_str("\x1b[J\x1b[?25h");
+    (buf, visible.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::term::ColorTier;
+
+    #[test]
+    fn live_frame_24_lines_in_24_rows_omits_trailing_newline_and_moves_up_23() {
+        let pen = Pen::new(ColorTier::Ansi256, 80, true);
+        let frame = (1..=24)
+            .map(|i| format!("row {i}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+            + "\n";
+
+        // Frame 1: prev_lines = 0 -> no cursor-up, 23 newlines between 24 lines, no trailing \n.
+        let (buf1, drawn1) = format_live_frame(&frame, 24, 0, &pen);
+        assert_eq!(drawn1, 24);
+        assert!(buf1.starts_with("\x1b[?25lrow 1\x1b[K\n"));
+        assert!(!buf1.contains("A\r"));
+        assert_eq!(buf1.matches('\n').count(), 23);
+        assert!(buf1.ends_with("row 24\x1b[K\x1b[J\x1b[?25h"));
+
+        // Frame 2: prev_lines = 24 -> cursor-up 23 (\x1b[23A\r), never 24.
+        let (buf2, drawn2) = format_live_frame(&frame, 24, drawn1, &pen);
+        assert_eq!(drawn2, 24);
+        assert!(buf2.starts_with("\x1b[?25l\x1b[23A\rrow 1\x1b[K\n"));
+        assert_eq!(buf2.matches('\n').count(), 23);
+    }
+
+    #[test]
+    fn live_frame_clamps_overflow_to_rows_with_dim_truncation_notice() {
+        let pen = Pen::new(ColorTier::Ansi256, 80, true);
+        let frame = (1..=28)
+            .map(|i| format!("row {i}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+            + "\n";
+
+        let (buf, drawn) = format_live_frame(&frame, 24, 24, &pen);
+        assert_eq!(drawn, 24);
+        assert_eq!(buf.matches('\n').count(), 23);
+        assert!(buf.contains("row 23\x1b[K\n"));
+        assert!(!buf.contains("row 24"));
+        assert!(buf.contains("\x1b[2m... 5 more lines (resize taller or use --once)\x1b[0m"));
+        assert!(buf.starts_with("\x1b[?25l\x1b[23A\r"));
+    }
+
+    #[test]
+    fn live_frame_single_line_uses_cr_only_no_cursor_up() {
+        let pen = Pen::new(ColorTier::Plain, 80, true);
+        let (buf, drawn) = format_live_frame("single row\n", 24, 1, &pen);
+        assert_eq!(drawn, 1);
+        assert_eq!(buf, "\x1b[?25l\rsingle row\x1b[K\x1b[J\x1b[?25h");
+        assert_eq!(buf.matches('\n').count(), 0);
     }
 }

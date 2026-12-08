@@ -376,3 +376,48 @@ fn coordination_snapshot_strictly_readonly_zero_mutation_and_complete() {
         .unwrap();
     assert!(pa2.waiter.is_none());
 }
+
+#[test]
+fn coordination_snapshot_prefers_release_milestone_over_review_prefixes() {
+    let dir = tempfile::tempdir().unwrap();
+    let brain_path = dir.path().join("milestones.mnemo");
+    let mut db = Mnemo::create(&brain_path, PW, cfg()).unwrap();
+    db.set_author(Some("planner-a".into()));
+
+    // Add a release milestone `v0230` first, then newer review tasks `rev-026` and `rb-023`.
+    let add = |db: &mut Mnemo, slug: &str, title: &str, role: &str| {
+        let mut spec = TaskSpec::new(title);
+        spec.slug = Some(slug.into());
+        spec.role = Some(role.into());
+        db.task_add(&spec).unwrap();
+    };
+    add(&mut db, "v0230-1", "Antigravity hooks", "worker");
+    add(&mut db, "v0230-2", "Codex/VSCode/Devin/Gemini", "worker");
+    add(&mut db, "rev-026", "Pre-phase market research", "reviewer");
+    add(&mut db, "rb-023", "Pre-tag code audit", "reviewer");
+    db.flush().unwrap();
+    db.close().unwrap();
+
+    let mut ro = Mnemo::open_read_only(&brain_path, PW).unwrap();
+    let snap = ro.coordination_snapshot(None).unwrap();
+    ro.close().unwrap();
+    assert_eq!(
+        snap.tasks.milestones[0].name, "v0230",
+        "release prefix v0230 must sort ahead of rev/rb: {:?}",
+        snap.tasks.milestones
+    );
+
+    // Fallback: when NO `v\d+` tasks exist, fall back cleanly to non-release prefixes.
+    let fallback_path = dir.path().join("fallback.mnemo");
+    let mut db2 = Mnemo::create(&fallback_path, PW, cfg()).unwrap();
+    db2.set_author(Some("planner-a".into()));
+    add(&mut db2, "rev-026", "Pre-phase market research", "reviewer");
+    db2.flush().unwrap();
+    db2.close().unwrap();
+
+    let mut ro2 = Mnemo::open_read_only(&fallback_path, PW).unwrap();
+    let snap2 = ro2.coordination_snapshot(None).unwrap();
+    ro2.close().unwrap();
+    assert_eq!(snap2.tasks.milestones.len(), 1);
+    assert_eq!(snap2.tasks.milestones[0].name, "rev");
+}
