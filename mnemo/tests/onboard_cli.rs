@@ -1628,6 +1628,7 @@ const AG_CONFIG: &str = "home/.gemini/config/config.json";
 const AG_CLI_SETTINGS: &str = "home/.gemini/antigravity-cli/settings.json";
 const AG_PLUGIN_JSON: &str = "repo/.agents/plugins/mnemo/plugin.json";
 const AG_PLUGIN_MCP: &str = "repo/.agents/plugins/mnemo/mcp_config.json";
+const AG_PLUGIN_HOOKS: &str = "repo/.agents/plugins/mnemo/hooks.json";
 
 /// v0.21.2 (v0212-4, REV-022.3 + REV-022.4): Antigravity gets a workspace
 /// plugin under `.agents/plugins/mnemo/` (`plugin.json` + `mcp_config.json`
@@ -1682,6 +1683,13 @@ fn antigravity_mcp_server_and_rule() {
             plan.contains("create .agents/plugins/mnemo/mcp_config.json"),
             "{plan}"
         );
+        assert!(
+            plan.contains("create .agents/plugins/mnemo/hooks.json"),
+            "{plan}"
+        );
+        assert!(plan.contains("+ SessionStart:"), "{plan}");
+        assert!(plan.contains("+ PreInvocation:"), "{plan}");
+        assert!(plan.contains("+ Stop:"), "{plan}");
         assert!(plan.contains("create .agents/rules/mnemo.md"), "{plan}");
         assert!(
             plan.contains("update ~/.gemini/antigravity-cli/settings.json"),
@@ -1723,6 +1731,51 @@ fn antigravity_mcp_server_and_rule() {
             assert_eq!(entry["args"], json!(["serve", "--mcp", "--shared"]));
         }
 
+        // v0.23.0 (REV-026.1): workspace plugin hooks at plugin root `.agents/plugins/mnemo/hooks.json`
+        // (NEVER `.agents/hooks.json` and NEVER `.agents/plugins/mnemo/hooks/hooks.json`), with flat
+        // top-level named-hook schema `{"mnemo": {"SessionStart": [...], "PreInvocation": [...], "Stop": [...]}}`.
+        assert!(!e.exists("repo/.agents/hooks.json"));
+        assert!(!e.exists("repo/.agents/plugins/mnemo/hooks/hooks.json"));
+        let hooks_doc: Value = serde_json::from_str(&e.read(AG_PLUGIN_HOOKS)).unwrap();
+        assert!(hooks_doc.get("hooks").is_none(), "{hooks_doc}");
+        let mnemo_hooks = hooks_doc["mnemo"].as_object().expect("top-level mnemo key");
+        assert_eq!(mnemo_hooks.len(), 3, "{hooks_doc}");
+        for (event, subcmd, timeout) in [
+            ("SessionStart", "session-start", 15u64),
+            ("PreInvocation", "user-prompt", 10u64),
+            ("Stop", "stop", 30u64),
+        ] {
+            let arr = mnemo_hooks[event].as_array().expect(event);
+            assert_eq!(arr.len(), 1, "{event}: {hooks_doc}");
+            let h = &arr[0];
+            assert_eq!(h["type"], "command", "{event}: {h}");
+            assert_eq!(h["timeout"], timeout, "{event}: {h}");
+            assert!(h.get("matcher").is_none(), "{event}: no matcher wrapper");
+            assert!(h.get("hooks").is_none(), "{event}: no nested hooks wrapper");
+            let c = h["command"].as_str().unwrap();
+            assert!(
+                c.ends_with(&format!(" hook {subcmd} --client antigravity")),
+                "{scope} {event}: {c}"
+            );
+            if scope == "local" {
+                assert!(
+                    c.contains(" -C "),
+                    "{scope} {event} must pass -C <repo>: {c}"
+                );
+                // `quote` writes `/` on Windows and `project::plain` strips `\\?\`.
+                let want_root = root_str.trim_start_matches(r"\\?\").replace('\\', "/");
+                assert!(
+                    c.contains(&want_root),
+                    "{scope} {event}: {c} (want {want_root})"
+                );
+            } else {
+                assert!(
+                    c == format!("\"mnemo\" hook {subcmd} --client antigravity"),
+                    "{scope} {event}: {c}"
+                );
+            }
+        }
+
         // The rule: always on, or Antigravity drops it.
         let rule = e.read("repo/.agents/rules/mnemo.md");
         assert_eq!(rule, guide::antigravity_rule());
@@ -1754,12 +1807,13 @@ fn antigravity_mcp_server_and_rule() {
             assert!(allow.contains(&want), "missing {want} in {allow:?}");
         }
 
-        // `.git/info/exclude` excludes the three workspace files in local scope only.
+        // `.git/info/exclude` excludes the four workspace files in local scope only.
         let ex = e.read("repo/.git/info/exclude");
         if scope == "local" {
             for line in [
                 "/.agents/plugins/mnemo/plugin.json",
                 "/.agents/plugins/mnemo/mcp_config.json",
+                "/.agents/plugins/mnemo/hooks.json",
                 "/.agents/rules/mnemo.md",
             ] {
                 assert_eq!(ex.matches(line).count(), 1, "{line} in {ex}");
@@ -1775,11 +1829,12 @@ fn antigravity_mcp_server_and_rule() {
         assert!(text.contains("already set up"), "{text}");
         assert_eq!((tree(&e), e.read(AG_CLI_SETTINGS)), before);
 
-        // Undo: removes workspace plugin, rule, our allow rules, AND legacy global mnemo entry,
+        // Undo: removes workspace plugin, hooks, rule, our allow rules, AND legacy global mnemo entry,
         // while keeping user's sqlite server, user's CLI settings, and untouched config.json.
         e.ok(&["--client", "antigravity", "--undo", "--yes"]);
         assert!(!e.exists(AG_PLUGIN_JSON));
         assert!(!e.exists(AG_PLUGIN_MCP));
+        assert!(!e.exists(AG_PLUGIN_HOOKS));
         assert!(!e.p("repo/.agents/plugins/mnemo").exists());
         assert!(!e.exists("repo/.agents/rules/mnemo.md"));
         assert_eq!(e.read("repo/.git/info/exclude"), ex_before);
@@ -1812,6 +1867,7 @@ fn antigravity_empty_file_a_foreign_server_and_detection() {
     e.ok(&["--no-model", "--yes"]);
     assert!(e.exists(AG_PLUGIN_JSON));
     assert!(e.exists(AG_PLUGIN_MCP));
+    assert!(e.exists(AG_PLUGIN_HOOKS));
     assert!(e.exists("repo/.agents/rules/mnemo.md"));
     assert!(e.exists(AG_CLI_SETTINGS));
     assert!(!e.exists(AG_CONFIG));
@@ -1819,12 +1875,36 @@ fn antigravity_empty_file_a_foreign_server_and_detection() {
     e.ok(&["--undo", "--yes"]);
     assert!(!e.exists(AG_PLUGIN_JSON));
     assert!(!e.exists(AG_PLUGIN_MCP));
+    assert!(!e.exists(AG_PLUGIN_HOOKS));
     assert!(!e.exists("repo/.agents/rules/mnemo.md"));
     assert!(!e.exists(AG_CLI_SETTINGS));
     assert!(
         e.exists(AG_MCP),
         "Antigravity's global file stays untouched"
     );
+
+    // Shared hooks.json with an unrelated user named hook key: onboard merges
+    // `"mnemo"` beside it, and `--undo` removes only `"mnemo"`, preserving the user's key.
+    std::fs::create_dir_all(e.p("repo/.agents/plugins/mnemo")).unwrap();
+    let user_hooks = json!({
+        "my-linter": {
+            "PostToolUse": [{"matcher": "run_command", "hooks": [{"type": "command", "command": "./lint.sh"}]}]
+        }
+    });
+    std::fs::write(
+        e.p(AG_PLUGIN_HOOKS),
+        format!("{}\n", serde_json::to_string_pretty(&user_hooks).unwrap()),
+    )
+    .unwrap();
+    e.ok(&["--client", "antigravity", "--no-model", "--yes"]);
+    let merged_hooks: Value = serde_json::from_str(&e.read(AG_PLUGIN_HOOKS)).unwrap();
+    assert_eq!(merged_hooks["my-linter"], user_hooks["my-linter"]);
+    assert!(merged_hooks["mnemo"]["SessionStart"].is_array());
+    e.ok(&["--client", "antigravity", "--undo", "--yes"]);
+    assert!(e.exists(AG_PLUGIN_HOOKS), "shared hooks.json must remain");
+    let after_undo_hooks: Value = serde_json::from_str(&e.read(AG_PLUGIN_HOOKS)).unwrap();
+    assert_eq!(after_undo_hooks, user_hooks);
+    std::fs::remove_file(e.p(AG_PLUGIN_HOOKS)).unwrap();
 
     // Someone else's workspace plugin manifest + `mnemo` server: left alone, and said so.
     std::fs::create_dir_all(e.p("repo/.agents/plugins/mnemo")).unwrap();
@@ -1862,6 +1942,7 @@ fn antigravity_at_a_terminal() {
     for want in [
         "[ ADDED ] Antigravity: the plugin manifest (.agents/plugins/mnemo/plugin.json)",
         "[ ADDED ] Antigravity: the MCP server (.agents/plugins/mnemo/mcp_config.json)",
+        "[ ADDED ] Antigravity: the SessionStart, PreInvocation and Stop hooks (.agents/plugins/mnemo/hooks.json)",
         "[ ADDED ] Antigravity: the rule (.agents/rules/mnemo.md)",
         "[ ADDED ] Antigravity: allow rules for mnemo wait, inbox, ack and its MCP tools (~/.gemini/antigravity-cli/settings.json)",
         "Next: 1. Restart Antigravity (or start a new session) so it loads the changes.",

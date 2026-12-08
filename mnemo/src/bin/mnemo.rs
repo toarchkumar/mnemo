@@ -1589,7 +1589,8 @@ enum Command {
         #[arg(long, value_enum, default_value = "markdown", requires = "guide")]
         format: GuideFormat,
     },
-    /// The hooks `mnemo onboard` installs for Claude Code and Cursor (12.2).
+    /// The hooks `mnemo onboard` installs for Claude Code, Cursor and
+    /// Antigravity (12.2, v0.23.0).
     ///
     /// Reads the client's hook JSON on stdin. `session-start` adds the
     /// guide's card, the project's notes and essence, and a short recall to
@@ -2043,8 +2044,9 @@ enum ThreadCmd {
         /// Transcript file (one JSON object per line). `-` reads stdin.
         #[arg(long)]
         transcript: String,
-        /// Transcript format: `jsonl` (the generic shape) or
-        /// `claude-code-jsonl` (`~/.claude/projects/<p>/<s>.jsonl`).
+        /// Transcript format: `jsonl` (the generic shape),
+        /// `claude-code-jsonl` (`~/.claude/projects/<p>/<s>.jsonl`), or
+        /// `antigravity-jsonl` (Antigravity `transcript.jsonl`).
         #[arg(long, default_value = "jsonl")]
         format: String,
         /// 12.2: what a `claude-code-jsonl` transcript's tool results keep:
@@ -7114,7 +7116,10 @@ fn handle_thread_cmd(cmd: ThreadCmd) -> std::result::Result<(), String> {
         } => {
             let pp = secret_for(&path, &pp, &None)?;
             let fmt_enum = TranscriptFormat::parse(&format).ok_or_else(|| {
-                format!("unknown --format '{format}' (want 'jsonl' or 'claude-code-jsonl')")
+                format!(
+                    "unknown --format '{format}' (want 'jsonl', 'claude-code-jsonl' or \
+                     'antigravity-jsonl')"
+                )
             })?;
             // Read the transcript (stdin with `-`, else the file).
             let opts = mnemo_engine::TranscriptOptions {

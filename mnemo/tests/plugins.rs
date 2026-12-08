@@ -104,6 +104,26 @@ fn every_command_runs_the_plugin_s_own_launcher() {
         agy["mcpServers"]["mnemo"]["args"][0],
         "${PLUGIN_ROOT}/scripts/mnemo.sh"
     );
+    // Antigravity hooks live at the plugin root with top-level named-hook
+    // flat arrays (`REV-026.1`), running `./scripts/mnemo.sh` from cwd=plugin root.
+    let agy_hooks = json("integrations/antigravity/hooks.json");
+    let agy_mnemo = agy_hooks["mnemo"].as_object().unwrap();
+    assert_eq!(agy_mnemo.len(), 3);
+    for event in ["SessionStart", "PreInvocation", "Stop"] {
+        let arr = agy_mnemo[event].as_array().unwrap();
+        assert_eq!(arr.len(), 1, "{event}");
+        let h = &arr[0];
+        assert_eq!(h["type"], "command", "{event}");
+        assert!(
+            h.get("matcher").is_none() && h.get("hooks").is_none(),
+            "{event}"
+        );
+        let c = h["command"].as_str().unwrap();
+        assert!(
+            c.starts_with("./scripts/mnemo.sh hook ") && c.ends_with(" --client antigravity"),
+            "{c}"
+        );
+    }
     for server in [&mcp, &gemini, &codex] {
         assert_eq!(
             server["mcpServers"]["mnemo"]["args"],
