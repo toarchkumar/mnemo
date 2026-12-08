@@ -49,14 +49,27 @@ mnemo onboard --yes
   keychain, so no tool asks for a password.
 - It downloads the built-in embedding model (91 MB, checked against
   pinned SHA-256 hashes).
-- It connects Claude Code and Cursor: the MCP server, the hooks that load
-  and save memory, and a rule file with the card above. For Claude Code it
-  also allows `mnemo wait`, `inbox` and `ack` and the mnemo MCP tools to
-  run without asking, so an idle session can wait for work. Antigravity
-  gets a workspace plugin (`.agents/plugins/mnemo/`), the rule
-  (`.agents/rules/mnemo.md`), and `agy` CLI allow rules
-  (`~/.gemini/antigravity-cli/settings.json`), but no hooks: save what
-  matters with `remember`.
+- It connects detected editors (or those you name with `--client`):
+  - **Claude Code:** MCP server, hooks that load and save memory, the
+    skill (`.claude/skills/mnemo/SKILL.md`), and allow rules for
+    `mnemo wait`, `inbox`, `ack` and the mnemo MCP tools so an idle
+    session can wait for work.
+  - **Cursor:** MCP server, hooks, and the always-on rule
+    (`.cursor/rules/mnemo.mdc`).
+  - **Antigravity:** workspace plugin (`.agents/plugins/mnemo/`, including
+    `hooks.json` for `session-start`, `user-prompt`, `pre-compact` and
+    `session-end` JSONL transcript archiving), workspace rule
+    (`.agents/rules/mnemo.md`), and `agy` CLI allow rules
+    (`~/.gemini/antigravity-cli/settings.json`).
+  - **Codex:** MCP server (`.codex/config.toml`), hooks
+    (`.codex/hooks.json`), and workspace skill
+    (`.agents/skills/mnemo/SKILL.md`).
+  - **VS Code / GitHub Copilot:** MCP server (`.vscode/mcp.json`) and
+    workspace instructions (`.github/instructions/mnemo.instructions.md`).
+  - **Devin Desktop / Windsurf:** MCP server (`.mcp.json`), hooks
+    (`.devin/hooks.json`), and always-on rule (`.devin/rules/mnemo.md`).
+  - **Gemini CLI:** MCP server and hooks (`.gemini/settings.json`), plus
+    workspace context (`.gemini/GEMINI.md`).
 - It prints this guide.
 
 Without a terminal, `mnemo onboard` only shows what it would write. Run
@@ -289,6 +302,9 @@ mnemo list --format jsonl
 mnemo export --git
 ```
 
+- `mnemo watch` opens a read-only live terminal dashboard for active
+  agents, milestone tasks, unread inbox, and sync status (`mnemo watch --once`
+  renders one frame; `mnemo watch --format json` outputs JSON).
 - `mnemo inspect` opens a read-only view of the brain in your browser,
   with the review findings and tasks in tabs of their own, and a date
   range on each.
@@ -296,6 +312,35 @@ mnemo export --git
   keep it private).
 - `mnemo mcp install --client cursor` adds the MCP server to one client by
   hand.
+
+### Import Claude memory or Markdown
+
+Bring existing notes into the project brain without duplicates:
+
+```sh
+printf '# Notes\n\n## Deploy\nAlways run tests before tagging.\n\n## Rollback\nKeep the previous release binary.\n' > notes.md
+mnemo import --from markdown --dry-run notes.md
+mnemo import --from markdown --dry-run --format json notes.md
+mnemo watch --once
+```
+
+- `mnemo import --from claude-memory` auto-discovers this repository's
+  Claude Code auto-memory folder (`~/.claude/projects/<encoded>/memory`, or
+  pass an explicit directory). It reads `type` (top-level or nested under
+  `metadata.type`), maps `feedback` to `procedural`, `project` to
+  `episodic`, and `user`/`reference` to `semantic`, skips pure link-index
+  lines in `MEMORY.md` when sibling topic files exist, redacts known
+  secret shapes, and writes deterministic `import.claude.*` keys so
+  re-runs only supersede edited files.
+- `mnemo import --from markdown <path>` imports a single `.md` file
+  (splitting on `##` H2 headings when more than one H2 section exists) or
+  walks a directory skipping `.git/`, `node_modules/` and `target/`, using
+  deterministic `import.md.*` keys.
+- Pass `--prefix <prefix>` to customize the key prefix, `--dry-run` for a
+  strictly read-only preview (`mnemo import --from claude-memory --dry-run`),
+  and `--format json` for machine-readable counts (`added`, `updated`,
+  `unchanged`, `skipped`, `redacted_secrets`). Plain JSON Lines import
+  (`mnemo import <brain> <file>`) stays the default.
 
 ### Merge two copies
 

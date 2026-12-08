@@ -3336,11 +3336,24 @@ impl Mnemo {
         }
         done.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then(a.slug.cmp(&b.slug)));
         let mut milestone_vec: Vec<(MilestoneSummary, i64)> = milestone_map.into_values().collect();
+        // Prefer release-style prefixes (`v\d+`, e.g. `v0230`) over review/aux
+        // prefixes (`rev`, `rb`, etc.), falling back to non-release prefixes
+        // only when no release-style milestone exists.
+        let is_release_milestone = |name: &str| -> bool {
+            let bytes = name.as_bytes();
+            bytes.len() > 1
+                && bytes[0] == b'v'
+                && bytes[1].is_ascii_digit()
+                && bytes[1..].iter().all(|b| b.is_ascii_digit() || *b == b'.')
+        };
         milestone_vec.sort_by(|(a, a_ts), (b, b_ts)| {
+            let a_rel = is_release_milestone(&a.name);
+            let b_rel = is_release_milestone(&b.name);
             let a_open = a.total > a.done;
             let b_open = b.total > b.done;
-            b_open
-                .cmp(&a_open)
+            b_rel
+                .cmp(&a_rel)
+                .then(b_open.cmp(&a_open))
                 .then(b_ts.cmp(a_ts))
                 .then(a.name.cmp(&b.name))
         });
