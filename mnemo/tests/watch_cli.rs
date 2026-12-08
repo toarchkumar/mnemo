@@ -362,26 +362,35 @@ fn watch_once_narrow_phone_width_36_via_flag_and_columns_env() {
         let (stdout, stderr, code) = run_watch(&path, args, envs, &[]);
         assert_eq!(code, 0, "{label} stderr: {stderr}");
         assert!(!stdout.contains('\x1b'), "{label}: unexpected ANSI");
+
+        let lines: Vec<&str> = stdout.lines().collect();
+        // Symmetric 4-row 7-col padlock mark, right-hand lines starting strictly at col 9.
+        assert!(lines.len() >= 5, "{label}:\n{stdout}");
+        let expected_marks = ["  ╭─╮  ", "╭─┴─┴─╮", "│  M  │", "╰─────╯"];
+        for (i, mark) in expected_marks.iter().enumerate() {
+            let got: String = lines[i].chars().take(7).collect();
+            assert_eq!(got, *mark, "{label}: row {i} mark mismatch:\n{stdout}");
+            let gap: String = lines[i].chars().skip(7).take(2).collect();
+            assert_eq!(gap, "  ", "{label}: row {i} col 7..9 gap:\n{stdout}");
+            assert!(
+                lines[i].chars().nth(9).is_some_and(|c| !c.is_whitespace()),
+                "{label}: row {i} right-hand text did not start at col 9:\n{stdout}"
+            );
+        }
+        assert!(lines[2].contains("mem · 0 conf"), "{label}: {lines:?}");
+        assert!(lines[3].contains("sync off"), "{label}: {lines:?}");
+
+        // Body below the 4-row padlock mark must have zero outer box-drawing borders.
+        let body = lines[4..].join("\n");
         assert!(
-            !has_box_drawing_border(&stdout),
-            "{label}: must not contain outer box-drawing borders:\n{stdout}"
+            !has_box_drawing_border(&body),
+            "{label}: body must not contain outer box-drawing borders:\n{stdout}"
         );
         // 10-cell ASCII ### percentage bar for phone breakpoint (< 52 cols).
         assert!(
             stdout.contains("[#####-----] 50%"),
             "{label}: missing 10-cell phone progress bar:\n{stdout}"
         );
-
-        let lines: Vec<&str> = stdout.lines().collect();
-        // Compact header is first 3 lines and <= 28 cols.
-        assert!(lines.len() >= 4, "{label}:\n{stdout}");
-        for (i, line) in lines[..3].iter().enumerate() {
-            assert!(
-                line.chars().count() <= 28,
-                "{label}: compact header line {i} exceeded 28 cols ({}): {line:?}",
-                line.chars().count()
-            );
-        }
 
         // Every single line must fit within 36 columns.
         for (i, line) in lines.iter().enumerate() {
@@ -450,7 +459,13 @@ fn watch_once_80_col_256color_and_truecolor_brand_tokens() {
     );
 
     let plain = strip_ansi(&c256);
-    assert!(!has_box_drawing_border(&plain));
+    let plain_lines: Vec<&str> = plain.lines().collect();
+    assert!(plain_lines.len() >= 5, "{plain}");
+    // Body below the 4-row padlock mark has zero outer box-drawing borders.
+    assert!(!has_box_drawing_border(&plain_lines[4..].join("\n")));
+    // Full plain-English header counts on 80-col standard terminal.
+    assert!(plain_lines[2].contains("memories · 0 conflicts"), "{plain}");
+    assert!(plain_lines[3].contains("sync off"), "{plain}");
     // 16-cell ASCII ### percentage bar on 80-col standard terminal.
     assert!(plain.contains("[########--------] 50%"), "{plain}");
     // Plain English agent states (zero cryptic cd/pid/ok).
@@ -463,6 +478,25 @@ fn watch_once_80_col_256color_and_truecolor_brand_tokens() {
     assert!(
         !plain.contains("wait(ok)"),
         "cryptic 'wait(ok)' in output:\n{plain}"
+    );
+    // Aligned Agents column: all status glyphs (●/○/◆) sit in the same column.
+    let agent_glyph_cols: Vec<usize> = plain_lines
+        .iter()
+        .skip_while(|l| **l != "Agents")
+        .skip(1)
+        .take_while(|l| !l.is_empty())
+        .filter_map(|l| {
+            l.chars()
+                .position(|c| matches!(c, '●' | '○' | '◆' | '✓' | '✗'))
+        })
+        .collect();
+    assert!(
+        agent_glyph_cols.len() >= 4,
+        "expected 4 agent rows, got {agent_glyph_cols:?}:\n{plain}"
+    );
+    assert!(
+        agent_glyph_cols.windows(2).all(|w| w[0] == w[1]),
+        "Agents status glyphs must align in one vertical column: {agent_glyph_cols:?}\n{plain}"
     );
 
     for (i, line) in plain.lines().enumerate() {

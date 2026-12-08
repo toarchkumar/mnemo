@@ -173,14 +173,26 @@ Color capability degrades cleanly in three tiers (plus plain) so modern terminal
 - **Hanging indentation:** wrapped body and detail lines preserve a minimum 2-space hanging indent (or align under their lead/tag column) and **never bleed back to column 0**.
 - **ASCII `###` percentage progress bars:** `[########--------] 50%` (16 columns standard, 10 columns on `< 52` phone width), with `#` in brand teal and `-` / brackets in dim.
 
-### Compact 7-column ASCII mark header
+### Compact 4-row padlock mark header
 
-On interactive TTY surfaces, the sealed-file `M` mark renders in 7 ASCII columns beside three stacked lines (`emnemo`, brain name, and compact counts), staying within **28 columns total** so it never wraps even on 36–38 column phone screens:
+On interactive TTY surfaces, the sealed-file `M` padlock mark renders in a symmetric **4-row, 7-column** block followed by a 2-space gap so every stacked right-hand line (`emnemo [subtitle]`, brain name, comma-formatted counts, and optional 4th status line such as `sync off`) aligns strictly at **column 9**. Right-hand lines cap to `width - 9` so wide terminals show full plain English (`43,048 memories · 0 conflicts`) while narrow 36-column phone panes show compact counts (`43,048 mem · 0 conf`) without wrapping. When the 4th line is omitted, row 4 renders only the 7-column mark with zero trailing spaces.
+
+UTF-8 (default):
 
 ```text
-  .-.    emnemo
-| M  \   project.mnemo
-|_____|  142 mem · 0 conf
+  ╭─╮    emnemo watch
+╭─┴─┴─╮  project.mnemo
+│  M  │  43,048 memories · 0 conflicts
+╰─────╯  sync off
 ```
 
-Color mapping on the mark: lock shackle `.-.` in brand amber, file edges `|` and `|_____|` in brand teal, folded corner `\` in brand mint, and `M` in bold default terminal foreground.
+Plain ASCII fallback (`LC_ALL=C` / `LANG=C`):
+
+```text
+  .-.    emnemo watch
++-----+  project.mnemo
+|  M  |  43,048 memories | 0 conflicts
++-----+  sync off
+```
+
+Color mapping on the mark: lock shackle (`╭─╮` / `.-.`) in brand amber, file body (`╭─┴─┴─`, `│  `, `  │`, `╰─────╯`) in brand teal, top-right corner (`╮` / `+`) in brand mint, and `M` in bold default terminal foreground.

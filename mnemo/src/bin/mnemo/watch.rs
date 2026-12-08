@@ -164,13 +164,33 @@ pub fn render_text(
     let mut lines: Vec<String> = Vec::new();
     let dot = pen.dot();
 
-    // 1. Compact 7-col sealed-file M ASCII header (<= 28 cols total).
+    // 1. Symmetric 4-row 7-col padlock M header (stacked lines start at col 9).
     let brain_name = term::brain_label(brain_path);
-    let counts_line = format!(
-        "{} mem {dot} {} conf",
-        snap.brain.total_memories, snap.brain.conflicts
-    );
-    lines.extend(pen.compact_header(Some("watch"), &brain_name, &counts_line));
+    let mems = term::fmt_commas(snap.brain.total_memories);
+    let confs = term::fmt_commas(snap.brain.conflicts);
+    let counts_line = if pen.is_phone() {
+        format!("{mems} mem {dot} {confs} conf")
+    } else {
+        let mem_word = if snap.brain.total_memories == 1 {
+            "memory"
+        } else {
+            "memories"
+        };
+        let conf_word = if snap.brain.conflicts == 1 {
+            "conflict"
+        } else {
+            "conflicts"
+        };
+        format!("{mems} {mem_word} {dot} {confs} {conf_word}")
+    };
+    let sync_line = match &snap.brain.sync {
+        Some(sync) => format!(
+            "sync on {dot} {} pending",
+            term::fmt_commas(sync.pending_changes)
+        ),
+        None => "sync off".to_string(),
+    };
+    lines.extend(pen.compact_header(Some("watch"), &brain_name, &counts_line, Some(&sync_line)));
     lines.push(pen.hairline());
 
     // Optional wake-pause callout.
@@ -293,6 +313,18 @@ fn render_agents(snap: &CoordinationSnapshot, pen: &Pen, lines: &mut Vec<String>
         return;
     }
     let dot = pen.dot();
+    // On standard/wide terminals (>= 52 cols), pad agent names to the widest
+    // name so all status glyphs align cleanly in one vertical column.
+    let name_col = if pen.is_phone() {
+        0
+    } else {
+        snap.agents
+            .iter()
+            .map(|a| a.agent.chars().count())
+            .max()
+            .unwrap_or(0)
+            .min(24)
+    };
     for a in &snap.agents {
         let (glyph, state_text) = agent_state(a);
         let mut details: Vec<String> = Vec::new();
@@ -325,10 +357,12 @@ fn render_agents(snap: &CoordinationSnapshot, pen: &Pen, lines: &mut Vec<String>
                 lines.push(pen.wrap_indented("    ", 4, 4, &joined));
             }
         } else {
+            let name_len = a.agent.chars().count();
+            let pad = " ".repeat(name_col.saturating_sub(name_len));
             let badge_vis = 2 + state_text.chars().count();
-            let lead_vis = 2 + a.agent.chars().count() + 2 + badge_vis;
+            let lead_vis = 2 + name_len + pad.len() + 2 + badge_vis;
             let lead = format!(
-                "  {}  {}",
+                "  {}{pad}  {}",
                 pen.paint(Tone::Bold, &a.agent),
                 pen.badge(glyph, &state_text)
             );

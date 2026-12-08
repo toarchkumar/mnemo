@@ -24,10 +24,25 @@ use std::path::Path;
 pub const MAX_WIDTH: usize = 88;
 /// Breakpoint below which compact phone layout is active (`< 52` columns).
 pub const PHONE_BREAKPOINT: usize = 52;
-/// Maximum total visible width of the compact ASCII mark + stacked header.
-pub const COMPACT_HEADER_MAX: usize = 28;
-/// Visible width of the 7-column sealed-file `M` ASCII mark plus 2-space gap.
+/// Visible width of the 7-column sealed-file `M` padlock mark plus 2-space gap.
 const MARK_COL_WIDTH: usize = 9;
+
+/// Format a non-negative integer with thousands commas (`43048` -> `"43,048"`).
+pub fn fmt_commas(n: usize) -> String {
+    let s = n.to_string();
+    let len = s.len();
+    if len <= 3 {
+        return s;
+    }
+    let mut out = String::with_capacity(len + (len - 1) / 3);
+    for (i, ch) in s.chars().enumerate() {
+        if i > 0 && (len - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out
+}
 
 /// Color capability tier detected from the environment and TTY state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -436,21 +451,58 @@ impl Pen {
         )
     }
 
-    /// Compact 7-column sealed-file `M` ASCII mark beside three stacked lines
-    /// (`emnemo [subtitle]`, `line2`, `line3`), guaranteed `<= 28` visible
-    /// columns total (and `<= self.width`).
-    pub fn compact_header(&self, subtitle: Option<&str>, line2: &str, line3: &str) -> Vec<String> {
-        let max_total = self.width.min(COMPACT_HEADER_MAX);
-        let text_budget = max_total.saturating_sub(MARK_COL_WIDTH);
+    /// Symmetric 4-row, 7-column sealed-file padlock `M` mark beside stacked
+    /// right-hand lines (`emnemo [subtitle]`, `line2`, `line3`, optional
+    /// `line4`).
+    ///
+    /// Every mark row is strictly 7 display columns wide, followed by 2 spaces
+    /// whenever right-hand text is present (so all right-hand lines start at
+    /// exact column 9). When `line4` is `None` or empty, row 4 emits only the
+    /// 7-column mark with zero trailing whitespace. Each right-hand line is
+    /// capped to `self.width.saturating_sub(9)` so wide terminals show full
+    /// plain English while narrow phone screens stay strictly within width.
+    pub fn compact_header(
+        &self,
+        subtitle: Option<&str>,
+        line2: &str,
+        line3: &str,
+        line4: Option<&str>,
+    ) -> Vec<String> {
+        let text_budget = self.width.saturating_sub(MARK_COL_WIDTH);
 
-        let m1 = format!("  {}  ", self.paint(Tone::Amber, ".-."));
-        let m2 = format!(
-            "{} {}  {} ",
-            self.paint(Tone::Teal, "|"),
-            self.paint(Tone::Bold, "M"),
-            self.paint(Tone::Mint, "\\")
-        );
-        let m3 = self.paint(Tone::Teal, "|_____|");
+        let (m1, m2, m3, m4) = if self.utf8 {
+            (
+                format!("  {}  ", self.paint(Tone::Amber, "╭─╮")),
+                format!(
+                    "{}{}",
+                    self.paint(Tone::Teal, "╭─┴─┴─"),
+                    self.paint(Tone::Mint, "╮")
+                ),
+                format!(
+                    "{}{}{}",
+                    self.paint(Tone::Teal, "│  "),
+                    self.paint(Tone::Bold, "M"),
+                    self.paint(Tone::Teal, "  │")
+                ),
+                self.paint(Tone::Teal, "╰─────╯"),
+            )
+        } else {
+            (
+                format!("  {}  ", self.paint(Tone::Amber, ".-.")),
+                format!(
+                    "{}{}",
+                    self.paint(Tone::Teal, "+-----"),
+                    self.paint(Tone::Mint, "+")
+                ),
+                format!(
+                    "{}{}{}",
+                    self.paint(Tone::Teal, "|  "),
+                    self.paint(Tone::Bold, "M"),
+                    self.paint(Tone::Teal, "  |")
+                ),
+                self.paint(Tone::Teal, "+-----+"),
+            )
+        };
 
         let right1 = match subtitle {
             Some(sub) if !sub.is_empty() => {
@@ -466,11 +518,19 @@ impl Pen {
         };
         let right2 = truncate_cols(line2, text_budget, self.utf8);
         let right3 = self.paint(Tone::Dim, &truncate_cols(line3, text_budget, self.utf8));
+        let row4 = match line4.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(l4) if text_budget > 0 => {
+                let right4 = self.paint(Tone::Dim, &truncate_cols(l4, text_budget, self.utf8));
+                format!("{m4}  {right4}")
+            }
+            _ => m4,
+        };
 
         vec![
             format!("{m1}  {right1}"),
             format!("{m2}  {right2}"),
             format!("{m3}  {right3}"),
+            row4,
         ]
     }
 
@@ -606,29 +666,76 @@ mod tests {
     use super::*;
 
     #[test]
-    fn compact_header_stays_within_28_cols_and_has_no_box_chars() {
-        for tier in [
-            ColorTier::Plain,
-            ColorTier::Ansi16,
-            ColorTier::Ansi256,
-            ColorTier::TrueColor,
-        ] {
-            let pen = Pen::new(tier, 36, true);
-            let lines = pen.compact_header(
-                Some("watch"),
-                "very-long-project-brain-name.mnemo",
-                "12345 mem · 99 conf",
-            );
-            assert_eq!(lines.len(), 3);
-            for l in &lines {
-                let vis = strip_ansi(l);
-                assert!(
-                    vis.chars().count() <= COMPACT_HEADER_MAX,
-                    "header exceeded {COMPACT_HEADER_MAX} cols: {vis:?}"
-                );
-                assert!(!vis.contains('┌') && !vis.contains('┐') && !vis.contains('└'));
+    fn compact_header_4_row_padlock_mark_exact_7_cols_and_col_9_alignment() {
+        let utf8_marks = ["  ╭─╮  ", "╭─┴─┴─╮", "│  M  │", "╰─────╯"];
+        let ascii_marks = ["  .-.  ", "+-----+", "|  M  |", "+-----+"];
+
+        for (utf8, expected_marks) in [(true, utf8_marks), (false, ascii_marks)] {
+            for tier in [
+                ColorTier::Plain,
+                ColorTier::Ansi16,
+                ColorTier::Ansi256,
+                ColorTier::TrueColor,
+            ] {
+                for width in [36usize, 80, 120] {
+                    let pen = Pen::new(tier, width, utf8);
+                    let max_cols = pen.width();
+
+                    // With 4th line present: all 4 rows align right-hand text at exact col 9.
+                    let lines4 = pen.compact_header(
+                        Some("watch"),
+                        "project.mnemo",
+                        "43,048 memories · 0 conflicts",
+                        Some("sync off"),
+                    );
+                    assert_eq!(lines4.len(), 4);
+                    for (i, line) in lines4.iter().enumerate() {
+                        let vis = strip_ansi(line);
+                        assert!(
+                            vis.chars().count() <= max_cols,
+                            "row {i} exceeded {max_cols} cols: {vis:?}"
+                        );
+                        let mark: String = vis.chars().take(7).collect();
+                        assert_eq!(mark, expected_marks[i], "utf8={utf8} tier={tier:?} row {i}");
+                        let gap: String = vis.chars().skip(7).take(2).collect();
+                        assert_eq!(
+                            gap, "  ",
+                            "row {i} must have 2-space gap before col 9: {vis:?}"
+                        );
+                        let col9 = vis.chars().nth(9);
+                        assert!(
+                            col9.is_some_and(|c| !c.is_whitespace()),
+                            "row {i} right-hand text must start at col 9: {vis:?}"
+                        );
+                    }
+
+                    // With 4th line None/empty: row 4 is exact 7-col mark with zero trailing spaces.
+                    for empty in [None, Some(""), Some("   ")] {
+                        let lines3 = pen.compact_header(
+                            Some("onboard"),
+                            "project.mnemo",
+                            "local scope",
+                            empty,
+                        );
+                        assert_eq!(lines3.len(), 4);
+                        let row4_vis = strip_ansi(&lines3[3]);
+                        assert_eq!(row4_vis, expected_marks[3]);
+                        assert_eq!(row4_vis.chars().count(), 7);
+                        assert!(!row4_vis.ends_with(' '));
+                    }
+                }
             }
         }
+    }
+
+    #[test]
+    fn fmt_commas_formats_thousands_cleanly() {
+        assert_eq!(fmt_commas(0), "0");
+        assert_eq!(fmt_commas(7), "7");
+        assert_eq!(fmt_commas(999), "999");
+        assert_eq!(fmt_commas(1000), "1,000");
+        assert_eq!(fmt_commas(43048), "43,048");
+        assert_eq!(fmt_commas(1234567), "1,234,567");
     }
 
     #[test]
