@@ -21,8 +21,12 @@ mod onboard;
 mod project;
 #[path = "mnemo/sync_cmd.rs"]
 mod sync_cmd;
+#[path = "mnemo/term.rs"]
+mod term;
 #[path = "mnemo/wait.rs"]
 mod wait;
+#[path = "mnemo/watch.rs"]
+mod watch;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use mnemo_engine::{
@@ -96,6 +100,7 @@ fn brain_arg(cmd: &mut Command) -> Option<&mut String> {
         | Command::Sync { brain: path, .. }
         | Command::Wake { brain: path, .. }
         | Command::Wait { path, .. }
+        | Command::Watch { path, .. }
         | Command::Search { path, .. }
         | Command::Snapshots { path, .. }
         | Command::History { path, .. }
@@ -984,6 +989,34 @@ enum Command {
         json: bool,
         #[command(flatten)]
         who: AsArgs,
+        #[arg(long)]
+        passphrase: Option<String>,
+    },
+    /// v0.22.1: live read-only terminal dashboard showing agents, live waiters,
+    /// milestone progress, tasks, inbox, and findings (`--once` for a single
+    /// snapshot, `--format json` for machine-readable output).
+    Watch {
+        /// Path to the `.mnemo` file. Leave it out for this project's brain.
+        #[arg(default_value = "", hide_default_value = true)]
+        path: String,
+        /// Print a single snapshot and exit.
+        #[arg(long)]
+        once: bool,
+        /// Refresh interval in seconds (default 2).
+        #[arg(long, value_name = "SECS", default_value_t = 2)]
+        interval: u64,
+        /// Output format: `text` (default) or `json`.
+        #[arg(long, value_enum, default_value_t = watch::WatchFormat::Text)]
+        format: watch::WatchFormat,
+        /// Do not use inline cursor-up redraw in live mode; print frames sequentially.
+        #[arg(long)]
+        no_clear: bool,
+        /// Override terminal column width (for narrow panes or testing).
+        #[arg(long, value_name = "COLS")]
+        width: Option<usize>,
+        /// Read the 32-byte key from this file (hex, raw bytes, or recovery code).
+        #[arg(long, value_name = "KEY_FILE")]
+        key_file: Option<String>,
         #[arg(long)]
         passphrase: Option<String>,
     },
@@ -4835,6 +4868,19 @@ fn run() -> std::result::Result<(), String> {
                     );
                 }
                 OutputFormat::Table => {
+                    if term::stdout_is_tty() {
+                        let pen = term::Pen::for_stdout(true, None);
+                        let live_mems = stats.memories.saturating_sub(counts.tombstones);
+                        let counts_line = format!("{live_mems} mem {} {conflicts} conf", pen.dot());
+                        for line in pen.compact_header(
+                            Some("about"),
+                            &term::brain_label(&path),
+                            &counts_line,
+                        ) {
+                            println!("{line}");
+                        }
+                        println!("{}", pen.hairline());
+                    }
                     // One-line stats header — what kind of file you're looking at.
                     // v0210-6b: a count of one takes the singular.
                     let n = |c: usize, one: &str, many: &str| {
@@ -5679,6 +5725,27 @@ fn run() -> std::result::Result<(), String> {
             if code != 0 {
                 std::process::exit(code);
             }
+        }
+        Command::Watch {
+            path,
+            once,
+            interval,
+            format,
+            no_clear,
+            width,
+            key_file,
+            passphrase: pp,
+        } => {
+            let secret = secret_for(&path, &pp, &key_file)?;
+            watch::run(watch::Opts {
+                path: std::path::PathBuf::from(&path),
+                once,
+                interval,
+                format,
+                no_clear,
+                width,
+                secret,
+            })?;
         }
         Command::Sync {
             cmd,

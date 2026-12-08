@@ -621,6 +621,14 @@ pub(crate) fn run(
                 None => match format {
                     SyncFormat::Json => emit_json(&json!({ "enabled": false }))?,
                     SyncFormat::Text => {
+                        if crate::term::stdout_is_tty() {
+                            let pen = crate::term::Pen::for_stdout(true, None);
+                            let name = crate::term::brain_label(brain);
+                            for line in pen.compact_header(Some("sync"), &name, "not enabled") {
+                                println!("{line}");
+                            }
+                            println!("{}", pen.hairline());
+                        }
                         println!(
                             "Sync is not initialized on this brain.\n\
                              Run `mnemo sync init` to enable encrypted folder sync."
@@ -635,7 +643,23 @@ pub(crate) fn run(
                         }
                         emit_json(&val)?;
                     }
-                    SyncFormat::Text => print_status_text(&st),
+                    SyncFormat::Text => {
+                        if crate::term::stdout_is_tty() {
+                            let pen = crate::term::Pen::for_stdout(true, None);
+                            let name = crate::term::brain_label(brain);
+                            let counts = format!(
+                                "{} peers {} {} conf",
+                                st.version_vector.len(),
+                                pen.dot(),
+                                st.conflict_count
+                            );
+                            for line in pen.compact_header(Some("sync"), &name, &counts) {
+                                println!("{line}");
+                            }
+                            println!("{}", pen.hairline());
+                        }
+                        print_status_text(&st);
+                    }
                 },
             }
         }

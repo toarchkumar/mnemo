@@ -113,3 +113,74 @@ takes its colors from them.
 - **Sans stack (`--sans`):** `ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif` (zero webfont download overhead).
 - **Mono stack (`--mono`):** `ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace`.
 - **Radii:** `--radius: 12px` (cards/panels), `--radius-sm: 8px` (buttons/inputs), `5px` (inline `<code>`).
+
+## Terminal CLI
+
+Interactive terminal surfaces (`mnemo watch`, `mnemo onboard`, and interactive TTY runs of `mnemo about` and `mnemo sync status`) share one styling module (`mnemo/src/bin/mnemo/term.rs`) so the CLI matches `emnemo.com` and `mnemo inspect` without visual drift or TUI crate bloat.
+
+### Strict omission rules
+
+Decorative styling, ANSI escape sequences, and the ASCII header are **strictly omitted** on:
+- `--format json` and `--format jsonl`
+- non-TTY pipes and redirected stdout (`!stdout.is_terminal()`)
+- `mnemo hook ...` (all editor hooks)
+- `mnemo boot` (session-start briefing)
+- `NO_COLOR` (set and non-empty) or `TERM=dumb` (plain text only, zero `\x1b` bytes)
+
+### 3-tier color downgrade
+
+Color capability degrades cleanly in three tiers (plus plain) so modern terminals, macOS `Terminal.app`, tmux, and monochrome pipes all stay crisp:
+
+| Tier | Detection | Escape format |
+|---|---|---|
+| **TrueColor (24-bit)** | TTY, no `NO_COLOR`, `TERM != dumb`, and `COLORTERM` is `truecolor` or `24bit` | `\x1b[38;2;R;G;Bm` |
+| **256-color** | TTY, no `NO_COLOR`, `TERM != dumb`, and `TERM` contains `256color` or `TERM_PROGRAM=Apple_Terminal` | `\x1b[38;5;Nm` |
+| **16-color** | TTY, no `NO_COLOR`, `TERM != dumb` (fallback) | `\x1b[Nm` |
+| **Plain** | `NO_COLOR` non-empty, `TERM=dumb`, non-TTY, or `--format json` | none |
+
+**Light and dark terminal rule:** never hardcode white (`#FFFFFF` / `97`) or black (`#000000` / `30`) for body ink. Primary text always uses the terminal's default foreground, and secondary labels/metadata use ANSI dim (`\x1b[2m`), so both light and dark terminal profiles stay readable.
+
+### Semantic CLI palette
+
+| Role | Hex (TrueColor) | 256-color | 16-color | Usage |
+|---|---|---|---|---|
+| **Brand teal** | `#2BB3A6` (`43,179,166`) | `37` | `36` (cyan) | Mark file body, progress fill `#`, active/working, `OK`, `ADDED`, next commands |
+| **Brand mint** | `#5FD0C4` (`95,208,196`) | `79` | `36` (cyan) | Mark folded corner, subtle secondary accents |
+| **Brand amber** | `#F0A35A` (`240,163,90`) | `215` | `33` (yellow) | Mark lock shackle, cooldowns/paused, unread counts, `UPDATED`, `REMOVED`, `WARN`, conflicts |
+| **Crimson** | `#E5534B` (`229,83,75`) | `167` | `31` (red) | Strictly `FAILED`, `DEAD`, `blocked`, and errors |
+| **Dim** | default + `\x1b[2m` | `2` | `2` | Waiting/idle/offline, `SKIPPED`, hairline rules, unfilled progress `-`, secondary metadata |
+
+### ANSI wordmark and status glyphs
+
+- **Wordmark:** `\x1b[1;3mem\x1b[23mnemo\x1b[0m` when styling is enabled (`emnemo` in plain/`NO_COLOR` mode).
+- **Status glyphs** are always paired with plain English words (never bare symbols and never cryptic abbreviations like `cd`, `pid`, or `ok`):
+
+| State | UTF-8 | ASCII fallback | Color | Example label |
+|---|---|---|---|---|
+| Active / working | `●` | `*` | Brand teal | `● working` |
+| Waiting / idle / offline | `○` | `o` | Dim | `○ waiting`, `○ offline` |
+| Attention / cooldown / unread / warn | `◆` | `!` | Brand amber | `◆ paused cooldown 12s` |
+| Complete / healthy | `✓` | `+` | Brand teal | `✓ done` |
+| Error / blocked / failed / dead | `✗` | `x` | Crimson | `✗ blocked` |
+
+### Borderless, mobile-safe layout
+
+- **Zero outer boxes:** never draw `┌─┐│└─┘` or `+---+` outer frames around content. Separate sections with a hairline rule (`─` in UTF-8, `-` in ASCII) clamped to `min(width, 88)` columns.
+- **Responsive breakpoints:**
+  - `< 52` columns (phone / narrow pane): compact stacked rows, 10-column progress bar `[#####-----] 50%`.
+  - `52–99` columns (standard terminal): full width, 16-column progress bar `[########--------] 50%`.
+  - `>= 100` columns (wide desktop): content width capped at `88` columns.
+- **Hanging indentation:** wrapped body and detail lines preserve a minimum 2-space hanging indent (or align under their lead/tag column) and **never bleed back to column 0**.
+- **ASCII `###` percentage progress bars:** `[########--------] 50%` (16 columns standard, 10 columns on `< 52` phone width), with `#` in brand teal and `-` / brackets in dim.
+
+### Compact 7-column ASCII mark header
+
+On interactive TTY surfaces, the sealed-file `M` mark renders in 7 ASCII columns beside three stacked lines (`emnemo`, brain name, and compact counts), staying within **28 columns total** so it never wraps even on 36–38 column phone screens:
+
+```text
+  .-.    emnemo
+| M  \   project.mnemo
+|_____|  142 mem · 0 conf
+```
+
+Color mapping on the mark: lock shackle `.-.` in brand amber, file edges `|` and `|_____|` in brand teal, folded corner `\` in brand mint, and `M` in bold default terminal foreground.
