@@ -21,16 +21,15 @@
 //! - **`project`**: `.mcp.json`, `.claude/settings.json` and Cursor's files,
 //!   meant to be committed, with bare `mnemo` commands.
 //!
-//! Antigravity (v0.21.2) gets a workspace plugin under
-//! `.agents/plugins/mnemo/` (`plugin.json` + `mcp_config.json`, using
-//! `-C <root>` in `local` scope and pathless `mnemo` in `project` scope,
-//! listed in `.git/info/exclude` in `local` scope), the always-on rule
-//! (`.agents/rules/mnemo.md`), and `agy` CLI allow rules in
+//! Antigravity (v0.21.2, hooks added in v0.23.0) gets a workspace plugin under
+//! `.agents/plugins/mnemo/` (`plugin.json`, `mcp_config.json`, and
+//! `hooks.json`, using `-C <root>` in `local` scope and pathless `mnemo` in
+//! `project` scope, listed in `.git/info/exclude` in `local` scope), the
+//! always-on rule (`.agents/rules/mnemo.md`), and `agy` CLI allow rules in
 //! `~/.gemini/antigravity-cli/settings.json` (never touching
 //! `~/.gemini/config/config.json`). `--undo` removes them plus any legacy
 //! v0212-2 onboard entry in `~/.gemini/config/mcp_config.json` without
-//! deleting Antigravity's global file. No hooks: `mnemo hook` doesn't
-//! speak Antigravity's hook format.
+//! deleting Antigravity's global file.
 
 use std::path::{Path, PathBuf};
 
@@ -65,7 +64,8 @@ pub enum Target {
     ClaudeCode,
     /// Cursor.
     Cursor,
-    /// Google Antigravity (v0.21.2): the MCP server and the rule.
+    /// Google Antigravity (v0.21.2, hooks in v0.23.0): workspace plugin
+    /// (MCP server + hooks), rule, and `agy` CLI allow rules.
     Antigravity,
 }
 
@@ -106,6 +106,15 @@ const CURSOR_EVENTS: [(&str, &str); 5] = [
     ("session-end", "sessionEnd"),
     ("user-prompt", "postToolUse"),
     ("stop", "stop"),
+];
+/// v0.23.0 (REV-026.1): Antigravity's hook events and timeouts in
+/// `.agents/plugins/mnemo/hooks.json`. `Stop` is always included because
+/// Antigravity has no `SessionEnd`/`PreCompact` and `Stop` runs fast
+/// incremental tail saves in addition to wake checks.
+const ANTIGRAVITY_EVENTS: [(&str, &str, u64); 3] = [
+    ("session-start", "SessionStart", 15),
+    ("user-prompt", "PreInvocation", 10),
+    ("stop", "Stop", 30),
 ];
 
 /// 13a: `onboard --wake`: whether the Stop continuation is written.
@@ -326,14 +335,24 @@ fn command(ctx: &Ctx) -> String {
 
 /// The hook command for `event`.
 fn hook_command(ctx: &Ctx, client: Client, event: &str) -> String {
-    let mut c = format!(
-        "{} hook {event} --client {}",
-        quote(&command(ctx)),
-        match client {
-            Client::ClaudeCode => "claude-code",
-            Client::Cursor => "cursor",
-        }
-    );
+    let mut c = match (client, ctx.scope) {
+        // REV-026.1: Antigravity runs hook commands with OS cwd = directory
+        // containing hooks.json, so local scope passes `-C <repo>`.
+        (Client::Antigravity, Scope::Local) => format!(
+            "{} -C {} hook {event} --client antigravity",
+            quote(&command(ctx)),
+            quote(&ctx.root.display().to_string()),
+        ),
+        _ => format!(
+            "{} hook {event} --client {}",
+            quote(&command(ctx)),
+            match client {
+                Client::ClaudeCode => "claude-code",
+                Client::Cursor => "cursor",
+                Client::Antigravity => "antigravity",
+            }
+        ),
+    };
     if event == "session-start" {
         if let Some(b) = ctx.budget {
             c.push_str(&format!(" --budget {b}"));
@@ -378,11 +397,31 @@ fn is_mnemo(program: &str) -> bool {
     name == "mnemo" || name.eq_ignore_ascii_case("mnemo.exe")
 }
 
-/// Whether a hook command is one `onboard` writes: `mnemo` (any directory)
-/// then `hook`.
+/// The subcommand tail after `mnemo [-C <dir>] hook `, if `cmd` is one of our
+/// hook commands.
+fn hook_subcmd(cmd: &str) -> Option<&str> {
+    let (program, mut rest) = first_word(cmd);
+    if !is_mnemo(&program) {
+        return None;
+    }
+    rest = rest.trim_start();
+    // Local Antigravity hooks pass `-C <repo>` before `hook`.
+    if let Some(after_flag) = rest.strip_prefix("-C") {
+        if after_flag.starts_with(' ') {
+            let (_, after_dir) = first_word(after_flag);
+            rest = after_dir.trim_start();
+        } else if let Some(after_eq) = after_flag.strip_prefix('=') {
+            let (_, after_dir) = first_word(after_eq);
+            rest = after_dir.trim_start();
+        }
+    }
+    rest.strip_prefix("hook ")
+}
+
+/// Whether a hook command is one `onboard` writes: `mnemo` (any directory),
+/// optional `-C <dir>`, then `hook`.
 pub fn is_our_hook(cmd: &str) -> bool {
-    let (program, rest) = first_word(cmd);
-    is_mnemo(&program) && rest.trim_start().starts_with("hook ")
+    hook_subcmd(cmd).is_some()
 }
 
 /// Whether an MCP entry is one `onboard` (or `mcp install`) writes: the
@@ -695,6 +734,52 @@ fn cursor_hooks(hooks: Option<Value>, add: &[(String, String, u64)]) -> Value {
     Value::Object(obj)
 }
 
+/// Antigravity's named hook object (under the top-level `"mnemo"` key in
+/// `.agents/plugins/mnemo/hooks.json`): removes our handlers and appends our
+/// flat `{"type": "command", "command": ..., "timeout": ...}` entries (no
+/// `matcher`/`hooks` wrapper per REV-026.1 / `hooks.md`).
+fn antigravity_hooks(hooks: Option<Value>, add: &[(String, String, u64)]) -> Value {
+    let mut obj = match hooks {
+        Some(Value::Object(o)) => o,
+        _ => serde_json::Map::new(),
+    };
+    for (_, arr) in obj.iter_mut() {
+        if let Some(items) = arr.as_array_mut() {
+            for item in items.iter_mut() {
+                if let Some(hs) = item.get_mut("hooks").and_then(Value::as_array_mut) {
+                    hs.retain(|h| {
+                        !h.get("command")
+                            .and_then(Value::as_str)
+                            .is_some_and(is_our_hook)
+                    });
+                }
+            }
+            items.retain(|h| {
+                let is_ours = h
+                    .get("command")
+                    .and_then(Value::as_str)
+                    .is_some_and(is_our_hook);
+                let empty_group = h
+                    .get("hooks")
+                    .and_then(Value::as_array)
+                    .is_some_and(|hs| hs.is_empty());
+                !is_ours && !empty_group
+            });
+        }
+    }
+    obj.retain(|_, v| v.as_array().is_none_or(|a| !a.is_empty()));
+    for (event, cmd, timeout) in add {
+        if let Some(a) = obj
+            .entry(event.clone())
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+        {
+            a.push(json!({"type": "command", "command": cmd, "timeout": timeout}));
+        }
+    }
+    Value::Object(obj)
+}
+
 /// What a plan shows for a hooks file: only our handlers, and how many
 /// others it keeps.
 fn shown_hooks(old_hooks: &Option<Value>, ours: &[(String, String, u64)]) -> String {
@@ -924,8 +1009,7 @@ fn plan_hooks_file(ctx: &Ctx, client: Client, path: &Path, undo: bool, items: &m
             match v {
                 Value::Object(o) => {
                     if let Some(c) = o.get("command").and_then(Value::as_str) {
-                        found |=
-                            is_our_hook(c) && first_word(c).1.trim_start().starts_with("hook stop");
+                        found |= hook_subcmd(c).is_some_and(|s| s.starts_with("stop"));
                     }
                     walk.extend(o.values());
                 }
@@ -954,6 +1038,7 @@ fn plan_hooks_file(ctx: &Ctx, client: Client, path: &Path, undo: bool, items: &m
                         .find(|(e, _)| e == event)
                         .map(|(_, c)| c.to_string())
                         .unwrap(),
+                    Client::Antigravity => unreachable!("Antigravity uses plan_antigravity_hooks"),
                 };
                 (name, hook_command(ctx, client, event), *timeout)
             })
@@ -962,6 +1047,7 @@ fn plan_hooks_file(ctx: &Ctx, client: Client, path: &Path, undo: bool, items: &m
     let new_hooks = match client {
         Client::ClaudeCode => claude_hooks(hooks.clone(), &ours),
         Client::Cursor => cursor_hooks(hooks.clone(), &ours),
+        Client::Antigravity => unreachable!("Antigravity uses plan_antigravity_hooks"),
     };
     let empty = new_hooks.as_object().is_some_and(|o| o.is_empty());
     let mut new = match set_member(&text, "hooks", (!empty).then_some(&new_hooks)) {
@@ -1550,11 +1636,77 @@ fn plan_antigravity_allow_rules(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
     });
 }
 
-/// v0.21.2 (v0212-4, REV-022.3 + REV-022.4): Antigravity gets a workspace
-/// plugin under `.agents/plugins/mnemo/` (`plugin.json` + `mcp_config.json`,
-/// `-C <root>` in local scope and pathless in project scope, left out of git
-/// in local scope), the always-on rule (`.agents/rules/mnemo.md`), and `agy`
-/// CLI allow rules in `~/.gemini/antigravity-cli/settings.json` (never
+/// v0.23.0 (REV-026.1): Antigravity workspace plugin hooks at plugin root
+/// (`.agents/plugins/mnemo/hooks.json`), using top-level named-hook schema
+/// `{"mnemo": {"SessionStart": [...], "PreInvocation": [...], "Stop": [...]}}`.
+/// Preserves any unrelated user named hooks in the same file; `--undo` removes
+/// only `"mnemo"`'s handlers and removes the file if left empty.
+fn plan_antigravity_hooks(ctx: &Ctx, path: &Path, undo: bool, items: &mut Vec<Item>) {
+    let lbl = label(ctx, path);
+    let old = match read(path) {
+        Ok(o) => o,
+        Err(e) => return items.push(Item::Failed(format!("{lbl}: {e}"))),
+    };
+    if undo && old.is_none() {
+        return;
+    }
+    let text = old.clone().unwrap_or_default();
+    let old_mnemo = match member(&text, NAME) {
+        Ok(m) => m,
+        Err(e) => return items.push(Item::Failed(format!("{lbl}: {e}"))),
+    };
+    let ours: Vec<(String, String, u64)> = if undo {
+        Vec::new()
+    } else {
+        ANTIGRAVITY_EVENTS
+            .iter()
+            .map(|(event, agy_event, timeout)| {
+                (
+                    (*agy_event).to_string(),
+                    hook_command(ctx, Client::Antigravity, event),
+                    *timeout,
+                )
+            })
+            .collect()
+    };
+    let new_mnemo = antigravity_hooks(old_mnemo.clone(), &ours);
+    let empty = new_mnemo.as_object().is_some_and(|o| o.is_empty());
+    let new = match set_member(&text, NAME, (!empty).then_some(&new_mnemo)) {
+        Ok(t) => t,
+        Err(e) => return items.push(Item::Failed(format!("{lbl}: {e}"))),
+    };
+    if undo {
+        if old_mnemo == member(&new, NAME).ok().flatten() {
+            return;
+        }
+        let shown = "- mnemo's hooks\n".to_string();
+        let tty = vec![(Mark::Remove, format!("mnemo's hooks ({lbl})"))];
+        items.push(remove_or_write(path, old, new, shown, tty));
+        return;
+    }
+    if old.as_deref() == Some(new.as_str()) {
+        return items.push(Item::Ok {
+            line: format!("{lbl}: the hooks are already right"),
+            what: hooks_count(ours.len()),
+        });
+    }
+    let shown = shown_hooks(&old_mnemo, &ours);
+    let tty = hook_changes(&old_mnemo, &ours, &lbl);
+    items.push(Item::Write {
+        path: path.to_path_buf(),
+        old,
+        new,
+        shown,
+        tty,
+    });
+}
+
+/// v0.21.2 (v0212-4, REV-022.3 + REV-022.4) & v0.23.0 (REV-026.1): Antigravity
+/// gets a workspace plugin under `.agents/plugins/mnemo/` (`plugin.json`,
+/// `mcp_config.json`, and `hooks.json`, `-C <root>` in local scope and pathless
+/// in project scope, left out of git in local scope), the always-on rule
+/// (`.agents/rules/mnemo.md`), and `agy` CLI allow rules in
+/// `~/.gemini/antigravity-cli/settings.json` (never
 /// `~/.gemini/config/config.json`). `--undo` removes them plus any legacy
 /// onboard entry in `~/.gemini/config/mcp_config.json`.
 fn plan_antigravity(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
@@ -1578,6 +1730,7 @@ fn plan_antigravity(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
         undo,
         items,
     );
+    plan_antigravity_hooks(ctx, &plugin_dir.join("hooks.json"), undo, items);
     plan_generated(
         ctx,
         &ctx.root.join(".agents/rules/mnemo.md"),
@@ -2772,6 +2925,8 @@ mod tests {
             "mnemo hook session-start --client claude-code",
             "/usr/local/bin/mnemo hook session-end --client cursor",
             "\"/Users/me/My Apps/mnemo\" hook pre-compact --client claude-code",
+            "\"/Users/me/My Apps/mnemo\" -C \"/Users/me/My Repo\" hook session-start --client antigravity",
+            "mnemo -C /tmp/repo hook stop --client antigravity",
             "C:\\tools\\mnemo.exe hook session-start --client claude-code",
         ] {
             assert!(is_our_hook(c), "{c}");
@@ -2825,6 +2980,21 @@ mod tests {
         let added = cursor_hooks(Some(cu.clone()), &ours);
         assert_eq!(added["sessionStart"].as_array().unwrap().len(), 2);
         assert_eq!(cursor_hooks(Some(added), &[]), cu);
+        // Antigravity's flat arrays under top-level `"mnemo"` key.
+        let agy = json!({"SessionStart": [{"type": "command", "command": "./mine.sh"}]});
+        let ours = vec![(
+            "SessionStart".to_string(),
+            "\"/bin/mnemo\" -C \"/tmp/repo\" hook session-start --client antigravity".to_string(),
+            15,
+        )];
+        let added = antigravity_hooks(Some(agy.clone()), &ours);
+        let arr = added["SessionStart"].as_array().unwrap();
+        assert_eq!(arr.len(), 2);
+        assert_eq!(arr[1]["type"], "command");
+        assert!(arr[1].get("matcher").is_none());
+        assert!(arr[1].get("hooks").is_none());
+        assert_eq!(antigravity_hooks(Some(added.clone()), &ours), added);
+        assert_eq!(antigravity_hooks(Some(added), &[]), agy);
     }
 
     #[test]

@@ -23,9 +23,11 @@ prints how to install `mnemo`.
   (`mnemo onboard --guide --format plugin-skill`), and a test checks it
   matches.
 
-It has no hooks: `mnemo hook` speaks Claude Code's and Cursor's formats
-only, so sessions aren't saved automatically here. Save what matters with
-the `remember` tool.
+- **The hooks** (`hooks.json`): `SessionStart` loads the project briefing and
+  essence, `PreInvocation` surfaces new work once per turn (gated on
+  `invocationNum == 1` and a 60-second delta check), and `Stop` saves new
+  transcript turns incrementally (without tool outputs and with known secrets
+  redacted) and checks for actionable wake work on normal turn completion.
 
 ## Privacy
 

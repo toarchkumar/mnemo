@@ -19,6 +19,12 @@
 //!   `type == "assistant"` lines yield turns; every other line type is
 //!   skipped so new line types don't break the parser.
 
+//! * [`TranscriptFormat::AntigravityJsonl`] — Google Antigravity writes its
+//!   session transcripts to `transcript.jsonl` with one JSON object per line
+//!   (`step_index`, `source`, `type`, `status`, `created_at`, `content`,
+//!   `thinking`, `tool_calls`, `error`). Each retained step gets deterministic
+//!   `turn_id` `"step-<step_index>"` for idempotent incremental saves.
+
 use std::io::{BufRead, BufReader, Read};
 
 use serde_json::Value;
@@ -35,15 +41,20 @@ pub enum TranscriptFormat {
     /// Claude Code's `~/.claude/projects/<p>/<s>.jsonl` shape; see the
     /// module docs.
     ClaudeCodeJsonl,
+    /// Google Antigravity's `transcript.jsonl` shape (`step_index`, `source`,
+    /// `type`, `content`/`tool_calls`/`error`); see the module docs.
+    AntigravityJsonl,
 }
 
 impl TranscriptFormat {
-    /// Parse a `--format` string. Case-insensitive; accepts `jsonl` and
-    /// `claude-code-jsonl` (or `claude_code_jsonl` for CLI convenience).
+    /// Parse a `--format` string. Case-insensitive; accepts `jsonl`,
+    /// `claude-code-jsonl` (`claude_code_jsonl`), and `antigravity-jsonl`
+    /// (`antigravity_jsonl`).
     pub fn parse(s: &str) -> Option<TranscriptFormat> {
         match s.to_ascii_lowercase().as_str() {
             "jsonl" => Some(TranscriptFormat::JsonlGeneric),
             "claude-code-jsonl" | "claude_code_jsonl" => Some(TranscriptFormat::ClaudeCodeJsonl),
+            "antigravity-jsonl" | "antigravity_jsonl" => Some(TranscriptFormat::AntigravityJsonl),
             _ => None,
         }
     }
@@ -111,6 +122,7 @@ pub fn read_transcript_with<R: Read>(
         let turn = match format {
             TranscriptFormat::JsonlGeneric => parse_generic_line(&v),
             TranscriptFormat::ClaudeCodeJsonl => parse_claude_code_line(&v, opts.tool_results),
+            TranscriptFormat::AntigravityJsonl => parse_antigravity_line(&v, opts.tool_results),
         };
         match turn {
             Ok(Some(t)) => out.push(t),
@@ -227,6 +239,148 @@ fn parse_claude_code_line(v: &Value, tool_results: ToolResults) -> Result<Option
         content,
         timestamp,
     }))
+}
+
+/// Strip Antigravity's `<USER_REQUEST>...</USER_REQUEST>` wrapper cleanly
+/// (including a truncated turn that has the opening tag without a closing tag).
+fn strip_user_request_tags(s: &str) -> String {
+    let mut t = s.trim();
+    if let Some(rest) = t.strip_prefix("<USER_REQUEST>") {
+        t = rest;
+        if let Some(inner) = t.strip_suffix("</USER_REQUEST>") {
+            t = inner;
+        }
+    }
+    t.trim().to_string()
+}
+
+/// Parse one Antigravity `transcript.jsonl` line (`REV-026.1`).
+///
+/// Retained step types:
+/// - `USER_INPUT` with `source == "USER_EXPLICIT"` (or absent): strips
+///   `<USER_REQUEST>...</USER_REQUEST>` tags cleanly; role `"user"`.
+/// - `PLANNER_RESPONSE` with `source == "MODEL"` (or absent): captures
+///   non-empty `content` and flattens `tool_calls` to `[tool_use name=…]`
+///   markers; ignores `thinking`; skips thinking-only steps; role `"assistant"`.
+/// - `GENERIC` (tool outputs): omitted under [`ToolResults::Omit`], kept as
+///   `[tool_result ok|error] <body>` under [`ToolResults::Full`]; role `"tool"`.
+///
+/// `CHECKPOINT`, `SYSTEM_MESSAGE`, `ERROR_MESSAGE`, and any unrecognized step
+/// types return `Ok(None)`. `turn_id` is `"step-<step_index>"` for
+/// deterministic idempotent incremental saves.
+fn parse_antigravity_line(v: &Value, tool_results: ToolResults) -> Result<Option<ThreadTurn>> {
+    let obj = match v.as_object() {
+        Some(o) => o,
+        None => return Ok(None),
+    };
+    let type_tag = obj.get("type").and_then(|v| v.as_str()).unwrap_or("");
+    let source = obj.get("source").and_then(|v| v.as_str());
+    let timestamp = obj
+        .get("created_at")
+        .and_then(|v| v.as_str())
+        .and_then(parse_iso8601_secs);
+
+    let step_index = || -> Result<u64> {
+        obj.get("step_index")
+            .and_then(|v| v.as_u64())
+            .ok_or_else(|| {
+                MnemoError::Invalid(
+                    "transcript: antigravity-jsonl step missing 'step_index' (u64)".into(),
+                )
+            })
+    };
+
+    match type_tag {
+        "USER_INPUT" => {
+            if source.is_some_and(|s| s != "USER_EXPLICIT") {
+                return Ok(None);
+            }
+            let idx = step_index()?;
+            let raw = obj.get("content").and_then(|v| v.as_str()).unwrap_or("");
+            let content = strip_user_request_tags(raw);
+            if content.is_empty() {
+                return Ok(None);
+            }
+            Ok(Some(ThreadTurn {
+                turn_id: format!("step-{idx}"),
+                role: "user".to_string(),
+                content,
+                timestamp,
+            }))
+        }
+        "PLANNER_RESPONSE" => {
+            if source.is_some_and(|s| s != "MODEL") {
+                return Ok(None);
+            }
+            let idx = step_index()?;
+            let mut out = String::new();
+            if let Some(s) = obj.get("content").and_then(|v| v.as_str()) {
+                let t = s.trim();
+                if !t.is_empty() {
+                    out.push_str(t);
+                }
+            }
+            if let Some(calls) = obj.get("tool_calls").and_then(|v| v.as_array()) {
+                for call in calls {
+                    let name = call
+                        .get("name")
+                        .and_then(|v| v.as_str())
+                        .filter(|n| !n.is_empty())
+                        .unwrap_or("?");
+                    if !out.is_empty() {
+                        out.push('\n');
+                    }
+                    out.push_str(&format!("[tool_use name={name}]"));
+                }
+            }
+            if out.is_empty() {
+                // Thinking-only or empty step: ignore `thinking`.
+                return Ok(None);
+            }
+            Ok(Some(ThreadTurn {
+                turn_id: format!("step-{idx}"),
+                role: "assistant".to_string(),
+                content: out,
+                timestamp,
+            }))
+        }
+        "GENERIC" => {
+            if tool_results == ToolResults::Omit {
+                return Ok(None);
+            }
+            let idx = step_index()?;
+            let is_error = obj
+                .get("status")
+                .and_then(|v| v.as_str())
+                .is_some_and(|s| s.eq_ignore_ascii_case("ERROR"))
+                || obj
+                    .get("error")
+                    .and_then(|v| v.as_str())
+                    .is_some_and(|e| !e.is_empty());
+            let status = if is_error { "error" } else { "ok" };
+            let body = obj
+                .get("content")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.is_empty())
+                .or_else(|| {
+                    obj.get("error")
+                        .and_then(|v| v.as_str())
+                        .filter(|s| !s.is_empty())
+                });
+            let content = match body {
+                Some(b) => format!("[tool_result {status}] {b}"),
+                None => format!("[tool_result {status}]"),
+            };
+            Ok(Some(ThreadTurn {
+                turn_id: format!("step-{idx}"),
+                role: "tool".to_string(),
+                content,
+                timestamp,
+            }))
+        }
+        // Skip CHECKPOINT, SYSTEM_MESSAGE, ERROR_MESSAGE, and unknown future step types.
+        _ => Ok(None),
+    }
 }
 
 /// Flatten a Claude Code `message.content` array of blocks into a
@@ -448,5 +602,107 @@ mod tests {
         assert!(turns[0].content.contains("let me run:"));
         assert!(turns[0].content.contains("[tool_use name=Bash]"));
         assert!(turns[1].content.contains("[tool_result ok]"));
+    }
+
+    #[test]
+    fn antigravity_jsonl_parses_live_step_shapes_and_omits_noise() {
+        assert_eq!(
+            TranscriptFormat::parse("antigravity-jsonl"),
+            Some(TranscriptFormat::AntigravityJsonl)
+        );
+        assert_eq!(
+            TranscriptFormat::parse("ANTIGRAVITY_JSONL"),
+            Some(TranscriptFormat::AntigravityJsonl)
+        );
+        let src = r##"{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-12-07T19:42:39Z","content":"<USER_REQUEST>\nFix the failing unit test in auth.rs\n</USER_REQUEST>"}
+{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-07T19:42:40Z","thinking":"Secret chain of thought that must be ignored","tool_calls":[{"name":"read_file","args":{"Path":"/repo/auth.rs"}},{"name":"run_command","args":{"CommandLine":"cargo test"}}]}
+{"step_index":2,"source":"MODEL","type":"GENERIC","status":"DONE","created_at":"2026-12-07T19:42:41Z","content":"test result: FAILED. token=ghp_1234567890"}
+{"step_index":3,"source":"MODEL","type":"GENERIC","status":"ERROR","created_at":"2026-12-07T19:42:42Z","error":"exit status 1","content":"command failed"}
+{"step_index":4,"source":"SYSTEM","type":"SYSTEM_MESSAGE","status":"DONE","created_at":"2026-12-07T19:42:43Z","content":"<SYSTEM_MESSAGE>background task</SYSTEM_MESSAGE>"}
+{"step_index":5,"source":"SYSTEM","type":"CHECKPOINT","status":"DONE","created_at":"2026-12-07T19:42:44Z","content":"# Resuming from a compaction"}
+{"step_index":6,"source":"SYSTEM","type":"ERROR_MESSAGE","status":"DONE","created_at":"2026-12-07T19:42:45Z","error":"HTTP 503"}
+{"step_index":7,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-07T19:42:46Z","thinking":"Only thinking, no content or tool_calls"}
+{"step_index":8,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-07T19:42:47Z","thinking":"Final reasoning ignored","content":"Fixed the off-by-one check in auth.rs and tests pass."}
+{"step_index":9,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-07T19:42:48Z","content":"Running one more check.","tool_calls":[{"name":"run_command","args":{}}]}
+{"step_index":10,"source":"SYSTEM","type":"USER_INPUT","status":"DONE","created_at":"2026-12-07T19:42:49Z","content":"internal system injection"}
+{"step_index":11,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-12-07T19:42:50Z","content":"<USER_REQUEST>\nTruncated long prompt..."}
+"##;
+        // With ToolResults::Omit (the hook default): GENERIC tool outputs are omitted.
+        let omitted = read_transcript_with(
+            src.as_bytes(),
+            TranscriptFormat::AntigravityJsonl,
+            TranscriptOptions {
+                tool_results: ToolResults::Omit,
+                lenient: false,
+            },
+        )
+        .unwrap();
+        let ids: Vec<&str> = omitted.iter().map(|t| t.turn_id.as_str()).collect();
+        assert_eq!(ids, vec!["step-0", "step-1", "step-8", "step-9", "step-11"]);
+        // Step 0: USER_INPUT with <USER_REQUEST> stripped cleanly.
+        assert_eq!(omitted[0].role, "user");
+        assert_eq!(omitted[0].content, "Fix the failing unit test in auth.rs");
+        assert_eq!(
+            omitted[0].timestamp,
+            parse_iso8601_secs("2026-12-07T19:42:39Z")
+        );
+        // Step 1: intermediate tool_calls turn without content -> marker-only, thinking ignored.
+        assert_eq!(omitted[1].role, "assistant");
+        assert_eq!(
+            omitted[1].content,
+            "[tool_use name=read_file]\n[tool_use name=run_command]"
+        );
+        assert!(is_marker_only(&omitted[1].content));
+        // Step 8: final reply with thinking ignored.
+        assert_eq!(omitted[2].role, "assistant");
+        assert_eq!(
+            omitted[2].content,
+            "Fixed the off-by-one check in auth.rs and tests pass."
+        );
+        assert!(!omitted[2].content.contains("Final reasoning"));
+        // Step 9: content + tool_calls together.
+        assert_eq!(
+            omitted[3].content,
+            "Running one more check.\n[tool_use name=run_command]"
+        );
+        assert!(!is_marker_only(&omitted[3].content));
+        // Step 11: truncated USER_REQUEST strips leading tag cleanly.
+        assert_eq!(omitted[4].content, "Truncated long prompt...");
+
+        // With ToolResults::Full: GENERIC steps are kept with ok/error markers.
+        let full = read_transcript(src.as_bytes(), TranscriptFormat::AntigravityJsonl).unwrap();
+        let full_ids: Vec<&str> = full.iter().map(|t| t.turn_id.as_str()).collect();
+        assert_eq!(
+            full_ids,
+            vec!["step-0", "step-1", "step-2", "step-3", "step-8", "step-9", "step-11"]
+        );
+        assert_eq!(full[2].role, "tool");
+        assert!(full[2]
+            .content
+            .starts_with("[tool_result ok] test result: FAILED."));
+        assert_eq!(full[3].role, "tool");
+        assert_eq!(full[3].content, "[tool_result error] command failed");
+    }
+
+    #[test]
+    fn antigravity_jsonl_lenient_skips_partial_last_line_and_missing_step_index() {
+        let src = r#"{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","content":"<USER_REQUEST>hello</USER_REQUEST>"}
+{"source":"MODEL","type":"PLANNER_RESPONSE","content":"missing step_index"}
+{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","content":"half written"#;
+        // Strict mode rejects missing step_index.
+        assert!(read_transcript(src.as_bytes(), TranscriptFormat::AntigravityJsonl).is_err());
+        // Lenient mode keeps valid step-0 and skips both malformed lines.
+        let turns = read_transcript_with(
+            src.as_bytes(),
+            TranscriptFormat::AntigravityJsonl,
+            TranscriptOptions {
+                tool_results: ToolResults::Omit,
+                lenient: true,
+            },
+        )
+        .unwrap();
+        assert_eq!(turns.len(), 1);
+        assert_eq!(turns[0].turn_id, "step-0");
+        assert_eq!(turns[0].content, "hello");
     }
 }

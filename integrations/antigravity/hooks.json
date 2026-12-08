@@ -1,0 +1,25 @@
+{
+  "mnemo": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "./scripts/mnemo.sh hook session-start --client antigravity",
+        "timeout": 15
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "./scripts/mnemo.sh hook user-prompt --client antigravity",
+        "timeout": 10
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "./scripts/mnemo.sh hook stop --client antigravity",
+        "timeout": 30
+      }
+    ]
+  }
+}

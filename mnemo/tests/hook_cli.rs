@@ -2041,3 +2041,364 @@ fn an_open_finding_reaches_the_planner_once() {
         "{work}"
     );
 }
+
+/// v0.23.0 (v0230-1, REV-026.1): Antigravity `SessionStart` returns nested
+/// `{"injectSteps": [{"systemMessage": {"systemMessage": "..."}}]}` and
+/// resolves the brain by `-C <repo>` > stdin `cwd` > stdin `workspacePaths[0]`.
+#[test]
+fn antigravity_session_start_and_brain_resolution() {
+    let e = Env::new();
+    fill(&e);
+    let repo = std::fs::canonicalize(e.p("repo")).unwrap();
+    let plain = std::fs::canonicalize(e.p("plain")).unwrap();
+
+    // 1. `-C <repo>` takes precedence over process cwd (`plain`) AND stdin `cwd` (`plain`).
+    //    Invoke with `-C <repo>` BEFORE `hook`, matching `.agents/plugins/mnemo/hooks.json`.
+    let o = {
+        let mut child = e
+            .cmd(
+                &plain,
+                &[
+                    "-C",
+                    repo.to_str().unwrap(),
+                    "hook",
+                    "session-start",
+                    "--client",
+                    "antigravity",
+                ],
+            )
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(
+                json!({
+                    "conversationId": "agy-conv-1",
+                    "cwd": plain,
+                    "workspacePaths": [plain],
+                })
+                .to_string()
+                .as_bytes(),
+            )
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+    assert!(o.status.success(), "{}", stderr(&o));
+    let v: Value = serde_json::from_slice(&o.stdout).expect("valid JSON");
+    let msg = v["injectSteps"][0]["systemMessage"]["systemMessage"]
+        .as_str()
+        .expect("nested injectSteps.systemMessage.systemMessage");
+    assert!(msg.contains(&guide::card()), "{msg}");
+    assert!(msg.contains(guide::FRAMING), "{msg}");
+    assert!(msg.contains("Project notes"), "{msg}");
+
+    // 2. Without `-C`, stdin `cwd` resolves the brain even from `plain` process cwd.
+    let o = e.hook(
+        &plain,
+        &["session-start", "--client", "antigravity"],
+        &json!({
+            "conversationId": "agy-conv-2",
+            "cwd": repo,
+            "workspacePaths": [plain],
+        }),
+        false,
+    );
+    assert!(o.status.success(), "{}", stderr(&o));
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+    let msg = v["injectSteps"][0]["systemMessage"]["systemMessage"]
+        .as_str()
+        .unwrap();
+    assert!(msg.contains("Project notes"), "{msg}");
+
+    // 3. Without `-C` and with non-repo stdin `cwd` omitted, `workspacePaths[0]` resolves it.
+    let o = e.hook(
+        &plain,
+        &["session-start", "--client", "antigravity"],
+        &json!({
+            "conversationId": "agy-conv-3",
+            "workspacePaths": [repo],
+        }),
+        false,
+    );
+    assert!(o.status.success(), "{}", stderr(&o));
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+    let msg = v["injectSteps"][0]["systemMessage"]["systemMessage"]
+        .as_str()
+        .unwrap();
+    assert!(msg.contains("Project notes"), "{msg}");
+}
+
+/// v0.23.0 (v0230-1, REV-026.1): Antigravity `PreInvocation` (`user-prompt` /
+/// `pre-invocation`) gates strictly on `invocationNum == 1` plus the
+/// `hook.turn.*` 60-second delta gate, returning nested `injectSteps` when
+/// work is new and `{}` when suppressed.
+#[test]
+fn antigravity_pre_invocation_gates_on_invocation_num_and_turn_stamp() {
+    let e = Env::new();
+    let repo = std::fs::canonicalize(e.p("repo")).unwrap();
+    e.ok_cmd(
+        &repo,
+        &["post", "worker-a", "READ: task-1", "--as", "planner-a"],
+    );
+
+    // invocationNum == 2 (mid-tool-loop): MUST be suppressed (`{}`) and must NOT mark seen.
+    let o2 = e.hook_env(
+        &repo,
+        &["user-prompt", "--client", "antigravity"],
+        &json!({
+            "conversationId": "agy-turn-1",
+            "cwd": repo,
+            "invocationNum": 2,
+        })
+        .to_string(),
+        WORKER,
+    );
+    assert!(o2.status.success(), "{}", stderr(&o2));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&o2.stdout).unwrap(),
+        json!({})
+    );
+
+    // Missing invocationNum: also suppressed (`{}`).
+    let o_none = e.hook_env(
+        &repo,
+        &["pre-invocation", "--client", "antigravity"],
+        &json!({
+            "conversationId": "agy-turn-1",
+            "cwd": repo,
+        })
+        .to_string(),
+        WORKER,
+    );
+    assert!(o_none.status.success(), "{}", stderr(&o_none));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&o_none.stdout).unwrap(),
+        json!({})
+    );
+
+    // invocationNum == 1: injects the unread message in nested systemMessage shape and marks seen.
+    let o1 = e.hook_env(
+        &repo,
+        &["user-prompt", "--client", "antigravity"],
+        &json!({
+            "conversationId": "agy-turn-1",
+            "cwd": repo,
+            "invocationNum": 1,
+        })
+        .to_string(),
+        WORKER,
+    );
+    assert!(o1.status.success(), "{}", stderr(&o1));
+    let v1: Value = serde_json::from_slice(&o1.stdout).unwrap();
+    let msg = v1["injectSteps"][0]["systemMessage"]["systemMessage"]
+        .as_str()
+        .expect("nested injectSteps");
+    assert!(msg.contains("1 message"), "{msg}");
+    assert!(msg.contains("READ: task-1"), "{msg}");
+
+    // Second invocationNum == 1 with nothing new: returns `{}` and writes hook.turn.* stamp.
+    let o1_again = e.hook_env(
+        &repo,
+        &["user-prompt", "--client", "antigravity"],
+        &json!({
+            "conversationId": "agy-turn-1",
+            "cwd": repo,
+            "invocationNum": 1,
+        })
+        .to_string(),
+        WORKER,
+    );
+    assert!(o1_again.status.success(), "{}", stderr(&o1_again));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&o1_again.stdout).unwrap(),
+        json!({})
+    );
+    assert!(
+        !turn_stamps(&e).is_empty(),
+        "expected hook.turn.* stamp written for Antigravity"
+    );
+
+    // Another message posted within the 60s gate is held by the 60s stamp gate (`{}`).
+    e.ok_cmd(
+        &repo,
+        &["post", "worker-a", "READ: task-2", "--as", "planner-a"],
+    );
+    let o1_gated = e.hook_env(
+        &repo,
+        &["user-prompt", "--client", "antigravity"],
+        &json!({
+            "conversationId": "agy-turn-1",
+            "cwd": repo,
+            "invocationNum": 1,
+        })
+        .to_string(),
+        WORKER,
+    );
+    assert!(o1_gated.status.success(), "{}", stderr(&o1_gated));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&o1_gated.stdout).unwrap(),
+        json!({})
+    );
+}
+
+/// v0.23.0 (v0230-1, REV-026.1): Antigravity `Stop` only returns
+/// `{"decision": "continue", "reason": "..."}` when `terminationReason ==
+/// "NO_TOOL_CALL"` AND `continuationActive == false`, never overrides cancel/
+/// error/budget stops, and performs fast incremental `step_index` tail saves
+/// reading ONLY `transcriptPath`.
+#[test]
+fn antigravity_stop_continuation_guardrails_and_incremental_tail_save() {
+    let e = Env::new();
+    let repo = std::fs::canonicalize(e.p("repo")).unwrap();
+    let logs = e.p("agy-logs");
+    std::fs::create_dir_all(&logs).unwrap();
+    let transcript = logs.join("transcript.jsonl");
+    // Sibling file that MUST NEVER be read (read ONLY stdin transcriptPath).
+    std::fs::write(
+        logs.join("transcript_full.jsonl"),
+        r#"{"step_index":999,"source":"USER_EXPLICIT","type":"USER_INPUT","content":"<USER_REQUEST>SIBLING_SECRET_MUST_NOT_BE_READ</USER_REQUEST>"}"#,
+    )
+    .unwrap();
+    // Initial transcript: USER_INPUT, tool_calls PLANNER_RESPONSE, GENERIC tool output,
+    // CHECKPOINT noise, and final PLANNER_RESPONSE containing a fake token to redact.
+    let gh_tok = format!("ghp_{}", "a".repeat(36));
+    let batch1 = format!(
+        r#"{{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-12-07T20:00:00Z","content":"<USER_REQUEST>\nImplement Antigravity hooks\n</USER_REQUEST>"}}
+{{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-07T20:00:01Z","thinking":"hidden thoughts","tool_calls":[{{"name":"read_file","args":{{}}}}]}}
+{{"step_index":2,"source":"MODEL","type":"GENERIC","status":"DONE","created_at":"2026-12-07T20:00:02Z","content":"GENERIC_TOOL_OUTPUT_MUST_BE_OMITTED"}}
+{{"step_index":3,"source":"SYSTEM","type":"CHECKPOINT","status":"DONE","created_at":"2026-12-07T20:00:03Z","content":"checkpoint noise"}}
+{{"step_index":4,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-07T20:00:04Z","thinking":"more thoughts","content":"Done wiring hooks with leaked {gh_tok}"}}
+"#
+    );
+    std::fs::write(&transcript, &batch1).unwrap();
+
+    // Post a direct message to worker-a so wake is eligible on normal NO_TOOL_CALL stop.
+    e.ok_cmd(
+        &repo,
+        &["post", "worker-a", "READ: next-step", "--as", "planner-a"],
+    );
+
+    let run_stop = |term: &str, cont: bool| -> Output {
+        let mut c = e.cmd(&repo, &["hook", "stop", "--client", "antigravity"]);
+        c.env("MNEMO_DEV_HOOK_EMBED_CMD", e.embed_cmd())
+            .env("MNEMO_DEV_HOOK_EMBED_NAME", "test");
+        for (k, v) in WORKER {
+            c.env(k, v);
+        }
+        let body = json!({
+            "conversationId": "agy-stop-1",
+            "cwd": repo,
+            "transcriptPath": transcript,
+            "terminationReason": term,
+            "continuationActive": cont,
+            "fullyIdle": true,
+        })
+        .to_string();
+        let mut child = c
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(body.as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+
+    // 1. USER_CANCELED, ERROR, MAX_INVOCATIONS, MAX_TOKEN_BUDGET_EXCEEDED: MUST return `{}`
+    //    (NEVER continue), while USER_CANCELED still performs the incremental tail save!
+    for reason in [
+        "USER_CANCELED",
+        "ERROR",
+        "MAX_INVOCATIONS",
+        "MAX_TOKEN_BUDGET_EXCEEDED",
+    ] {
+        let o = run_stop(reason, false);
+        assert!(o.status.success(), "{reason}: {}", stderr(&o));
+        assert_eq!(
+            serde_json::from_slice::<Value>(&o.stdout).unwrap(),
+            json!({}),
+            "{reason} must allow stop"
+        );
+    }
+
+    // 2. continuationActive == true even with NO_TOOL_CALL: MUST return `{}`!
+    let o_cont = run_stop("NO_TOOL_CALL", true);
+    assert!(o_cont.status.success(), "{}", stderr(&o_cont));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&o_cont.stdout).unwrap(),
+        json!({})
+    );
+
+    // Verify batch 1 was saved cleanly on the first Stop above (3 turns: step-0, step-1, step-4).
+    let turns = e.export("antigravity:agy-stop-1");
+    assert_eq!(turns.len(), 3, "{turns:?}");
+    let all_text: String = turns
+        .iter()
+        .filter_map(|t| t["content"].as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        all_text.contains("Implement Antigravity hooks"),
+        "{all_text}"
+    );
+    assert!(!all_text.contains("<USER_REQUEST>"), "{all_text}");
+    assert!(!all_text.contains("hidden thoughts"), "{all_text}");
+    assert!(!all_text.contains("GENERIC_TOOL_OUTPUT"), "{all_text}");
+    assert!(!all_text.contains("SIBLING_SECRET"), "{all_text}");
+    assert!(
+        !all_text.contains(&gh_tok),
+        "secret must be redacted: {all_text}"
+    );
+    assert!(all_text.contains("[redacted: github-token]"), "{all_text}");
+
+    // 3. Append steps 5 and 6, then fire Stop with NO_TOOL_CALL + continuationActive=false:
+    //    saves ONLY the new tail (total 5 turns) AND returns {"decision": "continue", "reason": ...}!
+    let mut f = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&transcript)
+        .unwrap();
+    writeln!(
+        f,
+        r#"{{"step_index":5,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-12-07T20:01:00Z","content":"<USER_REQUEST>Run clippy</USER_REQUEST>"}}"#
+    )
+    .unwrap();
+    writeln!(
+        f,
+        r#"{{"step_index":6,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-07T20:01:05Z","content":"Clippy passed with zero warnings."}}"#
+    )
+    .unwrap();
+    drop(f);
+
+    let o_go = run_stop("NO_TOOL_CALL", false);
+    assert!(o_go.status.success(), "{}", stderr(&o_go));
+    let v_go: Value = serde_json::from_slice(&o_go.stdout).unwrap();
+    assert_eq!(v_go["decision"], "continue", "{v_go}");
+    let reason = v_go["reason"].as_str().unwrap();
+    assert!(reason.contains("1 message to you"), "{reason}");
+
+    let turns2 = e.export("antigravity:agy-stop-1");
+    assert_eq!(turns2.len(), 5, "{turns2:?}");
+    assert!(turns2.iter().any(|t| t["content"] == "Run clippy"));
+    assert!(turns2
+        .iter()
+        .any(|t| t["content"] == "Clippy passed with zero warnings."));
+
+    // 4. Subsequent NO_TOOL_CALL stop with nothing new to wake returns `{}` and keeps 5 turns.
+    let o_idle = run_stop("NO_TOOL_CALL", false);
+    assert!(o_idle.status.success(), "{}", stderr(&o_idle));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&o_idle.stdout).unwrap(),
+        json!({})
+    );
+    assert_eq!(e.export("antigravity:agy-stop-1").len(), 5);
+}
