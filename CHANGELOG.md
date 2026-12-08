@@ -8,6 +8,86 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ## [Unreleased]
 
+## [0.23.0] — 2026-12-08
+
+Full Antigravity hook parity, four more AI coding editors in `mnemo onboard`
+(OpenAI Codex, VS Code / GitHub Copilot, Windsurf / Devin Desktop, and Gemini
+CLI), Claude Code auto-memory and Markdown import (`mnemo import --from
+claude-memory|markdown`), and live `mnemo watch` 24-row + milestone polish (no
+file format or encryption change — stays v9). The Swift and Android packages
+aren't published in this release: they stay at 0.20.0 (`.github/release-mobile`
+is `false`).
+
+### Added
+
+- **Antigravity full hook parity** (`v0230-1`, `REV-026.1`):
+  - Added `TranscriptFormat::AntigravityJsonl` to parse Antigravity's JSONL
+    transcripts (`timestamp`/`role`/`content`, dropping tool output and
+    redacting known secret shapes) in `mnemo/src/transcript.rs` and
+    `mnemo thread ingest --format antigravity-jsonl`.
+  - Added `Client::Antigravity` to `mnemo hook` (`session-start`,
+    `user-prompt`, `pre-compact`, `session-end`).
+  - Wired plugin-root `.agents/plugins/mnemo/hooks.json` (flat named-hook
+    schema) into `mnemo onboard --client antigravity` (plus idempotent re-run
+    and clean `--undo`), and bundled `integrations/antigravity/hooks.json`.
+- **Four more editors in `mnemo onboard`, `mcp install`, `hook`, and `--undo`**
+  (`v0230-2`, `REV-026.2`, `REV-026.3`, `REV-015.4`, `REV-019.6`, `REV-021.3`):
+  - **OpenAI Codex:** zero-dependency section-scoped comment-preserving TOML
+    editor (`[mcp_servers.mnemo]` in `.codex/config.toml`), `.codex/hooks.json`
+    (`Client::Codex`, never forging `[hooks.state]` or trust flags), and
+    workspace skill `.agents/skills/mnemo/SKILL.md`.
+  - **VS Code / GitHub Copilot:** `.vscode/mcp.json` (`servers.mnemo` with
+    `"type": "stdio"`) and isolated `.github/instructions/mnemo.instructions.md`
+    (never colliding with Claude Code's `.mcp.json` or modifying a repo's
+    shared `.github/copilot-instructions.md`).
+  - **Windsurf / Devin Desktop:** `.devin/mcp_config.local.json`, top-level
+    `.devin/hooks.v1.json` (`Client::Devin` with `windsurf` alias and
+    `post-compaction` hook alias), and always-on rule `.devin/rules/mnemo.md`.
+  - **Gemini CLI:** `.gemini/settings.json` (MCP-only) with strict
+    non-Antigravity auto-detection so an Antigravity-only `~/.gemini` install
+    is never mistaken for Gemini CLI.
+- **Claude Code auto-memory & Markdown import** (`v0230-3`, `REV-026.4`,
+  `REV-018.3`):
+  - Extended `mnemo import` with `--from <jsonl|claude-memory|markdown>` while
+    preserving default `--from jsonl` (`mnemo import <PATH> <FILE>`) 100%
+    backward-compatibly.
+  - `--from claude-memory` auto-discovers `~/.claude/projects/<encoded>/memory`
+    (encoding non-alphanumeric separators including `/` and `.` to `-`, or
+    accepting an explicit path), parses both nested `metadata.type` and
+    top-level `type` frontmatter (`feedback` -> `procedural`, `project` ->
+    `episodic`, `user`/`reference` -> `semantic`) plus `name`/`description`,
+    stamps `metadata.{imported_from,source_file,claude_type}`, and skips pure
+    bullet-link index lines in `MEMORY.md` when sibling `*.md` topic files
+    exist.
+  - `--from markdown` imports single `.md` files (splitting on `##` H2 headings
+    outside code fences when `>1` H2 section exists) or walks directories
+    skipping `.git/`, `node_modules/`, and `target/` within safe size/count
+    bounds.
+  - Deterministic keys (`import.claude.<stem>`, `import.md.<relpath-slug>`,
+    customizable via `--prefix`) guarantee idempotent re-runs (`Unchanged` when
+    identical, supersedes when edited), run `redact::secrets` on every entry,
+    support strictly read-only `--dry-run` (zero writes or `wal_seq` bump), and
+    output `--format text|json` counts (`added`, `updated`, `unchanged`,
+    `skipped`, `redacted_secrets`).
+- **Refreshed guide & `llms-full.txt`** (`v0230-3`):
+  - Updated `mnemo/guide/guide.md` and regenerated `llms-full.txt` covering all
+    7 onboarded editors, `mnemo import --from claude-memory|markdown`, and
+    `mnemo watch`.
+
+### Fixed
+
+- **`mnemo watch` 24-row live scroll & milestone prefix preference**
+  (`v0230-3`):
+  - Added `term::detect_height` (`LINES` env -> Unix `tcgetwinsize` -> fallback
+    `24`), clamped live inline-redraw frames to terminal rows (replacing the
+    last row with dim `... N more lines (resize taller or use --once)` on
+    overflow), omitted the trailing `\n` on the final line of each live frame,
+    moved cursor up `prev_lines.saturating_sub(1)` rows (`\r` only when
+    `prev_lines <= 1`), and wrote `\n\x1b[?25h` in `CursorGuard::drop`.
+  - Updated `coordination_snapshot` milestone sorting to prefer release-style
+    prefixes (`v\d+`, e.g. `v0230`) over review prefixes (`rev`, `rb`), falling
+    back to non-release prefixes only when no `v\d+` tasks exist.
+
 ## [0.22.1] — 2026-12-07
 
 Coordination observability, live terminal dashboard (`mnemo watch`), cohesive
