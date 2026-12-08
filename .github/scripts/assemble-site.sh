@@ -19,6 +19,7 @@ set -eu
 # Every address that must keep working, relative to the site's root.
 PUBLISHED="index.html install.sh install.ps1 llms.txt llms-full.txt
 .claude-plugin/marketplace.json docs/img/demo.gif docs/img/inspect-findings.png
+docs/img/watch.png docs/img/inspect-overview.png
 sitemap.xml robots.txt social-card.png"
 
 die() {
