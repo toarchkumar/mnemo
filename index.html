@@ -493,12 +493,12 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
   <div class="wrap hero-grid">
     <div>
       <div class="pills">
-        <a class="pill" href="https://github.com/toarchkumar/mnemo/blob/main/CHANGELOG.md"><span class="dot"></span>v0.22.1</a>
+        <a class="pill" href="https://github.com/toarchkumar/mnemo/blob/main/CHANGELOG.md"><span class="dot"></span>v0.23.0</a>
         <span class="pill">Free and open source · Apache-2.0</span>
-        <span class="pill">Claude Code · Cursor · Antigravity · any MCP client</span>
+        <span class="pill">Claude Code · Cursor · Antigravity · Codex · VS Code · Devin · Gemini CLI</span>
       </div>
       <h1>Every agent you run, <span>remembering and coordinating as one.</span></h1>
-      <p class="sub">Claude Code, Cursor, Antigravity and any MCP client share one encrypted file in your repo: what they've learned, the tasks they hand each other, and who's working on what. <code>mnemo onboard</code> sets up Claude Code, Cursor and Antigravity in one step. No server, no account.</p>
+      <p class="sub">Claude Code, Cursor, Antigravity, Codex, VS Code, Devin/Windsurf, Gemini CLI and any MCP client share one encrypted file in your repo: what they've learned, the tasks they hand each other, and who's working on what. <code>mnemo onboard</code> sets up all seven in one step. No server, no account.</p>
 
       <div class="steps" role="region" aria-label="Install">
         <div class="step">
@@ -788,7 +788,7 @@ staging-7 environment and is owned by the payments team.</pre>
       <div class="card stat"><div class="v">~1.5<span> KB</span></div><div class="l">Disk per memory</div><div class="d">About 6 times smaller than before v0.11's format. Memories share pages, vectors are stored at half precision, and week-old session turns are compressed. Our own brain: about 26,000 memories in 45 MB.</div></div>
     </div>
     <div class="proof" aria-label="Project facts">
-      <span><b>44</b> tagged releases</span>
+      <span><b>45</b> tagged releases</span>
       <span>Memory-safe core, <b>no unsafe code</b></span>
       <span>On <b>PyPI</b>, <b>crates.io</b>, <b>Swift PM</b> and <b>Maven Central</b></span>
       <span>Built using its own memory</span>
@@ -802,7 +802,7 @@ staging-7 environment and is owned by the payments team.</pre>
     <div class="head">
       <p class="eyebrow">Also a library</p>
       <h2 class="title">Memory and a cache for your own agents</h2>
-      <p class="lead">The same engine runs inside your app, in Python, Rust, Swift and Kotlin, with a result cache for LLM and tool calls. These examples use v0.22.1. Phone guides: <a href="https://github.com/toarchkumar/mnemo/blob/main/mnemo/bindings/swift/README.md">Swift</a> and <a href="https://github.com/toarchkumar/mnemo/blob/main/mnemo/bindings/kotlin/README.md">Android</a>.</p>
+      <p class="lead">The same engine runs inside your app, in Python, Rust, Swift and Kotlin, with a result cache for LLM and tool calls. These examples use v0.23.0. Phone guides: <a href="https://github.com/toarchkumar/mnemo/blob/main/mnemo/bindings/swift/README.md">Swift</a> and <a href="https://github.com/toarchkumar/mnemo/blob/main/mnemo/bindings/kotlin/README.md">Android</a>.</p>
       <div class="chips" aria-label="Packages">
         <span class="chip on">pip install mnemo-engine</span><span class="chip on">cargo add mnemo-engine</span>
         <span class="chip">io.github.toarchkumar:mnemo-android</span><span class="chip">toarchkumar/mnemo-swift</span>
@@ -827,7 +827,7 @@ staging-7 environment and is owned by the payments team.</pre>
         print(round(hit[<span class="s">"score"</span>], <span class="n">3</span>), hit[<span class="s">"content"</span>])
 
     <span class="c"># A fact that changes: the key replaces the old version, history is kept</span>
-    db.remember_text(<span class="s">"the current release is v0.22.1"</span>, <span class="s">"semantic"</span>, key=<span class="s">"current-release"</span>)
+    db.remember_text(<span class="s">"the current release is v0.23.0"</span>, <span class="s">"semantic"</span>, key=<span class="s">"current-release"</span>)
 
     <span class="c"># Cache an expensive call</span>
     prompt = <span class="s">"Summarize the release notes"</span>
@@ -888,8 +888,9 @@ staging-7 environment and is owned by the payments team.</pre>
     </div>
     <div class="grid grid-3 road">
       <div class="card done-col">
-        <h3>Shipped recently <span class="status done">v0.13 – v0.22</span></h3>
+        <h3>Shipped recently <span class="status done">v0.13 – v0.23</span></h3>
         <ul>
+          <li>One-command setup for seven editors (Claude Code, Cursor, Antigravity with full hooks, Codex, VS Code Copilot, Devin/Windsurf, and Gemini CLI) plus <code>mnemo import --from claude-memory|markdown</code></li>
           <li>Live terminal monitor (<code>mnemo watch</code>), refreshed on-brand <code>mnemo inspect</code> with auto-refreshing Overview and Messages tabs, and faster multi-agent wake handoffs</li>
           <li>End-to-end encrypted change-set sync over any shared folder (<code>mnemo sync</code>), backed by 53 Kani-proved merge laws in CI and in-place apply that keeps local snapshots</li>
           <li>Single-call persona boot (<code>mnemo boot</code> and MCP <code>boot</code>), per-call <code>as</code>/<code>role</code> on shared MCP servers, lazy MCP <code>roots/list</code> binding, and one-command Antigravity setup</li>
@@ -910,14 +911,13 @@ staging-7 environment and is owned by the payments team.</pre>
       <div class="card next-col">
         <h3>Next <span class="status next">in progress</span></h3>
         <ul>
-          <li>One-command setup for more editors: Codex, VS Code and Windsurf, plus full Antigravity hook parity</li>
-          <li>Attached brains and smarter memory (duplicates, summaries, stale cleanup)</li>
+          <li>Smarter memory: merge duplicates, summarise sessions, turn sessions into facts, link related memories, forget stale ones, and <code>mnemo doctor</code></li>
+          <li>Attached brains: keep global personal preferences beside a project brain</li>
         </ul>
       </div>
       <div class="card">
         <h3>After that <span class="status later">planned</span></h3>
         <ul>
-          <li>Smarter memory: merge duplicates, summarise sessions, turn sessions into facts, link related memories, forget stale ones</li>
           <li>Public, repeatable benchmarks against other ways to give agents memory</li>
           <li>A Node.js package and framework integrations</li>
           <li>Ready-made iOS and Android screens that let an app's users see and delete what it remembers about them</li>
