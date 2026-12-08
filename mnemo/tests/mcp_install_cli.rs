@@ -17,6 +17,7 @@ const CLEARED: &[&str] = &[
     "MNEMO_KEY_COMMAND",
     "MNEMO_DEV_KEYSTORE",
     "XDG_CONFIG_HOME",
+    "CODEX_HOME",
     "CLAUDECODE",
     "CLAUDE_CODE_CHILD_SESSION",
 ];
@@ -462,4 +463,117 @@ fn serve_on_a_missing_brain_fails_and_creates_nothing() {
     let (_, err) = serve_list(&e, "./b.mnemo", &sub, Some(&project));
     assert!(err.contains("never creates one"), "{err}");
     assert!(!e.p("project/b.mnemo").exists());
+}
+
+/// v0.23.0 (v0230-2, REV-026.2/.3/.5): `mnemo mcp install` for Codex (TOML),
+/// VS Code / Copilot (`.vscode/mcp.json` `servers` + `~/.copilot/mcp-config.json`),
+/// Devin Desktop / Windsurf (`.devin/mcp_config*.json` + primary user dir + legacy
+/// Windsurf fallback), and Gemini CLI (`.gemini/settings.json` / `~/.gemini/settings.json`).
+#[test]
+fn mcp_install_supports_codex_vscode_devin_and_gemini_cli() {
+    // 1. Codex: project + user TOML preserving comments & [hooks.state].
+    let e = Env::new();
+    let b = e.brain("project/brains/b.mnemo");
+    std::fs::create_dir_all(e.p("home/.codex")).unwrap();
+    let user_toml = "# keep comment\n[hooks.state.\"x\"]\ntrusted_hash = \"sha256:abc\"\n";
+    std::fs::write(e.p("home/.codex/config.toml"), user_toml).unwrap();
+
+    let (ok, out, err) = e.run(&["--client", "codex", "--scope", "project", "--yes", s(&b)]);
+    assert!(ok, "{out}\n{err}");
+    let proj_toml = std::fs::read_to_string(e.p("project/.codex/config.toml")).unwrap();
+    assert!(proj_toml.contains("[mcp_servers.mnemo]"), "{proj_toml}");
+    assert!(proj_toml.contains("command = \"mnemo\""), "{proj_toml}");
+    assert!(
+        proj_toml.contains("args = [\"serve\", \"--mcp\", \"--shared\", \"brains/b.mnemo\"]"),
+        "{proj_toml}"
+    );
+    assert!(
+        proj_toml.contains("startup_timeout_sec = 10"),
+        "{proj_toml}"
+    );
+    assert!(proj_toml.contains("tool_timeout_sec = 60"), "{proj_toml}");
+
+    let (ok, out, err) = e.run(&["--client", "codex", "--scope", "user", "--yes", s(&b)]);
+    assert!(ok, "{out}\n{err}");
+    let user_after = std::fs::read_to_string(e.p("home/.codex/config.toml")).unwrap();
+    assert!(user_after.contains("# keep comment"), "{user_after}");
+    assert!(
+        user_after.contains("trusted_hash = \"sha256:abc\""),
+        "{user_after}"
+    );
+    assert!(user_after.contains("[mcp_servers.mnemo]"), "{user_after}");
+
+    // 2. VS Code / Copilot: `.vscode/mcp.json` (`servers`, NO `.mcp.json` collision)
+    //    and `~/.copilot/mcp-config.json` (`mcpServers`) for `--scope user`.
+    let (ok, out, err) = e.run(&["--client", "copilot", "--scope", "project", "--yes", s(&b)]);
+    assert!(ok, "{out}\n{err}");
+    assert!(
+        !e.p("project/.mcp.json").exists(),
+        "must not collide with .mcp.json"
+    );
+    let vs = read_json(&e.p("project/.vscode/mcp.json"));
+    assert!(vs.get("mcpServers").is_none(), "{vs}");
+    assert_eq!(vs["servers"]["mnemo"]["type"], "stdio");
+    project_rules(&vs["servers"]["mnemo"]);
+    assert_eq!(
+        vs["servers"]["mnemo"]["args"][3],
+        "${workspaceFolder}/brains/b.mnemo"
+    );
+
+    let (ok, out, err) = e.run(&["--client", "vscode", "--scope", "user", "--yes", s(&b)]);
+    assert!(ok, "{out}\n{err}");
+    let copilot_user = read_json(&e.p("home/.copilot/mcp-config.json"));
+    assert_eq!(copilot_user["mcpServers"]["mnemo"]["type"], "stdio");
+
+    // 3. Devin / Windsurf: local (`.devin/mcp_config.local.json`), project
+    //    (`.devin/mcp_config.json`), user primary, and legacy Windsurf fallback.
+    let e_legacy = Env::new();
+    let b_leg = e_legacy.brain("project/brains/b.mnemo");
+    std::fs::create_dir_all(e_legacy.p("home/.codeium/windsurf")).unwrap();
+    let (ok, out, err) = e_legacy.run(&[
+        "--client",
+        "windsurf",
+        "--scope",
+        "user",
+        "--yes",
+        s(&b_leg),
+    ]);
+    assert!(ok, "{out}\n{err}");
+    assert!(e_legacy
+        .p("home/.codeium/windsurf/mcp_config.json")
+        .exists());
+
+    let (ok, out, err) = e.run(&["--client", "devin", "--scope", "local", "--yes", s(&b)]);
+    assert!(ok, "{out}\n{err}");
+    assert!(e.p("project/.devin/mcp_config.local.json").exists());
+    let (ok, out, err) = e.run(&["--client", "devin", "--scope", "project", "--yes", s(&b)]);
+    assert!(ok, "{out}\n{err}");
+    project_rules(&read_json(&e.p("project/.devin/mcp_config.json"))["mcpServers"]["mnemo"]);
+    let (ok, out, err) = e.run(&["--client", "devin", "--scope", "user", "--yes", s(&b)]);
+    assert!(ok, "{out}\n{err}");
+    let devin_user_path = if cfg!(windows) {
+        e.p("appdata/devin/mcp_config.json")
+    } else {
+        e.p("home/.config/devin/mcp_config.json")
+    };
+    assert!(
+        devin_user_path.exists(),
+        "expected {}",
+        devin_user_path.display()
+    );
+
+    // 4. Gemini CLI: `.gemini/settings.json` (project) and `~/.gemini/settings.json` (user).
+    let (ok, out, err) = e.run(&[
+        "--client",
+        "gemini-cli",
+        "--scope",
+        "project",
+        "--yes",
+        s(&b),
+    ]);
+    assert!(ok, "{out}\n{err}");
+    project_rules(&read_json(&e.p("project/.gemini/settings.json"))["mcpServers"]["mnemo"]);
+    let (ok, out, err) = e.run(&["--client", "gemini-cli", "--scope", "user", "--yes", s(&b)]);
+    assert!(ok, "{out}\n{err}");
+    assert!(read_json(&e.p("home/.gemini/settings.json"))["mcpServers"]["mnemo"].is_object());
 }

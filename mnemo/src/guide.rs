@@ -271,6 +271,25 @@ pub fn antigravity_rule() -> String {
     )
 }
 
+/// `.github/instructions/mnemo.instructions.md`, VS Code / GitHub Copilot
+/// workspace instructions (v0.23.0, REV-026.3): isolated from a repo's shared
+/// `.github/copilot-instructions.md` and cleanly reversible on `--undo`.
+pub fn vscode_instructions() -> String {
+    format!(
+        "---\napplyTo: \"**\"\n---\n{ONBOARD_HEADER}\n\n{}\n",
+        card()
+    )
+}
+
+/// `.devin/rules/mnemo.md`, Windsurf / Devin Desktop always-on workspace rule
+/// (v0.23.0, REV-026.3 / REV-015.4).
+pub fn devin_rule() -> String {
+    format!(
+        "---\ntrigger: always_on\n---\n{ONBOARD_HEADER}\n\n{}\n",
+        card()
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -338,6 +357,13 @@ mod tests {
         assert!(skill.contains("## 2. Use the tools") && skill.contains("## 3. Organize memory"));
         assert!(!skill.contains("## 4."));
         let rule = cursor_rule();
+        assert!(rule.starts_with("---\n"));
+        assert!(vscode_instructions().starts_with("---\napplyTo: \"**\"\n---\n"));
+        assert!(vscode_instructions().contains(ONBOARD_HEADER));
+        assert!(vscode_instructions().contains(&card()));
+        assert!(devin_rule().starts_with("---\ntrigger: always_on\n---\n"));
+        assert!(devin_rule().contains(ONBOARD_HEADER));
+        assert!(devin_rule().contains(&card()));
         assert!(rule.starts_with("---\n") && rule.contains("alwaysApply: true"));
         assert!(rule.contains(ONBOARD_HEADER) && rule.contains(&card()));
         assert!(plugin_skill_md().contains(PLUGIN_HEADER));

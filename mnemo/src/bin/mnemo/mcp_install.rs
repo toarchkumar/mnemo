@@ -24,9 +24,24 @@
 //!   `%APPDATA%\Claude\` on Windows, `~/.config/Claude/` on Linux,
 //!   `claude_desktop_config.json` (`mcpServers`); paths must be absolute.
 //!
-//! Not in the table: VS Code (two formats, and its portable project file is
-//! the same `.mcp.json` Claude Code reads, which expands a different
-//! variable) and Codex (TOML, which would need a new dependency to edit).
+//! - **`codex`** (v0.23.0, REV-026.2): `.codex/config.toml` (project/local)
+//!   and `~/.codex/config.toml` (or `$CODEX_HOME/config.toml`, user), edited
+//!   via a strict section-scoped comment-preserving TOML block editor
+//!   (`[mcp_servers.<name>]`, `startup_timeout_sec = 10`,
+//!   `tool_timeout_sec = 60`). Never touches `[hooks.state]`.
+//! - **`vscode`** (alias `copilot`, v0.23.0, REV-026.3): `.vscode/mcp.json`
+//!   (root key `servers`, explicit `type: "stdio"`, avoiding `.mcp.json`
+//!   collision with Claude Code) and `~/.copilot/mcp-config.json` (user,
+//!   `mcpServers`).
+//! - **`devin`** (alias `windsurf`, v0.23.0, REV-026.3):
+//!   `.devin/mcp_config.local.json` (local), `.devin/mcp_config.json`
+//!   (project), and `~/.config/devin/mcp_config.json`
+//!   (`%APPDATA%\devin\mcp_config.json` on Windows; legacy
+//!   `~/.codeium/windsurf/mcp_config.json` fallback only when `.devin/` and
+//!   the primary user config dir are absent and the legacy dir exists).
+//! - **`gemini-cli`** (v0.23.0, REV-026.5): `.gemini/settings.json`
+//!   (project/local) and `~/.gemini/settings.json` (user), merging
+//!   `mcpServers.<name>`.
 
 use std::path::{Path, PathBuf};
 
@@ -43,6 +58,16 @@ pub enum Client {
     Cursor,
     /// Claude Desktop.
     ClaudeDesktop,
+    /// OpenAI Codex (v0.23.0, REV-026.2).
+    Codex,
+    /// VS Code / GitHub Copilot (v0.23.0, REV-026.3).
+    #[value(alias = "copilot")]
+    Vscode,
+    /// Windsurf / Devin Desktop (v0.23.0, REV-026.3).
+    #[value(alias = "windsurf")]
+    Devin,
+    /// Gemini CLI (v0.23.0, REV-026.5).
+    GeminiCli,
 }
 
 /// Where the entry goes.
@@ -86,12 +111,18 @@ fn client_name(c: Client) -> &'static str {
         Client::ClaudeCode => "claude-code",
         Client::Cursor => "cursor",
         Client::ClaudeDesktop => "claude-desktop",
+        Client::Codex => "codex",
+        Client::Vscode => "vscode",
+        Client::Devin => "devin",
+        Client::GeminiCli => "gemini-cli",
     }
 }
 
 fn scopes(c: Client) -> &'static [Scope] {
     match c {
-        Client::ClaudeCode => &[Scope::Project, Scope::Local, Scope::User],
+        Client::ClaudeCode | Client::Codex | Client::Vscode | Client::Devin | Client::GeminiCli => {
+            &[Scope::Project, Scope::Local, Scope::User]
+        }
         Client::Cursor => &[Scope::Project, Scope::User],
         Client::ClaudeDesktop => &[Scope::User],
     }
@@ -131,6 +162,42 @@ fn desktop_config() -> Result<PathBuf, String> {
     }
 }
 
+/// OpenAI Codex's user-scope config file (`$CODEX_HOME/config.toml` if set,
+/// else `~/.codex/config.toml`).
+pub(super) fn codex_user_dir(home_dir: &Path) -> PathBuf {
+    if let Some(d) = std::env::var_os("CODEX_HOME").filter(|v| !v.is_empty()) {
+        PathBuf::from(d)
+    } else {
+        home_dir.join(".codex")
+    }
+}
+
+/// Devin Desktop's primary user config directory (`~/.config/devin` on
+/// macOS/Linux, `%APPDATA%\devin` on Windows).
+pub(super) fn devin_user_dir(home_dir: &Path) -> PathBuf {
+    if cfg!(windows) {
+        if let Some(appdata) = std::env::var_os("APPDATA").filter(|v| !v.is_empty()) {
+            return PathBuf::from(appdata).join("devin");
+        }
+    }
+    home_dir.join(".config").join("devin")
+}
+
+/// Devin Desktop's user-scope MCP config file, falling back to legacy
+/// `~/.codeium/windsurf/mcp_config.json` ONLY when `.devin/` and the primary
+/// user config dir are absent and the legacy dir exists (`REV-026.3`).
+pub(super) fn devin_user_config(home_dir: &Path, project_root: Option<&Path>) -> PathBuf {
+    let primary_dir = devin_user_dir(home_dir);
+    let has_project_devin = project_root.is_some_and(|r| r.join(".devin").exists());
+    if !has_project_devin && !primary_dir.exists() {
+        let legacy_dir = home_dir.join(".codeium").join("windsurf");
+        if legacy_dir.is_dir() {
+            return legacy_dir.join("mcp_config.json");
+        }
+    }
+    primary_dir.join("mcp_config.json")
+}
+
 /// An executable named `name` on the PATH.
 pub(super) fn on_path(name: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
@@ -143,10 +210,20 @@ pub(super) fn on_path(name: &str) -> Option<PathBuf> {
     })
 }
 
+/// How the target file stores its server map.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ConfigFormat {
+    /// JSON object with a named root map (`"mcpServers"` or `"servers"`).
+    Json(&'static str),
+    /// OpenAI Codex TOML (`[mcp_servers.<name>]`).
+    Toml,
+}
+
 /// What `run` decided: the entry, and where it goes.
 struct Plan {
     scope: Scope,
     entry: Value,
+    format: ConfigFormat,
     /// The config file to edit, or `None` when `claude mcp add-json` does it.
     file: Option<PathBuf>,
     /// The directory `claude` runs in (the project root), for its scopes.
@@ -163,10 +240,14 @@ fn plan(o: &Install) -> Result<Plan, String> {
     let scope = match o.scope {
         Some(s) => s,
         // 12.2 step 5: the project brain is per user, so with the path left
-        // out Claude Code defaults to its local scope, and Cursor (which has
-        // none) to its project file, listed in `.git/info/exclude`.
+        // out clients with a local scope default to local, and Cursor (which
+        // has none) to its project file, listed in `.git/info/exclude`.
         None if o.project && root.is_some() => match o.client {
-            Client::ClaudeCode => Scope::Local,
+            Client::ClaudeCode
+            | Client::Codex
+            | Client::Vscode
+            | Client::Devin
+            | Client::GeminiCli => Scope::Local,
             Client::Cursor => Scope::Project,
             Client::ClaudeDesktop => Scope::User,
         },
@@ -188,6 +269,13 @@ fn plan(o: &Install) -> Result<Plan, String> {
             names.join(", ")
         ));
     }
+    if scope != Scope::User && root.is_none() {
+        return Err(format!(
+            "the {} scope needs a git work tree, and {} isn't in one; use --scope user",
+            scope.word(),
+            cwd.display()
+        ));
+    }
     // The command and the path. In a project scope (committed), `mnemo`
     // from the PATH and a path relative to the project root; otherwise
     // absolute, since a GUI client doesn't get the shell's PATH.
@@ -196,30 +284,19 @@ fn plan(o: &Install) -> Result<Plan, String> {
     // at all, and the server finds the project brain from where the client
     // starts it. A user scope (every project) keeps the absolute path.
     let (command, brain_arg) = if o.project && scope != Scope::User {
-        if root.is_none() {
-            return Err(format!(
-                "the {} scope needs a git work tree, and {} isn't in one; use --scope user",
-                scope.word(),
-                cwd.display()
-            ));
-        }
         let command = if scope == Scope::Project {
             "mnemo".to_string()
         } else {
             std::env::current_exe()
                 .and_then(std::fs::canonicalize)
+                .map(super::project::plain)
                 .map_err(|e| format!("can't find this mnemo's path: {e}"))?
                 .to_string_lossy()
                 .into_owned()
         };
         (command, None)
     } else if scope == Scope::Project {
-        let Some(root) = &root else {
-            return Err(format!(
-                "the project scope needs a git work tree, and {} isn't in one; use --scope user",
-                cwd.display()
-            ));
-        };
+        let root = root.as_ref().unwrap();
         let rel = brain.strip_prefix(root).map_err(|_| {
             format!(
                 "{} is outside the project ({}), so a project-scoped config can't name it; \
@@ -235,24 +312,36 @@ fn plan(o: &Install) -> Result<Plan, String> {
             .join("/");
         let arg = match o.client {
             Client::ClaudeCode => format!("${{CLAUDE_PROJECT_DIR:-.}}/{rel}"),
-            Client::Cursor => format!("${{workspaceFolder}}/{rel}"),
+            Client::Cursor | Client::Vscode => format!("${{workspaceFolder}}/{rel}"),
+            Client::Codex | Client::Devin | Client::GeminiCli => rel,
             Client::ClaudeDesktop => unreachable!("no project scope"),
         };
         ("mnemo".to_string(), Some(arg))
     } else {
         let exe = std::env::current_exe()
             .and_then(std::fs::canonicalize)
+            .map(super::project::plain)
             .map_err(|e| format!("can't find this mnemo's path: {e}"))?;
+        let brain_plain = super::project::plain(brain.clone());
         (
             exe.to_string_lossy().into_owned(),
-            Some(brain.to_string_lossy().into_owned()),
+            Some(brain_plain.to_string_lossy().into_owned()),
         )
     };
     let mut args: Vec<String> = Vec::new();
-    if brain_arg.is_none() && o.client == Client::Cursor {
-        // Cursor starts a server in no particular directory; its
-        // `${workspaceFolder}` is the folder that holds `.cursor/mcp.json`.
-        args.extend(["-C".to_string(), "${workspaceFolder}".to_string()]);
+    if brain_arg.is_none() {
+        match o.client {
+            Client::Cursor | Client::Vscode => {
+                // Cursor and VS Code expand `${workspaceFolder}` to the folder
+                // that holds `.cursor/mcp.json` or `.vscode/mcp.json`.
+                args.extend(["-C".to_string(), "${workspaceFolder}".to_string()]);
+            }
+            Client::Codex | Client::Devin | Client::GeminiCli if scope == Scope::Local => {
+                let r = super::project::plain(root.clone().unwrap());
+                args.extend(["-C".to_string(), r.to_string_lossy().into_owned()]);
+            }
+            _ => {}
+        }
     }
     args.extend(["serve", "--mcp", "--shared"].map(String::from));
     args.extend(brain_arg);
@@ -260,14 +349,33 @@ fn plan(o: &Install) -> Result<Plan, String> {
         "command": command,
         "args": args,
     });
-    if o.client != Client::ClaudeDesktop {
-        entry["type"] = json!("stdio");
+    match o.client {
+        Client::ClaudeDesktop => {}
+        Client::Codex => {
+            entry["startup_timeout_sec"] = json!(10);
+            entry["tool_timeout_sec"] = json!(60);
+        }
+        Client::ClaudeCode
+        | Client::Cursor
+        | Client::Vscode
+        | Client::Devin
+        | Client::GeminiCli => {
+            entry["type"] = json!("stdio");
+        }
     }
     check_rules(&entry, scope)?;
-    let (file, claude) = match (o.client, scope) {
+    let (file, claude, format) = match (o.client, scope) {
         (Client::ClaudeCode, s) => match on_path("claude") {
-            Some(c) => (None, Some((c, root.clone().unwrap_or(cwd.clone())))),
-            None if s == Scope::Project => (Some(root.clone().unwrap().join(".mcp.json")), None),
+            Some(c) => (
+                None,
+                Some((c, root.clone().unwrap_or(cwd.clone()))),
+                ConfigFormat::Json("mcpServers"),
+            ),
+            None if s == Scope::Project => (
+                Some(root.clone().unwrap().join(".mcp.json")),
+                None,
+                ConfigFormat::Json("mcpServers"),
+            ),
             None => {
                 return Err(format!(
                     "Claude Code's {} scope lives in ~/.claude.json, which only the `claude` CLI \
@@ -280,13 +388,73 @@ fn plan(o: &Install) -> Result<Plan, String> {
         (Client::Cursor, Scope::Project) => (
             Some(root.clone().unwrap().join(".cursor").join("mcp.json")),
             None,
+            ConfigFormat::Json("mcpServers"),
         ),
-        (Client::Cursor, _) => (Some(home()?.join(".cursor").join("mcp.json")), None),
-        (Client::ClaudeDesktop, _) => (Some(desktop_config()?), None),
+        (Client::Cursor, _) => (
+            Some(home()?.join(".cursor").join("mcp.json")),
+            None,
+            ConfigFormat::Json("mcpServers"),
+        ),
+        (Client::ClaudeDesktop, _) => (
+            Some(desktop_config()?),
+            None,
+            ConfigFormat::Json("mcpServers"),
+        ),
+        (Client::Codex, Scope::User) => (
+            Some(codex_user_dir(&home()?).join("config.toml")),
+            None,
+            ConfigFormat::Toml,
+        ),
+        (Client::Codex, _) => (
+            Some(root.clone().unwrap().join(".codex").join("config.toml")),
+            None,
+            ConfigFormat::Toml,
+        ),
+        (Client::Vscode, Scope::User) => (
+            Some(home()?.join(".copilot").join("mcp-config.json")),
+            None,
+            ConfigFormat::Json("mcpServers"),
+        ),
+        (Client::Vscode, _) => (
+            Some(root.clone().unwrap().join(".vscode").join("mcp.json")),
+            None,
+            ConfigFormat::Json("servers"),
+        ),
+        (Client::Devin, Scope::Local) => (
+            Some(
+                root.clone()
+                    .unwrap()
+                    .join(".devin")
+                    .join("mcp_config.local.json"),
+            ),
+            None,
+            ConfigFormat::Json("mcpServers"),
+        ),
+        (Client::Devin, Scope::Project) => (
+            Some(root.clone().unwrap().join(".devin").join("mcp_config.json")),
+            None,
+            ConfigFormat::Json("mcpServers"),
+        ),
+        (Client::Devin, Scope::User) => (
+            Some(devin_user_config(&home()?, root.as_deref())),
+            None,
+            ConfigFormat::Json("mcpServers"),
+        ),
+        (Client::GeminiCli, Scope::User) => (
+            Some(home()?.join(".gemini").join("settings.json")),
+            None,
+            ConfigFormat::Json("mcpServers"),
+        ),
+        (Client::GeminiCli, _) => (
+            Some(root.clone().unwrap().join(".gemini").join("settings.json")),
+            None,
+            ConfigFormat::Json("mcpServers"),
+        ),
     };
     Ok(Plan {
         scope,
         entry,
+        format,
         file,
         claude,
     })
@@ -378,10 +546,11 @@ pub(super) fn pretty_at(entry: &Value, depth: usize) -> String {
         .join("\n")
 }
 
-/// The config's new text: `entry` under `mcpServers.<name>`, everything else
-/// as it was. Returns it with the old entry, if there was one.
-pub(super) fn merged(
+/// The config's new text: `entry` under `<root_key>.<name>` (`"mcpServers"` or
+/// VS Code's `"servers"`), everything else as it was.
+pub(super) fn merged_under(
     old: &str,
+    root_key: &str,
     name: &str,
     entry: &Value,
 ) -> Result<(String, Option<Value>), String> {
@@ -395,10 +564,10 @@ pub(super) fn merged(
     let mut found_servers = false;
     let mut previous = None;
     for (k, v) in top.0 {
-        if k == "mcpServers" {
+        if k == root_key {
             found_servers = true;
             let servers: Ordered = serde_json::from_str(v.get()).map_err(|e| {
-                format!("its mcpServers isn't an object ({e}); nothing was written")
+                format!("its {root_key} isn't an object ({e}); nothing was written")
             })?;
             let mut inner: Vec<(String, String)> = Vec::new();
             let mut replaced = false;
@@ -421,12 +590,614 @@ pub(super) fn merged(
     }
     if !found_servers {
         let inner = vec![(name.to_string(), pretty_at(entry, 2))];
-        members.push(("mcpServers".into(), write_object(&inner, 1)));
+        members.push((root_key.into(), write_object(&inner, 1)));
     }
     let text = format!("{}\n", write_object(&members, 0));
     serde_json::from_str::<Value>(&text)
         .map_err(|e| format!("internal: the merge isn't JSON ({e})"))?;
     Ok((text, previous))
+}
+
+// --- Strict section-scoped comment-preserving TOML block editor (REV-026.2) ---
+
+/// Zero-dependency, section-scoped, comment-preserving TOML block editor for
+/// OpenAI Codex `[mcp_servers.<name>]` sections. Never touches unrelated
+/// tables, comments, or `[hooks.state]` trust entries.
+pub(super) mod toml_mcp {
+    use serde_json::{json, Value};
+
+    /// A parsed `[table]` or `[[array]]` header line in a TOML document.
+    #[derive(Debug, Clone)]
+    struct Header {
+        line_idx: usize,
+        segments: Vec<String>,
+    }
+
+    /// Parse dotted TOML table header segments, respecting basic (`"..."`) and
+    /// literal (`'...'`) quoted keys.
+    fn parse_header_segments(raw: &str) -> Result<Vec<String>, String> {
+        let mut out = Vec::new();
+        let bytes = raw.as_bytes();
+        let mut i = 0;
+        let len = bytes.len();
+        loop {
+            while i < len && bytes[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            if i >= len {
+                return Err("empty segment in TOML table header".into());
+            }
+            let seg = if bytes[i] == b'"' {
+                let (s, next) = parse_basic_string(raw, i)?;
+                i = next;
+                s
+            } else if bytes[i] == b'\'' {
+                let (s, next) = parse_literal_string(raw, i)?;
+                i = next;
+                s
+            } else {
+                let start = i;
+                while i < len
+                    && (bytes[i].is_ascii_alphanumeric() || matches!(bytes[i], b'_' | b'-'))
+                {
+                    i += 1;
+                }
+                if i == start {
+                    return Err(format!("invalid TOML table key near {:?}", &raw[i..]));
+                }
+                raw[start..i].to_string()
+            };
+            out.push(seg);
+            while i < len && bytes[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            if i >= len {
+                break;
+            }
+            if bytes[i] != b'.' {
+                return Err(format!(
+                    "unexpected character in TOML table header near {:?}",
+                    &raw[i..]
+                ));
+            }
+            i += 1;
+        }
+        Ok(out)
+    }
+
+    /// Strip a trailing `# comment` outside quoted strings on a single line.
+    fn strip_comment(line: &str) -> &str {
+        let bytes = line.as_bytes();
+        let mut i = 0;
+        let mut in_basic = false;
+        let mut in_lit = false;
+        while i < bytes.len() {
+            match bytes[i] {
+                b'\\' if in_basic => i += 2,
+                b'"' if !in_lit => {
+                    in_basic = !in_basic;
+                    i += 1;
+                }
+                b'\'' if !in_basic => {
+                    in_lit = !in_lit;
+                    i += 1;
+                }
+                b'#' if !in_basic && !in_lit => return &line[..i],
+                _ => i += 1,
+            }
+        }
+        line
+    }
+
+    /// Scan table headers across lines, tracking multi-line `"""` / `'''`
+    /// strings so bracketed text inside a multiline string is never treated
+    /// as a table header.
+    fn scan_headers(lines: &[&str]) -> Result<Vec<Header>, String> {
+        let mut headers = Vec::new();
+        let mut ml: Option<&'static str> = None;
+        for (idx, &raw_line) in lines.iter().enumerate() {
+            let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
+            if ml.is_none() {
+                let trimmed = strip_comment(line).trim();
+                if trimmed.starts_with('[') {
+                    let inner = if let Some(rest) = trimmed
+                        .strip_prefix("[[")
+                        .and_then(|r| r.strip_suffix("]]"))
+                    {
+                        rest.trim()
+                    } else if let Some(rest) =
+                        trimmed.strip_prefix('[').and_then(|r| r.strip_suffix(']'))
+                    {
+                        rest.trim()
+                    } else {
+                        return Err(format!("line {}: malformed TOML table header", idx + 1));
+                    };
+                    let segments = parse_header_segments(inner)
+                        .map_err(|e| format!("line {}: {e}", idx + 1))?;
+                    headers.push(Header {
+                        line_idx: idx,
+                        segments,
+                    });
+                    continue;
+                }
+            }
+            // Update multi-line string delimiter state across this line.
+            let bytes = line.as_bytes();
+            let mut i = 0;
+            let mut in_basic = false;
+            let mut in_lit = false;
+            while i < bytes.len() {
+                if let Some(delim) = ml {
+                    if delim == "\"\"\"" && bytes[i] == b'\\' {
+                        i += 2;
+                        continue;
+                    }
+                    if line[i..].starts_with(delim) {
+                        ml = None;
+                        i += 3;
+                        continue;
+                    }
+                    i += 1;
+                    continue;
+                }
+                if !in_basic && !in_lit && bytes[i] == b'#' {
+                    break;
+                }
+                if !in_lit && !in_basic && line[i..].starts_with("\"\"\"") {
+                    ml = Some("\"\"\"");
+                    i += 3;
+                    continue;
+                }
+                if !in_basic && !in_lit && line[i..].starts_with("'''") {
+                    ml = Some("'''");
+                    i += 3;
+                    continue;
+                }
+                match bytes[i] {
+                    b'\\' if in_basic => i += 2,
+                    b'"' if !in_lit => {
+                        in_basic = !in_basic;
+                        i += 1;
+                    }
+                    b'\'' if !in_basic => {
+                        in_lit = !in_lit;
+                        i += 1;
+                    }
+                    _ => i += 1,
+                }
+            }
+        }
+        if ml.is_some() {
+            return Err("unclosed multi-line string in TOML".into());
+        }
+        Ok(headers)
+    }
+
+    fn parse_basic_string(s: &str, start: usize) -> Result<(String, usize), String> {
+        let bytes = s.as_bytes();
+        if bytes.get(start) != Some(&b'"') {
+            return Err("expected '\"'".into());
+        }
+        let mut out = String::new();
+        let mut i = start + 1;
+        while i < bytes.len() {
+            match bytes[i] {
+                b'"' => return Ok((out, i + 1)),
+                b'\\' => {
+                    i += 1;
+                    let esc = *bytes.get(i).ok_or("unterminated TOML escape")?;
+                    match esc {
+                        b'"' => out.push('"'),
+                        b'\\' => out.push('\\'),
+                        b'n' => out.push('\n'),
+                        b'r' => out.push('\r'),
+                        b't' => out.push('\t'),
+                        b'b' => out.push('\u{0008}'),
+                        b'f' => out.push('\u{000C}'),
+                        _ => {
+                            out.push('\\');
+                            out.push(esc as char);
+                        }
+                    }
+                    i += 1;
+                }
+                _ => {
+                    let ch = s[i..].chars().next().unwrap();
+                    out.push(ch);
+                    i += ch.len_utf8();
+                }
+            }
+        }
+        Err("unterminated TOML basic string".into())
+    }
+
+    fn parse_literal_string(s: &str, start: usize) -> Result<(String, usize), String> {
+        if s.as_bytes().get(start) != Some(&b'\'') {
+            return Err("expected '\''".into());
+        }
+        let rest = &s[start + 1..];
+        let end = rest.find('\'').ok_or("unterminated TOML literal string")?;
+        Ok((rest[..end].to_string(), start + 1 + end + 1))
+    }
+
+    fn parse_toml_string(raw: &str) -> Result<String, String> {
+        let t = raw.trim();
+        let (s, end) = if t.starts_with('"') {
+            parse_basic_string(t, 0)?
+        } else if t.starts_with('\'') {
+            parse_literal_string(t, 0)?
+        } else {
+            return Err(format!("expected TOML string, got {t:?}"));
+        };
+        if !t[end..].trim().is_empty() {
+            return Err(format!(
+                "trailing characters after TOML string: {:?}",
+                &t[end..]
+            ));
+        }
+        Ok(s)
+    }
+
+    fn parse_toml_string_array(raw: &str) -> Result<Vec<String>, String> {
+        let t = raw.trim();
+        let inner = t
+            .strip_prefix('[')
+            .and_then(|r| r.strip_suffix(']'))
+            .ok_or_else(|| format!("expected TOML array, got {t:?}"))?;
+        let mut out = Vec::new();
+        let bytes = inner.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() {
+            while i < bytes.len() && (bytes[i].is_ascii_whitespace() || bytes[i] == b',') {
+                i += 1;
+            }
+            if i >= bytes.len() {
+                break;
+            }
+            if bytes[i] == b'#' {
+                while i < bytes.len() && bytes[i] != b'\n' {
+                    i += 1;
+                }
+                continue;
+            }
+            let (s, next) = if bytes[i] == b'"' {
+                parse_basic_string(inner, i)?
+            } else if bytes[i] == b'\'' {
+                parse_literal_string(inner, i)?
+            } else {
+                return Err(format!(
+                    "expected string element in TOML array near {:?}",
+                    &inner[i..]
+                ));
+            };
+            out.push(s);
+            i = next;
+        }
+        Ok(out)
+    }
+
+    fn escape_basic(s: &str) -> String {
+        let mut out = String::with_capacity(s.len() + 2);
+        out.push('"');
+        for ch in s.chars() {
+            match ch {
+                '\\' => out.push_str("\\\\"),
+                '"' => out.push_str("\\\""),
+                '\n' => out.push_str("\\n"),
+                '\r' => out.push_str("\\r"),
+                '\t' => out.push_str("\\t"),
+                c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+                c => out.push(c),
+            }
+        }
+        out.push('"');
+        out
+    }
+
+    fn format_key(k: &str) -> String {
+        if !k.is_empty()
+            && k.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+        {
+            k.to_string()
+        } else {
+            escape_basic(k)
+        }
+    }
+
+    fn is_target_section(seg: &[String], name: &str) -> bool {
+        seg.len() >= 2 && seg[0] == "mcp_servers" && seg[1] == name
+    }
+
+    /// Compute the exclusive end line of a section's OWN body (`start..next`),
+    /// leaving trailing blank lines and trailing `# comment` lines right above
+    /// the next table header intact for that next table.
+    fn own_body_end(lines: &[&str], start: usize, next: usize, has_next: bool) -> usize {
+        if !has_next {
+            let mut end = next;
+            while end > start + 1 && lines[end - 1].trim().is_empty() {
+                end -= 1;
+            }
+            return end;
+        }
+        let mut end = next;
+        // Walk back over trailing blank lines and comments attached to the next section.
+        while end > start + 1 {
+            let t = lines[end - 1].trim();
+            if t.is_empty() || t.starts_with('#') {
+                end -= 1;
+            } else {
+                break;
+            }
+        }
+        end
+    }
+
+    /// Render a `[mcp_servers.<name>]` TOML block from a JSON entry.
+    pub fn render_section(name: &str, entry: &Value) -> Result<String, String> {
+        let cmd = entry
+            .get("command")
+            .and_then(Value::as_str)
+            .ok_or("internal: codex entry missing command")?;
+        let args: Vec<&str> = entry
+            .get("args")
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(Value::as_str).collect())
+            .ok_or("internal: codex entry missing args")?;
+        let startup = entry
+            .get("startup_timeout_sec")
+            .and_then(Value::as_u64)
+            .unwrap_or(10);
+        let tool = entry
+            .get("tool_timeout_sec")
+            .and_then(Value::as_u64)
+            .unwrap_or(60);
+        let args_toml = args
+            .iter()
+            .map(|a| escape_basic(a))
+            .collect::<Vec<_>>()
+            .join(", ");
+        Ok(format!(
+            "[mcp_servers.{}]\ncommand = {}\nargs = [{}]\nstartup_timeout_sec = {}\ntool_timeout_sec = {}",
+            format_key(name),
+            escape_basic(cmd),
+            args_toml,
+            startup,
+            tool
+        ))
+    }
+
+    /// Read `[mcp_servers.<name>]` (and note any sub-tables like `.env`) into a
+    /// JSON `Value` matching the shape `same_server` and `shown_change` expect.
+    pub fn read_server(old: &str, name: &str) -> Result<Option<Value>, String> {
+        let lines: Vec<&str> = old.lines().collect();
+        let headers = scan_headers(&lines)?;
+        // Refuse an inline `<name> = { ... }` under `[mcp_servers]` so we never
+        // duplicate a hand-written inline table.
+        for (i, h) in headers.iter().enumerate() {
+            if h.segments.len() == 1 && h.segments[0] == "mcp_servers" {
+                let next = headers.get(i + 1).map_or(lines.len(), |n| n.line_idx);
+                for &raw in &lines[h.line_idx + 1..next] {
+                    let t = strip_comment(raw).trim();
+                    if let Some((k, _)) = t.split_once('=') {
+                        let k = k.trim().trim_matches('"').trim_matches('\'');
+                        if k == name {
+                            return Err(format!(
+                                "inline mcp_servers.{name} entry in [mcp_servers]; edit it by hand"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        let mut map = serde_json::Map::new();
+        let mut found = false;
+        for (i, h) in headers.iter().enumerate() {
+            if !is_target_section(&h.segments, name) {
+                continue;
+            }
+            found = true;
+            let next = headers.get(i + 1).map_or(lines.len(), |n| n.line_idx);
+            if h.segments.len() > 2 {
+                // Sub-table such as `[mcp_servers.mnemo.env]`.
+                let sub = &h.segments[2];
+                let mut sub_obj = serde_json::Map::new();
+                for &raw in &lines[h.line_idx + 1..next] {
+                    let t = strip_comment(raw).trim();
+                    if let Some((k, v)) = t.split_once('=') {
+                        let k = k.trim().trim_matches('"').trim_matches('\'').to_string();
+                        let val = parse_toml_string(v)
+                            .map(Value::String)
+                            .unwrap_or_else(|_| Value::String(v.trim().to_string()));
+                        sub_obj.insert(k, val);
+                    }
+                }
+                map.insert(sub.clone(), Value::Object(sub_obj));
+                continue;
+            }
+            let mut idx = h.line_idx + 1;
+            while idx < next {
+                let t = strip_comment(lines[idx]).trim();
+                if t.is_empty() {
+                    idx += 1;
+                    continue;
+                }
+                let Some((k, v_first)) = t.split_once('=') else {
+                    idx += 1;
+                    continue;
+                };
+                let key = k.trim().trim_matches('"').trim_matches('\'').to_string();
+                let mut val_text = v_first.trim().to_string();
+                // Support multi-line arrays like `args = [\n  "serve",\n]`.
+                if val_text.starts_with('[') && !val_text.ends_with(']') {
+                    while idx + 1 < next {
+                        idx += 1;
+                        let cont = strip_comment(lines[idx]).trim();
+                        val_text.push('\n');
+                        val_text.push_str(cont);
+                        if cont.ends_with(']') {
+                            break;
+                        }
+                    }
+                }
+                let parsed = match key.as_str() {
+                    "command" => Value::String(parse_toml_string(&val_text)?),
+                    "args" => Value::Array(
+                        parse_toml_string_array(&val_text)?
+                            .into_iter()
+                            .map(Value::String)
+                            .collect(),
+                    ),
+                    "startup_timeout_sec" | "tool_timeout_sec" => {
+                        let n: u64 = val_text
+                            .trim()
+                            .replace('_', "")
+                            .parse()
+                            .map_err(|_| format!("invalid integer for {key}: {val_text:?}"))?;
+                        json!(n)
+                    }
+                    _ => {
+                        if let Ok(s) = parse_toml_string(&val_text) {
+                            Value::String(s)
+                        } else if let Ok(n) = val_text.trim().parse::<i64>() {
+                            json!(n)
+                        } else if val_text.trim() == "true" {
+                            json!(true)
+                        } else if val_text.trim() == "false" {
+                            json!(false)
+                        } else {
+                            Value::String(val_text)
+                        }
+                    }
+                };
+                map.insert(key, parsed);
+                idx += 1;
+            }
+        }
+        Ok(found.then_some(Value::Object(map)))
+    }
+
+    /// Replace or insert `[mcp_servers.<name>]` in `old`, preserving all
+    /// comments, formatting, and unrelated tables verbatim.
+    pub fn merge_server(
+        old: &str,
+        name: &str,
+        entry: &Value,
+    ) -> Result<(String, Option<Value>), String> {
+        let previous = read_server(old, name)?;
+        let rendered = render_section(name, entry)?;
+        if old.trim().is_empty() {
+            return Ok((format!("{rendered}\n"), previous));
+        }
+        let lines: Vec<&str> = old.lines().collect();
+        let headers = scan_headers(&lines)?;
+        // Collect spans of `[mcp_servers.<name>]` and any sub-tables `[mcp_servers.<name>.*]`.
+        let mut target_spans: Vec<(usize, usize)> = Vec::new();
+        for (i, h) in headers.iter().enumerate() {
+            if is_target_section(&h.segments, name) {
+                let has_next = i + 1 < headers.len();
+                let next = headers.get(i + 1).map_or(lines.len(), |n| n.line_idx);
+                let end = own_body_end(&lines, h.line_idx, next, has_next);
+                target_spans.push((h.line_idx, end));
+            }
+        }
+        if target_spans.is_empty() {
+            let trimmed_end = old.trim_end_matches(['\r', '\n']);
+            return Ok((format!("{trimmed_end}\n\n{rendered}\n"), previous));
+        }
+        let mut out_lines: Vec<String> = Vec::with_capacity(lines.len() + 8);
+        let mut inserted = false;
+        let mut i = 0;
+        while i < lines.len() {
+            if let Some(&(_, end)) = target_spans.iter().find(|&&(s, _)| s == i) {
+                if !inserted {
+                    for l in rendered.lines() {
+                        out_lines.push(l.to_string());
+                    }
+                    inserted = true;
+                } else {
+                    // Drop any extra blank separator immediately before a removed sub-table.
+                    while out_lines.last().is_some_and(|l| l.trim().is_empty()) {
+                        out_lines.pop();
+                    }
+                }
+                i = end;
+            } else {
+                out_lines.push(lines[i].strip_suffix('\r').unwrap_or(lines[i]).to_string());
+                i += 1;
+            }
+        }
+        let mut text = out_lines.join("\n");
+        if !text.ends_with('\n') {
+            text.push('\n');
+        }
+        Ok((text, previous))
+    }
+
+    /// Remove `[mcp_servers.<name>]` (and any `[mcp_servers.<name>.*]`
+    /// sub-tables) from `old`, preserving all comments and unrelated tables.
+    /// Returns `""` when nothing remains.
+    pub fn remove_server(old: &str, name: &str) -> Result<String, String> {
+        let lines: Vec<&str> = old.lines().collect();
+        let headers = scan_headers(&lines)?;
+        let mut target_spans: Vec<(usize, usize)> = Vec::new();
+        for (i, h) in headers.iter().enumerate() {
+            if is_target_section(&h.segments, name) {
+                let has_next = i + 1 < headers.len();
+                let next = headers.get(i + 1).map_or(lines.len(), |n| n.line_idx);
+                let end = own_body_end(&lines, h.line_idx, next, has_next);
+                target_spans.push((h.line_idx, end));
+            }
+        }
+        if target_spans.is_empty() {
+            return Ok(old.to_string());
+        }
+        let mut out_lines: Vec<String> = Vec::with_capacity(lines.len());
+        let mut i = 0;
+        while i < lines.len() {
+            if let Some(&(_, mut end)) = target_spans.iter().find(|&&(s, _)| s == i) {
+                // Avoid double blank lines around the removed block.
+                if out_lines.is_empty() {
+                    while end < lines.len() && lines[end].trim().is_empty() {
+                        end += 1;
+                    }
+                } else if out_lines.last().is_some_and(|l| l.trim().is_empty())
+                    && (end >= lines.len() || lines[end].trim().is_empty())
+                {
+                    out_lines.pop();
+                }
+                i = end;
+            } else {
+                out_lines.push(lines[i].strip_suffix('\r').unwrap_or(lines[i]).to_string());
+                i += 1;
+            }
+        }
+        while out_lines.last().is_some_and(|l| l.trim().is_empty()) {
+            out_lines.pop();
+        }
+        if out_lines.is_empty() {
+            Ok(String::new())
+        } else {
+            Ok(format!("{}\n", out_lines.join("\n")))
+        }
+    }
+
+    /// Count distinct `[mcp_servers.<other>]` tables where `<other> != name`.
+    pub fn count_other_servers(old: &str, name: &str) -> usize {
+        let lines: Vec<&str> = old.lines().collect();
+        let Ok(headers) = scan_headers(&lines) else {
+            return 0;
+        };
+        let mut names: Vec<&str> = headers
+            .iter()
+            .filter(|h| h.segments.len() >= 2 && h.segments[0] == "mcp_servers")
+            .map(|h| h.segments[1].as_str())
+            .filter(|&n| n != name)
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        names.len()
+    }
 }
 
 // --- Showing it ---------------------------------------------------------------
@@ -525,11 +1296,13 @@ pub(super) fn masked_entry(v: &Value) -> Value {
 /// against the entry it replaces, and how many other servers the file keeps
 /// unchanged. Nothing of another server, or of the rest of the file, is
 /// printed.
-pub(super) fn shown_change(
+pub(super) fn shown_change_with(
     old: &str,
+    root_key: &str,
     name: &str,
     previous: &Option<Value>,
     entry: &Value,
+    is_toml: bool,
 ) -> String {
     let named = |v: &Value| {
         let mut m = serde_json::Map::new();
@@ -563,10 +1336,14 @@ pub(super) fn shown_change(
             ));
         }
     }
-    let others = serde_json::from_str::<Value>(old)
-        .ok()
-        .and_then(|v| v.get("mcpServers").and_then(Value::as_object).cloned())
-        .map_or(0, |m| m.keys().filter(|k| k.as_str() != name).count());
+    let others = if is_toml {
+        toml_mcp::count_other_servers(old, name)
+    } else {
+        serde_json::from_str::<Value>(old)
+            .ok()
+            .and_then(|v| v.get(root_key).and_then(Value::as_object).cloned())
+            .map_or(0, |m| m.keys().filter(|k| k.as_str() != name).count())
+    };
     out.push_str(&format!(
         "({others} other server{} in the file left unchanged)\n",
         if others == 1 { "" } else { "s" }
@@ -724,10 +1501,22 @@ pub fn run(o: Install) -> Result<(), String> {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
             Err(e) => return Err(format!("{}: {e}", path.display())),
         };
-        let (new, previous) =
-            merged(&old, &o.name, &p.entry).map_err(|e| format!("{}: {e}", path.display()))?;
+        let (new, previous, shown) = match p.format {
+            ConfigFormat::Json(root_key) => {
+                let (new, prev) = merged_under(&old, root_key, &o.name, &p.entry)
+                    .map_err(|e| format!("{}: {e}", path.display()))?;
+                let shown = shown_change_with(&old, root_key, &o.name, &prev, &p.entry, false);
+                (new, prev, shown)
+            }
+            ConfigFormat::Toml => {
+                let (new, prev) = toml_mcp::merge_server(&old, &o.name, &p.entry)
+                    .map_err(|e| format!("{}: {e}", path.display()))?;
+                let shown = shown_change_with(&old, "mcp_servers", &o.name, &prev, &p.entry, true);
+                (new, prev, shown)
+            }
+        };
         println!("{client} ({} scope): {}", p.scope.word(), path.display());
-        print!("{}", shown_change(&old, &o.name, &previous, &p.entry));
+        print!("{shown}");
         if o.print {
             return Ok(());
         }
@@ -743,9 +1532,11 @@ pub fn run(o: Install) -> Result<(), String> {
         }
         write_atomically(&path, &new)?;
         println!("wrote {}", path.display());
-        // 12.2 step 5: a Cursor project file written for the project brain
-        // is this user's, so git is told to leave it out.
-        if o.project && p.scope == Scope::Project && o.client == Client::Cursor {
+        // Local-scope project files (and Cursor's project file for the project
+        // brain) are per-user, so git is told to leave them out.
+        if p.scope == Scope::Local
+            || (o.project && p.scope == Scope::Project && o.client == Client::Cursor)
+        {
             exclude_file(&path);
         }
     }
@@ -802,7 +1593,7 @@ mod tests {
     fn a_merge_keeps_other_servers_and_their_text() {
         let old = "{\n  \"theme\": \"dark\",\n  \"mcpServers\": {\n    \"other\": {\"command\": \"x\",   \"args\": []}\n  }\n}\n";
         let entry = json!({"command": "mnemo", "args": ["serve", "--mcp", "--shared", "b"]});
-        let (new, prev) = merged(old, "mnemo", &entry).unwrap();
+        let (new, prev) = merged_under(old, "mcpServers", "mnemo", &entry).unwrap();
         assert!(prev.is_none());
         assert!(
             new.contains("{\"command\": \"x\",   \"args\": []}"),
@@ -819,5 +1610,91 @@ mod tests {
         let s = serde_json::to_string(&masked(&v)).unwrap();
         assert!(!s.contains("hunter2") && !s.contains("Bearer"), "{s}");
         assert!(s.contains("MNEMO_PASSPHRASE"));
+    }
+
+    #[test]
+    fn toml_mcp_insert_idempotent_preserve_comments_and_undo() {
+        let entry = json!({
+            "command": r"C:\Program Files\mnemo\mnemo.exe",
+            "args": ["-C", r"C:\work\repo", "serve", "--mcp", "--shared"],
+            "startup_timeout_sec": 10,
+            "tool_timeout_sec": 60,
+        });
+        // 1. Insert into empty file.
+        let (created, prev) = toml_mcp::merge_server("", "mnemo", &entry).unwrap();
+        assert!(prev.is_none());
+        assert!(created.starts_with("[mcp_servers.mnemo]\n"), "{created}");
+        assert!(created.contains("startup_timeout_sec = 10"), "{created}");
+        assert!(created.contains("tool_timeout_sec = 60"), "{created}");
+        // Round-trip Windows backslashes cleanly.
+        let read_back = toml_mcp::read_server(&created, "mnemo").unwrap().unwrap();
+        assert_eq!(read_back, entry);
+        // Removing sole section yields empty string (file removable on --undo).
+        assert_eq!(toml_mcp::remove_server(&created, "mnemo").unwrap(), "");
+
+        // 2. Insert into existing file with comments, unrelated tables, multiline
+        //    string containing `[mcp_servers.mnemo]`, and `[hooks.state."..."]`.
+        let existing = concat!(
+            "# Top comment\n",
+            "model = \"gpt-5\"\n",
+            "notes = \"\"\"\n",
+            "[mcp_servers.mnemo]\n",
+            "not_a_real_table = true\n",
+            "\"\"\"\n",
+            "\n",
+            "# Other server\n",
+            "[mcp_servers.sqlite]\n",
+            "command = \"sqlite-mcp\"\n",
+            "args = [\"/tmp/db\"]\n",
+            "\n",
+            "# User hook trust state — MUST NEVER be altered\n",
+            "[hooks.state.\"/repo/.codex/hooks.json:SessionStart:0:0\"]\n",
+            "trusted_hash = \"sha256:deadbeef\"\n",
+        );
+        let (merged1, prev1) = toml_mcp::merge_server(existing, "mnemo", &entry).unwrap();
+        assert!(prev1.is_none());
+        assert!(merged1.contains("# Top comment"), "{merged1}");
+        assert!(merged1.contains("not_a_real_table = true"), "{merged1}");
+        assert!(merged1.contains("[mcp_servers.sqlite]"), "{merged1}");
+        assert!(
+            merged1.contains("trusted_hash = \"sha256:deadbeef\""),
+            "{merged1}"
+        );
+        assert_eq!(toml_mcp::count_other_servers(&merged1, "mnemo"), 1);
+
+        // 3. Idempotent re-run is byte-identical.
+        let (merged2, prev2) = toml_mcp::merge_server(&merged1, "mnemo", &entry).unwrap();
+        assert_eq!(prev2, Some(entry.clone()));
+        assert_eq!(merged2, merged1);
+
+        // 4. Replacing `[mcp_servers.mnemo]` in the middle preserves comment
+        //    attached to the following table verbatim.
+        let middle = concat!(
+            "# Header\n",
+            "[mcp_servers.mnemo]\n",
+            "command = \"old-mnemo\"\n",
+            "args = [\"serve\", \"--mcp\", \"--shared\"]\n",
+            "\n",
+            "# Comment belonging to sqlite\n",
+            "[mcp_servers.sqlite]\n",
+            "command = \"sqlite-mcp\"\n",
+        );
+        let entry2 = json!({
+            "command": "mnemo",
+            "args": ["serve", "--mcp", "--shared"],
+            "startup_timeout_sec": 10,
+            "tool_timeout_sec": 60,
+        });
+        let (replaced, prev_mid) = toml_mcp::merge_server(middle, "mnemo", &entry2).unwrap();
+        assert_eq!(prev_mid.unwrap()["command"], "old-mnemo");
+        assert!(
+            replaced.contains("# Comment belonging to sqlite\n[mcp_servers.sqlite]"),
+            "{replaced}"
+        );
+        assert!(!replaced.contains("old-mnemo"), "{replaced}");
+
+        // 5. Undo removes only `[mcp_servers.mnemo]`, restoring comments & tables.
+        let undone = toml_mcp::remove_server(&merged1, "mnemo").unwrap();
+        assert_eq!(undone, existing);
     }
 }
