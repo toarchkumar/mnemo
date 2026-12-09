@@ -3043,29 +3043,33 @@ fn run_embedder(_: EmbedderCmd) -> std::result::Result<(), String> {
 fn serve_builtin(
     p: &std::path::Path,
     shared: Option<mnemo_engine::SharedOptions>,
+    attaches: Vec<mnemo_engine::AttachSpec>,
 ) -> mnemo_engine::Result<()> {
     #[cfg(feature = "embed-candle")]
     {
         let dir = MODEL_DIR.get().and_then(Option::as_deref);
-        mnemo_engine::mcp::serve_stdio_with_builtin(p, dir, shared)
+        mnemo_engine::mcp::serve_stdio_with_builtin_attached(p, dir, shared, attaches)
     }
     #[cfg(not(feature = "embed-candle"))]
     {
-        mnemo_engine::mcp::serve_stdio_with_spec(p, None, shared)
+        mnemo_engine::mcp::serve_stdio_with_spec_attached(p, None, shared, attaches)
     }
 }
 
 /// v0.21.2 (REV-022.3): [`serve_builtin`] for pathless `serve --mcp` when no
 /// project brain exists at startup (starts unbound and binds via `roots/list`).
-fn serve_builtin_lazy(shared: Option<mnemo_engine::SharedOptions>) -> mnemo_engine::Result<()> {
+fn serve_builtin_lazy(
+    shared: Option<mnemo_engine::SharedOptions>,
+    attaches: Vec<mnemo_engine::AttachSpec>,
+) -> mnemo_engine::Result<()> {
     #[cfg(feature = "embed-candle")]
     {
         let dir = MODEL_DIR.get().and_then(Option::as_deref);
-        mnemo_engine::mcp::serve_stdio_lazy_builtin(dir, shared)
+        mnemo_engine::mcp::serve_stdio_lazy_builtin_attached(dir, shared, attaches)
     }
     #[cfg(not(feature = "embed-candle"))]
     {
-        mnemo_engine::mcp::serve_stdio_lazy(None, shared)
+        mnemo_engine::mcp::serve_stdio_lazy_attached(None, shared, attaches)
     }
 }
 
@@ -8345,7 +8349,7 @@ fn run() -> std::result::Result<(), String> {
                 return Err("serve requires --mcp today (other transports may come later)".into());
             }
             let primary_opt = (!path.is_empty()).then(|| std::path::Path::new(&path));
-            let _attached_specs = attach.resolve_specs(primary_opt)?;
+            let attached_specs = attach.resolve_specs(primary_opt)?;
             // The MCP server finds its secret itself, through the key-source
             // chain with no prompt (12.3) — passing `passphrase()` here would
             // open a TTY prompt and break the
@@ -8374,7 +8378,12 @@ fn run() -> std::result::Result<(), String> {
                         timeout: std::time::Duration::from_secs(embed_timeout),
                         query_convention: embed_query.unwrap_or_default(),
                     };
-                    mnemo_engine::mcp::serve_stdio_with_spec(p, Some(spec), shared)
+                    mnemo_engine::mcp::serve_stdio_with_spec_attached(
+                        p,
+                        Some(spec),
+                        shared,
+                        attached_specs,
+                    )
                 }
                 (None, Some(c), Some(n)) => {
                     let spec = mnemo_engine::mcp::EmbedSpec {
@@ -8384,10 +8393,10 @@ fn run() -> std::result::Result<(), String> {
                         timeout: std::time::Duration::from_secs(embed_timeout),
                         query_convention: embed_query.unwrap_or_default(),
                     };
-                    mnemo_engine::mcp::serve_stdio_lazy(Some(spec), shared)
+                    mnemo_engine::mcp::serve_stdio_lazy_attached(Some(spec), shared, attached_specs)
                 }
-                (Some(p), None, None) => serve_builtin(p, shared),
-                (None, None, None) => serve_builtin_lazy(shared),
+                (Some(p), None, None) => serve_builtin(p, shared, attached_specs),
+                (None, None, None) => serve_builtin_lazy(shared, attached_specs),
                 _ => return Err("--embed-cmd and --embed-name go together".into()),
             }
             .map_err(|e| {

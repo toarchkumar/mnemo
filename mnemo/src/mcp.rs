@@ -210,9 +210,27 @@ pub fn serve_stdio_with_spec(
     embed_spec: Option<EmbedSpec>,
     shared: Option<SharedOptions>,
 ) -> Result<()> {
+    serve_stdio_with_spec_attached(path, embed_spec, shared, Vec::new())
+}
+
+/// v0.25.0 (`REV-016.1`, `REV-029.1..4`): [`serve_stdio_with_spec`] with
+/// session-side attached brains (`--attach` / `MNEMO_ATTACH`).
+pub fn serve_stdio_with_spec_attached(
+    path: &Path,
+    embed_spec: Option<EmbedSpec>,
+    shared: Option<SharedOptions>,
+    attaches: Vec<crate::AttachSpec>,
+) -> Result<()> {
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
-    serve_with_streams_spec(path, stdin.lock(), stdout.lock(), embed_spec, shared)
+    serve_with_streams_spec_attached(
+        path,
+        stdin.lock(),
+        stdout.lock(),
+        embed_spec,
+        shared,
+        attaches,
+    )
 }
 
 /// The server's handle: unbound until a workspace root with a project brain is
@@ -328,11 +346,23 @@ pub fn serve_with_streams_spec<R: Read, W: Write>(
     embed_spec: Option<EmbedSpec>,
     shared: Option<SharedOptions>,
 ) -> Result<()> {
+    serve_with_streams_spec_attached(path, reader, writer, embed_spec, shared, Vec::new())
+}
+
+/// v0.25.0: [`serve_with_streams_spec`] with session-side attached brains.
+pub fn serve_with_streams_spec_attached<R: Read, W: Write>(
+    path: &Path,
+    reader: R,
+    writer: W,
+    embed_spec: Option<EmbedSpec>,
+    shared: Option<SharedOptions>,
+    attaches: Vec<crate::AttachSpec>,
+) -> Result<()> {
     let choice = match embed_spec {
         Some(spec) => ServerEmbedder::Command(spec),
         None => ServerEmbedder::None,
     };
-    serve_inner(Some(path), reader, writer, choice, shared)
+    serve_inner(Some(path), reader, writer, choice, shared, attaches)
 }
 
 /// v0.21.2 (REV-022.3): start the MCP stdio server in **Unbound (lazy)** state
@@ -344,9 +374,18 @@ pub fn serve_stdio_lazy(
     embed_spec: Option<EmbedSpec>,
     shared: Option<SharedOptions>,
 ) -> Result<()> {
+    serve_stdio_lazy_attached(embed_spec, shared, Vec::new())
+}
+
+/// v0.25.0 (`REV-029.3`): [`serve_stdio_lazy`] with session-side attached brains.
+pub fn serve_stdio_lazy_attached(
+    embed_spec: Option<EmbedSpec>,
+    shared: Option<SharedOptions>,
+    attaches: Vec<crate::AttachSpec>,
+) -> Result<()> {
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
-    serve_with_streams_lazy(stdin.lock(), stdout.lock(), embed_spec, shared)
+    serve_with_streams_lazy_attached(stdin.lock(), stdout.lock(), embed_spec, shared, attaches)
 }
 
 /// [`serve_stdio_lazy`] over explicit streams, for tests.
@@ -356,11 +395,22 @@ pub fn serve_with_streams_lazy<R: Read, W: Write>(
     embed_spec: Option<EmbedSpec>,
     shared: Option<SharedOptions>,
 ) -> Result<()> {
+    serve_with_streams_lazy_attached(reader, writer, embed_spec, shared, Vec::new())
+}
+
+/// v0.25.0: [`serve_with_streams_lazy`] with session-side attached brains.
+pub fn serve_with_streams_lazy_attached<R: Read, W: Write>(
+    reader: R,
+    writer: W,
+    embed_spec: Option<EmbedSpec>,
+    shared: Option<SharedOptions>,
+    attaches: Vec<crate::AttachSpec>,
+) -> Result<()> {
     let choice = match embed_spec {
         Some(spec) => ServerEmbedder::Command(spec),
         None => ServerEmbedder::None,
     };
-    serve_inner(None, reader, writer, choice, shared)
+    serve_inner(None, reader, writer, choice, shared, attaches)
 }
 
 /// 12.3 step 5 (v0.15): [`serve_stdio_with_spec`] with the built-in
@@ -379,9 +429,27 @@ pub fn serve_stdio_with_builtin(
     model_dir: Option<&Path>,
     shared: Option<SharedOptions>,
 ) -> Result<()> {
+    serve_stdio_with_builtin_attached(path, model_dir, shared, Vec::new())
+}
+
+/// v0.25.0: [`serve_stdio_with_builtin`] with session-side attached brains.
+#[cfg(feature = "embed-candle")]
+pub fn serve_stdio_with_builtin_attached(
+    path: &Path,
+    model_dir: Option<&Path>,
+    shared: Option<SharedOptions>,
+    attaches: Vec<crate::AttachSpec>,
+) -> Result<()> {
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
-    serve_with_streams_builtin(path, stdin.lock(), stdout.lock(), model_dir, shared)
+    serve_with_streams_builtin_attached(
+        path,
+        stdin.lock(),
+        stdout.lock(),
+        model_dir,
+        shared,
+        attaches,
+    )
 }
 
 /// [`serve_stdio_with_builtin`] over the given streams.
@@ -393,8 +461,21 @@ pub fn serve_with_streams_builtin<R: Read, W: Write>(
     model_dir: Option<&Path>,
     shared: Option<SharedOptions>,
 ) -> Result<()> {
+    serve_with_streams_builtin_attached(path, reader, writer, model_dir, shared, Vec::new())
+}
+
+/// v0.25.0: [`serve_with_streams_builtin`] with session-side attached brains.
+#[cfg(feature = "embed-candle")]
+pub fn serve_with_streams_builtin_attached<R: Read, W: Write>(
+    path: &Path,
+    reader: R,
+    writer: W,
+    model_dir: Option<&Path>,
+    shared: Option<SharedOptions>,
+    attaches: Vec<crate::AttachSpec>,
+) -> Result<()> {
     let choice = ServerEmbedder::Builtin(model_dir.map(Path::to_path_buf));
-    serve_inner(Some(path), reader, writer, choice, shared)
+    serve_inner(Some(path), reader, writer, choice, shared, attaches)
 }
 
 /// v0.21.2 (REV-022.3): [`serve_stdio_lazy`] with the built-in embedder.
@@ -403,9 +484,25 @@ pub fn serve_stdio_lazy_builtin(
     model_dir: Option<&Path>,
     shared: Option<SharedOptions>,
 ) -> Result<()> {
+    serve_stdio_lazy_builtin_attached(model_dir, shared, Vec::new())
+}
+
+/// v0.25.0: [`serve_stdio_lazy_builtin`] with session-side attached brains.
+#[cfg(feature = "embed-candle")]
+pub fn serve_stdio_lazy_builtin_attached(
+    model_dir: Option<&Path>,
+    shared: Option<SharedOptions>,
+    attaches: Vec<crate::AttachSpec>,
+) -> Result<()> {
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
-    serve_with_streams_lazy_builtin(stdin.lock(), stdout.lock(), model_dir, shared)
+    serve_with_streams_lazy_builtin_attached(
+        stdin.lock(),
+        stdout.lock(),
+        model_dir,
+        shared,
+        attaches,
+    )
 }
 
 /// [`serve_stdio_lazy_builtin`] over explicit streams.
@@ -416,8 +513,20 @@ pub fn serve_with_streams_lazy_builtin<R: Read, W: Write>(
     model_dir: Option<&Path>,
     shared: Option<SharedOptions>,
 ) -> Result<()> {
+    serve_with_streams_lazy_builtin_attached(reader, writer, model_dir, shared, Vec::new())
+}
+
+/// v0.25.0: [`serve_with_streams_lazy_builtin`] with session-side attached brains.
+#[cfg(feature = "embed-candle")]
+pub fn serve_with_streams_lazy_builtin_attached<R: Read, W: Write>(
+    reader: R,
+    writer: W,
+    model_dir: Option<&Path>,
+    shared: Option<SharedOptions>,
+    attaches: Vec<crate::AttachSpec>,
+) -> Result<()> {
     let choice = ServerEmbedder::Builtin(model_dir.map(Path::to_path_buf));
-    serve_inner(None, reader, writer, choice, shared)
+    serve_inner(None, reader, writer, choice, shared, attaches)
 }
 
 /// RB-010.1: `serve --mcp` with no `--embed-cmd` never fails to start because
@@ -1398,14 +1507,21 @@ struct DestructiveItem {
 /// Exact preview gathered under a brief read lock before releasing all locks.
 struct DestructivePreview {
     tool: &'static str,
+    brain: Option<String>,
     affected: Vec<DestructiveItem>,
     preview_hash: String,
 }
 
 impl DestructivePreview {
     fn summary_message(&self) -> String {
+        let brain_note = self
+            .brain
+            .as_deref()
+            .filter(|b| *b != crate::PRIMARY_ALIAS)
+            .map(|b| format!(" [brain={b}]"))
+            .unwrap_or_default();
         let mut out = format!(
-            "Confirm permanent deletion ({}): {} record(s) will be soft-deleted:\n",
+            "Confirm permanent deletion ({}{brain_note}): {} record(s) will be soft-deleted:\n",
             self.tool,
             self.affected.len()
         );
@@ -1443,7 +1559,7 @@ impl DestructivePreview {
     }
 
     fn dry_run_tool_result(&self) -> Value {
-        let payload = json!({
+        let mut payload = json!({
             "requires_confirmation": true,
             "deleted": 0,
             "tool": self.tool,
@@ -1455,6 +1571,11 @@ impl DestructivePreview {
                 self.tool, self.preview_hash
             ),
         });
+        if let Some(b) = self.brain.as_deref().filter(|b| *b != crate::PRIMARY_ALIAS) {
+            if let Some(obj) = payload.as_object_mut() {
+                obj.insert("brain".into(), json!(b));
+            }
+        }
         let text = format!(
             "{}\n\n{}",
             crate::guide::FRAMING,
@@ -1466,7 +1587,7 @@ impl DestructivePreview {
     }
 
     fn cancelled_tool_result(&self, action: &str) -> Value {
-        let payload = json!({
+        let mut payload = json!({
             "cancelled": true,
             "deleted": 0,
             "action": action,
@@ -1474,6 +1595,11 @@ impl DestructivePreview {
             "preview_hash": self.preview_hash,
             "affected": self.affected_json(),
         });
+        if let Some(b) = self.brain.as_deref().filter(|b| *b != crate::PRIMARY_ALIAS) {
+            if let Some(obj) = payload.as_object_mut() {
+                obj.insert("brain".into(), json!(b));
+            }
+        }
         let text = format!(
             "{}\n\n{}",
             crate::guide::FRAMING,
@@ -1485,7 +1611,7 @@ impl DestructivePreview {
     }
 }
 
-fn compute_preview_hash(tool: &str, items: &[DestructiveItem]) -> String {
+fn compute_preview_hash(tool: &str, brain: Option<&str>, items: &[DestructiveItem]) -> String {
     use sha2::{Digest, Sha256};
     fn feed(h: &mut Sha256, s: &str) {
         h.update((s.len() as u64).to_le_bytes());
@@ -1493,6 +1619,13 @@ fn compute_preview_hash(tool: &str, items: &[DestructiveItem]) -> String {
     }
     let mut hasher = Sha256::new();
     feed(&mut hasher, tool);
+    // v0.25.0 (`REV-029.4`): cryptographically bind attached brain alias into
+    // `preview_hash` so a preview from primary can never be replayed against an
+    // attached `:rw` brain (or vice versa), while keeping primary's byte stream
+    // unchanged for backward compatibility.
+    if let Some(alias) = brain.filter(|b| *b != crate::PRIMARY_ALIAS) {
+        feed(&mut hasher, &format!("brain:{alias}"));
+    }
     for item in items {
         feed(&mut hasher, &item.id);
         feed(&mut hasher, &item.kind);
@@ -1623,6 +1756,7 @@ fn build_destructive_item(
 fn preview_destructive_on_mnemo(
     m: &mut Mnemo,
     tool: &'static str,
+    brain: Option<&str>,
     args: &Value,
 ) -> std::result::Result<DestructivePreview, RpcError> {
     let mut affected = Vec::new();
@@ -1676,9 +1810,10 @@ fn preview_destructive_on_mnemo(
         }
     }
 
-    let preview_hash = compute_preview_hash(tool, &affected);
+    let preview_hash = compute_preview_hash(tool, brain, &affected);
     Ok(DestructivePreview {
         tool,
+        brain: brain.map(str::to_string),
         affected,
         preview_hash,
     })
@@ -1689,11 +1824,24 @@ fn preview_destructive_on_mnemo(
 /// (released immediately before returning).
 fn preview_destructive_call(
     db: &mut ServerDb,
+    attached: &mut ServerAttached,
     tool: &'static str,
     args: &Value,
 ) -> std::result::Result<DestructivePreview, RpcError> {
+    if tool == "forget" {
+        if let Some(alias) = parse_brain_arg(tool, args)? {
+            if alias != crate::PRIMARY_ALIAS {
+                let sh = attached.write_target_mut(tool, &alias)?;
+                // Brief READ lock ONLY on the attached brain — 100% released
+                // before returning to `gate_destructive_tool`!
+                return sh
+                    .read(|m| Ok(preview_destructive_on_mnemo(m, tool, Some(&alias), args)))
+                    .map_err(mnemo_err)?;
+            }
+        }
+    }
     // Brief READ lock ONLY — released as soon as `read_with_db` returns!
-    context::read_with_db(db, |m| preview_destructive_on_mnemo(m, tool, args))
+    context::read_with_db(db, |m| preview_destructive_on_mnemo(m, tool, None, args))
 }
 
 enum ElicitReply {
@@ -1787,8 +1935,10 @@ fn request_elicitation<R: BufRead, W: Write>(
 /// destructive MCP tool calls (`forget`, `essence op=remove`, and `commit_deltas`
 /// with `essence_ops` `kind == "remove"`). Normal non-destructive tools return
 /// `GateOutcome::Proceed(None)` immediately without touching the brain.
+#[allow(clippy::too_many_arguments)]
 fn gate_destructive_tool<R: BufRead, W: Write>(
     db: &mut ServerDb,
+    attached: &mut ServerAttached,
     req: &Request,
     client_supports_elicitation: &mut bool,
     reader: &mut R,
@@ -1809,7 +1959,7 @@ fn gate_destructive_tool<R: BufRead, W: Write>(
 
     // 1. Brief read lock to gather exact preview; lock is 100% RELEASED before
     //    we inspect confirmation or prompt the client!
-    let preview = match preview_destructive_call(db, destructive_tool, args) {
+    let preview = match preview_destructive_call(db, attached, destructive_tool, args) {
         Ok(p) => p,
         Err(e) => return Ok(GateOutcome::ShortCircuit(Err(e))),
     };
@@ -1874,10 +2024,772 @@ fn gate_destructive_tool<R: BufRead, W: Write>(
     Ok(GateOutcome::ShortCircuit(Ok(preview.dry_run_tool_result())))
 }
 
+struct ArcEmbedder(std::sync::Arc<dyn crate::Embedder>);
+
+impl crate::Embedder for ArcEmbedder {
+    fn identity(&self) -> crate::EmbedderIdentity {
+        self.0.identity()
+    }
+    fn embed(&self, texts: &[&str]) -> Result<Vec<Vec<f32>>> {
+        self.0.embed(texts)
+    }
+    fn embed_query(&self, texts: &[&str]) -> Result<Vec<Vec<f32>>> {
+        self.0.embed_query(texts)
+    }
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+struct AttachedMcpSummary {
+    alias: String,
+    mode: String,
+    healthy: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    degraded_reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    live_memories: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dimensions: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    embedder_name: Option<String>,
+    embedder_parity: String,
+}
+
+/// v0.25.0 (`REV-016.1`, `REV-029.1..4`): session-side attached brain handles
+/// owned by the MCP server alongside `ServerDb`. Each attached brain holds its
+/// own independent [`SharedMnemo`] handle (deadlock-free; never holding two
+/// brain locks at once) and is rebuilt on `roots/list` bind/rebind so primary
+/// and attached brains can never self-alias.
+struct ServerAttached {
+    specs: Vec<crate::AttachSpec>,
+    set: crate::BrainSet,
+    deduped_against_primary: Vec<String>,
+}
+
+fn resolve_attached_secret_mcp(path: &Path) -> Result<crate::keys::Secret> {
+    use crate::keys::{default_store, resolve, Resolution, SERVER_COMMAND_TIMEOUT};
+    let store = default_store();
+    match resolve(path, store.as_deref(), SERVER_COMMAND_TIMEOUT)? {
+        Resolution::Found(r) => Ok(r.secret),
+        Resolution::NoSource { .. } => Err(MnemoError::Invalid(format!(
+            "no secret available for attached brain {}",
+            path.display()
+        ))),
+    }
+}
+
+impl ServerAttached {
+    fn new(
+        mut specs: Vec<crate::AttachSpec>,
+        primary_path: Option<&Path>,
+        db: &ServerDb,
+        cfg: &ServerConfig,
+    ) -> Self {
+        if specs.is_empty() {
+            if let Ok(env_raw) = std::env::var("MNEMO_ATTACH") {
+                if !env_raw.trim().is_empty() {
+                    match crate::AttachSpec::parse_env_list(&env_raw) {
+                        Ok(parsed) => specs = parsed,
+                        Err(e) => eprintln!("mnemo mcp: ignoring invalid MNEMO_ATTACH: {e}"),
+                    }
+                }
+            }
+        }
+        let mut this = Self {
+            specs,
+            set: crate::BrainSet::new(None).expect("empty BrainSet"),
+            deduped_against_primary: Vec::new(),
+        };
+        this.rebuild(primary_path, db, cfg);
+        this
+    }
+
+    fn has_any(&self) -> bool {
+        !self.set.attached().is_empty()
+    }
+
+    fn rebuild(&mut self, primary_path: Option<&Path>, db: &ServerDb, cfg: &ServerConfig) {
+        let mut set = crate::BrainSet::new(None).expect("empty BrainSet");
+        let primary_canon =
+            primary_path.map(|p| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()));
+        let opts = cfg.shared.clone().unwrap_or_default();
+        self.deduped_against_primary.clear();
+
+        for spec in &self.specs {
+            let spec_canon =
+                std::fs::canonicalize(&spec.path).unwrap_or_else(|_| spec.path.clone());
+            if primary_canon.as_ref().is_some_and(|p| *p == spec_canon) {
+                eprintln!(
+                    "mnemo mcp: attached brain '{}' matches primary canonical path ({}); \
+                     deduplicated to prevent self-aliasing",
+                    spec.alias,
+                    spec.path.display()
+                );
+                self.deduped_against_primary.push(spec.alias.clone());
+                continue;
+            }
+            if let Err(e) =
+                set.attach_with_resolver(spec.clone(), resolve_attached_secret_mcp, opts.clone())
+            {
+                eprintln!(
+                    "mnemo mcp: skipping invalid attachment '{}': {e}",
+                    spec.alias
+                );
+            }
+        }
+        // Set author label on `:rw` attached handles so writes carry MNEMO_AGENT.
+        for att in set.attached_mut() {
+            if att.mode() == crate::AttachMode::ReadWrite {
+                if let Some(sh) = att.handle_mut() {
+                    sh.set_author(cfg.agent.clone());
+                }
+            }
+        }
+        self.set = set;
+        self.sync_embedder(db, cfg);
+    }
+
+    fn sync_embedder(&mut self, db: &ServerDb, cfg: &ServerConfig) {
+        let mut chosen: Option<std::sync::Arc<dyn crate::Embedder>> = match db {
+            ServerDb::Shared(s) => s.embedder_arc(),
+            ServerDb::Plain(_) | ServerDb::Unbound => None,
+        };
+        if chosen.is_none() {
+            let first_healthy = self
+                .set
+                .attached()
+                .iter()
+                .find(|a| a.is_healthy())
+                .map(|a| (a.spec().path.clone(), a.dimensions()));
+            match (&cfg.choice, first_healthy) {
+                (
+                    ServerEmbedder::Command(EmbedSpec {
+                        command,
+                        name,
+                        normalize,
+                        timeout,
+                        query_convention,
+                    }),
+                    Some((_, Some(dimensions))),
+                ) => {
+                    let identity = crate::EmbedderIdentity {
+                        name: name.clone(),
+                        dimensions,
+                        normalize: *normalize,
+                        query_convention: query_convention.clone(),
+                    };
+                    if let Ok(cmd_emb) = crate::EmbedCmd::new(command, identity) {
+                        chosen = Some(std::sync::Arc::new(cmd_emb.with_timeout(*timeout)));
+                    }
+                }
+                #[cfg(feature = "embed-candle")]
+                (ServerEmbedder::Builtin(dir), Some((path, _))) => {
+                    if let Some(b) = builtin_for(&path, dir.as_deref()) {
+                        chosen = Some(std::sync::Arc::new(b));
+                    }
+                }
+                _ => {}
+            }
+        }
+        if let Some(emb) = chosen {
+            let emb_id = emb.identity();
+            self.set.set_embedder(std::sync::Arc::clone(&emb));
+            for att in self.set.attached_mut() {
+                if att.mode() != crate::AttachMode::ReadWrite {
+                    continue;
+                }
+                let dims_match = att.dimensions() == Some(emb_id.dimensions);
+                let id_match = att.embedder_identity().is_none_or(|id| id == &emb_id);
+                if dims_match && id_match {
+                    if let Some(sh) = att.handle_mut() {
+                        let _ = sh.set_embedder(ArcEmbedder(std::sync::Arc::clone(&emb)));
+                    }
+                }
+            }
+        } else {
+            self.set.clear_embedder();
+        }
+    }
+
+    fn write_target_mut(
+        &mut self,
+        tool: &str,
+        alias: &str,
+    ) -> std::result::Result<&mut SharedMnemo, RpcError> {
+        let Some(att) = self.set.attached_by_alias_mut(alias) else {
+            return Err(RpcError::new(
+                INVALID_PARAMS,
+                format!("{tool}: attached brain '{alias}' is not attached"),
+            ));
+        };
+        if att.mode() == crate::AttachMode::ReadOnly {
+            return Err(RpcError::new(
+                INVALID_PARAMS,
+                format!(
+                    "{tool}: attached brain '{alias}' is read-only (:ro); writes require \
+                     explicit :rw attachment and never fall back to primary"
+                ),
+            ));
+        }
+        let degraded_reason = match att.status() {
+            crate::AttachedStatus::Degraded { reason, .. } => Some(reason.clone()),
+            crate::AttachedStatus::Healthy { .. } => None,
+        };
+        att.handle_mut().ok_or_else(|| {
+            RpcError::new(
+                INTERNAL_ERROR,
+                format!(
+                    "{tool}: attached brain '{alias}' is degraded: {}",
+                    degraded_reason.as_deref().unwrap_or("unavailable")
+                ),
+            )
+        })
+    }
+
+    fn inspect_summaries(
+        &mut self,
+        primary_dims: Option<usize>,
+        primary_embedder: Option<&crate::EmbedderIdentity>,
+    ) -> Vec<AttachedMcpSummary> {
+        let mut out = Vec::with_capacity(self.set.attached().len());
+        for att in self.set.attached_mut() {
+            let alias = att.alias().to_string();
+            let mode = att.mode().as_str().to_string();
+            let degraded_reason = match att.status() {
+                crate::AttachedStatus::Degraded { reason, .. } => Some(reason.clone()),
+                crate::AttachedStatus::Healthy { .. } => None,
+            };
+            let Some(sh) = att.handle_mut() else {
+                out.push(AttachedMcpSummary {
+                    alias,
+                    mode,
+                    healthy: false,
+                    degraded_reason: Some(
+                        degraded_reason.unwrap_or_else(|| "unavailable".to_string()),
+                    ),
+                    live_memories: None,
+                    dimensions: None,
+                    embedder_name: None,
+                    embedder_parity: "unavailable".into(),
+                });
+                continue;
+            };
+            match sh.read(|m| {
+                let stats = m.stats()?;
+                let counts = m.kind_counts()?;
+                let emb = m.embedder_identity()?;
+                Ok((
+                    stats.memories.saturating_sub(counts.tombstones),
+                    stats.dimensions,
+                    emb,
+                ))
+            }) {
+                Ok((live, dims, emb)) => {
+                    let parity = match (primary_dims, primary_embedder, emb.as_ref()) {
+                        (Some(pd), Some(pid), Some(aid)) => {
+                            if pd == dims && pid == aid {
+                                "match"
+                            } else {
+                                "mismatch"
+                            }
+                        }
+                        (Some(pd), None, _) => {
+                            if pd == dims {
+                                "match"
+                            } else {
+                                "mismatch"
+                            }
+                        }
+                        (Some(pd), Some(_), None) => {
+                            if pd == dims {
+                                "unknown"
+                            } else {
+                                "mismatch"
+                            }
+                        }
+                        (None, _, _) => "unbound-primary",
+                    };
+                    out.push(AttachedMcpSummary {
+                        alias,
+                        mode,
+                        healthy: true,
+                        degraded_reason: None,
+                        live_memories: Some(live),
+                        dimensions: Some(dims),
+                        embedder_name: emb.map(|e| e.name),
+                        embedder_parity: parity.into(),
+                    });
+                }
+                Err(e) => {
+                    out.push(AttachedMcpSummary {
+                        alias,
+                        mode,
+                        healthy: false,
+                        degraded_reason: Some(e.to_string()),
+                        live_memories: None,
+                        dimensions: None,
+                        embedder_name: None,
+                        embedder_parity: "unavailable".into(),
+                    });
+                }
+            }
+        }
+        out
+    }
+}
+
+fn parse_brain_arg(tool: &str, args: &Value) -> std::result::Result<Option<String>, RpcError> {
+    match args.get("brain") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                return Err(RpcError::new(
+                    INVALID_PARAMS,
+                    format!("{tool}: 'brain' must not be empty"),
+                ));
+            }
+            Ok(Some(trimmed.to_string()))
+        }
+        Some(_) => Err(RpcError::new(
+            INVALID_PARAMS,
+            format!("{tool}: 'brain' must be a string"),
+        )),
+    }
+}
+
+/// Whether a JSON-RPC request can be served against attached brains while the
+/// primary project brain is `ServerDb::Unbound` (`REV-029.3`).
+fn can_serve_unbound_with_attached(req: &Request, attached: &ServerAttached) -> bool {
+    if !attached.has_any() || req.method != "tools/call" {
+        return false;
+    }
+    let Some(name) = req.params.get("name").and_then(Value::as_str) else {
+        return false;
+    };
+    let args = req.params.get("arguments").unwrap_or(&Value::Null);
+    match name {
+        "recall" | "about" | "boot" | "doctor" => true,
+        "remember" | "update" | "forget" => args
+            .get("brain")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .is_some_and(|b| !b.is_empty() && b != crate::PRIMARY_ALIAS),
+        _ => false,
+    }
+}
+
+fn primary_meta(db: &mut ServerDb) -> (Option<usize>, Option<crate::EmbedderIdentity>) {
+    match db {
+        ServerDb::Unbound => (None, None),
+        ServerDb::Plain(m) => (Some(m.dimensions()), m.embedder_identity().ok().flatten()),
+        ServerDb::Shared(s) => s
+            .read(|m| Ok((Some(m.dimensions()), m.embedder_identity().ok().flatten())))
+            .unwrap_or((None, None)),
+    }
+}
+
+fn render_attached_boot_suffix(summaries: &[AttachedMcpSummary], max_bytes: usize) -> String {
+    if summaries.is_empty() || max_bytes < 32 {
+        return String::new();
+    }
+    let mut out = String::from("\n## Attached brains\n");
+    for a in summaries {
+        let line = if a.healthy {
+            format!(
+                "- {} ({}): healthy, {} live, parity={}\n",
+                a.alias,
+                a.mode,
+                a.live_memories.unwrap_or(0),
+                a.embedder_parity
+            )
+        } else {
+            format!(
+                "- {} ({}): degraded ({})\n",
+                a.alias,
+                a.mode,
+                a.degraded_reason.as_deref().unwrap_or("unavailable")
+            )
+        };
+        if out.len() + line.len() > max_bytes {
+            break;
+        }
+        out.push_str(&line);
+    }
+    if out == "\n## Attached brains\n" {
+        String::new()
+    } else {
+        out
+    }
+}
+
+fn mcp_attached_doctor_check(summaries: &[AttachedMcpSummary]) -> crate::DoctorCheck {
+    let degraded = summaries.iter().filter(|a| !a.healthy).count();
+    let healthy = summaries.len() - degraded;
+    let details: Vec<String> = summaries
+        .iter()
+        .map(|a| {
+            if a.healthy {
+                format!(
+                    "{}({}:{} live,parity={})",
+                    a.alias,
+                    a.mode,
+                    a.live_memories.unwrap_or(0),
+                    a.embedder_parity
+                )
+            } else {
+                format!(
+                    "{}({}:degraded={})",
+                    a.alias,
+                    a.mode,
+                    a.degraded_reason.as_deref().unwrap_or("unavailable")
+                )
+            }
+        })
+        .collect();
+    if degraded == 0 {
+        crate::DoctorCheck::new(
+            "attached_brains",
+            crate::DoctorStatus::Ok,
+            summaries.len(),
+            format!("{healthy} attached healthy: {}", details.join(", ")),
+            None,
+        )
+    } else {
+        crate::DoctorCheck::new(
+            "attached_brains",
+            crate::DoctorStatus::Warn,
+            degraded,
+            format!(
+                "{degraded} degraded, {healthy} healthy: {}",
+                details.join(", ")
+            ),
+            Some("check --attach / MNEMO_ATTACH paths and unlock keys".into()),
+        )
+    }
+}
+
+fn tool_federated_recall(
+    db: &mut ServerDb,
+    attached: &mut ServerAttached,
+    args: &Value,
+) -> std::result::Result<String, RpcError> {
+    let brain_filter = parse_brain_arg("recall", args)?;
+    let query = match (args.get("query"), args.get("text")) {
+        (Some(_), Some(_)) => {
+            return Err(RpcError::new(
+                INVALID_PARAMS,
+                "recall: pass EITHER 'query' or 'text', not both",
+            ))
+        }
+        (Some(v), None) => v
+            .as_array()
+            .ok_or_else(|| RpcError::new(INVALID_PARAMS, "recall: 'query' must be a JSON array"))?
+            .iter()
+            .map(|v| v.as_f64().map(|f| f as f32))
+            .collect::<Option<Vec<f32>>>()
+            .ok_or_else(|| {
+                RpcError::new(
+                    INVALID_PARAMS,
+                    "recall: 'query' must be an array of numbers",
+                )
+            })?,
+        (None, Some(t)) => {
+            let text = t
+                .as_str()
+                .ok_or_else(|| RpcError::new(INVALID_PARAMS, "recall: 'text' must be a string"))?;
+            if attached.set.embedder().is_none()
+                && args.get("keywords").and_then(Value::as_str) == Some("")
+            {
+                return Err(RpcError::new(
+                    INVALID_PARAMS,
+                    "recall: 'keywords: \"\"' (vector only) needs an embedder on the server",
+                ));
+            }
+            let _ = text;
+            Vec::new()
+        }
+        (None, None) if args.get("keywords").is_some() => Vec::new(),
+        (None, None) => {
+            return Err(RpcError::new(
+                INVALID_PARAMS,
+                "recall: missing 'query', 'text' or 'keywords'",
+            ))
+        }
+    };
+    let top_k = args.get("top_k").and_then(|v| v.as_u64()).unwrap_or(10) as usize;
+    let metric = match args
+        .get("metric")
+        .and_then(|v| v.as_str())
+        .unwrap_or("cosine")
+    {
+        "cosine" => Metric::Cosine,
+        "l2" => Metric::L2,
+        "dot" => Metric::Dot,
+        other => {
+            return Err(RpcError::new(
+                INVALID_PARAMS,
+                format!("recall: unknown metric '{other}'"),
+            ))
+        }
+    };
+    let mut req = RecallRequest::new(query)
+        .top_k(top_k)
+        .metric(metric)
+        .track_access(false);
+    if let Some(k) = args.get("keywords") {
+        let k = k
+            .as_str()
+            .ok_or_else(|| RpcError::new(INVALID_PARAMS, "recall: 'keywords' must be a string"))?;
+        req = req.keywords(k);
+    }
+    if let Some(t) = args.get("text").and_then(Value::as_str) {
+        req = req.text(t);
+        if attached.set.embedder().is_none() && req.keywords.is_none() {
+            req = req.keywords(t);
+        }
+    }
+    if let Some(types) = args.get("types").and_then(|v| v.as_array()) {
+        let parsed: Vec<MemoryType> = types
+            .iter()
+            .filter_map(|t| t.as_str().and_then(MemoryType::parse))
+            .collect();
+        if !parsed.is_empty() {
+            req = req.types(parsed);
+        }
+    }
+    if let Some(agent) = args.get("agent").and_then(|v| v.as_str()) {
+        req = req.agent(agent.to_string());
+    }
+    let mut filter = match args.get("filter").and_then(|v| v.as_object()) {
+        Some(filter_obj) => Some(parse_mcp_filter(filter_obj)?),
+        None => None,
+    };
+    if let Some(t) = args.get("thread") {
+        let t = t
+            .as_str()
+            .ok_or_else(|| RpcError::new(INVALID_PARAMS, "recall: 'thread' is a thread id"))?;
+        filter = Some(
+            filter
+                .unwrap_or_default()
+                .metadata_eq(crate::memory::MNEMO_META_THREAD, json!(t))
+                .metadata_eq(
+                    crate::memory::MNEMO_META_KIND,
+                    json!(crate::memory::MNEMO_META_KIND_TURN),
+                ),
+        );
+    }
+    if let Some(f) = filter {
+        req = req.filter(f);
+    }
+    if let Some(n) = args.get("max_bytes").and_then(|v| v.as_u64()) {
+        req = req.max_bytes(n as usize);
+    }
+    if args.get("visibility").is_some() {
+        req = req.visibility(visibility_arg(args)?);
+    }
+
+    let mut fed_req = crate::FederatedRecallRequest::new(req);
+    if let Some(b) = brain_filter {
+        fed_req = fed_req.brain(b);
+    }
+
+    // Run `BrainSet::recall` using the primary handle without holding two brain
+    // locks simultaneously.
+    let res = match std::mem::replace(db, ServerDb::Unbound) {
+        ServerDb::Shared(s) => {
+            if let Err(e) = attached.set.set_primary(Some(s)) {
+                return Err(mnemo_err(e));
+            }
+            let r = attached.set.recall(&fed_req);
+            if let Some(p) = attached.set.take_primary() {
+                *db = ServerDb::Shared(p);
+            }
+            r.map_err(|e| match e {
+                MnemoError::Invalid(msg) => RpcError::new(INVALID_PARAMS, msg),
+                other => mnemo_err(other),
+            })?
+        }
+        ServerDb::Plain(mut m) => {
+            let r = attached.set.recall_with_primary_mut(&mut m, &fed_req);
+            *db = ServerDb::Plain(m);
+            r.map_err(|e| match e {
+                MnemoError::Invalid(msg) => RpcError::new(INVALID_PARAMS, msg),
+                other => mnemo_err(other),
+            })?
+        }
+        ServerDb::Unbound => attached.set.recall(&fed_req).map_err(|e| match e {
+            MnemoError::Invalid(msg) => RpcError::new(INVALID_PARAMS, msg),
+            other => mnemo_err(other),
+        })?,
+    };
+
+    let with_vector = include_vector_arg(args);
+    let hits_json: Vec<Value> = res
+        .hits
+        .iter()
+        .map(|h| {
+            let mut obj = memory_to_json(&h.hit.memory, with_vector);
+            if let Some(map) = obj.as_object_mut() {
+                map.insert("score".into(), json!(h.hit.score));
+                map.insert("similarity".into(), json!(h.hit.similarity));
+                map.insert("brain".into(), json!(h.brain));
+                map.insert("brain_mode".into(), json!(h.mode.as_str()));
+                map.insert(
+                    "provenance".into(),
+                    json!(crate::guide::brain_provenance_tag(&h.brain, h.mode)),
+                );
+                map.insert("lexical_fallback".into(), json!(h.lexical_fallback));
+            }
+            obj
+        })
+        .collect();
+
+    let mut degraded_notices: Vec<String> = Vec::new();
+    for b in &res.brains {
+        if !b.healthy {
+            if b.alias == crate::PRIMARY_ALIAS && b.degraded_reason.as_deref() == Some("unbound") {
+                degraded_notices
+                    .push("primary: unbound (serving read-only from attached brains)".to_string());
+            } else {
+                degraded_notices.push(format!(
+                    "attached brain '{}' ({}) degraded: {}",
+                    b.alias,
+                    b.mode.as_str(),
+                    b.degraded_reason.as_deref().unwrap_or("unavailable")
+                ));
+            }
+        }
+    }
+    let formatted = crate::guide::frame_federated_recall(&res);
+
+    let doc = json!({
+        "framing": crate::guide::FEDERATED_FRAMING,
+        "formatted": formatted,
+        "hits": hits_json,
+        "brains": res.brains,
+        "degraded_notices": degraded_notices,
+        "truncated": res.truncated,
+    });
+    Ok(serde_json::to_string_pretty(&doc).unwrap_or_else(|_| "{}".into()))
+}
+
+fn tool_about_with_attached(
+    db: &mut ServerDb,
+    attached: &mut ServerAttached,
+    args: &Value,
+) -> std::result::Result<String, RpcError> {
+    let (p_dims, p_emb) = primary_meta(db);
+    let summaries = attached.inspect_summaries(p_dims, p_emb.as_ref());
+    if matches!(db, ServerDb::Unbound) {
+        let arr = json!([
+            { "kind": "primary", "status": "unbound" },
+            { "kind": "attached_brains", "brains": summaries }
+        ]);
+        return Ok(serde_json::to_string_pretty(&arr).unwrap_or_else(|_| "[]".into()));
+    }
+    let base_text = match db {
+        ServerDb::Plain(m) => tool_about(m, args)?,
+        ServerDb::Shared(s) => s.read(|m| Ok(tool_about(m, args))).map_err(mnemo_err)??,
+        ServerDb::Unbound => unreachable!(),
+    };
+    if args.get("stale").and_then(Value::as_bool).unwrap_or(false) {
+        return Ok(base_text);
+    }
+    if let Ok(Value::Array(mut arr)) = serde_json::from_str::<Value>(&base_text) {
+        arr.push(json!({ "kind": "attached_brains", "brains": summaries }));
+        return Ok(serde_json::to_string_pretty(&arr).unwrap_or(base_text));
+    }
+    Ok(base_text)
+}
+
+fn tool_boot_with_attached(
+    db: &mut ServerDb,
+    attached: &mut ServerAttached,
+    args: &Value,
+) -> std::result::Result<String, RpcError> {
+    let (p_dims, p_emb) = primary_meta(db);
+    let summaries = attached.inspect_summaries(p_dims, p_emb.as_ref());
+    let max_budget = args
+        .get("budget")
+        .and_then(Value::as_u64)
+        .map(|n| {
+            usize::try_from(n)
+                .unwrap_or(crate::boot::MAX_BUDGET)
+                .min(crate::boot::MAX_BUDGET)
+        })
+        .unwrap_or(crate::boot::DEFAULT_BUDGET);
+    if matches!(db, ServerDb::Unbound) {
+        let head = "primary: unbound (read-only attached brains)\n";
+        let suffix = render_attached_boot_suffix(&summaries, max_budget.saturating_sub(head.len()));
+        return Ok(format!("{head}{}", suffix.trim_start_matches('\n')));
+    }
+    let server_role = SERVER_ROLE.with(|r| r.borrow().clone());
+    let call_role = parse_ident_arg("boot", args, "role")?;
+    let effective_role = call_role.or(server_role);
+    let call_as = parse_ident_arg("boot", args, "as")?;
+    let primary_text = match db {
+        ServerDb::Plain(m) => {
+            let guard = AuthorGuard::new(m, call_as);
+            tool_boot(guard.db, args, effective_role.as_deref())?
+        }
+        ServerDb::Shared(s) => s
+            .read(|m| {
+                let guard = AuthorGuard::new(m, call_as);
+                Ok(tool_boot(guard.db, args, effective_role.as_deref()))
+            })
+            .map_err(mnemo_err)??,
+        ServerDb::Unbound => unreachable!(),
+    };
+    let remaining = max_budget.saturating_sub(primary_text.len());
+    let suffix = render_attached_boot_suffix(&summaries, remaining);
+    if suffix.is_empty() {
+        Ok(primary_text)
+    } else if primary_text.ends_with('\n') {
+        Ok(format!("{primary_text}{}", suffix.trim_start_matches('\n')))
+    } else {
+        Ok(format!("{primary_text}{suffix}"))
+    }
+}
+
+fn tool_doctor_with_attached(
+    db: &mut ServerDb,
+    attached: &mut ServerAttached,
+    args: &Value,
+) -> std::result::Result<String, RpcError> {
+    let verify = args
+        .get("verify")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let (p_dims, p_emb) = primary_meta(db);
+    let summaries = attached.inspect_summaries(p_dims, p_emb.as_ref());
+    let mut report = if matches!(db, ServerDb::Unbound) {
+        crate::DoctorReport::unbound()
+    } else {
+        let opts = crate::DoctorOptions::default()
+            .verify(verify)
+            .workdir(std::env::current_dir().ok());
+        match db {
+            ServerDb::Plain(m) => m.doctor(&opts).map_err(mnemo_err)?,
+            ServerDb::Shared(s) => s.doctor(&opts).map_err(mnemo_err)?,
+            ServerDb::Unbound => unreachable!(),
+        }
+    };
+    report.push_check(mcp_attached_doctor_check(&summaries));
+    let mut v = serde_json::to_value(&report).unwrap_or_else(|_| json!({}));
+    if let Some(obj) = v.as_object_mut() {
+        if matches!(db, ServerDb::Unbound) {
+            obj.insert("primary_unbound".into(), json!(true));
+        }
+        obj.insert("attached".into(), json!(summaries));
+    }
+    Ok(serde_json::to_string_pretty(&v).unwrap_or_else(|_| "{}".into()))
+}
+
 /// Bind (or rebind / unbind) the server's brain from a `roots/list` reply.
 fn bind_from_roots(
     uris: &[String],
     db: &mut ServerDb,
+    attached: &mut ServerAttached,
     cfg: &ServerConfig,
     bound_path: &mut Option<PathBuf>,
     last_bind_err: &mut Option<String>,
@@ -1903,6 +2815,9 @@ fn bind_from_roots(
                     *notices_shown = new_db.notices().len();
                     *db = new_db;
                     *bound_path = Some(canon.clone());
+                    // Rebuild attached set with canonical-path dedup against
+                    // the newly bound primary brain so they never self-alias.
+                    attached.rebuild(Some(&canon), db, cfg);
                     eprintln!(
                         "mnemo mcp: bound via roots/list to {} ({count} live memories)",
                         canon.display()
@@ -1922,6 +2837,7 @@ fn bind_from_roots(
                 db.close_if_plain();
                 *bound_path = None;
                 *notices_shown = 0;
+                attached.rebuild(None, db, cfg);
                 eprintln!("mnemo mcp: no project brain in workspace roots; server is now unbound");
             }
         }
@@ -1954,6 +2870,7 @@ fn serve_inner<R: Read, W: Write>(
     mut writer: W,
     choice: ServerEmbedder,
     shared: Option<SharedOptions>,
+    attaches: Vec<crate::AttachSpec>,
 ) -> Result<()> {
     // 13a: this session's agent, from MNEMO_AGENT and MNEMO_ROLE (the
     // client passes its environment to the server). What the server writes
@@ -1990,6 +2907,7 @@ fn serve_inner<R: Read, W: Write>(
             ServerDb::Unbound
         }
     };
+    let mut attached = ServerAttached::new(attaches, bound_path.as_deref(), &db, &cfg);
 
     let mut reader = BufReader::new(reader);
     let mut pending: VecDeque<String> = VecDeque::new();
@@ -2072,6 +2990,7 @@ fn serve_inner<R: Read, W: Write>(
                         bind_from_roots(
                             &uris,
                             &mut db,
+                            &mut attached,
                             &cfg,
                             &mut bound_path,
                             &mut last_bind_err,
@@ -2086,7 +3005,10 @@ fn serve_inner<R: Read, W: Write>(
                         "an earlier tool call hit an internal error in mnemo, so this server \
                          stopped using the file; restart it",
                     ))
-                } else if matches!(db, ServerDb::Unbound) && needs_brain(&req) {
+                } else if matches!(db, ServerDb::Unbound)
+                    && needs_brain(&req)
+                    && !can_serve_unbound_with_attached(&req, &attached)
+                {
                     Err(unbound_err(last_bind_err.as_deref()))
                 } else {
                     // v0.24.0 (`REV-027.2`, `RB-024.2`): lock-free two-path destructive
@@ -2098,6 +3020,7 @@ fn serve_inner<R: Read, W: Write>(
                     // write lock before mutating.
                     let gate = gate_destructive_tool(
                         &mut db,
+                        &mut attached,
                         &req,
                         &mut client_supports_elicitation,
                         &mut reader,
@@ -2109,7 +3032,12 @@ fn serve_inner<R: Read, W: Write>(
                         GateOutcome::ShortCircuit(r) => r,
                         GateOutcome::Proceed(expected_preview_hash) => {
                             match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                                handle(&mut db, &req, expected_preview_hash.as_deref())
+                                handle(
+                                    &mut db,
+                                    &mut attached,
+                                    &req,
+                                    expected_preview_hash.as_deref(),
+                                )
                             })) {
                                 Ok(r) => r,
                                 Err(_) => {
@@ -2218,6 +3146,7 @@ fn serve_inner<R: Read, W: Write>(
 /// payload for a JSON-RPC success or an [`RpcError`] for a failure.
 fn handle(
     db: &mut ServerDb,
+    attached: &mut ServerAttached,
     req: &Request,
     expected_preview_hash: Option<&str>,
 ) -> std::result::Result<Value, RpcError> {
@@ -2246,15 +3175,83 @@ fn handle(
         "resources/read" => context::resources_read(db, &req.params),
         "prompts/list" => Ok(context::prompts_list()),
         "prompts/get" => context::prompts_get(db, &req.params),
-        "tools/call" => match db {
-            ServerDb::Unbound => Err(unbound_err(None)),
-            ServerDb::Plain(db) => tools_call(db, &req.params, expected_preview_hash),
-            ServerDb::Shared(s) => shared_tools_call(s, &req.params, expected_preview_hash),
-        },
+        "tools/call" => dispatch_tools_call(db, attached, &req.params, expected_preview_hash),
         other => Err(RpcError::new(
             METHOD_NOT_FOUND,
             format!("method '{other}' not implemented"),
         )),
+    }
+}
+
+fn dispatch_tools_call(
+    db: &mut ServerDb,
+    attached: &mut ServerAttached,
+    params: &Value,
+    expected_preview_hash: Option<&str>,
+) -> std::result::Result<Value, RpcError> {
+    let name = params.get("name").and_then(Value::as_str).unwrap_or("");
+    let args = params.get("arguments").unwrap_or(&Value::Null);
+
+    // 1. Federated / attached-aware read tools when attached brains exist.
+    if attached.has_any() {
+        match name {
+            "recall" => {
+                let text = tool_federated_recall(db, attached, args)?;
+                return Ok(json!({
+                    "content": [{ "type": "text", "text": text }],
+                    "isError": false,
+                }));
+            }
+            "about" => {
+                let text = tool_about_with_attached(db, attached, args)?;
+                return Ok(json!({
+                    "content": [{ "type": "text", "text": text }],
+                    "isError": false,
+                }));
+            }
+            "boot" => {
+                let text = tool_boot_with_attached(db, attached, args)?;
+                return Ok(json!({
+                    "content": [{ "type": "text", "text": text }],
+                    "isError": false,
+                }));
+            }
+            "doctor" => {
+                let text = tool_doctor_with_attached(db, attached, args)?;
+                return Ok(json!({
+                    "content": [{ "type": "text", "text": text }],
+                    "isError": false,
+                }));
+            }
+            _ => {}
+        }
+    } else if name == "recall" {
+        if let Some(alias) = parse_brain_arg("recall", args)? {
+            if alias != crate::PRIMARY_ALIAS {
+                return Err(RpcError::new(
+                    INVALID_PARAMS,
+                    format!("recall: attached brain '{alias}' is not attached"),
+                ));
+            }
+        }
+    }
+
+    // 2. Single-brain write routing for `remember`, `update`, `forget`.
+    if matches!(name, "remember" | "update" | "forget") {
+        if let Some(alias) = parse_brain_arg(name, args)? {
+            if alias != crate::PRIMARY_ALIAS {
+                let sh = attached.write_target_mut(name, &alias)?;
+                return shared_tools_call(sh, params, expected_preview_hash);
+            }
+        }
+    }
+
+    // 3. Primary-only tools (all coordination, thread, cache, essence, etc.,
+    //    plus primary-targeted remember/update/forget/recall/about/boot/doctor).
+    match db {
+        ServerDb::Unbound => Err(unbound_err(None)),
+        ServerDb::Plain(db) => tools_call(db, params, expected_preview_hash),
+        ServerDb::Shared(s) => shared_tools_call(s, params, expected_preview_hash),
     }
 }
 
@@ -2346,7 +3343,8 @@ fn tools_list() -> Value {
                         "source_thread": { "type": "string", "description": "v0.24.0: originating thread id (L0->L2 provenance)." },
                         "source_turns": { "type": "string", "description": "v0.24.0: originating turn range, e.g. '10..24' (L0->L2 provenance)." },
                         "key": { "type": "string", "description": "Phase 12.1 upsert slot name. A later `remember` with the same `key` + agent scope supersedes the prior record; an identical re-write is a no-op. Use this for any fact that replaces an earlier one." },
-                        "supersedes": { "type": "string", "description": "With `key` only (v0.15): the id of a memory written without a key, which this write adopts as the key's first version and supersedes. It stops showing in recall and stays in the key's history. Use it to put an old unkeyed fact under a key." }
+                        "supersedes": { "type": "string", "description": "With `key` only (v0.15): the id of a memory written without a key, which this write adopts as the key's first version and supersedes. It stops showing in recall and stays in the key's history. Use it to put an old unkeyed fact under a key." },
+                        "brain": { "type": "string", "description": "v0.25.0: target brain alias ('primary' by default, or an explicitly attached :rw brain such as 'personal'). Read-only (:ro) attachments are refused and never fall back to primary." }
                     },
                     "additionalProperties": false
                 }
@@ -2374,7 +3372,8 @@ fn tools_list() -> Value {
                         "links": { "type": "array", "items": { "type": "string" }, "description": "v0.24.0: linked memory ULIDs or keys." },
                         "source_thread": { "type": "string", "description": "v0.24.0: originating thread id (L0->L2 provenance)." },
                         "source_turns": { "type": "string", "description": "v0.24.0: originating turn range, e.g. '10..24' (L0->L2 provenance)." },
-                        "as": { "type": "string", "description": "v0.21.2: caller author label (default MNEMO_AGENT), for the author stamp only. `as` is a label, like the CLI's --as, not a login." }
+                        "as": { "type": "string", "description": "v0.21.2: caller author label (default MNEMO_AGENT), for the author stamp only. `as` is a label, like the CLI's --as, not a login." },
+                        "brain": { "type": "string", "description": "v0.25.0: target brain alias ('primary' by default, or an explicitly attached :rw brain). Read-only (:ro) attachments are refused and never fall back to primary." }
                     },
                     "additionalProperties": false
                 }
@@ -2679,6 +3678,7 @@ fn tools_list() -> Value {
                         "thread": { "type": "string", "description": "v0.20.2: search one thread's saved turns (a past session, `claude-code:<session id>`), as `filter` `{\"metadata\": {\"_mnemo.thread\": id, \"_mnemo.kind\": \"turn\"}}` would." },
                         "max_bytes": { "type": "integer", "minimum": 1, "description": "Phase 12.8 budget: stop adding hits once the UTF-8 bytes of their `content` fields would exceed N. Always returns at least the top hit. When set, the response is `{hits, truncated}` instead of a bare array." },
                         "include_vector": { "type": "boolean", "default": false, "description": "v0.20.1: include each memory's `vector` (left out by default)." },
+                        "brain": { "type": "string", "description": "v0.25.0: restrict federated recall to one brain alias ('primary' or an attached alias), allocating 100% of `max_bytes` to that brain." },
                         "filter": {
                             "type": "object",
                             "description": "Phase 12.6 pre-scoring filter. All conditions AND together. Shape: `{\"session_id\": \"...\", \"metadata\": {key: value | {\"$in\": [...]} | {\"$exists\": true} | {\"$gte\": n, \"$lte\": n}}}`.",
@@ -2701,7 +3701,8 @@ fn tools_list() -> Value {
                     "properties": {
                         "id": { "type": "string", "description": "ULID of the memory to delete" },
                         "confirm": { "type": "boolean", "default": false, "description": "v0.24.0: set true alongside matching `preview_hash` after reviewing the dry-run preview to execute the deletion." },
-                        "preview_hash": { "type": "string", "description": "v0.24.0: required with `confirm: true`; must match the 12-char hash from a prior dry-run preview." }
+                        "preview_hash": { "type": "string", "description": "v0.24.0: required with `confirm: true`; must match the 12-char hash from a prior dry-run preview." },
+                        "brain": { "type": "string", "description": "v0.25.0: target brain alias ('primary' by default, or an explicitly attached :rw brain). Preserves full lock-free confirmation gate + TOCTOU preview_hash verification; :ro attachments are refused." }
                     },
                     "additionalProperties": false
                 }
@@ -2950,7 +3951,16 @@ fn tools_call(
     if let (Some(expected), Some(destructive_tool)) =
         (expected_preview_hash, destructive_tool_for(name, args))
     {
-        let live = preview_destructive_on_mnemo(guard.db, destructive_tool, args)?;
+        let target_brain = (destructive_tool == "forget")
+            .then(|| parse_brain_arg(destructive_tool, args))
+            .transpose()?
+            .flatten();
+        let live = preview_destructive_on_mnemo(
+            guard.db,
+            destructive_tool,
+            target_brain.as_deref(),
+            args,
+        )?;
         if live.preview_hash != expected {
             return Err(RpcError::new(
                 INVALID_PARAMS,

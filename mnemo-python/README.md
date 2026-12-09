@@ -587,6 +587,42 @@ Mnemo also now refuses any `remember` call with an all-zero vector,
 so a mis-wired embedder (returning `[0.0] * dims`) fails loudly on
 the first write instead of polluting recall silently.
 
+### Recipe: `BrainSet` — attached brains & federated recall (v0.25.0)
+
+`mnemo_engine.BrainSet` composes an optional primary `.mnemo` brain with
+one or more independently locked attached brains (`mode="ro"` by default,
+`mode="rw"` explicit opt-in) while keeping each `.mnemo` file its own
+trust, encryption and lock boundary:
+
+```python
+import mnemo_engine
+
+with mnemo_engine.BrainSet("project.mnemo", "project-pw") as bs:
+    bs.set_embedder(embed, name="all-MiniLM-L6-v2", dimensions=384)
+    bs.attach("personal", "~/.mnemo/personal.mnemo", mode="ro", passphrase="personal-pw")
+    bs.attach("playbook", "/path/to/team-playbook.mnemo", mode="ro", passphrase="team-pw")
+
+    # Embed-once federated recall with calibrated BM25 fallback on mismatched dims
+    hits = bs.recall_text("release checklist", top_k=10)
+    for h in hits:
+        print(h["brain"], h["brain_mode"], h["score"], h["content"])
+
+    # Filter to a single brain with a byte budget
+    budgeted = bs.recall_text("commit style", max_bytes=2048, brain="personal")
+
+    # Inspect primary + attached health, live counts, and embedder compatibility
+    print(bs.status())
+
+    # Writes target primary by default; attached writes require explicit :rw + brain=...
+    bs.remember_text("Tag v0.25.0 from release-0.25.0", kind="semantic")
+```
+
+Passing `BrainSet(None)` starts with an unbound primary and still allows
+read-only federated recall across healthy attached brains (or explicit
+`:rw` writes via `remember_text(..., brain="personal")`). Writing to a
+`:ro` attachment raises `mnemo_engine.ReadOnlyError` and never falls back
+to primary.
+
 ## License
 
 Apache-2.0.
