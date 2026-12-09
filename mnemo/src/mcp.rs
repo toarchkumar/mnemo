@@ -279,6 +279,7 @@ fn is_read_tool(name: &str) -> bool {
             | "thread_list"
             | "thread_search"
             | "thread_read"
+            | "doctor"
             | "recall"
             | "list"
             | "snapshot_list"
@@ -1371,6 +1372,377 @@ fn query_roots<R: BufRead, W: Write>(
     }
 }
 
+/// v0.24.0 (`REV-027.2`): result of the lock-free destructive confirmation gate.
+enum GateOutcome {
+    /// Confirmed (or not a destructive operation): proceed to `handle`.
+    Proceed,
+    /// Short-circuit response (dry-run preview, user declined/cancelled, or
+    /// validation/mismatch error) — no write lock acquired, zero mutation.
+    ShortCircuit(std::result::Result<Value, RpcError>),
+}
+
+/// One record affected by a destructive MCP tool call.
+struct DestructiveItem {
+    id: String,
+    kind: String,
+    key: Option<String>,
+    preview: String,
+    content_len: usize,
+}
+
+/// Exact preview gathered under a brief read lock before releasing all locks.
+struct DestructivePreview {
+    tool: &'static str,
+    affected: Vec<DestructiveItem>,
+    preview_hash: String,
+}
+
+impl DestructivePreview {
+    fn summary_message(&self) -> String {
+        let mut out = format!(
+            "Confirm permanent deletion ({}): {} record(s) will be soft-deleted:\n",
+            self.tool,
+            self.affected.len()
+        );
+        for item in &self.affected {
+            let key_part = item
+                .key
+                .as_deref()
+                .map(|k| format!(" [{k}]"))
+                .unwrap_or_default();
+            out.push_str(&format!(
+                "- {} ({}{}): {}\n",
+                item.id, item.kind, key_part, item.preview
+            ));
+        }
+        out.push_str(&format!("Preview hash: {}", self.preview_hash));
+        out
+    }
+
+    fn affected_json(&self) -> Value {
+        Value::Array(
+            self.affected
+                .iter()
+                .map(|item| {
+                    let mut obj = serde_json::Map::new();
+                    obj.insert("id".into(), json!(item.id));
+                    obj.insert("kind".into(), json!(item.kind));
+                    if let Some(k) = &item.key {
+                        obj.insert("key".into(), json!(k));
+                    }
+                    obj.insert("preview".into(), json!(item.preview));
+                    Value::Object(obj)
+                })
+                .collect(),
+        )
+    }
+
+    fn dry_run_tool_result(&self) -> Value {
+        let payload = json!({
+            "requires_confirmation": true,
+            "deleted": 0,
+            "tool": self.tool,
+            "count": self.affected.len(),
+            "preview_hash": self.preview_hash,
+            "affected": self.affected_json(),
+            "instruction": format!(
+                "Show this preview to the user, then retry `{}` with `confirm: true` and `preview_hash: \"{}\"` to execute.",
+                self.tool, self.preview_hash
+            ),
+        });
+        json!({
+            "content": [{ "type": "text", "text": payload.to_string() }]
+        })
+    }
+
+    fn cancelled_tool_result(&self, action: &str) -> Value {
+        let payload = json!({
+            "cancelled": true,
+            "deleted": 0,
+            "action": action,
+            "tool": self.tool,
+            "preview_hash": self.preview_hash,
+            "affected": self.affected_json(),
+        });
+        json!({
+            "content": [{ "type": "text", "text": payload.to_string() }]
+        })
+    }
+}
+
+fn compute_preview_hash(tool: &str, items: &[DestructiveItem]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(tool.as_bytes());
+    for item in items {
+        hasher.update(b"|");
+        hasher.update(item.id.as_bytes());
+        hasher.update(b"|");
+        if let Some(k) = &item.key {
+            hasher.update(k.as_bytes());
+        }
+        hasher.update(b"|");
+        hasher.update(item.content_len.to_string().as_bytes());
+    }
+    let digest = hasher.finalize();
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut hex = String::with_capacity(12);
+    for &b in &digest[..6] {
+        hex.push(HEX[(b >> 4) as usize] as char);
+        hex.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    hex
+}
+
+fn truncate_preview(s: &str, max_bytes: usize) -> String {
+    let flat: String = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.len() <= max_bytes {
+        return flat;
+    }
+    let keep = max_bytes.saturating_sub(3);
+    let mut cut = 0usize;
+    for (i, _) in flat.char_indices() {
+        if i > keep {
+            break;
+        }
+        cut = i;
+    }
+    format!("{}...", &flat[..cut])
+}
+
+/// Inspect a destructive MCP tool call (`forget`, `essence op=remove`) under a
+/// brief read lock (released immediately before returning).
+fn preview_destructive_call(
+    db: &mut ServerDb,
+    tool: &'static str,
+    args: &Value,
+) -> std::result::Result<DestructivePreview, RpcError> {
+    let id_str = args
+        .get("id")
+        .and_then(Value::as_str)
+        .ok_or_else(|| RpcError::new(INVALID_PARAMS, format!("{tool}: missing 'id'")))?;
+    let ulid = crate::Ulid::from_string(id_str)
+        .map_err(|_| RpcError::new(INVALID_PARAMS, format!("{tool}: invalid ULID '{id_str}'")))?;
+
+    // Brief READ lock ONLY — released as soon as `read_with` returns!
+    let item = context::read_with_db(db, |m| {
+        let rec = m.get(&ulid).map_err(mnemo_err)?;
+        let kind = rec
+            .metadata
+            .get(crate::MNEMO_META_KIND)
+            .and_then(Value::as_str)
+            .unwrap_or("fact")
+            .to_string();
+        if tool == "forget" && kind == crate::MNEMO_META_KIND_FINDING {
+            return Err(mnemo_err(MnemoError::Invalid(
+                "review findings cannot be deleted; triage or verify them instead".into(),
+            )));
+        }
+        if tool == "essence.remove" && kind != crate::MNEMO_META_KIND_ESSENCE {
+            return Err(mnemo_err(MnemoError::Invalid(format!(
+                "essence: record {ulid} is not an essence record (missing `_mnemo.kind = essence`)"
+            ))));
+        }
+        let key = rec
+            .metadata
+            .get(crate::MNEMO_META_KEY)
+            .and_then(Value::as_str)
+            .or_else(|| {
+                rec.metadata
+                    .get(crate::MNEMO_META_SLUG)
+                    .and_then(Value::as_str)
+            })
+            .or_else(|| {
+                rec.metadata
+                    .get(crate::MNEMO_META_SECTION)
+                    .and_then(Value::as_str)
+            })
+            .map(str::to_string);
+        Ok(DestructiveItem {
+            id: rec.id.to_string(),
+            kind,
+            key,
+            preview: truncate_preview(&rec.content, 100),
+            content_len: rec.content.len(),
+        })
+    })?;
+
+    let affected = vec![item];
+    let preview_hash = compute_preview_hash(tool, &affected);
+    Ok(DestructivePreview {
+        tool,
+        affected,
+        preview_hash,
+    })
+}
+
+enum ElicitReply {
+    Accepted,
+    Declined(&'static str),
+    Unsupported,
+}
+
+/// Send a server-to-client `elicitation/create` (form mode) request while NO
+/// brain lock is held, queuing any pipelined client messages in `pending`.
+fn request_elicitation<R: BufRead, W: Write>(
+    reader: &mut R,
+    writer: &mut W,
+    pending: &mut VecDeque<String>,
+    next_id: &mut u64,
+    preview: &DestructivePreview,
+) -> Result<ElicitReply> {
+    let req_id = format!("mnemo-elicit-{}", *next_id);
+    *next_id += 1;
+    let req = json!({
+        "jsonrpc": "2.0",
+        "id": req_id,
+        "method": "elicitation/create",
+        "params": {
+            "mode": "form",
+            "message": preview.summary_message(),
+            "requestedSchema": {
+                "type": "object",
+                "properties": {
+                    "confirm": {
+                        "type": "boolean",
+                        "title": "Confirm deletion",
+                        "description": "Check to permanently soft-delete the listed record(s).",
+                        "default": false
+                    }
+                },
+                "required": ["confirm"]
+            }
+        }
+    });
+    let line = serde_json::to_string(&req).map_err(|e| MnemoError::Serialize(e.to_string()))?;
+    writeln!(writer, "{line}").map_err(MnemoError::Io)?;
+    writer.flush().map_err(MnemoError::Io)?;
+
+    let mut buf = String::new();
+    loop {
+        buf.clear();
+        let n = reader.read_line(&mut buf).map_err(MnemoError::Io)?;
+        if n == 0 {
+            return Ok(ElicitReply::Declined("eof"));
+        }
+        let trimmed = buf.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if let Ok(v) = serde_json::from_str::<Value>(trimmed) {
+            if v.get("method").is_none() && v.get("id").and_then(Value::as_str) == Some(&req_id) {
+                if let Some(err) = v.get("error") {
+                    let code = err.get("code").and_then(Value::as_i64).unwrap_or(0);
+                    if code == i64::from(METHOD_NOT_FOUND) {
+                        return Ok(ElicitReply::Unsupported);
+                    }
+                    return Ok(ElicitReply::Declined("error"));
+                }
+                let result = v.get("result").unwrap_or(&Value::Null);
+                let action = result
+                    .get("action")
+                    .and_then(Value::as_str)
+                    .unwrap_or("cancel");
+                let confirmed = result
+                    .get("content")
+                    .and_then(|c| c.get("confirm"))
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                if action == "accept" && confirmed {
+                    return Ok(ElicitReply::Accepted);
+                }
+                let label = match action {
+                    "decline" => "decline",
+                    "accept" => "not_confirmed",
+                    _ => "cancel",
+                };
+                return Ok(ElicitReply::Declined(label));
+            }
+        }
+        pending.push_back(trimmed.to_string());
+    }
+}
+
+/// v0.24.0 (`REV-027.2`): lock-free two-path confirmation gate for destructive
+/// MCP tool calls (`forget`, `essence op=remove`). Normal non-destructive
+/// tools return `GateOutcome::Proceed` immediately without touching the brain.
+fn gate_destructive_tool<R: BufRead, W: Write>(
+    db: &mut ServerDb,
+    req: &Request,
+    client_supports_elicitation: bool,
+    reader: &mut R,
+    writer: &mut W,
+    pending: &mut VecDeque<String>,
+    next_id: &mut u64,
+) -> Result<GateOutcome> {
+    if req.method != "tools/call" {
+        return Ok(GateOutcome::Proceed);
+    }
+    let Some(name) = req.params.get("name").and_then(Value::as_str) else {
+        return Ok(GateOutcome::Proceed);
+    };
+    let args = req.params.get("arguments").unwrap_or(&Value::Null);
+    let destructive_tool: &'static str = match name {
+        "forget" => "forget",
+        "essence" if args.get("op").and_then(Value::as_str) == Some("remove") => "essence.remove",
+        _ => return Ok(GateOutcome::Proceed),
+    };
+
+    // 1. Brief read lock to gather exact preview; lock is 100% RELEASED before
+    //    we inspect confirmation or prompt the client!
+    let preview = match preview_destructive_call(db, destructive_tool, args) {
+        Ok(p) => p,
+        Err(e) => return Ok(GateOutcome::ShortCircuit(Err(e))),
+    };
+
+    let caller_confirmed = args
+        .get("confirm")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let caller_hash = args
+        .get("preview_hash")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    // 2. If caller explicitly passed `confirm: true`: validate optional
+    //    `preview_hash` (rejecting mismatches cleanly), then proceed to write!
+    if caller_confirmed {
+        if let Some(given) = caller_hash {
+            if given != preview.preview_hash {
+                return Ok(GateOutcome::ShortCircuit(Err(RpcError::new(
+                    INVALID_PARAMS,
+                    format!(
+                        "{destructive_tool}: preview_hash mismatch (expected {}, got {given}); \
+                         target changed since preview — rerun without confirm to inspect fresh preview",
+                        preview.preview_hash
+                    ),
+                ))));
+            }
+        }
+        return Ok(GateOutcome::Proceed);
+    }
+
+    // 3. Path A: client advertised `capabilities.elicitation` — send
+    //    `elicitation/create` while ZERO brain lock is held!
+    if client_supports_elicitation {
+        match request_elicitation(reader, writer, pending, next_id, &preview)? {
+            ElicitReply::Accepted => return Ok(GateOutcome::Proceed),
+            ElicitReply::Declined(action) => {
+                return Ok(GateOutcome::ShortCircuit(Ok(
+                    preview.cancelled_tool_result(action)
+                )));
+            }
+            ElicitReply::Unsupported => {
+                // Fall through cleanly to Path B structured dry-run preview.
+            }
+        }
+    }
+
+    // 4. Path B: structured dry-run preview requiring `confirm: true` + `preview_hash`.
+    Ok(GateOutcome::ShortCircuit(Ok(preview.dry_run_tool_result())))
+}
+
 /// Bind (or rebind / unbind) the server's brain from a `roots/list` reply.
 fn bind_from_roots(
     uris: &[String],
@@ -1432,7 +1804,7 @@ fn needs_brain(req: &Request) -> bool {
         "tools/call" => true,
         "resources/read" => req.params.get("uri").and_then(Value::as_str) != Some("mnemo://guide"),
         "prompts/get" => match req.params.get("name").and_then(Value::as_str) {
-            Some("session-start" | "consolidate") => true,
+            Some("session-start" | "consolidate" | "doctor") => true,
             Some("session-end") => req
                 .params
                 .get("arguments")
@@ -1491,6 +1863,7 @@ fn serve_inner<R: Read, W: Write>(
     let mut reader = BufReader::new(reader);
     let mut pending: VecDeque<String> = VecDeque::new();
     let mut client_supports_roots = false;
+    let mut client_supports_elicitation = false;
     let mut roots_queried = false;
     let mut next_server_req_id: u64 = 1;
     let mut last_bind_err: Option<String> = None;
@@ -1538,6 +1911,15 @@ fn serve_inner<R: Read, W: Write>(
                             .unwrap_or(false);
                         eprintln!("mnemo mcp: client supports roots (listChanged={list_changed})");
                     }
+                    if req
+                        .params
+                        .get("capabilities")
+                        .and_then(|c| c.get("elicitation"))
+                        .is_some_and(|v| !v.is_null())
+                    {
+                        client_supports_elicitation = true;
+                        eprintln!("mnemo mcp: client supports elicitation");
+                    }
                 }
                 let should_query_roots = !broken
                     && ((req.method == "notifications/initialized"
@@ -1576,25 +1958,48 @@ fn serve_inner<R: Read, W: Write>(
                 } else if matches!(db, ServerDb::Unbound) && needs_brain(&req) {
                     Err(unbound_err(last_bind_err.as_deref()))
                 } else {
-                    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        handle(&mut db, &req)
-                    })) {
-                        Ok(r) => r,
-                        Err(_) => {
-                            broken = req.method == "tools/call";
-                            eprintln!(
-                                "mnemo mcp: internal error in {}{}",
-                                req.method,
-                                if broken {
-                                    "; the server stops using the file"
-                                } else {
-                                    "; the server goes on"
+                    // v0.24.0 (`REV-027.2`): lock-free two-path destructive
+                    // confirmation gate for `forget` and `essence op=remove`.
+                    // Gathers preview under a brief READ lock, COMPLETELY
+                    // RELEASES the lock before sending `elicitation/create`
+                    // (Path A) or returning a structured dry-run preview
+                    // (Path B), and only proceeds to write on confirmation.
+                    let gate = gate_destructive_tool(
+                        &mut db,
+                        &req,
+                        client_supports_elicitation,
+                        &mut reader,
+                        &mut writer,
+                        &mut pending,
+                        &mut next_server_req_id,
+                    )?;
+                    match gate {
+                        GateOutcome::ShortCircuit(r) => r,
+                        GateOutcome::Proceed => {
+                            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                handle(&mut db, &req)
+                            })) {
+                                Ok(r) => r,
+                                Err(_) => {
+                                    broken = req.method == "tools/call";
+                                    eprintln!(
+                                        "mnemo mcp: internal error in {}{}",
+                                        req.method,
+                                        if broken {
+                                            "; the server stops using the file"
+                                        } else {
+                                            "; the server goes on"
+                                        }
+                                    );
+                                    Err(RpcError::new(
+                                        INTERNAL_ERROR,
+                                        format!(
+                                            "internal error in mnemo while handling {}",
+                                            req.method
+                                        ),
+                                    ))
                                 }
-                            );
-                            Err(RpcError::new(
-                                INTERNAL_ERROR,
-                                format!("internal error in mnemo while handling {}", req.method),
-                            ))
+                            }
                         }
                     }
                 };
@@ -1927,7 +2332,9 @@ fn tools_list() -> Value {
                         "refs": { "type": "array", "items": { "type": "string" }, "description": "Optional free-form reference strings (turn ids, memory ids, commits, paths)." },
                         "budget": { "type": "integer", "default": 6144, "description": "Byte budget for `op: render`. A render that fits shows every item; a section that's cut ends with `+N more`." },
                         "ids": { "type": "boolean", "default": false, "description": "v0.20.2: for `op: render`, put each item's id after its status, for update / resolve / remove." },
-                        "include_resolved": { "type": "boolean", "default": false, "description": "v0.24.0: for `op: render`, show resolved items inline instead of folding them into `- +N resolved (essence render --all)`." }
+                        "include_resolved": { "type": "boolean", "default": false, "description": "v0.24.0: for `op: render`, show resolved items inline instead of folding them into `- +N resolved (essence render --all)`." },
+                        "confirm": { "type": "boolean", "default": false, "description": "v0.24.0: for `op: remove`, confirm deletion after reviewing the dry-run preview (or let the client prompt via elicitation)." },
+                        "preview_hash": { "type": "string", "description": "v0.24.0: optional 12-char preview hash from a prior `op: remove` dry-run preview." }
                     },
                     "additionalProperties": false
                 }
@@ -2136,12 +2543,25 @@ fn tools_list() -> Value {
             },
             {
                 "name": "forget",
-                "description": "Soft-delete a memory by ULID. Space is reclaimed on the next `mnemo compact`. Persists to disk before returning.",
+                "description": "Soft-delete a memory by ULID (confirmation-gated in v0.24.0: prompts via elicitation when supported, or returns a dry-run preview requiring `confirm: true`). Space is reclaimed on the next `mnemo compact`. Persists to disk before returning.",
                 "inputSchema": {
                     "type": "object",
                     "required": ["id"],
                     "properties": {
-                        "id": { "type": "string", "description": "ULID of the memory to delete" }
+                        "id": { "type": "string", "description": "ULID of the memory to delete" },
+                        "confirm": { "type": "boolean", "default": false, "description": "v0.24.0: set true after reviewing the dry-run preview to execute the deletion." },
+                        "preview_hash": { "type": "string", "description": "v0.24.0: optional 12-char preview hash from a prior dry-run preview; rejected if the target changed." }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            {
+                "name": "doctor",
+                "description": "v0.24.0: run strictly read-only health, curation, and hygiene checks on the brain (storage/snapshots, stale/expired/drifted refs, merge conflicts, near-duplicates, accepted finding count, marker-only turn bloat, git hygiene, binary freshness). Never mutates the brain or leaks private/security details.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "verify": { "type": "boolean", "default": false, "description": "Also decrypt and verify every live page." }
                     },
                     "additionalProperties": false
                 }
@@ -2389,6 +2809,7 @@ fn tools_call(db: &mut Mnemo, params: &Value) -> std::result::Result<Value, RpcE
         "essence" => tool_essence(guard.db, args)?,
         "recall" => tool_recall(guard.db, args)?,
         "forget" => tool_forget(guard.db, args)?,
+        "doctor" => tool_doctor(guard.db, args)?,
         "list" => tool_list(guard.db, args)?,
         "snapshot_list" => tool_snapshot_list(guard.db)?,
         "stats" => tool_stats(guard.db)?,
@@ -3922,6 +4343,18 @@ fn tool_forget(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcE
     db.delete(&ulid).map_err(mnemo_err)?;
     db.flush().map_err(mnemo_err)?;
     Ok(json!({ "deleted": id_str }).to_string())
+}
+
+fn tool_doctor(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcError> {
+    let verify = args
+        .get("verify")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let opts = crate::DoctorOptions::default()
+        .verify(verify)
+        .workdir(std::env::current_dir().ok());
+    let report = db.doctor(&opts).map_err(mnemo_err)?;
+    Ok(serde_json::to_string_pretty(&report).unwrap_or_else(|_| "{}".into()))
 }
 
 fn tool_list(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcError> {

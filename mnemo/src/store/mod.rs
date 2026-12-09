@@ -88,6 +88,7 @@ pub use dedupe::{
     DedupeApplyReport, DedupeOptions, DuplicatePair, DEFAULT_DEDUPE_COSINE_THRESHOLD,
     DEFAULT_DEDUPE_JACCARD_THRESHOLD,
 };
+pub use doctor::{DoctorCheck, DoctorOptions, DoctorReport, DoctorStatus};
 pub use findings::{valid_finding_id, Finding, FindingFilter, FindingSpec};
 pub use snapshots::{SnapshotDiff, SnapshotDiffEntry, SnapshotDiffKind};
 pub use threads::{
@@ -102,6 +103,7 @@ mod consolidate;
 mod continuation;
 mod crud;
 mod dedupe;
+mod doctor;
 mod essence;
 pub(crate) use essence::format_unix_date;
 mod coordination;

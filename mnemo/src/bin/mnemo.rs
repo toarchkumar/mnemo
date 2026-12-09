@@ -94,6 +94,7 @@ fn brain_arg(cmd: &mut Command) -> Option<&mut String> {
         | Command::Stale { path, .. }
         | Command::Dedupe { path, .. }
         | Command::Consolidate { path, .. }
+        | Command::Doctor { path, .. }
         | Command::Supersede { path, .. }
         | Command::Forget { path, .. }
         | Command::Stats { path, .. }
@@ -1119,6 +1120,28 @@ enum Command {
         /// Byte budget for the rendered packet (default 8192).
         #[arg(long, default_value_t = mnemo_engine::DEFAULT_CONSOLIDATE_BUDGET_BYTES)]
         budget: usize,
+        /// Output format (`text`/`table`, `json`, or `jsonl`).
+        #[arg(long, value_enum, default_value_t = OutputFormat::Table)]
+        format: OutputFormat,
+        #[arg(long)]
+        passphrase: Option<String>,
+    },
+    /// v0.24.0 (`decision.vercel-supabase-ideas`, `REV-018.2`): strictly
+    /// read-only brain health, curation, and security hygiene checks.
+    ///
+    /// Checks storage/format/snapshots (plus full page decrypt verify with
+    /// `--verify`), stale/expired/git-drifted facts, unresolved merge
+    /// conflicts, near-duplicate fact clusters, unverified accepted findings
+    /// (count only, preserving unverified SECURITY privacy), marker-only turn
+    /// bloat, git tracking hygiene (`.claude/settings.local.json`,
+    /// `MEMORY.md`, `*.mnemo`), and stale running binary notice.
+    Doctor {
+        /// Path to the `.mnemo` file. Leave it out for this project's brain.
+        #[arg(default_value = "", hide_default_value = true)]
+        path: String,
+        /// Also decrypt and verify every live page (`mnemo verify`).
+        #[arg(long)]
+        verify: bool,
         /// Output format (`text`/`table`, `json`, or `jsonl`).
         #[arg(long, value_enum, default_value_t = OutputFormat::Table)]
         format: OutputFormat,
@@ -6121,6 +6144,85 @@ fn run() -> std::result::Result<(), String> {
                         );
                     }
                     print!("{}", packet.render_markdown(budget));
+                }
+            }
+        }
+        Command::Doctor {
+            path,
+            verify,
+            format,
+            passphrase: pp,
+        } => {
+            let pp = secret_for(&path, &pp, &None)?;
+            let mut db = open_r(&path, &pp).map_err(fmt)?;
+            let opts = mnemo_engine::DoctorOptions::default()
+                .verify(verify)
+                .workdir(std::env::current_dir().ok());
+            let report = db.doctor(&opts).map_err(fmt)?;
+            match format {
+                OutputFormat::Json => {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&report).unwrap_or_else(|_| "{}".into())
+                    );
+                }
+                OutputFormat::Jsonl => {
+                    for c in &report.checks {
+                        println!("{}", serde_json::to_string(c).unwrap_or_default());
+                    }
+                }
+                OutputFormat::Table => {
+                    let pen = term::Pen::for_stdout(term::stdout_is_tty(), None);
+                    let (top_glyph, top_tone) = match report.status {
+                        mnemo_engine::DoctorStatus::Ok => (term::Glyph::Ok, term::Tone::Teal),
+                        mnemo_engine::DoctorStatus::Warn => {
+                            (term::Glyph::Attention, term::Tone::Amber)
+                        }
+                        mnemo_engine::DoctorStatus::Issue => {
+                            (term::Glyph::Error, term::Tone::Crimson)
+                        }
+                    };
+                    println!(
+                        "{} {}  {}  {}",
+                        pen.glyph_str(top_glyph),
+                        pen.paint(top_tone, &format!("doctor: {}", report.status.as_str())),
+                        pen.paint(
+                            term::Tone::Dim,
+                            &format!(
+                                "v{} {} {} live {} {} snapshots",
+                                report.format_version,
+                                pen.dot(),
+                                term::fmt_commas(report.live_memories),
+                                pen.dot(),
+                                report.snapshots
+                            )
+                        ),
+                        term::brain_label(&path)
+                    );
+                    for c in &report.checks {
+                        let (g, t) = match c.status {
+                            mnemo_engine::DoctorStatus::Ok => (term::Glyph::Ok, term::Tone::Teal),
+                            mnemo_engine::DoctorStatus::Warn => {
+                                (term::Glyph::Attention, term::Tone::Amber)
+                            }
+                            mnemo_engine::DoctorStatus::Issue => {
+                                (term::Glyph::Error, term::Tone::Crimson)
+                            }
+                        };
+                        let act = c
+                            .action
+                            .as_deref()
+                            .map(|a| format!("  {} {}", pen.dot(), pen.paint(term::Tone::Dim, a)))
+                            .unwrap_or_default();
+                        println!(
+                            "  {} {:<16} [{}]  {}{}",
+                            pen.glyph_str(g),
+                            pen.paint(t, &c.id),
+                            c.status.as_str(),
+                            c.summary,
+                            act
+                        );
+                    }
                 }
             }
         }

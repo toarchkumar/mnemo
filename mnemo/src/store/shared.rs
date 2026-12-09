@@ -505,6 +505,12 @@ impl SharedMnemo {
         self.read(|db| db.snapshot_diff(txn_a, txn_b, include_private))
     }
 
+    /// v0.24.0 (`decision.vercel-supabase-ideas`, `REV-018.2`): strictly
+    /// read-only [`Mnemo::doctor`].
+    pub fn doctor(&mut self, opts: &DoctorOptions) -> Result<DoctorReport> {
+        self.read(|db| db.doctor(opts))
+    }
+
     /// Run `f` on the handle under the file's exclusive lock, after catching
     /// up, and commit before the lock is released. See [`SharedMnemo`] for
     /// what each failure means.
