@@ -16,6 +16,54 @@ use std::process::Command;
 pub const DIR: &str = "mnemo";
 /// The brain's file name.
 pub const FILE: &str = "project.mnemo";
+/// Environment variable overriding the default `~/.mnemo/personal.mnemo` path.
+pub const PERSONAL_ENV: &str = "MNEMO_PERSONAL_BRAIN";
+/// Default personal brain directory under the user's home directory.
+pub const PERSONAL_DIR: &str = ".mnemo";
+/// Default personal brain file name.
+pub const PERSONAL_FILE: &str = "personal.mnemo";
+
+/// Resolve the user's personal brain path (`$MNEMO_PERSONAL_BRAIN` if set and
+/// non-empty, else `~/.mnemo/personal.mnemo`). Returns `(path, is_default)`.
+pub fn personal_path() -> Result<(PathBuf, bool), String> {
+    if let Some(raw) = std::env::var_os(PERSONAL_ENV).filter(|v| !v.is_empty()) {
+        let s = raw.to_string_lossy();
+        let expanded = if s == "~" {
+            home_dir()?
+        } else if let Some(rest) = s.strip_prefix("~/").or_else(|| s.strip_prefix("~\\")) {
+            home_dir()?.join(rest)
+        } else {
+            PathBuf::from(raw)
+        };
+        return Ok((expanded, false));
+    }
+    Ok((home_dir()?.join(PERSONAL_DIR).join(PERSONAL_FILE), true))
+}
+
+fn home_dir() -> Result<PathBuf, String> {
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .ok_or_else(|| "can't find the home directory (HOME isn't set)".to_string())
+}
+
+/// Create the personal brain's parent directory (mode 0700 on Unix), enforcing
+/// `refuse_link` on both the file and its immediate parent directory (`RB-011.2`).
+pub fn create_personal_dir(brain: &Path) -> Result<(), String> {
+    refuse_link(brain)?;
+    let dir = brain
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .ok_or_else(|| format!("{}: no parent directory", brain.display()))?;
+    if let Some(grandparent) = dir.parent().filter(|p| !p.as_os_str().is_empty()) {
+        if !grandparent.exists() {
+            std::fs::create_dir_all(grandparent)
+                .map_err(|e| format!("can't create {}: {e}", grandparent.display()))?;
+        }
+    }
+    create_dir(brain)
+}
 
 /// Where the lookup starts: the working directory when `-C` moved the
 /// process there, else `CLAUDE_PROJECT_DIR` when it's set and absolute,
