@@ -215,6 +215,15 @@ pub enum MnemoError {
         /// The identity of the embedder that was passed.
         given: Box<crate::embed::EmbedderIdentity>,
     },
+
+    /// v0.25.0 (`REV-016.1`, `spec.v0250`): a write was targeted at a brain
+    /// attached in read-only (`:ro`) mode. Re-attach explicitly with `:rw`
+    /// to write to that brain.
+    #[error("attached brain '{alias}' is read-only (:ro); re-attach with ':rw' to write to it")]
+    ReadOnlyAttachment {
+        /// Alias of the read-only attached brain.
+        alias: String,
+    },
 }
 
 /// Convenience result alias used throughout the crate.

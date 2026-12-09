@@ -617,6 +617,12 @@ impl SharedMnemo {
         self.opts.cancel = token;
     }
 
+    /// The canonicalized/absolute path to the `.mnemo` file this shared handle
+    /// opens on each window.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
     /// The embedder attached to the handle, if any (shared, so a binding can
     /// embed outside a window and then call [`SharedMnemo::write`]).
     pub fn embedder_arc(&self) -> Option<Arc<dyn Embedder>> {

@@ -62,6 +62,8 @@
 
 /// v0.21.2 (REV-023.1): single-call budgeted persona cold-start packet (`boot`).
 pub mod boot;
+/// v0.25.0 (`REV-016.1`, `REV-029.2`): session-side multi-brain federation (`BrainSet`).
+pub mod brain_set;
 /// 12.3 step 5 (v0.15): the built-in embedder (snowflake-arctic-embed-xs on
 /// candle), behind the `embed-candle` feature.
 #[cfg(feature = "embed-candle")]
@@ -94,6 +96,11 @@ mod transcript;
 mod veccol;
 mod wal;
 
+pub use brain_set::{
+    check_auto_discovered_path, validate_alias, AttachMode, AttachSpec, AttachedBrain,
+    AttachedStatus, BrainRecallStatus, BrainSet, FederatedHit, FederatedRecallRequest,
+    FederatedRecallResult, ATTACHED_SCORE_MULTIPLIER, PRIMARY_ALIAS, PRIMARY_BUDGET_FLOOR_PCT,
+};
 #[cfg(feature = "embed-candle")]
 pub use builtin::BuiltinEmbedder;
 pub use crypto::{KdfParams, SecretKind};
@@ -179,11 +186,12 @@ pub use shared::{sidecar_notes, CancelToken, SharedOptions};
 #[cfg(feature = "dev-hooks")]
 pub use store::BudgetReport;
 pub use store::{
-    slug_of, AgentSnapshot, Alive, Claim, ClaimOutcome, ClaimStatus, CoordinationSnapshot,
-    FindingsSnapshot, InboxSnapshot, KindCounts, Message, MessageSummary, MilestoneSummary,
-    NewWork, Presence, SnapshotBrainStats, SnapshotSyncSummary, Stale, Task, TaskClaim, TaskLost,
-    TaskOutcome, TaskSpec, TaskStatusCounts, TaskSummary, TaskTaken, TasksSnapshot, WaiterInfo,
-    Wake, WakeItems, WakePauseInfo, UNKEYED_STALE_SECS,
+    calibrate_bm25_fallback, slug_of, AgentSnapshot, Alive, Claim, ClaimOutcome, ClaimStatus,
+    CoordinationSnapshot, FindingsSnapshot, InboxSnapshot, KindCounts, Message, MessageSummary,
+    MilestoneSummary, NewWork, Presence, SnapshotBrainStats, SnapshotSyncSummary, Stale, Task,
+    TaskClaim, TaskLost, TaskOutcome, TaskSpec, TaskStatusCounts, TaskSummary, TaskTaken,
+    TasksSnapshot, WaiterInfo, Wake, WakeItems, WakePauseInfo, FEDERATED_BM25_CAP,
+    FEDERATED_BM25_K, UNKEYED_STALE_SECS,
 };
 /// v0.18.0 (13a step 8b): review findings.
 pub use store::{valid_finding_id, Finding, FindingFilter, FindingSpec};

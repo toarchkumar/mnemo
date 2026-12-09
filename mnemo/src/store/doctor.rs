@@ -481,11 +481,17 @@ fn check_git_hygiene(workdir: Option<&Path>) -> DoctorCheck {
             continue;
         }
         let path = String::from_utf8_lossy(raw).replace('\\', "/");
+        // v0.25.0 (`fact.doctor-git-hygiene-fixtures`): carve out committed
+        // test fixtures under `tests/fixtures/**/*.mnemo` or
+        // `**/tests/fixtures/**/*.mnemo` while keeping all other tracked
+        // `*.mnemo` files flagged.
+        let is_test_fixture_mnemo = path.ends_with(".mnemo")
+            && (path.starts_with("tests/fixtures/") || path.contains("/tests/fixtures/"));
         let is_sensitive = path == ".claude/settings.local.json"
             || path.ends_with("/.claude/settings.local.json")
             || path == "MEMORY.md"
             || path.ends_with("/MEMORY.md")
-            || path.ends_with(".mnemo");
+            || (path.ends_with(".mnemo") && !is_test_fixture_mnemo);
         if is_sensitive {
             flagged.push(path);
         }
