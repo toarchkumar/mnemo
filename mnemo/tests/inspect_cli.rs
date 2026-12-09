@@ -1417,9 +1417,12 @@ fn v0221_brand_refresh_overview_messages_live_waiters_and_zero_mutation() {
     assert_eq!(keys[0]["brain"], "project");
 
     // 5. Verify /api/overview tiles, attention, recent.
+    // v0.24.0 (`decision.turn-markers-fold`): the 3 consecutive leading
+    // marker-only turns collapse into 1 standalone folded marker record, so
+    // total=2, marker_only=1 (50% > 25%), real_text=1.
     let ov = ins.json("/api/overview", "");
-    assert_eq!(ov["tiles"]["turns"]["total"], 4);
-    assert_eq!(ov["tiles"]["turns"]["marker_only"], 3);
+    assert_eq!(ov["tiles"]["turns"]["total"], 2);
+    assert_eq!(ov["tiles"]["turns"]["marker_only"], 1);
     assert_eq!(ov["tiles"]["turns"]["real_text"], 1);
     assert_eq!(ov["tiles"]["tasks"]["active"], 1);
     assert_eq!(ov["tiles"]["tasks"]["blocked"], 1);
@@ -1435,8 +1438,8 @@ fn v0221_brand_refresh_overview_messages_live_waiters_and_zero_mutation() {
 
     // 6. Verify /api/size placeholder-turn note (>25% marker-only turns).
     let sz = ins.json("/api/size", "");
-    assert_eq!(sz["total_turns"], 4);
-    assert_eq!(sz["marker_only_turns"], 3);
+    assert_eq!(sz["total_turns"], 2);
+    assert_eq!(sz["marker_only_turns"], 1);
     assert_eq!(sz["show_placeholder_note"], true);
     assert!(sz["file_bytes"].as_u64().unwrap() > 0);
     assert_eq!(

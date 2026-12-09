@@ -1525,6 +1525,20 @@ fn save_transcript_antigravity_tail(
     if new_turns.is_empty() {
         return;
     }
+    // v0.24.0 (`decision.turn-markers-fold`): skip harness-only wrapper turns
+    // (`<task-notification>`, `<SYSTEM_MESSAGE>`), still advancing the sidecar
+    // stamp when every new turn was a wrapper so future Stops stay O(1).
+    let raw_max_step = new_turns.iter().filter_map(step_index_of).max();
+    let new_turns: Vec<ThreadTurn> = new_turns
+        .into_iter()
+        .filter(|t| !mnemo_engine::is_harness_only_turn(&t.content))
+        .collect();
+    if new_turns.is_empty() {
+        if let Some(step) = raw_max_step {
+            let _ = mnemo_engine::sidecar_notes::write(path, &stamp_key, &format!("v1 {step}"));
+        }
+        return;
+    }
     let s = match cached_secret.take() {
         Some(s) => s,
         None => match secret(path) {
@@ -1655,6 +1669,9 @@ fn save_transcript(o: &Opts, input: &Value, id: Option<&str>) {
         Ok(t) => t,
         Err(note) => return eprintln!("{note}"),
     };
+    // v0.24.0 (`decision.turn-markers-fold`): skip harness-only wrapper turns
+    // (`<task-notification>`, `<SYSTEM_MESSAGE>`).
+    turns.retain(|t| !mnemo_engine::is_harness_only_turn(&t.content));
     if turns.is_empty() {
         if o.client == Client::Cursor {
             eprintln!("mnemo: the transcript had no turns this hook reads");

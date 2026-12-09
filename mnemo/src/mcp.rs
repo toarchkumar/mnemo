@@ -1778,11 +1778,16 @@ fn tools_list() -> Value {
                         "as": { "type": "string", "description": "v0.21.2: who wrote this record (`_mnemo.author`, default MNEMO_AGENT), separate from `agent_id` (the slot). `as` is a label, like the CLI's --as, not a login." },
                         "session_id": { "type": "string" },
                         "ttl_secs": { "type": "integer" },
+                        "expires": { "type": "string", "description": "v0.24.0: duration until expiry (e.g. '7d', '24h', '30m', '2w'); unified onto ttl_secs. Mutually exclusive with ttl_secs." },
                         "shared": { "type": "boolean" },
                         "metadata": { "type": "object" },
                         "visibility": { "type": "string", "enum": ["public", "team", "private"], "description": "v0.17: who it's for. `team` (the default) and `public` show everywhere; `private` only when asked. A filter, not a security boundary." },
                         "review_by": { "type": "integer", "description": "v0.17: when to look at it again, in unix seconds." },
                         "as_of": { "type": "integer", "description": "v0.17: when the content was true, in unix seconds (default: when it's written)." },
+                        "refs": { "type": "array", "items": { "type": "string" }, "description": "v0.24.0: artifact-agnostic references (bare path or file:<path>, git:<sha>, pr:<n>, doc:<name>[@<ver>], campaign:<slug>, url:<url>, ticket:<id>)." },
+                        "links": { "type": "array", "items": { "type": "string" }, "description": "v0.24.0: linked memory ULIDs or keys." },
+                        "source_thread": { "type": "string", "description": "v0.24.0: originating thread id (L0->L2 provenance)." },
+                        "source_turns": { "type": "string", "description": "v0.24.0: originating turn range, e.g. '10..24' (L0->L2 provenance)." },
                         "key": { "type": "string", "description": "Phase 12.1 upsert slot name. A later `remember` with the same `key` + agent scope supersedes the prior record; an identical re-write is a no-op. Use this for any fact that replaces an earlier one." },
                         "supersedes": { "type": "string", "description": "With `key` only (v0.15): the id of a memory written without a key, which this write adopts as the key's first version and supersedes. It stops showing in recall and stays in the key's history. Use it to put an old unkeyed fact under a key." }
                     },
@@ -1803,10 +1808,15 @@ fn tools_list() -> Value {
                         "importance": { "type": "number", "minimum": 0, "maximum": 1 },
                         "metadata": { "type": "object", "description": "Replace the user-visible metadata. Reserved `_mnemo.*` keys on the record are preserved." },
                         "ttl_secs": { "type": "integer", "description": "Set the TTL to this many seconds. Use `clear_ttl: true` to drop any TTL." },
+                        "expires": { "type": "string", "description": "v0.24.0: set the TTL from a duration (e.g. '7d', '24h', '30m', '2w'). Mutually exclusive with ttl_secs and clear_ttl." },
                         "clear_ttl": { "type": "boolean", "description": "Clear any TTL on the record." },
                         "visibility": { "type": "string", "enum": ["public", "team", "private"], "description": "v0.17: who it's for. `team` (the default) and `public` show everywhere; `private` only when asked. A filter, not a security boundary." },
                         "review_by": { "type": "integer", "description": "v0.17: when to look at it again, in unix seconds." },
                         "as_of": { "type": "integer", "description": "v0.17: when the content was true, in unix seconds (default: when it's written)." },
+                        "refs": { "type": "array", "items": { "type": "string" }, "description": "v0.24.0: artifact-agnostic references." },
+                        "links": { "type": "array", "items": { "type": "string" }, "description": "v0.24.0: linked memory ULIDs or keys." },
+                        "source_thread": { "type": "string", "description": "v0.24.0: originating thread id (L0->L2 provenance)." },
+                        "source_turns": { "type": "string", "description": "v0.24.0: originating turn range, e.g. '10..24' (L0->L2 provenance)." },
                         "as": { "type": "string", "description": "v0.21.2: caller author label (default MNEMO_AGENT), for the author stamp only. `as` is a label, like the CLI's --as, not a login." }
                     },
                     "additionalProperties": false
@@ -1913,7 +1923,8 @@ fn tools_list() -> Value {
                         "text": { "type": "string", "description": "Required for add / append / update." },
                         "refs": { "type": "array", "items": { "type": "string" }, "description": "Optional free-form reference strings (turn ids, memory ids, commits, paths)." },
                         "budget": { "type": "integer", "default": 6144, "description": "Byte budget for `op: render`. A render that fits shows every item; a section that's cut ends with `+N more`." },
-                        "ids": { "type": "boolean", "default": false, "description": "v0.20.2: for `op: render`, put each item's id after its status, for update / resolve / remove." }
+                        "ids": { "type": "boolean", "default": false, "description": "v0.20.2: for `op: render`, put each item's id after its status, for update / resolve / remove." },
+                        "include_resolved": { "type": "boolean", "default": false, "description": "v0.24.0: for `op: render`, show resolved items inline instead of folding them into `- +N resolved (essence render --all)`." }
                     },
                     "additionalProperties": false
                 }
@@ -2732,7 +2743,25 @@ fn tool_remember(db: &mut Mnemo, args: &Value) -> std::result::Result<String, Rp
     if let Some(imp) = args.get("importance").and_then(|v| v.as_f64()) {
         mem = mem.with_importance(imp as f32);
     }
-    if let Some(ttl) = args.get("ttl_secs").and_then(|v| v.as_i64()) {
+    let ttl_arg = args.get("ttl_secs").filter(|v| !v.is_null());
+    let exp_arg = args.get("expires").filter(|v| !v.is_null());
+    if ttl_arg.is_some() && exp_arg.is_some() {
+        return Err(RpcError::new(
+            INVALID_PARAMS,
+            "remember: pass EITHER 'ttl_secs' or 'expires', not both",
+        ));
+    }
+    if let Some(exp) = exp_arg {
+        let s = exp.as_str().ok_or_else(|| {
+            RpcError::new(
+                INVALID_PARAMS,
+                "remember: 'expires' must be a duration string",
+            )
+        })?;
+        let secs = crate::memory::parse_duration_secs(s)
+            .map_err(|e| RpcError::new(INVALID_PARAMS, format!("remember: expires: {e}")))?;
+        mem = mem.with_ttl(secs);
+    } else if let Some(ttl) = ttl_arg.and_then(|v| v.as_i64()) {
         mem = mem.with_ttl(ttl);
     }
     if let Some(shared) = args.get("shared").and_then(|v| v.as_bool()) {
@@ -2802,14 +2831,18 @@ fn tool_remember(db: &mut Mnemo, args: &Value) -> std::result::Result<String, Rp
     }
 }
 
-/// 13a: the caller keys a write tool's arguments set (`visibility`,
-/// `review_by`, `as_of`), checked.
+/// 13a / v0.24.0: the caller keys a write tool's arguments set (`visibility`,
+/// `review_by`, `as_of`, `refs`, `links`, `source_thread`, `source_turns`), checked.
 fn fresh_keys(tool: &str, args: &Value) -> std::result::Result<Map<String, Value>, RpcError> {
     let mut m = Map::new();
     for (arg, key) in [
         ("visibility", crate::memory::MNEMO_META_VISIBILITY),
         ("review_by", crate::memory::MNEMO_META_REVIEW_BY),
         ("as_of", crate::memory::MNEMO_META_AS_OF),
+        ("refs", crate::memory::MNEMO_META_REFS),
+        ("links", crate::memory::MNEMO_META_LINKS),
+        ("source_thread", crate::memory::MNEMO_META_SOURCE_THREAD),
+        ("source_turns", crate::memory::MNEMO_META_SOURCE_TURNS),
     ] {
         if let Some(v) = args.get(arg).filter(|v| !v.is_null()) {
             crate::memory::check_caller_key(key, v)
@@ -2879,9 +2912,27 @@ fn tool_update(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcE
         .get("clear_ttl")
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
+    let ttl_arg = args.get("ttl_secs").filter(|v| !v.is_null());
+    let exp_arg = args.get("expires").filter(|v| !v.is_null());
+    if (clear_ttl as u8) + (ttl_arg.is_some() as u8) + (exp_arg.is_some() as u8) > 1 {
+        return Err(RpcError::new(
+            INVALID_PARAMS,
+            "update: pass at most one of 'clear_ttl', 'ttl_secs', or 'expires'",
+        ));
+    }
     if clear_ttl {
         patch.ttl_secs = Some(None);
-    } else if let Some(ttl) = args.get("ttl_secs").and_then(|v| v.as_i64()) {
+    } else if let Some(exp) = exp_arg {
+        let s = exp.as_str().ok_or_else(|| {
+            RpcError::new(
+                INVALID_PARAMS,
+                "update: 'expires' must be a duration string",
+            )
+        })?;
+        let secs = crate::memory::parse_duration_secs(s)
+            .map_err(|e| RpcError::new(INVALID_PARAMS, format!("update: expires: {e}")))?;
+        patch.ttl_secs = Some(Some(secs));
+    } else if let Some(ttl) = ttl_arg.and_then(|v| v.as_i64()) {
         patch.ttl_secs = Some(Some(ttl));
     }
 
@@ -3302,12 +3353,13 @@ fn tool_essence(db: &mut Mnemo, args: &Value) -> std::result::Result<String, Rpc
             let scope = scope_from(thread, project)?;
             // v0.20.2 (G7): `ids: true` puts each item's id after its status.
             let ids = args.get("ids").and_then(|v| v.as_bool()).unwrap_or(false);
-            let rendered = if ids {
-                db.essence_with_ids(scope, budget)
-            } else {
-                db.essence(scope, budget)
-            }
-            .map_err(mnemo_err)?;
+            let include_resolved = args
+                .get("include_resolved")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let rendered = db
+                .essence_render(scope, budget, ids, include_resolved)
+                .map_err(mnemo_err)?;
             Ok(rendered)
         }
         other => Err(RpcError::new(

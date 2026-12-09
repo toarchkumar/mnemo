@@ -867,7 +867,11 @@ fn acceptance_onboard_then_a_hook_save_read_back_over_mcp() {
         .to_string();
     assert!(text.contains("decode_frame_v2"), "{r}");
     assert!(!text.contains(&token), "{text}");
-    assert!(text.contains("[redacted: github-token]") && text.contains("[tool_result ok, "));
+    assert!(
+        text.contains("[redacted: github-token]")
+            && text.contains("[folded 1 tool step: tool_result(ok) x1]"),
+        "{text}"
+    );
     // An agent searches past sessions with `recall` and the turn filter
     // (the guide's "Search past sessions").
     let r = ask(

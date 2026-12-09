@@ -65,6 +65,7 @@ fn render_sections(
     max_bytes: usize,
     now: i64,
     ids: bool,
+    include_resolved: bool,
 ) -> (String, bool) {
     let mut carry = 0usize;
     let mut cut = false;
@@ -85,8 +86,24 @@ fn render_sections(
         }
         out.push_str(&section_header);
         let mut used = 0usize;
+        let (shown_items, resolved_folded): (Vec<&Memory>, usize) =
+            if !include_resolved && *section != EssenceSection::Timeline {
+                let mut open = Vec::with_capacity(items.len());
+                let mut res = 0usize;
+                for m in items {
+                    if status_of(m) == Some(essence_status::RESOLVED) {
+                        res += 1;
+                    } else {
+                        open.push(m);
+                    }
+                }
+                (open, res)
+            } else {
+                (items.iter().collect(), 0)
+            };
+
         let mut rendered = 0usize;
-        for item in items {
+        for item in &shown_items {
             let line = render_essence_item(*section, item, now, ids);
             if used + line.len() > budget || out.len() + line.len() > max_bytes {
                 break;
@@ -95,14 +112,21 @@ fn render_sections(
             used += line.len();
             rendered += 1;
         }
-        if rendered < items.len() {
+        if rendered < shown_items.len() {
             cut = true;
-            let left = items.len() - rendered;
+            let left = shown_items.len() - rendered;
             let fold = if *section == EssenceSection::Timeline {
                 format!("- +{left} earlier milestones\n")
             } else {
                 format!("- +{left} more (essence render --budget <bytes>)\n")
             };
+            if out.len() + fold.len() <= max_bytes {
+                out.push_str(&fold);
+                used += fold.len();
+            }
+        }
+        if resolved_folded > 0 {
+            let fold = format!("- +{resolved_folded} resolved (essence render --all)\n");
             if out.len() + fold.len() <= max_bytes {
                 out.push_str(&fold);
                 used += fold.len();
@@ -378,7 +402,9 @@ impl Mnemo {
     /// knows how to drill in deeper (`mnemo thread export …` or
     /// `recall --thread …`).
     pub fn essence(&mut self, scope: EssenceScope, max_bytes: usize) -> Result<String> {
-        Ok(self.render_essence(scope, max_bytes, false, false)?.0)
+        Ok(self
+            .render_essence(scope, max_bytes, false, false, false)?
+            .0)
     }
 
     /// v0.20.2 (G7): [`Mnemo::essence`] with each item's full id after its
@@ -386,7 +412,23 @@ impl Mnemo {
     /// `essence_update` or `essence_resolve` an item straight from the
     /// render. The continuation prelude is unchanged.
     pub fn essence_with_ids(&mut self, scope: EssenceScope, max_bytes: usize) -> Result<String> {
-        Ok(self.render_essence(scope, max_bytes, true, false)?.0)
+        Ok(self.render_essence(scope, max_bytes, true, false, false)?.0)
+    }
+
+    /// v0.24.0 (backlog 17): render essence with explicit control over showing
+    /// item IDs and showing resolved items inline (`include_resolved = false`
+    /// folds resolved items in each section into
+    /// `- +N resolved (essence render --all)`).
+    pub fn essence_render(
+        &mut self,
+        scope: EssenceScope,
+        max_bytes: usize,
+        ids: bool,
+        include_resolved: bool,
+    ) -> Result<String> {
+        Ok(self
+            .render_essence(scope, max_bytes, ids, false, include_resolved)?
+            .0)
     }
 
     /// v0.20.2 (G2): a thread's own essence: the render of `thread`'s
@@ -406,7 +448,7 @@ impl Mnemo {
         max_bytes: usize,
     ) -> Result<Option<(String, bool)>> {
         let (out, items, cut) =
-            self.render_essence(EssenceScope::Project, max_bytes, false, false)?;
+            self.render_essence(EssenceScope::Project, max_bytes, false, false, false)?;
         Ok((items > 0).then_some((out, cut)))
     }
 
@@ -417,8 +459,13 @@ impl Mnemo {
         thread: &str,
         max_bytes: usize,
     ) -> Result<Option<(String, bool)>> {
-        let (out, items, cut) =
-            self.render_essence(EssenceScope::Thread(thread.into()), max_bytes, false, true)?;
+        let (out, items, cut) = self.render_essence(
+            EssenceScope::Thread(thread.into()),
+            max_bytes,
+            false,
+            true,
+            false,
+        )?;
         Ok((items > 0).then_some((out, cut)))
     }
 
@@ -475,6 +522,7 @@ impl Mnemo {
         max_bytes: usize,
         ids: bool,
         own_only: bool,
+        include_resolved: bool,
     ) -> Result<(String, usize, bool)> {
         let max_bytes = if max_bytes == 0 {
             ESSENCE_DEFAULT_RENDER_BYTES
@@ -595,9 +643,25 @@ impl Mnemo {
         // only when it doesn't fit do the sections get shares, so a render
         // within its budget never leaves an item out.
         let room = max_bytes.saturating_sub(pointer.len());
-        let (whole, whole_cut) = render_sections(out.clone(), &by_section, None, room, now, ids);
+        let (whole, whole_cut) = render_sections(
+            out.clone(),
+            &by_section,
+            None,
+            room,
+            now,
+            ids,
+            include_resolved,
+        );
         let (mut out, cut) = if whole_cut {
-            render_sections(out, &by_section, Some(body_budget), max_bytes, now, ids)
+            render_sections(
+                out,
+                &by_section,
+                Some(body_budget),
+                max_bytes,
+                now,
+                ids,
+                include_resolved,
+            )
         } else {
             (whole, false)
         };

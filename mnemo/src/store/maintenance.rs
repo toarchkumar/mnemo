@@ -477,6 +477,9 @@ impl Mnemo {
         let mut after = 0;
         let mut zero_vector_manifests = 0;
         let mut zero_vector_memories = 0;
+        let mut non_turns: Vec<Memory> = Vec::new();
+        let mut turns_by_thread: std::collections::BTreeMap<String, Vec<Memory>> =
+            std::collections::BTreeMap::new();
         for mut m in all {
             if m.is_expired(now) {
                 continue;
@@ -497,10 +500,66 @@ impl Mnemo {
                     zero_vector_memories += 1;
                 }
             }
+            if m.metadata.get(MNEMO_META_KIND).and_then(Value::as_str) == Some(MNEMO_META_KIND_TURN)
+            {
+                if let Some(tid) = m.metadata.get(MNEMO_META_THREAD).and_then(Value::as_str) {
+                    turns_by_thread.entry(tid.to_string()).or_default().push(m);
+                    continue;
+                }
+            }
+            non_turns.push(m);
+        }
+
+        for m in non_turns {
             // The engine's own copy: `_mnemo.*` keys come through as they
             // are, and the write-time zero-vector check doesn't apply.
             new.put_existing(m)?;
             after += 1;
+        }
+
+        // v0.24.0 (`decision.turn-markers-fold`, `REV-027.3`): fold consecutive
+        // marker-only turn records per thread during compaction, preserving
+        // real-text turn embeddings untouched and recording absorbed turn IDs.
+        let max_chunk_bytes = if new.is_v9() {
+            V9_TURN_CHUNK_BYTES
+        } else {
+            THREAD_TURN_CHUNK_BYTES
+        };
+        let mut folded_marker_turns = 0usize;
+        for (_, mut turns) in turns_by_thread {
+            turns.sort_by(|a, b| {
+                let seq_a = a
+                    .metadata
+                    .get(MNEMO_META_SEQ)
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0);
+                let seq_b = b
+                    .metadata
+                    .get(MNEMO_META_SEQ)
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0);
+                let part_a = a
+                    .metadata
+                    .get(MNEMO_META_PART)
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0);
+                let part_b = b
+                    .metadata
+                    .get(MNEMO_META_PART)
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0);
+                seq_a
+                    .cmp(&seq_b)
+                    .then_with(|| part_a.cmp(&part_b))
+                    .then_with(|| a.created_at.cmp(&b.created_at))
+                    .then_with(|| a.id.cmp(&b.id))
+            });
+            let (folded, count) = fold_thread_turns_for_compact(turns, max_chunk_bytes);
+            folded_marker_turns += count;
+            for m in folded {
+                new.put_existing(m)?;
+                after += 1;
+            }
         }
         if want_index && after > 0 {
             new.build_index_with(IndexConfig::default())?;
@@ -552,6 +611,7 @@ impl Mnemo {
             cache_after,
             zero_vector_manifests,
             zero_vector_memories,
+            folded_marker_turns,
         })
     }
 
@@ -1482,6 +1542,181 @@ fn dead_temp_pid(name: &str, prefix: &str) -> Option<u32> {
         return None;
     }
     pid.parse().ok()
+}
+
+/// v0.24.0 (`decision.turn-markers-fold`, `REV-027.3`): fold consecutive
+/// marker-only thread turn records during compaction.
+///
+/// - Consecutive marker-only turns following a real-text turn are summarized
+///   into a single bounded `[folded N tool steps: …]` line (`<= 512` bytes)
+///   appended to that preceding real-text turn (merging cleanly with any
+///   existing trailing folded line on it), keeping its original embedding
+///   untouched and recording all absorbed turn IDs in `_mnemo.folded_turn_ids`.
+/// - A leading run of 2+ marker-only turns (or one whose preceding turn is
+///   truncated or too close to `max_chunk_bytes`) is collapsed into 1
+///   standalone folded marker-only record. A single standalone leading
+///   marker-only turn is kept unchanged so compaction is idempotent.
+///
+/// Returns `(output_turns, folded_record_count)`.
+fn fold_thread_turns_for_compact(
+    turns: Vec<Memory>,
+    max_chunk_bytes: usize,
+) -> (Vec<Memory>, usize) {
+    fn is_marker_turn_record(m: &Memory) -> bool {
+        if m.metadata.contains_key(MNEMO_META_SHA256) || m.metadata.contains_key(MNEMO_META_PART) {
+            return false;
+        }
+        m.metadata.get(MNEMO_META_MARKERS_ONLY) == Some(&Value::Bool(true))
+            || crate::transcript::is_marker_only(&m.content)
+    }
+
+    fn collect_turn_ids(m: &Memory, out: &mut Vec<String>) {
+        if let Some(tid) = m.metadata.get(MNEMO_META_TURN_ID).and_then(Value::as_str) {
+            if !tid.is_empty() && !out.iter().any(|x| x == tid) {
+                out.push(tid.to_string());
+            }
+        }
+        if let Some(arr) = m
+            .metadata
+            .get(MNEMO_META_FOLDED_TURN_IDS)
+            .and_then(Value::as_array)
+        {
+            for v in arr {
+                if let Some(tid) = v.as_str() {
+                    if !tid.is_empty() && !out.iter().any(|x| x == tid) {
+                        out.push(tid.to_string());
+                    }
+                }
+            }
+        }
+    }
+
+    fn set_folded_turn_ids(m: &mut Memory, ids: Vec<String>) {
+        if ids.is_empty() {
+            return;
+        }
+        m.metadata.insert(
+            MNEMO_META_FOLDED_TURN_IDS.into(),
+            Value::Array(ids.into_iter().map(Value::String).collect()),
+        );
+    }
+
+    fn split_trailing_folded_line(content: &str) -> (&str, Option<&str>) {
+        if let Some((head, tail)) = content.rsplit_once('\n') {
+            let trimmed = tail.trim();
+            if trimmed.starts_with("[folded ")
+                && trimmed.ends_with(']')
+                && trimmed.contains(" tool step")
+            {
+                return (head, Some(trimmed));
+            }
+        }
+        (content, None)
+    }
+
+    fn flush_run(
+        out: &mut Vec<Memory>,
+        run: &mut Vec<Memory>,
+        max_chunk_bytes: usize,
+        folded_count: &mut usize,
+    ) {
+        if run.is_empty() {
+            return;
+        }
+        if let Some(last) = out.last_mut() {
+            if !is_marker_turn_record(last) && !last.metadata.contains_key(MNEMO_META_SHA256) {
+                let (base, existing_folded) = split_trailing_folded_line(&last.content);
+                let mut pieces: Vec<&str> = Vec::with_capacity(run.len() + 1);
+                if let Some(prev) = existing_folded {
+                    pieces.push(prev);
+                }
+                for m in run.iter() {
+                    pieces.push(m.content.as_str());
+                }
+                let summary = crate::transcript::format_folded_marker_summary(&pieces);
+                if base.len() + 1 + summary.len() <= max_chunk_bytes {
+                    let mut new_content = String::with_capacity(base.len() + 1 + summary.len());
+                    new_content.push_str(base);
+                    new_content.push('\n');
+                    new_content.push_str(&summary);
+                    last.content = new_content;
+
+                    let mut ids: Vec<String> = Vec::new();
+                    if let Some(arr) = last
+                        .metadata
+                        .get(MNEMO_META_FOLDED_TURN_IDS)
+                        .and_then(Value::as_array)
+                    {
+                        for v in arr {
+                            if let Some(tid) = v.as_str() {
+                                if !tid.is_empty() && !ids.iter().any(|x| x == tid) {
+                                    ids.push(tid.to_string());
+                                }
+                            }
+                        }
+                    }
+                    let absorbed = run.len();
+                    for m in run.drain(..) {
+                        collect_turn_ids(&m, &mut ids);
+                    }
+                    set_folded_turn_ids(last, ids);
+                    *folded_count += absorbed;
+                    return;
+                }
+            }
+        }
+
+        if run.len() == 1 {
+            out.push(run.remove(0));
+            return;
+        }
+
+        let pieces: Vec<&str> = run.iter().map(|m| m.content.as_str()).collect();
+        let summary = crate::transcript::format_folded_marker_summary(&pieces);
+        let mut iter = run.drain(..);
+        let mut first = iter.next().expect("non-empty run");
+        let mut ids: Vec<String> = Vec::new();
+        if let Some(arr) = first
+            .metadata
+            .get(MNEMO_META_FOLDED_TURN_IDS)
+            .and_then(Value::as_array)
+        {
+            for v in arr {
+                if let Some(tid) = v.as_str() {
+                    if !tid.is_empty() && !ids.iter().any(|x| x == tid) {
+                        ids.push(tid.to_string());
+                    }
+                }
+            }
+        }
+        let mut absorbed = 0usize;
+        for m in iter {
+            collect_turn_ids(&m, &mut ids);
+            absorbed += 1;
+        }
+        first.content = summary;
+        first
+            .metadata
+            .insert(MNEMO_META_MARKERS_ONLY.into(), Value::Bool(true));
+        set_folded_turn_ids(&mut first, ids);
+        out.push(first);
+        *folded_count += absorbed;
+    }
+
+    let mut out = Vec::with_capacity(turns.len());
+    let mut run: Vec<Memory> = Vec::new();
+    let mut folded_count = 0usize;
+
+    for m in turns {
+        if is_marker_turn_record(&m) {
+            run.push(m);
+        } else {
+            flush_run(&mut out, &mut run, max_chunk_bytes, &mut folded_count);
+            out.push(m);
+        }
+    }
+    flush_run(&mut out, &mut run, max_chunk_bytes, &mut folded_count);
+    (out, folded_count)
 }
 
 /// The phrase REKEY-1's one exception carries; `mnemo rekey` and

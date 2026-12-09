@@ -611,6 +611,72 @@ pub fn date_time_of(secs: i64) -> String {
     format!("{} {:02}:{:02} UTC", date_of(secs), r / 3600, r % 3600 / 60)
 }
 
+/// v0.24.0 (`REV-027.3`): parse a positive duration string into seconds.
+/// Accepts whole seconds (`90`, `90s`), minutes (`30m`), hours (`24h`),
+/// days (`7d`), or weeks (`2w`). Shared by CLI `--expires` and MCP `expires`.
+pub fn parse_duration_secs(s: &str) -> std::result::Result<i64, String> {
+    let s = s.trim();
+    let bad = || {
+        format!("{s:?}: expected a positive duration like 90s, 30m, 24h, 7d, 2w, or whole seconds")
+    };
+    if s.is_empty() {
+        return Err(bad());
+    }
+    let (num_str, mult): (&str, i64) = match s.char_indices().last() {
+        Some((i, 's')) => (&s[..i], 1),
+        Some((i, 'm')) => (&s[..i], 60),
+        Some((i, 'h')) => (&s[..i], 3_600),
+        Some((i, 'd')) => (&s[..i], 86_400),
+        Some((i, 'w')) => (&s[..i], 604_800),
+        _ => (s, 1),
+    };
+    let n: i64 = num_str.parse().map_err(|_| bad())?;
+    if n <= 0 {
+        return Err(bad());
+    }
+    n.checked_mul(mult).ok_or_else(bad)
+}
+
+/// v0.24.0 (`REV-027.3`, `REV-028.1`): extract a local repo-relative file path
+/// from an artifact-agnostic `_mnemo.refs` entry, or `None` for non-file refs
+/// (`git:<sha>`, `pr:<n>`, `doc:<name>[@<ver>]`, `campaign:<slug>`, `url:<url>`,
+/// `http://…`, `https://…`, `ticket:<id>`, etc.) and unsafe/absolute paths.
+pub fn local_repo_file_ref(raw: &str) -> Option<&str> {
+    let r = raw.trim();
+    if r.is_empty() {
+        return None;
+    }
+    let path = if let Some(rest) = r.strip_prefix("file:") {
+        rest.trim()
+    } else if let Some((scheme, _)) = r.split_once(':') {
+        // Any `<scheme>:` prefix (git:, pr:, doc:, campaign:, url:, http:,
+        // https:, ticket:, Windows drive `C:`, etc.) is not a bare relative path.
+        if !scheme.is_empty()
+            && scheme
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'+' | b'.' | b'_'))
+        {
+            return None;
+        }
+        r
+    } else {
+        r
+    };
+    if path.is_empty() || path.starts_with('/') || path.starts_with('\\') {
+        return None;
+    }
+    // Reject parent traversal (`..`) or Windows drive prefixes after `file:`.
+    if path.as_bytes().get(1) == Some(&b':') && path.as_bytes()[0].is_ascii_alphabetic() {
+        return None;
+    }
+    for comp in path.split(['/', '\\']) {
+        if comp == ".." {
+            return None;
+        }
+    }
+    Some(path)
+}
+
 /// 13a (13.6): the per-kind freshness defaults, in seconds.
 pub mod stale_after {
     /// An essence `state` or `next` item.
@@ -818,14 +884,32 @@ pub const MESSAGE_ACKED_KEEP_SECS: i64 = 30 * 86_400;
 /// The visibility levels (13.5).
 pub const VISIBILITY_LEVELS: [&str; 3] = ["public", "team", "private"];
 
-/// 13a: the reserved keys a caller may set on a write (visibility and
-/// freshness), each checked by [`check_caller_key`]. Every other
-/// `_mnemo.*` key stays the engine's.
-pub const CALLER_KEYS: [&str; 3] = [
+/// 13a + v0.24.0: the reserved keys a caller may set on a write (visibility,
+/// freshness, typed refs, links, and L0->L2 provenance), each checked by
+/// [`check_caller_key`]. Every other `_mnemo.*` key stays the engine's.
+pub const CALLER_KEYS: [&str; 7] = [
     MNEMO_META_VISIBILITY,
     MNEMO_META_AS_OF,
     MNEMO_META_REVIEW_BY,
+    MNEMO_META_REFS,
+    MNEMO_META_LINKS,
+    MNEMO_META_SOURCE_THREAD,
+    MNEMO_META_SOURCE_TURNS,
 ];
+
+/// v0.24.0 (`REV-027.3`, `REV-018.2`): lightweight links from this memory to
+/// other memory ULIDs or keys (`--link <id|key>`).
+pub const MNEMO_META_LINKS: &str = "_mnemo.links";
+/// v0.24.0 (`REV-027.3`): L0->L2 provenance — source thread id a fact was
+/// consolidated or derived from (`--source-thread <id>`).
+pub const MNEMO_META_SOURCE_THREAD: &str = "_mnemo.source_thread";
+/// v0.24.0 (`REV-027.3`): L0->L2 provenance — source turn range within
+/// `_mnemo.source_thread` (`--source-turns <from..to>`).
+pub const MNEMO_META_SOURCE_TURNS: &str = "_mnemo.source_turns";
+/// v0.24.0 (`decision.turn-markers-fold`, `REV-027.3`): turn ids of consecutive
+/// marker-only turns folded into this turn record so re-ingesting the same
+/// transcript stays idempotent.
+pub const MNEMO_META_FOLDED_TURN_IDS: &str = "_mnemo.folded_turn_ids";
 
 /// 13a: an agent id (`MNEMO_AGENT`, `_mnemo.default_agent`, a message's
 /// `to`): 1 to 64 of `[A-Za-z0-9._-]`. A role (`MNEMO_ROLE`) follows the
@@ -855,6 +939,32 @@ pub fn check_caller_key(key: &str, value: &Value) -> std::result::Result<(), Str
             Some(t) if t >= 0 => Ok(()),
             _ => Err(format!(
                 "{key} must be a time in unix seconds, 0 or more (got {value})"
+            )),
+        },
+        MNEMO_META_REFS | MNEMO_META_LINKS => match value.as_array() {
+            Some(arr)
+                if arr.len() <= 64
+                    && arr.iter().all(|v| {
+                        v.as_str()
+                            .is_some_and(|s| !s.trim().is_empty() && s.len() <= 512)
+                    }) =>
+            {
+                Ok(())
+            }
+            _ => Err(format!(
+                "{key} must be a JSON array of at most 64 non-empty strings (<=512 bytes each)"
+            )),
+        },
+        MNEMO_META_SOURCE_THREAD => match value.as_str() {
+            Some(s) if !s.trim().is_empty() && s.len() <= 256 => Ok(()),
+            _ => Err(format!(
+                "{key} must be a non-empty string (<=256 bytes, got {value})"
+            )),
+        },
+        MNEMO_META_SOURCE_TURNS => match value.as_str() {
+            Some(s) if !s.trim().is_empty() && s.len() <= 128 => Ok(()),
+            _ => Err(format!(
+                "{key} must be a non-empty turn range string (<=128 bytes, got {value})"
             )),
         },
         _ => Err(format!("{key} isn't a key a caller may set")),

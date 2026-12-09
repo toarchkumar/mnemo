@@ -2838,6 +2838,266 @@ impl Mnemo {
         out.sort_by_key(|x| (x.since, x.id.0));
         Ok(out)
     }
+
+    /// v0.24.0 (`REV-027.3`): live, non-superseded facts whose unified TTL
+    /// (`ttl_secs`, set via `--expires` / `with_ttl`) has elapsed as of now.
+    /// Separate from [`Mnemo::stale`] so existing `about` / session-brief
+    /// counts stay unchanged while `mnemo stale` surfaces expired memories.
+    pub fn stale_expired(&mut self) -> Result<Vec<Stale>> {
+        use super::records::{ROW_KIND_FACT, ROW_SUPERSEDED};
+        let now = self.coordination_now();
+        let entries: Vec<CatalogEntry> = self
+            .catalog
+            .iter()
+            .filter(|e| !e.deleted)
+            .filter(|e| {
+                e.v9.is_none_or(|r| r.kind == ROW_KIND_FACT && r.flags & ROW_SUPERSEDED == 0)
+            })
+            .cloned()
+            .collect();
+        let mut out = Vec::new();
+        for e in entries {
+            let m = self.read_memory(&e)?;
+            if m.metadata.contains_key(MNEMO_META_KIND)
+                || m.metadata
+                    .contains_key(crate::memory::MNEMO_META_SUPERSEDED_BY)
+            {
+                continue;
+            }
+            let Some(ttl) = m.ttl_secs else {
+                continue;
+            };
+            if !m.is_expired(now) {
+                continue;
+            }
+            out.push(Stale {
+                id: m.id,
+                what: "expired".to_string(),
+                since: m.created_at.saturating_add(ttl),
+                text: m.content.lines().next().unwrap_or("").to_string(),
+                whose: meta_string(&m, crate::memory::MNEMO_META_AUTHOR),
+                visibility: crate::memory::visibility_of(&m).to_string(),
+            });
+        }
+        out.sort_by_key(|x| (x.since, x.id.0));
+        Ok(out)
+    }
+
+    /// v0.24.0 (`REV-027.3`, `REV-018.2`): check live, unexpired,
+    /// non-superseded memories carrying local repo file refs (`file:<path>`
+    /// or bare relative paths in `_mnemo.refs`) against the git repository
+    /// containing `workdir`. Non-file refs (`git:`, `pr:`, `doc:`,
+    /// `campaign:`, `url:`, `http://`, `https://`, `ticket:`) and non-git
+    /// directories are skipped cleanly without error.
+    pub fn stale_refs(&mut self, workdir: &std::path::Path) -> Result<Vec<Stale>> {
+        use super::records::{ROW_KIND_FACT, ROW_SUPERSEDED};
+        use std::collections::{BTreeMap, BTreeSet};
+
+        let now = self.coordination_now();
+        let entries: Vec<CatalogEntry> = self
+            .catalog
+            .iter()
+            .filter(|e| !e.deleted)
+            .filter(|e| {
+                e.v9.is_none_or(|r| r.kind == ROW_KIND_FACT && r.flags & ROW_SUPERSEDED == 0)
+            })
+            .cloned()
+            .collect();
+
+        struct Candidate {
+            id: Ulid,
+            mem_ts: i64,
+            text: String,
+            whose: Option<String>,
+            visibility: String,
+            file_refs: Vec<String>,
+        }
+
+        let mut candidates: Vec<Candidate> = Vec::new();
+        let mut unique_paths: BTreeSet<String> = BTreeSet::new();
+
+        for e in entries {
+            let m = self.read_memory(&e)?;
+            if m.is_expired(now)
+                || m.metadata.contains_key(MNEMO_META_KIND)
+                || m.metadata
+                    .contains_key(crate::memory::MNEMO_META_SUPERSEDED_BY)
+            {
+                continue;
+            }
+            let Some(arr) = m.metadata.get(MNEMO_META_REFS).and_then(Value::as_array) else {
+                continue;
+            };
+            let mut file_refs = Vec::new();
+            for v in arr {
+                if let Some(raw) = v.as_str() {
+                    if let Some(rel) = crate::memory::local_repo_file_ref(raw) {
+                        let norm = rel.replace('\\', "/");
+                        if !file_refs.contains(&norm) {
+                            unique_paths.insert(norm.clone());
+                            file_refs.push(norm);
+                        }
+                    }
+                }
+            }
+            if file_refs.is_empty() {
+                continue;
+            }
+            let updated = m
+                .metadata
+                .get(MNEMO_META_UPDATED_AT)
+                .and_then(Value::as_i64)
+                .unwrap_or(m.created_at);
+            let as_of = m
+                .metadata
+                .get(crate::memory::MNEMO_META_AS_OF)
+                .and_then(Value::as_i64)
+                .unwrap_or(m.created_at);
+            let mem_ts = m.created_at.max(updated).max(as_of);
+            candidates.push(Candidate {
+                id: m.id,
+                mem_ts,
+                text: m.content.lines().next().unwrap_or("").to_string(),
+                whose: meta_string(&m, crate::memory::MNEMO_META_AUTHOR),
+                visibility: crate::memory::visibility_of(&m).to_string(),
+                file_refs,
+            });
+        }
+
+        if candidates.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        // Resolve git toplevel; if `workdir` isn't inside a git repo (or git
+        // isn't available), skip cleanly without error.
+        let toplevel = match std::process::Command::new("git")
+            .arg("-C")
+            .arg(workdir)
+            .args(["rev-parse", "--show-toplevel"])
+            .output()
+        {
+            Ok(o) if o.status.success() => {
+                let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
+                if s.is_empty() {
+                    return Ok(Vec::new());
+                }
+                std::path::PathBuf::from(s)
+            }
+            _ => return Ok(Vec::new()),
+        };
+
+        // Check dirty status across all referenced paths in one git call.
+        let mut dirty_paths: BTreeSet<String> = BTreeSet::new();
+        if let Ok(o) = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&toplevel)
+            .args(["status", "--porcelain", "-z", "--"])
+            .args(unique_paths.iter())
+            .output()
+        {
+            if o.status.success() {
+                for entry in o.stdout.split(|&b| b == 0) {
+                    if entry.len() > 3 {
+                        let p = String::from_utf8_lossy(&entry[3..]).replace('\\', "/");
+                        dirty_paths.insert(p);
+                    }
+                }
+            }
+        }
+
+        #[derive(Clone, Copy)]
+        enum RefStatus {
+            Missing,
+            Dirty(i64),
+            Committed(i64),
+            Untracked(i64),
+        }
+
+        let mut path_status: BTreeMap<String, RefStatus> = BTreeMap::new();
+        for rel in &unique_paths {
+            let full = toplevel.join(rel);
+            if !full.exists() {
+                path_status.insert(rel.clone(), RefStatus::Missing);
+                continue;
+            }
+            let file_mtime = std::fs::metadata(&full)
+                .ok()
+                .and_then(|md| md.modified().ok())
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(now, |d| d.as_secs() as i64);
+            if dirty_paths.contains(rel) {
+                path_status.insert(rel.clone(), RefStatus::Dirty(file_mtime));
+                continue;
+            }
+            let commit_ts = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&toplevel)
+                .args(["log", "-1", "--format=%ct", "--", rel])
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+                .and_then(|o| {
+                    String::from_utf8_lossy(&o.stdout)
+                        .trim()
+                        .parse::<i64>()
+                        .ok()
+                });
+            match commit_ts {
+                Some(ts) => {
+                    path_status.insert(rel.clone(), RefStatus::Committed(ts));
+                }
+                None => {
+                    path_status.insert(rel.clone(), RefStatus::Untracked(file_mtime));
+                }
+            }
+        }
+
+        let mut out = Vec::new();
+        for c in candidates {
+            for rel in &c.file_refs {
+                let Some(&st) = path_status.get(rel) else {
+                    continue;
+                };
+                match st {
+                    RefStatus::Missing => out.push(Stale {
+                        id: c.id,
+                        what: format!("ref deleted ({rel})"),
+                        since: now,
+                        text: c.text.clone(),
+                        whose: c.whose.clone(),
+                        visibility: c.visibility.clone(),
+                    }),
+                    RefStatus::Dirty(ts) => out.push(Stale {
+                        id: c.id,
+                        what: format!("ref modified ({rel})"),
+                        since: ts,
+                        text: c.text.clone(),
+                        whose: c.whose.clone(),
+                        visibility: c.visibility.clone(),
+                    }),
+                    RefStatus::Committed(ts) if ts > c.mem_ts => out.push(Stale {
+                        id: c.id,
+                        what: format!("ref modified ({rel})"),
+                        since: ts,
+                        text: c.text.clone(),
+                        whose: c.whose.clone(),
+                        visibility: c.visibility.clone(),
+                    }),
+                    RefStatus::Untracked(ts) if ts > c.mem_ts => out.push(Stale {
+                        id: c.id,
+                        what: format!("ref modified ({rel})"),
+                        since: ts,
+                        text: c.text.clone(),
+                        whose: c.whose.clone(),
+                        visibility: c.visibility.clone(),
+                    }),
+                    _ => {}
+                }
+            }
+        }
+        out.sort_by_key(|x| (x.since, x.id.0));
+        Ok(out)
+    }
 }
 
 /// 13a (ABOUT-COUNT): the live records by what they are.
