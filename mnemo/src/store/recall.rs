@@ -2,6 +2,37 @@
 
 use super::*;
 
+/// v0.25.0 (`REV-029.2`): upper ceiling for calibrated BM25-fallback scores in
+/// federated recall so a lexical-fallback attached brain cannot outrank strong
+/// vector/hybrid primary hits (`0.55..0.85`).
+pub const FEDERATED_BM25_CAP: f32 = 0.65;
+
+/// v0.25.0 (`REV-029.2`): half-saturation constant for raw BM25 calibration.
+pub const FEDERATED_BM25_K: f32 = 4.0;
+
+/// v0.25.0 (`REV-029.2`): bounded raw-BM25 saturation curve
+/// `0.65 * (raw / (raw + 4.0))`, clamped to `[0.0, 0.65]`.
+pub fn calibrate_bm25_fallback(raw_bm25: f32) -> f32 {
+    if !raw_bm25.is_finite() || raw_bm25 <= 0.0 {
+        return 0.0;
+    }
+    let sat = FEDERATED_BM25_CAP * (raw_bm25 / (raw_bm25 + FEDERATED_BM25_K));
+    sat.clamp(0.0, FEDERATED_BM25_CAP)
+}
+
+/// How [`Mnemo::score_once_with_kw`] scales raw BM25 scores into `self.kw`.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum KwNormalization {
+    /// Standard single-brain normalization (`s / max`), unchanged.
+    PerBrainMax,
+    /// Attached-brain same-embedder hybrid saturation (`raw / (raw + 4.0)`),
+    /// avoiding single-hit `+epsilon` inflation on small attached brains.
+    AttachedHybridSaturation,
+    /// Bounded raw-BM25 fallback saturation (`calibrate_bm25_fallback(raw)`),
+    /// clamped `<= 0.65`.
+    CalibratedFallback,
+}
+
 /// The thread a recall filter pins with `_mnemo.thread` equality, if any.
 fn filter_thread_pin(f: &Filter) -> Option<&str> {
     f.terms.iter().find_map(|t| match t {
@@ -276,33 +307,60 @@ impl Mnemo {
     ///
     /// Returns an unsorted, un-truncated `Vec<RecallResult>`; the outer
     /// `recall` sorts and truncates once.
-    pub(super) fn score_once(
+    pub(super) fn score_once_with_kw(
         &mut self,
         req: &RecallRequest,
         now: i64,
         force_exact: bool,
+        kw_norm: KwNormalization,
     ) -> Result<Vec<RecallResult>> {
         // Candidate set: ANN-narrowed when an index exists and the
         // caller hasn't forced an exact scan, else everything live.
         // R-004.2: a filter pinning `_mnemo.thread` scans just that
         // thread's records (from the handle caches); one that can only
         // match non-fact kinds skips the ANN, which doesn't hold them.
-        // FMT-9d: keyword matches, normalised by the best one.
+        // FMT-9d: keyword matches, normalised by the best one (or raw-BM25
+        // saturation in federated attached-brain recall per REV-029.2).
         self.kw = None;
         // 12.3 step 4: a recall by text uses its text when no keywords
         // were given (hybrid by default); empty keywords opt out.
         if let Some(text) = req.keywords_for(self.is_v9()).map(str::to_string) {
             let scores = self.bm25_scores(&text, req.bm25_k1, req.bm25_b)?;
-            let max = scores.values().copied().fold(0.0f32, f32::max);
-            if max > 0.0 {
-                self.kw = Some(
-                    scores
-                        .into_iter()
-                        .map(|(row, s)| (self.catalog[row].id, s / max))
-                        .collect(),
-                );
-            } else {
-                self.kw = Some(std::collections::HashMap::new());
+            match kw_norm {
+                KwNormalization::PerBrainMax => {
+                    let max = scores.values().copied().fold(0.0f32, f32::max);
+                    if max > 0.0 {
+                        self.kw = Some(
+                            scores
+                                .into_iter()
+                                .map(|(row, s)| (self.catalog[row].id, s / max))
+                                .collect(),
+                        );
+                    } else {
+                        self.kw = Some(std::collections::HashMap::new());
+                    }
+                }
+                KwNormalization::AttachedHybridSaturation => {
+                    self.kw = Some(
+                        scores
+                            .into_iter()
+                            .filter(|&(_, s)| s.is_finite() && s > 0.0)
+                            .map(|(row, s)| {
+                                let sat = (s / (s + FEDERATED_BM25_K)).clamp(0.0, 1.0);
+                                (self.catalog[row].id, sat)
+                            })
+                            .collect(),
+                    );
+                }
+                KwNormalization::CalibratedFallback => {
+                    self.kw = Some(
+                        scores
+                            .into_iter()
+                            .filter(|&(_, s)| s.is_finite() && s > 0.0)
+                            .map(|(row, s)| (self.catalog[row].id, calibrate_bm25_fallback(s)))
+                            .collect(),
+                    );
+                }
             }
         }
         if let Some(thread) = filter_thread_pin(&req.filter) {
@@ -654,6 +712,78 @@ impl Mnemo {
     /// alone exceeds the budget. [`RecallResponse::truncated`] is
     /// `true` iff at least one hit was dropped by the budget.
     pub fn recall_budgeted(&mut self, req: &RecallRequest) -> Result<RecallResponse> {
+        self.recall_budgeted_with_kw(req, KwNormalization::PerBrainMax)
+    }
+
+    /// v0.25.0 (`REV-029.2`): return raw (unnormalized) BM25 scores for live
+    /// records matching `text` on a v9 brain, sorted by score descending then
+    /// ULID ascending. Returns an empty list on pre-v9 brains or blank text.
+    pub fn raw_bm25_scores(&mut self, text: &str, k1: f32, b: f32) -> Result<Vec<(Ulid, f32)>> {
+        if !self.is_v9() || text.trim().is_empty() {
+            return Ok(Vec::new());
+        }
+        let scores = self.bm25_scores(text, k1, b)?;
+        let mut out: Vec<(Ulid, f32)> = scores
+            .into_iter()
+            .filter(|&(_, s)| s.is_finite() && s > 0.0)
+            .map(|(row, s)| (Ulid(self.catalog[row].id), s))
+            .collect();
+        out.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        Ok(out)
+    }
+
+    /// v0.25.0 (`REV-029.2`): calibrated BM25-fallback recall for federated
+    /// queries against a brain whose embedder/dimensions do not match the
+    /// query vector. Uses bounded saturation `0.65 * (raw / (raw + 4.0))`
+    /// clamped `<= 0.65` and never normalizes by per-brain max (`s / max = 1.0`).
+    pub(crate) fn recall_calibrated_bm25(
+        &mut self,
+        req: &RecallRequest,
+    ) -> Result<Vec<RecallResult>> {
+        if !self.is_v9() {
+            return Ok(Vec::new());
+        }
+        let kw_text = req
+            .keywords
+            .as_deref()
+            .or(req.text.as_deref())
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let Some(kw_text) = kw_text else {
+            return Ok(Vec::new());
+        };
+        let mut kw_req = req.clone();
+        kw_req.query = Vec::new();
+        kw_req.keywords = Some(kw_text.to_string());
+        kw_req.max_bytes = None;
+        let mut resp =
+            self.recall_budgeted_with_kw(&kw_req, KwNormalization::CalibratedFallback)?;
+        for h in &mut resp.hits {
+            h.score = h.score.clamp(0.0, FEDERATED_BM25_CAP);
+            h.similarity = h.similarity.clamp(0.0, FEDERATED_BM25_CAP);
+        }
+        Ok(resp.hits)
+    }
+
+    /// v0.25.0 (`REV-029.2`): same-embedder federated recall on an attached
+    /// brain. Uses raw-BM25 saturation for the hybrid keyword term rather than
+    /// per-brain `s / max` so a single weak keyword hit never inflates `+epsilon`.
+    pub(crate) fn recall_attached_calibrated(
+        &mut self,
+        req: &RecallRequest,
+    ) -> Result<Vec<RecallResult>> {
+        let mut sub = req.clone();
+        sub.max_bytes = None;
+        Ok(self
+            .recall_budgeted_with_kw(&sub, KwNormalization::AttachedHybridSaturation)?
+            .hits)
+    }
+
+    fn recall_budgeted_with_kw(
+        &mut self,
+        req: &RecallRequest,
+        kw_norm: KwNormalization,
+    ) -> Result<RecallResponse> {
         // 12.3 step 5 (v0.15): the registered embedder may name the keywords
         // for a recall by text (the built-in's identifier-aware recall).
         let chosen;
@@ -730,7 +860,7 @@ impl Mnemo {
         // was already `Some(_)`, which skipped the widen step for the
         // default (unpinned) recall path and jumped straight to an
         // exact scan on moderately selective filters.
-        let mut scored = self.score_once(req, now, false)?;
+        let mut scored = self.score_once_with_kw(req, now, false, kw_norm)?;
         let mut used_exact_scan = self.ann.is_none() || filter_bypasses_ann(&req.filter);
         if !used_exact_scan && scored.len() < req.top_k && live_non_superseded > req.top_k {
             if let Some(ann) = &self.ann {
@@ -748,7 +878,7 @@ impl Mnemo {
                         n_rerank: Some(widen_rerank),
                         ..req.clone()
                     };
-                    scored = self.score_once(&widened, now, false)?;
+                    scored = self.score_once_with_kw(&widened, now, false, kw_norm)?;
                 }
                 // Attempt 3: if still short after widening, pay the
                 // exact scan — it's the only path that guarantees
@@ -760,7 +890,7 @@ impl Mnemo {
                 // the gap. Exact scan is bounded (one decrypt per
                 // live record); the previous widen is an optimization.
                 if scored.len() < req.top_k {
-                    scored = self.score_once(req, now, true)?;
+                    scored = self.score_once_with_kw(req, now, true, kw_norm)?;
                     used_exact_scan = true;
                 }
             }

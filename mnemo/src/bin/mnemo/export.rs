@@ -385,10 +385,20 @@ fn record(m: &Memory, git: bool) -> Map<String, Value> {
             // 13a: a task's delivery changes when it's seen; leave it out
             // so the export only changes with the task.
             meta.remove("_mnemo.delivery");
+            // v0.25.0 (`fact.export-git-redact-home-paths`): redact literal
+            // user home directory paths in `--git` exports.
+            for v in meta.values_mut() {
+                redact_home_value(v);
+            }
         }
         r.insert("metadata".into(), Value::Object(meta));
     }
-    r.insert("content".into(), Value::String(m.content.clone()));
+    let content = if git {
+        redact_home_paths(&m.content)
+    } else {
+        m.content.clone()
+    };
+    r.insert("content".into(), Value::String(content));
     r
 }
 
@@ -454,15 +464,153 @@ fn markdown(memories: &[Memory], o: &ExportOptions, facts: &FileFacts) -> String
             ));
         }
         if !m.metadata.is_empty() {
-            let meta = serde_json::to_string(&Value::Object(m.metadata.clone()))
-                .unwrap_or_else(|_| "{}".into());
+            let mut meta_map = m.metadata.clone();
+            if o.git {
+                for v in meta_map.values_mut() {
+                    redact_home_value(v);
+                }
+            }
+            let meta =
+                serde_json::to_string(&Value::Object(meta_map)).unwrap_or_else(|_| "{}".into());
             out.push_str(&format!("- metadata: {}\n", code(&meta)));
         }
         out.push('\n');
-        let fence = "`".repeat(longest_run(&m.content, '`').max(2) + 1);
-        out.push_str(&format!("{fence}text\n{}\n{fence}\n", m.content));
+        let content = if o.git {
+            redact_home_paths(&m.content)
+        } else {
+            m.content.clone()
+        };
+        let fence = "`".repeat(longest_run(&content, '`').max(2) + 1);
+        out.push_str(&format!("{fence}text\n{content}\n{fence}\n"));
     }
     out
+}
+
+/// v0.25.0 (`fact.export-git-redact-home-paths`): auto-redact literal local
+/// home directory paths (`/Users/<name>/`, `/home/<name>/`,
+/// `C:\Users\<name>\`, `C:/Users/<name>/`, and Claude Code's encoded project
+/// slug `-Users-<name>-`) to the `<user>` placeholder during `export --git`.
+pub fn redact_home_paths(input: &str) -> String {
+    fn is_user_char(b: u8) -> bool {
+        b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-')
+    }
+    fn is_slug_user_char(b: u8) -> bool {
+        b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_')
+    }
+    fn prev_is_path_boundary(bytes: &[u8], idx: usize) -> bool {
+        idx == 0 || !is_user_char(bytes[idx - 1])
+    }
+
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0usize;
+
+    while i < bytes.len() {
+        // 1. `/Users/<name>/` or `/home/<name>/`
+        let unix_prefix: Option<&str> = if prev_is_path_boundary(bytes, i) {
+            if input[i..].starts_with("/Users/") {
+                Some("/Users/")
+            } else if input[i..].starts_with("/home/") {
+                Some("/home/")
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if let Some(prefix) = unix_prefix {
+            let start = i + prefix.len();
+            let mut end = start;
+            while end < bytes.len() && is_user_char(bytes[end]) && end - start < 64 {
+                end += 1;
+            }
+            if end > start && end < bytes.len() && bytes[end] == b'/' {
+                out.push_str(prefix);
+                out.push_str("<user>/");
+                i = end + 1;
+                continue;
+            }
+        }
+
+        // 2. `<Drive>:\Users\<name>\` or `<Drive>:/Users/<name>/`
+        if i + 9 < bytes.len()
+            && prev_is_path_boundary(bytes, i)
+            && bytes[i].is_ascii_alphabetic()
+            && bytes[i + 1] == b':'
+        {
+            let rest = &input[i + 2..];
+            let win_prefix: Option<(&str, u8)> = if rest.starts_with("\\Users\\") {
+                Some(("\\Users\\", b'\\'))
+            } else if rest.starts_with("/Users/") {
+                Some(("/Users/", b'/'))
+            } else {
+                None
+            };
+            if let Some((prefix, sep)) = win_prefix {
+                let start = i + 2 + prefix.len();
+                let mut end = start;
+                while end < bytes.len() && is_user_char(bytes[end]) && end - start < 64 {
+                    end += 1;
+                }
+                if end > start && end < bytes.len() && bytes[end] == sep {
+                    out.push(bytes[i] as char);
+                    out.push(':');
+                    out.push_str(prefix);
+                    out.push_str("<user>");
+                    out.push(sep as char);
+                    i = end + 1;
+                    continue;
+                }
+            }
+        }
+
+        // 3. Claude Code encoded project dir slug: `-Users-<name>-`
+        if (i == 0
+            || bytes[i - 1] == b'/'
+            || bytes[i - 1] == b'\\'
+            || bytes[i - 1].is_ascii_whitespace()
+            || matches!(bytes[i - 1], b'"' | b'\'' | b'`' | b'('))
+            && input[i..].starts_with("-Users-")
+        {
+            let start = i + "-Users-".len();
+            let mut end = start;
+            while end < bytes.len() && is_slug_user_char(bytes[end]) && end - start < 64 {
+                end += 1;
+            }
+            if end > start && end < bytes.len() && bytes[end] == b'-' {
+                out.push_str("-Users-<user>-");
+                i = end + 1;
+                continue;
+            }
+        }
+
+        let ch = input[i..].chars().next().expect("valid utf8");
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+fn redact_home_value(v: &mut Value) {
+    match v {
+        Value::String(s) => {
+            let red = redact_home_paths(s);
+            if red != *s {
+                *s = red;
+            }
+        }
+        Value::Array(arr) => {
+            for item in arr {
+                redact_home_value(item);
+            }
+        }
+        Value::Object(map) => {
+            for val in map.values_mut() {
+                redact_home_value(val);
+            }
+        }
+        _ => {}
+    }
 }
 
 fn longest_run(s: &str, c: char) -> usize {
@@ -535,5 +683,30 @@ mod tests {
     fn importance_reads_as_written() {
         assert_eq!(short_f32(0.7).to_string(), "0.7");
         assert_eq!(short_f32(1.0).to_string(), "1.0");
+    }
+
+    #[test]
+    fn redact_home_paths_sanitizes_unix_windows_and_claude_slugs() {
+        assert_eq!(
+            redact_home_paths("Install to /Users/alice/.local/bin/mnemo"),
+            "Install to /Users/<user>/.local/bin/mnemo"
+        );
+        assert_eq!(
+            redact_home_paths("Linux /home/bob_dev/proj/src"),
+            "Linux /home/<user>/proj/src"
+        );
+        assert_eq!(
+            redact_home_paths(r"Windows C:\Users\carol\AppData\mnemo"),
+            r"Windows C:\Users\<user>\AppData\mnemo"
+        );
+        assert_eq!(
+            redact_home_paths("~/.claude/projects/-Users-alice-Documents-GitHub-mnemo/memory/"),
+            "~/.claude/projects/-Users-<user>-Documents-GitHub-mnemo/memory/"
+        );
+        // Preserves URLs and already-redacted placeholders.
+        assert_eq!(
+            redact_home_paths("https://example.com/home/docs and /Users/<user>/bin"),
+            "https://example.com/home/docs and /Users/<user>/bin"
+        );
     }
 }
