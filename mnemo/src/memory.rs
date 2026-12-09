@@ -637,32 +637,98 @@ pub fn parse_duration_secs(s: &str) -> std::result::Result<i64, String> {
     n.checked_mul(mult).ok_or_else(bad)
 }
 
-/// v0.24.0 (`REV-027.3`, `REV-028.1`): extract a local repo-relative file path
-/// from an artifact-agnostic `_mnemo.refs` entry, or `None` for non-file refs
-/// (`git:<sha>`, `pr:<n>`, `doc:<name>[@<ver>]`, `campaign:<slug>`, `url:<url>`,
-/// `http://…`, `https://…`, `ticket:<id>`, etc.) and unsafe/absolute paths.
+/// v0.24.0 (`REV-027.3`, `REV-028.1`, `RB-024.3`): extract a local repo-relative
+/// file path from an artifact-agnostic `_mnemo.refs` entry, or `None` for
+/// non-file refs (`git:<sha>`, `pr:<n>`, `doc:<name>[@<ver>]`, `campaign:<slug>`,
+/// `url:<url>`, `http://…`, `https://…`, `ticket:<id>`, etc.), git pathspec
+/// magic (`:...`), and unsafe/absolute paths.
+///
+/// Strips optional `#...` fragment anchors (`#L10-L20`), trailing
+/// `:<line>[-<end>][:<col>]` line/column suffixes, and `@<rev>` suffixes on
+/// `file:<path>@<commit>` refs.
 pub fn local_repo_file_ref(raw: &str) -> Option<&str> {
+    fn is_digits(s: &str) -> bool {
+        !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
+    }
+
+    fn is_line_or_range(s: &str) -> bool {
+        if let Some((a, b)) = s.split_once('-') {
+            is_digits(a) && is_digits(b)
+        } else {
+            is_digits(s)
+        }
+    }
+
+    fn is_line_col_suffix(s: &str) -> bool {
+        if let Some((a, b)) = s.split_once(':') {
+            is_line_or_range(a) && is_digits(b)
+        } else {
+            is_line_or_range(s)
+        }
+    }
+
+    fn strip_line_col_suffix(mut s: &str) -> &str {
+        if let Some((head, tail)) = s.rsplit_once(':') {
+            if is_digits(tail) {
+                // Handle `path:line:col` and `path:line-end:col`.
+                if let Some((head2, mid)) = head.rsplit_once(':') {
+                    if !head2.is_empty() && is_line_or_range(mid) {
+                        return head2;
+                    }
+                }
+                // Handle `path:line`.
+                if !head.is_empty() {
+                    s = head;
+                }
+            } else if !head.is_empty() && is_line_or_range(tail) {
+                // Handle `path:line-end`.
+                s = head;
+            }
+        }
+        s
+    }
+
     let r = raw.trim();
-    if r.is_empty() {
+    if r.is_empty() || r.starts_with(':') {
         return None;
     }
-    let path = if let Some(rest) = r.strip_prefix("file:") {
-        rest.trim()
-    } else if let Some((scheme, _)) = r.split_once(':') {
+    let (is_file_scheme, mut path) = if let Some(rest) = r.strip_prefix("file:") {
+        (true, rest.trim())
+    } else if let Some((scheme, after)) = r.split_once(':') {
         // Any `<scheme>:` prefix (git:, pr:, doc:, campaign:, url:, http:,
         // https:, ticket:, Windows drive `C:`, etc.) is not a bare relative path.
-        if !scheme.is_empty()
+        // Exception: a root-level filename carrying a `:line[:col]` suffix
+        // (e.g. `Cargo.toml:12` or `lib.rs:10-20`), which contains `.` in the
+        // head and a pure line/range/col suffix after `:`.
+        let looks_like_scheme = !scheme.is_empty()
             && scheme
                 .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'+' | b'.' | b'_'))
-        {
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'+' | b'.' | b'_'));
+        let root_file_with_line = scheme.contains('.') && is_line_col_suffix(after);
+        if looks_like_scheme && !root_file_with_line {
             return None;
         }
-        r
+        (false, r)
     } else {
-        r
+        (false, r)
     };
-    if path.is_empty() || path.starts_with('/') || path.starts_with('\\') {
+
+    // Strip `#...` anchors (e.g. `#L10-L20`).
+    if let Some((before, _)) = path.split_once('#') {
+        path = before;
+    }
+    // Strip trailing `:<line>[-<end>][:<col>]` suffixes.
+    path = strip_line_col_suffix(path);
+    // Strip `@<rev>` suffixes on `file:<path>@<commit>` refs.
+    if is_file_scheme {
+        if let Some((before, rev)) = path.rsplit_once('@') {
+            if !before.is_empty() && !rev.is_empty() && !rev.contains('/') && !rev.contains('\\') {
+                path = before;
+            }
+        }
+    }
+
+    if path.is_empty() || path.starts_with(':') || path.starts_with('/') || path.starts_with('\\') {
         return None;
     }
     // Reject parent traversal (`..`) or Windows drive prefixes after `file:`.

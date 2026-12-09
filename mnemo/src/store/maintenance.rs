@@ -554,11 +554,61 @@ impl Mnemo {
                     .then_with(|| a.created_at.cmp(&b.created_at))
                     .then_with(|| a.id.cmp(&b.id))
             });
-            let (folded, count) = fold_thread_turns_for_compact(turns, max_chunk_bytes);
-            folded_marker_turns += count;
-            for m in folded {
-                new.put_existing(m)?;
+            let outcome = fold_thread_turns_for_compact(turns, max_chunk_bytes);
+            folded_marker_turns += outcome.folded_count;
+            for mut entry in outcome.turns {
+                if let Some((old_pair, max_hlc)) = entry.modified {
+                    // RB-024.1: stamp modified survivor turns cleanly so
+                    // `sync_export` / `merge_files` see a strictly newer HLC
+                    // descending from the pre-fold version rather than a tied
+                    // HLC with a mismatched `_mnemo.ver`.
+                    if !new.hlc_clock.older_build {
+                        let updated_ms = entry
+                            .memory
+                            .metadata
+                            .get(crate::memory::MNEMO_META_UPDATED_AT)
+                            .and_then(Value::as_i64)
+                            .map_or(0, |s| s.max(0) as u64 * 1000);
+                        let hlc = new.next_hlc(max_hlc.max(updated_ms.saturating_sub(1)));
+                        entry
+                            .memory
+                            .metadata
+                            .insert(MNEMO_META_HLC.to_string(), Value::from(hlc));
+                        let mut before_prev = super::records::hlc_prev(&entry.memory);
+                        before_prev.insert(old_pair);
+                        super::records::set_hlc_prev(&mut entry.memory, before_prev);
+                        entry
+                            .memory
+                            .metadata
+                            .entry(crate::memory::MNEMO_META_FIRST_HLC.to_string())
+                            .or_insert_with(|| Value::from((entry.memory.id.0 >> 80) as u64));
+                        entry
+                            .memory
+                            .metadata
+                            .remove(crate::memory::MNEMO_META_MERGE_HEADS);
+                        entry
+                            .memory
+                            .metadata
+                            .remove(crate::memory::MNEMO_META_MERGE_STATUS_CONFLICT);
+                        entry
+                            .memory
+                            .metadata
+                            .remove(crate::memory::MNEMO_META_MERGE_STATUS_HEADS);
+                        let ver = super::records::version_hash(&entry.memory);
+                        entry
+                            .memory
+                            .metadata
+                            .insert(MNEMO_META_VER.to_string(), Value::from(ver));
+                    }
+                }
+                new.put_existing(entry.memory)?;
                 after += 1;
+            }
+            // RB-024.1: emit turn tombstones for every absorbed marker-only
+            // turn so `merge_files` / `sync_import` delete them across peers
+            // instead of resurrecting them alongside the folded survivor.
+            for absorbed in outcome.absorbed {
+                new.put_tombstone(&absorbed.id, Some(&absorbed))?;
             }
         }
         if want_index && after > 0 {
@@ -1557,11 +1607,22 @@ fn dead_temp_pid(name: &str, prefix: &str) -> Option<u32> {
 ///   standalone folded marker-only record. A single standalone leading
 ///   marker-only turn is kept unchanged so compaction is idempotent.
 ///
-/// Returns `(output_turns, folded_record_count)`.
-fn fold_thread_turns_for_compact(
-    turns: Vec<Memory>,
-    max_chunk_bytes: usize,
-) -> (Vec<Memory>, usize) {
+struct FoldedTurnEntry {
+    memory: Memory,
+    /// Pre-fold `(hlc, ver)` pair and max HLC across survivor and absorbed
+    /// turns whenever compaction mutated this survivor (`None` if untouched).
+    modified: Option<((u64, u64), u64)>,
+}
+
+struct CompactFoldOutcome {
+    turns: Vec<FoldedTurnEntry>,
+    absorbed: Vec<Memory>,
+    folded_count: usize,
+}
+
+/// Returns surviving turns (with CRDT pre-fold metadata when modified),
+/// absorbed marker-only turns that need tombstones, and the absorbed count.
+fn fold_thread_turns_for_compact(turns: Vec<Memory>, max_chunk_bytes: usize) -> CompactFoldOutcome {
     fn is_marker_turn_record(m: &Memory) -> bool {
         if m.metadata.contains_key(MNEMO_META_SHA256) || m.metadata.contains_key(MNEMO_META_PART) {
             return false;
@@ -1614,69 +1675,15 @@ fn fold_thread_turns_for_compact(
         (content, None)
     }
 
-    fn flush_run(
-        out: &mut Vec<Memory>,
-        run: &mut Vec<Memory>,
-        max_chunk_bytes: usize,
-        folded_count: &mut usize,
-    ) {
-        if run.is_empty() {
-            return;
-        }
-        if let Some(last) = out.last_mut() {
-            if !is_marker_turn_record(last) && !last.metadata.contains_key(MNEMO_META_SHA256) {
-                let (base, existing_folded) = split_trailing_folded_line(&last.content);
-                let mut pieces: Vec<&str> = Vec::with_capacity(run.len() + 1);
-                if let Some(prev) = existing_folded {
-                    pieces.push(prev);
-                }
-                for m in run.iter() {
-                    pieces.push(m.content.as_str());
-                }
-                let summary = crate::transcript::format_folded_marker_summary(&pieces);
-                if base.len() + 1 + summary.len() <= max_chunk_bytes {
-                    let mut new_content = String::with_capacity(base.len() + 1 + summary.len());
-                    new_content.push_str(base);
-                    new_content.push('\n');
-                    new_content.push_str(&summary);
-                    last.content = new_content;
+    fn known_turn_ids(m: &Memory) -> Vec<String> {
+        let mut known = Vec::new();
+        collect_turn_ids(m, &mut known);
+        known
+    }
 
-                    let mut ids: Vec<String> = Vec::new();
-                    if let Some(arr) = last
-                        .metadata
-                        .get(MNEMO_META_FOLDED_TURN_IDS)
-                        .and_then(Value::as_array)
-                    {
-                        for v in arr {
-                            if let Some(tid) = v.as_str() {
-                                if !tid.is_empty() && !ids.iter().any(|x| x == tid) {
-                                    ids.push(tid.to_string());
-                                }
-                            }
-                        }
-                    }
-                    let absorbed = run.len();
-                    for m in run.drain(..) {
-                        collect_turn_ids(&m, &mut ids);
-                    }
-                    set_folded_turn_ids(last, ids);
-                    *folded_count += absorbed;
-                    return;
-                }
-            }
-        }
-
-        if run.len() == 1 {
-            out.push(run.remove(0));
-            return;
-        }
-
-        let pieces: Vec<&str> = run.iter().map(|m| m.content.as_str()).collect();
-        let summary = crate::transcript::format_folded_marker_summary(&pieces);
-        let mut iter = run.drain(..);
-        let mut first = iter.next().expect("non-empty run");
-        let mut ids: Vec<String> = Vec::new();
-        if let Some(arr) = first
+    fn existing_folded_ids(m: &Memory) -> Vec<String> {
+        let mut ids = Vec::new();
+        if let Some(arr) = m
             .metadata
             .get(MNEMO_META_FOLDED_TURN_IDS)
             .and_then(Value::as_array)
@@ -1689,34 +1696,188 @@ fn fold_thread_turns_for_compact(
                 }
             }
         }
-        let mut absorbed = 0usize;
-        for m in iter {
-            collect_turn_ids(&m, &mut ids);
-            absorbed += 1;
+        ids
+    }
+
+    fn flush_run(
+        out: &mut Vec<FoldedTurnEntry>,
+        run: &mut Vec<Memory>,
+        absorbed_out: &mut Vec<Memory>,
+        max_chunk_bytes: usize,
+        folded_count: &mut usize,
+    ) {
+        if run.is_empty() {
+            return;
         }
-        first.content = summary;
-        first
-            .metadata
-            .insert(MNEMO_META_MARKERS_ONLY.into(), Value::Bool(true));
-        set_folded_turn_ids(&mut first, ids);
-        out.push(first);
+        if let Some(last_entry) = out.last_mut() {
+            let last = &mut last_entry.memory;
+            if !is_marker_turn_record(last) && !last.metadata.contains_key(MNEMO_META_SHA256) {
+                let mut known = known_turn_ids(last);
+                let (base, existing_folded) = split_trailing_folded_line(&last.content);
+                let mut pieces: Vec<&str> = Vec::with_capacity(run.len() + 1);
+                if let Some(prev) = existing_folded {
+                    pieces.push(prev);
+                }
+                let mut has_new_piece = false;
+                for m in run.iter() {
+                    let tid = m.metadata.get(MNEMO_META_TURN_ID).and_then(Value::as_str);
+                    let already_folded =
+                        tid.is_some_and(|t| !t.is_empty() && known.iter().any(|k| k == t));
+                    if !already_folded {
+                        pieces.push(m.content.as_str());
+                        has_new_piece = true;
+                        collect_turn_ids(m, &mut known);
+                    }
+                }
+                let next_content = if has_new_piece {
+                    let summary = crate::transcript::format_folded_marker_summary(&pieces);
+                    if base.len() + 1 + summary.len() > max_chunk_bytes {
+                        None
+                    } else {
+                        let mut new_content = String::with_capacity(base.len() + 1 + summary.len());
+                        new_content.push_str(base);
+                        new_content.push('\n');
+                        new_content.push_str(&summary);
+                        Some(Some(new_content))
+                    }
+                } else {
+                    // All turns in `run` were already folded into `last`: absorb
+                    // and tombstone them without double-counting their steps.
+                    Some(None)
+                };
+                if let Some(maybe_content) = next_content {
+                    let pre_pair = super::merge::own_pair(last);
+                    let mut max_hlc = pre_pair.0;
+                    let mut ids = existing_folded_ids(last);
+                    let orig_ids_len = ids.len();
+                    let absorbed = run.len();
+                    for m in run.drain(..) {
+                        max_hlc = max_hlc.max(super::merge::own_pair(&m).0);
+                        collect_turn_ids(&m, &mut ids);
+                        absorbed_out.push(m);
+                    }
+                    let mut changed = false;
+                    if let Some(new_content) = maybe_content {
+                        if last.content != new_content {
+                            last.content = new_content;
+                            changed = true;
+                        }
+                    }
+                    if ids.len() != orig_ids_len {
+                        set_folded_turn_ids(last, ids);
+                        changed = true;
+                    }
+                    if changed {
+                        last_entry.modified = match last_entry.modified {
+                            Some((orig_pair, orig_max)) => Some((orig_pair, orig_max.max(max_hlc))),
+                            None => Some((pre_pair, max_hlc)),
+                        };
+                    }
+                    *folded_count += absorbed;
+                    return;
+                }
+            }
+        }
+
+        if run.len() == 1 {
+            out.push(FoldedTurnEntry {
+                memory: run.remove(0),
+                modified: None,
+            });
+            return;
+        }
+
+        let mut iter = run.drain(..);
+        let mut first = iter.next().expect("non-empty run");
+        let pre_pair = super::merge::own_pair(&first);
+        let mut max_hlc = pre_pair.0;
+        let mut known = known_turn_ids(&first);
+        let mut ids = existing_folded_ids(&first);
+        let orig_ids_len = ids.len();
+
+        let rest: Vec<Memory> = iter.collect();
+        let mut pieces: Vec<&str> = Vec::with_capacity(rest.len() + 1);
+        pieces.push(first.content.as_str());
+        let mut has_new_piece = false;
+        for m in &rest {
+            let tid = m.metadata.get(MNEMO_META_TURN_ID).and_then(Value::as_str);
+            let already_folded = tid.is_some_and(|t| !t.is_empty() && known.iter().any(|k| k == t));
+            if !already_folded {
+                pieces.push(m.content.as_str());
+                has_new_piece = true;
+                collect_turn_ids(m, &mut known);
+            }
+        }
+        let summary = if has_new_piece {
+            Some(crate::transcript::format_folded_marker_summary(&pieces))
+        } else {
+            None
+        };
+
+        let absorbed = rest.len();
+        for m in rest {
+            max_hlc = max_hlc.max(super::merge::own_pair(&m).0);
+            collect_turn_ids(&m, &mut ids);
+            absorbed_out.push(m);
+        }
+        let mut changed = false;
+        if let Some(summary) = summary {
+            if first.content != summary {
+                first.content = summary;
+                changed = true;
+            }
+        }
+        if first.metadata.get(MNEMO_META_MARKERS_ONLY) != Some(&Value::Bool(true)) {
+            first
+                .metadata
+                .insert(MNEMO_META_MARKERS_ONLY.into(), Value::Bool(true));
+            changed = true;
+        }
+        if ids.len() != orig_ids_len {
+            set_folded_turn_ids(&mut first, ids);
+            changed = true;
+        }
+        out.push(FoldedTurnEntry {
+            memory: first,
+            modified: changed.then_some((pre_pair, max_hlc)),
+        });
         *folded_count += absorbed;
     }
 
     let mut out = Vec::with_capacity(turns.len());
     let mut run: Vec<Memory> = Vec::new();
+    let mut absorbed: Vec<Memory> = Vec::new();
     let mut folded_count = 0usize;
 
     for m in turns {
         if is_marker_turn_record(&m) {
             run.push(m);
         } else {
-            flush_run(&mut out, &mut run, max_chunk_bytes, &mut folded_count);
-            out.push(m);
+            flush_run(
+                &mut out,
+                &mut run,
+                &mut absorbed,
+                max_chunk_bytes,
+                &mut folded_count,
+            );
+            out.push(FoldedTurnEntry {
+                memory: m,
+                modified: None,
+            });
         }
     }
-    flush_run(&mut out, &mut run, max_chunk_bytes, &mut folded_count);
-    (out, folded_count)
+    flush_run(
+        &mut out,
+        &mut run,
+        &mut absorbed,
+        max_chunk_bytes,
+        &mut folded_count,
+    );
+    CompactFoldOutcome {
+        turns: out,
+        absorbed,
+        folded_count,
+    }
 }
 
 /// The phrase REKEY-1's one exception carries; `mnemo rekey` and
@@ -1749,5 +1910,78 @@ pub(crate) fn create_temp(
                 return Err(e);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mk_turn(turn_id: &str, content: &str, markers_only: bool, folded: &[&str]) -> Memory {
+        let mut m = Memory::new(content, MemoryType::Episodic, vec![1.0, 0.0, 0.0, 0.0]);
+        m.metadata.insert(
+            MNEMO_META_KIND.into(),
+            Value::String(MNEMO_META_KIND_TURN.into()),
+        );
+        m.metadata
+            .insert(MNEMO_META_THREAD.into(), Value::String("t".into()));
+        m.metadata
+            .insert(MNEMO_META_TURN_ID.into(), Value::String(turn_id.into()));
+        if markers_only {
+            m.metadata
+                .insert(MNEMO_META_MARKERS_ONLY.into(), Value::Bool(true));
+        }
+        if !folded.is_empty() {
+            m.metadata.insert(
+                MNEMO_META_FOLDED_TURN_IDS.into(),
+                Value::Array(folded.iter().map(|s| Value::String((*s).into())).collect()),
+            );
+        }
+        m
+    }
+
+    #[test]
+    fn rb024_1_repeat_fold_skips_already_folded_and_own_turn_ids() {
+        // Real-text survivor already folded t1 & t2; t1, t0 (own id), and a new t3 arrive.
+        let survivor = mk_turn(
+            "t0",
+            "Inspect auth\n[folded 2 tool steps: read_file x2]",
+            false,
+            &["t1", "t2"],
+        );
+        let dup_t1 = mk_turn("t1", "[tool_use name=read_file]", true, &[]);
+        let dup_own = mk_turn("t0", "[tool_use name=read_file]", true, &[]);
+        let fresh_t3 = mk_turn("t3", "[tool_use name=Bash]", true, &[]);
+
+        let out = fold_thread_turns_for_compact(
+            vec![survivor, dup_t1, dup_own, fresh_t3],
+            V9_TURN_CHUNK_BYTES,
+        );
+        assert_eq!(out.turns.len(), 1);
+        assert_eq!(out.absorbed.len(), 3);
+        assert_eq!(out.folded_count, 3);
+        assert!(out.turns[0].modified.is_some());
+        assert_eq!(
+            out.turns[0].memory.content,
+            "Inspect auth\n[folded 3 tool steps: read_file x2, Bash x1]"
+        );
+
+        // If ONLY already-folded duplicates arrive, survivor stays unmodified and
+        // steps stay at 2 while duplicates are still absorbed for tombstoning.
+        let survivor2 = mk_turn(
+            "t0",
+            "Inspect auth\n[folded 2 tool steps: read_file x2]",
+            false,
+            &["t1", "t2"],
+        );
+        let dup_only = mk_turn("t2", "[tool_use name=read_file]", true, &[]);
+        let out2 = fold_thread_turns_for_compact(vec![survivor2, dup_only], V9_TURN_CHUNK_BYTES);
+        assert_eq!(out2.turns.len(), 1);
+        assert_eq!(out2.absorbed.len(), 1);
+        assert!(out2.turns[0].modified.is_none());
+        assert_eq!(
+            out2.turns[0].memory.content,
+            "Inspect auth\n[folded 2 tool steps: read_file x2]"
+        );
     }
 }

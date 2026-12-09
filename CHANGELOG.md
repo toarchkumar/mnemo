@@ -34,18 +34,21 @@ The Swift and Android packages aren't published in this release: they stay at
   (`v0240-1`):
   - Added unified `--expires <duration>` on `Memory::ttl_secs` in CLI
     `remember`/`update` and MCP `expires`.
-  - Added repeatable artifact-agnostic `--ref` (e.g. `file:<path>@<commit>`,
-    `symbol:`, `pr:`, `issue:`, `url:`, `commit:`), repeatable `--link`, and
-    L0->L2 provenance (`--source-thread`, `--source-turns`).
+  - Added repeatable artifact-agnostic `--ref` (e.g. `file:<path>[@<commit>]`,
+    `git:<sha>`, `pr:<n>`, `doc:<name>[@<ver>]`, `campaign:<slug>`,
+    `url:<url>`, `ticket:<id>`), repeatable `--link`, and L0->L2 provenance
+    (`--source-thread`, `--source-turns`).
   - Added expiry + git-anchored `mnemo stale` (`--format text|table|json|jsonl`)
     to surface expired facts and facts whose git-anchored file refs have drifted.
 - **Safe near-duplicate detection & merge (`mnemo dedupe`)** (`v0240-1`):
   - Added `Mnemo::find_duplicates`, `Mnemo::apply_dedupe`, and `mnemo dedupe`
     requiring cosine `>= 0.94`, Jaccard `>= 0.55`, and passing an exact
     identifier/version/numeric mismatch guard.
-  - Operates on live `ROW_KIND_FACT` records only, forbids cross-key or
-    cross-visibility merges, defaults to dry-run (`--apply` to commit), and
-    supersedes duplicates via `_mnemo.superseded_by` without erasing history.
+  - Operates on live `ROW_KIND_FACT` records only, defaults to
+    `VisibilitySet::DEFAULT` (`public,team`, with optional `--visibility`),
+    forbids cross-key or cross-visibility merges, defaults to dry-run
+    (`--apply` to commit), and supersedes duplicates via `_mnemo.superseded_by`
+    without erasing history.
 - **Essence resolved-item folding** (`v0240-1`):
   - `mnemo essence render` now folds resolved items by default
     (`- +N resolved (essence render --all)`), with `--all` (CLI) and
@@ -71,18 +74,23 @@ The Swift and Android packages aren't published in this release: they stay at
   (`v0240-3`):
   - Added strictly read-only `Mnemo::doctor` / `SharedMnemo::doctor`, CLI
     `mnemo doctor [--verify] [--format text|json]`, MCP `doctor` tool, and MCP
-    `doctor` prompt covering all 8 health and security checks (file integrity &
-    `--verify` page/WAL verification, sync/cloud-folder tripwire, security
-    hygiene without leaking unverified `SECURITY` titles or `group_key`,
-    stale/expired facts, near-duplicate facts, marker-only turn bloat,
-    active/stale claims, and hook/onboard wiring).
+    `doctor` prompt covering all 8 health and hygiene checks (`storage` format,
+    snapshots, and `--verify` page/record + ANN index verification; `stale`
+    expired/git-drifted refs; unresolved merge `conflicts`; near-`duplicates`;
+    accepted `findings` count without leaking unverified `SECURITY` titles or
+    `group_key`; `marker_turns` bloat; `git_hygiene` for tracked
+    `.claude/settings.local.json`, `MEMORY.md`, or `*.mnemo`; and
+    `binary_freshness`).
 - **Lock-free two-path MCP destructive confirmation gate** (`v0240-3`):
-  - Gates destructive MCP operations (`forget`, `essence` with `op: "remove"`)
-    while leaving normal writes ungated.
-  - Gathers a brief READ-locked preview and 12-char `preview_hash` and releases
-    all locks before prompting: Path A uses native MCP `elicitation/create`, and
-    Path B returns a structured dry-run preview requiring `confirm: true` plus
-    the matching `preview_hash`.
+  - Gates destructive MCP operations (`forget`, `essence` with `op: "remove"`,
+    and `commit_deltas` with `essence_ops` `kind: "remove"`) while leaving
+    normal writes ungated.
+  - Gathers a brief READ-locked preview and 12-char `preview_hash` (hashing full
+    record content and status) and releases all locks before prompting: Path A
+    uses native MCP `elicitation/create`, Path B returns a framed dry-run
+    preview requiring `confirm: true` plus the matching `preview_hash`, and the
+    write-lock window re-verifies `preview_hash` right before mutating (TOCTOU
+    guard).
 - **Refreshed guide & `llms-full.txt`** (`v0240-3`):
   - Updated `mnemo/guide/guide.md` and regenerated `llms-full.txt` documenting
     all `v0.24.0` workflows (`stale`, `dedupe`, `thread list|search|read`,

@@ -523,7 +523,7 @@ impl Mnemo {
 
     /// v0.21.0 (13.7): the tombstone for `id`, deleted just now. `old` is
     /// the deleted record when it was read (always, when it had a key).
-    fn put_tombstone(&mut self, id: &Ulid, old: Option<&Memory>) -> Result<()> {
+    pub(super) fn put_tombstone(&mut self, id: &Ulid, old: Option<&Memory>) -> Result<()> {
         let mut md = Map::new();
         md.insert(
             MNEMO_META_KIND.into(),

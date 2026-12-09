@@ -336,7 +336,7 @@ fn parse_duration_and_ref_classifier_cover_all_artifact_types() {
     assert!(parse_duration_secs("-5d").is_err());
     assert!(parse_duration_secs("abc").is_err());
 
-    // Local repo file refs.
+    // Local repo file refs (including RB-024.3 line/range/col, #anchor, and @rev).
     assert_eq!(
         local_repo_file_ref("mnemo/src/lib.rs"),
         Some("mnemo/src/lib.rs")
@@ -345,7 +345,36 @@ fn parse_duration_and_ref_classifier_cover_all_artifact_types() {
         local_repo_file_ref("file:mnemo/src/lib.rs"),
         Some("mnemo/src/lib.rs")
     );
-    // Artifact-agnostic non-file refs cleanly skipped.
+    assert_eq!(
+        local_repo_file_ref("mnemo/src/mcp.rs:1710-1724"),
+        Some("mnemo/src/mcp.rs")
+    );
+    assert_eq!(
+        local_repo_file_ref("mnemo/src/mcp.rs:1710:5"),
+        Some("mnemo/src/mcp.rs")
+    );
+    assert_eq!(
+        local_repo_file_ref("mnemo/src/mcp.rs:1710-1724:5"),
+        Some("mnemo/src/mcp.rs")
+    );
+    assert_eq!(local_repo_file_ref("Cargo.toml:12"), Some("Cargo.toml"));
+    assert_eq!(
+        local_repo_file_ref("file:mnemo/src/mcp.rs#L10-L20"),
+        Some("mnemo/src/mcp.rs")
+    );
+    assert_eq!(
+        local_repo_file_ref("mnemo/src/mcp.rs#L10-L20"),
+        Some("mnemo/src/mcp.rs")
+    );
+    assert_eq!(
+        local_repo_file_ref("file:src/lib.rs@ae73e2a"),
+        Some("src/lib.rs")
+    );
+    assert_eq!(
+        local_repo_file_ref("file:src/lib.rs@ae73e2a#L10"),
+        Some("src/lib.rs")
+    );
+    // Artifact-agnostic non-file refs and pathspec magic cleanly skipped.
     for non_file in [
         "git:ae73e2a",
         "pr:226",
@@ -358,6 +387,9 @@ fn parse_duration_and_ref_classifier_cover_all_artifact_types() {
         "../escape.txt",
         "file:../escape.txt",
         "C:\\Windows\\system32",
+        ":(top)",
+        ":(glob)*.rs",
+        "file::(invalid)foo",
     ] {
         assert_eq!(
             local_repo_file_ref(non_file),
@@ -365,6 +397,98 @@ fn parse_duration_and_ref_classifier_cover_all_artifact_types() {
             "should skip {non_file}"
         );
     }
+}
+
+/// RB-024.3: `stale_refs` must resolve `path:line`, `path#L10-L20`, and
+/// `file:path@sha` to the real repo file without false `ref deleted`, ignore
+/// leading `:` pathspec-magic refs without poisoning the git status batch, and
+/// refuse symlink escapes pointing outside the repository root.
+#[test]
+fn rb024_3_stale_refs_anchors_revs_pathspec_and_symlink_escape() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path().join("repo");
+    let outside = dir.path().join("outside.txt");
+    std::fs::create_dir_all(repo.join("src")).unwrap();
+    std::fs::write(&outside, "secret outside repo\n").unwrap();
+    std::fs::write(repo.join("src/auth.rs"), "pub fn check() {}\n").unwrap();
+
+    // Init git repo with an old commit so `src/auth.rs` is clean & committed.
+    let run_git = |args: &[&str]| {
+        let out = Command::new("git")
+            .current_dir(&repo)
+            .env("GIT_AUTHOR_NAME", "Test")
+            .env("GIT_AUTHOR_EMAIL", "test@example.com")
+            .env("GIT_COMMITTER_NAME", "Test")
+            .env("GIT_COMMITTER_EMAIL", "test@example.com")
+            .env("GIT_AUTHOR_DATE", "2024-01-01T00:00:00Z")
+            .env("GIT_COMMITTER_DATE", "2024-01-01T00:00:00Z")
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "git {:?} failed: {:?}", args, out);
+    };
+    run_git(&["init", "-q"]);
+    run_git(&["add", "src/auth.rs"]);
+    run_git(&["commit", "-q", "-m", "initial"]);
+
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&outside, repo.join("src/escape_link.txt")).unwrap();
+
+    let brain = dir.path().join("rb024_3.mnemo");
+    let mut db = Mnemo::create(&brain, PW, cfg()).unwrap();
+    let mut m_refs = Memory::new(
+        "Auth check references",
+        MemoryType::Semantic,
+        vec![1.0, 0.0, 0.0, 0.0],
+    );
+    m_refs.metadata.insert(
+        "_mnemo.refs".into(),
+        Value::Array(vec![
+            Value::String("src/auth.rs:1-1".into()),
+            Value::String("src/auth.rs#L1-L2".into()),
+            Value::String("file:src/auth.rs@HEAD".into()),
+            Value::String(":(invalid)poison".into()),
+            Value::String("file::(top)poison".into()),
+        ]),
+    );
+    db.remember(m_refs).unwrap();
+
+    #[cfg(unix)]
+    {
+        let mut m_sym = Memory::new(
+            "Symlink escape ref",
+            MemoryType::Semantic,
+            vec![0.0, 1.0, 0.0, 0.0],
+        );
+        m_sym.metadata.insert(
+            "_mnemo.refs".into(),
+            Value::Array(vec![Value::String("src/escape_link.txt".into())]),
+        );
+        db.remember(m_sym).unwrap();
+    }
+    db.flush().unwrap();
+
+    // Clean committed file + pathspec-magic refs + symlink escape: ZERO false positives!
+    let stale_clean = db.stale_refs(&repo).unwrap();
+    assert!(
+        stale_clean.is_empty(),
+        "expected 0 stale refs on clean repo (no false ref deleted or symlink leak): {stale_clean:?}"
+    );
+
+    // Dirty `src/auth.rs`: stale_refs MUST report `ref modified (src/auth.rs)`
+    // even though pathspec-magic refs sit in the same brain!
+    std::fs::write(repo.join("src/auth.rs"), "pub fn check() { /* dirty */ }\n").unwrap();
+    let stale_dirty = db.stale_refs(&repo).unwrap();
+    assert!(
+        stale_dirty
+            .iter()
+            .any(|s| s.what == "ref modified (src/auth.rs)"),
+        "dirty file ref must be detected: {stale_dirty:?}"
+    );
+    assert!(
+        !stale_dirty.iter().any(|s| s.what.contains("escape_link")),
+        "outside symlink must never be classified as an in-repo file: {stale_dirty:?}"
+    );
 }
 
 #[test]
@@ -778,11 +902,36 @@ fn dedupe_safety_guards_and_non_destructive_apply() {
         db.remember(c1).unwrap();
         db.remember(c2).unwrap();
 
+        // Guard 7 (RB-024.4): private duplicate pair must be HIDDEN by default
+        // `mnemo dedupe` (`VisibilitySet::DEFAULT`), and only surfaced when
+        // `--visibility private` or `--visibility all` is explicitly requested.
+        let mut p1 = Memory::new(
+            "Private duplicate secret note about staging token rotation",
+            MemoryType::Semantic,
+            vec![0.0, 0.0, 0.999, 0.044],
+        );
+        p1.metadata.insert(
+            MNEMO_META_VISIBILITY.into(),
+            Value::String("private".into()),
+        );
+        let mut p2 = Memory::new(
+            "Private duplicate secret note about staging token rotation",
+            MemoryType::Semantic,
+            vec![0.0, 0.0, 1.0, 0.0],
+        );
+        p2.metadata.insert(
+            MNEMO_META_VISIBILITY.into(),
+            Value::String("private".into()),
+        );
+        db.remember(p1).unwrap();
+        db.remember(p2).unwrap();
+
         db.flush().unwrap();
         (a1_id, a2_id, b_keyed_id, b_unkeyed_id)
     };
 
-    // Default CLI `mnemo dedupe` is strictly read-only dry-run (0 bytes changed).
+    // Default CLI `mnemo dedupe` is strictly read-only dry-run (0 bytes changed)
+    // and hides private pairs (`VisibilitySet::DEFAULT`).
     let before_bytes = std::fs::read(&p).unwrap();
     let o_dry = mnemo_cmd(
         dir.path(),
@@ -802,6 +951,31 @@ fn dedupe_safety_guards_and_non_destructive_apply() {
     let dry_json: Value = serde_json::from_slice(&o_dry.stdout).unwrap();
     assert_eq!(dry_json["dry_run"], true);
     assert_eq!(dry_json["count"], 2, "{dry_json}");
+    let dry_str = String::from_utf8_lossy(&o_dry.stdout);
+    assert!(
+        !dry_str.contains("staging token rotation"),
+        "default mnemo dedupe must not expose private previews: {dry_str}"
+    );
+
+    // Explicitly passing `--visibility private` surfaces the private pair.
+    let o_priv = mnemo_cmd(
+        dir.path(),
+        &[
+            "dedupe",
+            p.to_str().unwrap(),
+            "--visibility",
+            "private",
+            "--format",
+            "json",
+        ],
+    );
+    assert!(
+        o_priv.status.success(),
+        "{}",
+        String::from_utf8_lossy(&o_priv.stderr)
+    );
+    let priv_json: Value = serde_json::from_slice(&o_priv.stdout).unwrap();
+    assert_eq!(priv_json["count"], 1, "{priv_json}");
     let pairs = dry_json["pairs"].as_array().unwrap();
     let pair_ids: Vec<(&str, &str)> = pairs
         .iter()
@@ -994,4 +1168,166 @@ fn essence_render_folds_resolved_by_default_and_expands_with_all_and_mcp() {
     assert!(mcp_all.contains("Old resolved question"), "{mcp_all}");
     drop(stdin);
     let _ = server.wait();
+}
+
+/// RB-024.1: compacting legacy unfolded marker turns must stamp the modified
+/// survivor's HLC/hlc_prev/ver, emit turn tombstones for absorbed turns so
+/// merge/sync with an uncompacted peer neither resurrects them nor conflicts,
+/// and never double-count steps on repeated compaction.
+#[test]
+fn rb024_1_compact_fold_stamps_crdt_emits_tombstones_and_dedups_repeat_fold() {
+    use mnemo_engine::{MergeOptions, MergeSecret, MNEMO_META_HLC, MNEMO_META_HLC_PREV};
+
+    let dir = tempfile::tempdir().unwrap();
+    let replica_a = dir.path().join("a.mnemo");
+    let replica_b = dir.path().join("b.mnemo");
+    let merged_ab = dir.path().join("merged_ab.mnemo");
+    let merged_ba = dir.path().join("merged_ba.mnemo");
+
+    let real_vec = vec![0.6f32, 0.8, 0.0, 0.0];
+    let (pre_hlc, pre_ver) = {
+        let mut db = Mnemo::create(&replica_a, PW, cfg()).unwrap();
+        db.ingest_thread_with_vectors(
+            "th-sync",
+            &[ThreadTurn {
+                turn_id: "t0".into(),
+                role: "user".into(),
+                content: "Check CRDT folding".into(),
+                timestamp: Some(1_700_000_000),
+            }],
+            std::slice::from_ref(&real_vec),
+        )
+        .unwrap();
+        for (seq, (tid, body)) in [
+            ("t1", "[thinking]"),
+            ("t2", "[tool_use name=read_file]"),
+            ("t3", "[tool_use name=read_file]"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            db.ingest_thread_with_vectors(
+                "th-sync",
+                &[ThreadTurn {
+                    turn_id: tid.into(),
+                    role: "assistant".into(),
+                    content: body.into(),
+                    timestamp: Some(1_700_000_001 + seq as i64),
+                }],
+                &[],
+            )
+            .unwrap();
+        }
+        db.flush().unwrap();
+        let exported = db.thread_export("th-sync").unwrap();
+        let hlc = exported[0]
+            .metadata
+            .get(MNEMO_META_HLC)
+            .and_then(Value::as_u64)
+            .unwrap();
+        let ver = exported[0]
+            .metadata
+            .get("_mnemo.ver")
+            .and_then(Value::as_u64)
+            .unwrap();
+        (hlc, ver)
+    };
+
+    // Clone uncompacted replica A -> replica B.
+    std::fs::copy(&replica_a, &replica_b).unwrap();
+
+    // Compact replica A.
+    let rep = Mnemo::compact_file(replica_a.to_str().unwrap(), PW).unwrap();
+    assert_eq!(rep.folded_marker_turns, 3, "{rep:?}");
+
+    // Verify CRDT stamping on survivor + turn tombstones emitted.
+    {
+        let mut db = Mnemo::open(&replica_a, PW).unwrap();
+        let turns = db.thread_export("th-sync").unwrap();
+        assert_eq!(turns.len(), 1);
+        let post_hlc = turns[0]
+            .metadata
+            .get(MNEMO_META_HLC)
+            .and_then(Value::as_u64)
+            .unwrap();
+        let post_ver = turns[0]
+            .metadata
+            .get("_mnemo.ver")
+            .and_then(Value::as_u64)
+            .unwrap();
+        assert!(
+            post_hlc > pre_hlc,
+            "survivor HLC must advance: {post_hlc} <= {pre_hlc}"
+        );
+        assert_ne!(post_ver, pre_ver, "survivor _mnemo.ver must recompute");
+        let prev = turns[0]
+            .metadata
+            .get(MNEMO_META_HLC_PREV)
+            .and_then(Value::as_array)
+            .expect("survivor must record pre-fold (hlc, ver) in _mnemo.hlc_prev");
+        assert!(
+            prev.iter().any(|pair| {
+                pair.as_array().is_some_and(|a| {
+                    a.len() == 2 && a[0].as_u64() == Some(pre_hlc) && a[1].as_u64() == Some(pre_ver)
+                })
+            }),
+            "pre-fold ({pre_hlc}, {pre_ver}) missing from hlc_prev: {prev:?}"
+        );
+
+        let tombstones: Vec<_> = db
+            .memories()
+            .unwrap()
+            .into_iter()
+            .filter(|m| m.metadata.get("_mnemo.kind").and_then(Value::as_str) == Some("tombstone"))
+            .collect();
+        assert_eq!(
+            tombstones.len(),
+            3,
+            "expected 3 turn tombstones for absorbed turns"
+        );
+    }
+
+    // Merge compacted A with uncompacted B in BOTH orders: zero conflicts,
+    // zero resurrected marker turns, folded summary survives deterministically.
+    let opts = MergeOptions::default();
+    for (left, right, out) in [
+        (&replica_a, &replica_b, &merged_ab),
+        (&replica_b, &replica_a, &merged_ba),
+    ] {
+        let mr = Mnemo::merge_files(
+            left,
+            MergeSecret::Passphrase(PW),
+            right,
+            MergeSecret::Passphrase(PW),
+            out,
+            &opts,
+        )
+        .unwrap();
+        assert!(mr.conflicts.is_empty(), "unexpected merge conflict: {mr:?}");
+
+        let mut db = Mnemo::open(out, PW).unwrap();
+        let turns = db.thread_export("th-sync").unwrap();
+        assert_eq!(turns.len(), 1, "absorbed turns resurrected on merge!");
+        assert!(
+            turns[0]
+                .content
+                .contains("[folded 3 tool steps: read_file x2, thinking x1]"),
+            "{}",
+            turns[0].content
+        );
+    }
+
+    // Re-compacting merged output is a no-op (no double-counting).
+    let rep2 = Mnemo::compact_file(merged_ab.to_str().unwrap(), PW).unwrap();
+    assert_eq!(rep2.folded_marker_turns, 0, "{rep2:?}");
+    let mut db = Mnemo::open(&merged_ab, PW).unwrap();
+    let turns = db.thread_export("th-sync").unwrap();
+    assert_eq!(turns.len(), 1);
+    assert!(
+        turns[0]
+            .content
+            .contains("[folded 3 tool steps: read_file x2, thinking x1]"),
+        "{}",
+        turns[0].content
+    );
 }

@@ -2986,12 +2986,16 @@ impl Mnemo {
             _ => return Ok(Vec::new()),
         };
 
+        let canon_toplevel = std::fs::canonicalize(&toplevel).unwrap_or_else(|_| toplevel.clone());
+
         // Check dirty status across all referenced paths in one git call.
+        // RB-024.3: pass `--literal-pathspecs` before `status` so no ref is
+        // ever interpreted as git pathspec magic.
         let mut dirty_paths: BTreeSet<String> = BTreeSet::new();
         if let Ok(o) = std::process::Command::new("git")
             .arg("-C")
             .arg(&toplevel)
-            .args(["status", "--porcelain", "-z", "--"])
+            .args(["--literal-pathspecs", "status", "--porcelain", "-z", "--"])
             .args(unique_paths.iter())
             .output()
         {
@@ -3020,7 +3024,16 @@ impl Mnemo {
                 path_status.insert(rel.clone(), RefStatus::Missing);
                 continue;
             }
-            let file_mtime = std::fs::metadata(&full)
+            // RB-024.3: reject symlink escapes outside the repository root so
+            // external files are never read or misclassified as in-repo refs.
+            let Ok(canon_full) = std::fs::canonicalize(&full) else {
+                path_status.insert(rel.clone(), RefStatus::Missing);
+                continue;
+            };
+            if !canon_full.starts_with(&canon_toplevel) {
+                continue;
+            }
+            let file_mtime = std::fs::metadata(&canon_full)
                 .ok()
                 .and_then(|md| md.modified().ok())
                 .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
@@ -3032,7 +3045,14 @@ impl Mnemo {
             let commit_ts = std::process::Command::new("git")
                 .arg("-C")
                 .arg(&toplevel)
-                .args(["log", "-1", "--format=%ct", "--", rel])
+                .args([
+                    "--literal-pathspecs",
+                    "log",
+                    "-1",
+                    "--format=%ct",
+                    "--",
+                    rel,
+                ])
                 .output()
                 .ok()
                 .filter(|o| o.status.success())

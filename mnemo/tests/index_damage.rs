@@ -173,6 +173,22 @@ fn a_read_only_handle_recalls_exactly_and_says_so() {
     assert!(n.contains("`mnemo index --rebuild` repairs it"), "{n}");
     assert!(matches!(db.verify_index().unwrap(), IndexCheck::Damaged(_)));
     assert_eq!(db.verify().unwrap(), 1000);
+    // RB-024.4: `doctor --verify` must run `verify_index()` and warn with
+    // `mnemo index --rebuild` when the persisted ANN index is damaged.
+    let doc = db
+        .doctor(&mnemo_engine::DoctorOptions::default().verify(true))
+        .unwrap();
+    let storage = doc.checks.iter().find(|c| c.id == "storage").unwrap();
+    assert_eq!(
+        storage.status,
+        mnemo_engine::DoctorStatus::Warn,
+        "{storage:?}"
+    );
+    assert_eq!(
+        storage.action.as_deref(),
+        Some("mnemo index --rebuild"),
+        "{storage:?}"
+    );
 }
 
 #[test]
