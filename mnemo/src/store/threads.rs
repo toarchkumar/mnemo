@@ -643,5 +643,744 @@ impl Mnemo {
         Ok(n)
     }
 
-    // --- Phase 12.7b: essence (timeline + sections) -----------------
+    // --- v0.24.0 (`REV-021.4`, `REV-027.1`): L1/L2 thread foraging ---
+
+    /// v0.24.0 (`REV-021.4`, `REV-027.1`): list archived threads newest-first
+    /// with turn counts, real (non-marker) turn counts, timestamp range, and
+    /// essence preview. Strictly read-only.
+    pub fn thread_list(&mut self, limit: Option<usize>) -> Result<Vec<ThreadSummary>> {
+        use super::records::{ROW_KIND_ESSENCE, ROW_KIND_TURN};
+        use std::collections::BTreeMap;
+
+        let now = memory::now_secs();
+        let vis = crate::memory::VisibilitySet::DEFAULT;
+
+        struct Acc {
+            first_ts: i64,
+            last_ts: i64,
+            seqs: std::collections::BTreeSet<u64>,
+            real_seqs: std::collections::BTreeSet<u64>,
+            essence_items: usize,
+            essence_preview: Option<(u8, i64, String)>,
+        }
+
+        let mut map: BTreeMap<String, Acc> = BTreeMap::new();
+
+        let entries: Vec<CatalogEntry> = self
+            .catalog
+            .iter()
+            .filter(|e| !e.deleted)
+            .filter(|e| {
+                e.v9.is_none_or(|r| r.kind == ROW_KIND_TURN || r.kind == ROW_KIND_ESSENCE)
+            })
+            .cloned()
+            .collect();
+
+        for e in entries {
+            let m = self.read_memory_meta(&e)?;
+            if m.is_expired(now) || !vis.shows(&m) {
+                continue;
+            }
+            let Some(kind) = m.metadata.get(MNEMO_META_KIND).and_then(Value::as_str) else {
+                continue;
+            };
+            let Some(tid) = m.metadata.get(MNEMO_META_THREAD).and_then(Value::as_str) else {
+                continue;
+            };
+            if kind == MNEMO_META_KIND_TURN {
+                let seq = m
+                    .metadata
+                    .get(MNEMO_META_SEQ)
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0);
+                let is_marker = m.metadata.get(MNEMO_META_MARKERS_ONLY) == Some(&Value::Bool(true))
+                    || crate::transcript::is_marker_only(&m.content);
+                let acc = map.entry(tid.to_string()).or_insert_with(|| Acc {
+                    first_ts: m.created_at,
+                    last_ts: m.created_at,
+                    seqs: std::collections::BTreeSet::new(),
+                    real_seqs: std::collections::BTreeSet::new(),
+                    essence_items: 0,
+                    essence_preview: None,
+                });
+                acc.first_ts = acc.first_ts.min(m.created_at);
+                acc.last_ts = acc.last_ts.max(m.created_at);
+                acc.seqs.insert(seq);
+                if !is_marker {
+                    acc.real_seqs.insert(seq);
+                }
+            } else if kind == MNEMO_META_KIND_ESSENCE {
+                let acc = map.entry(tid.to_string()).or_insert_with(|| Acc {
+                    first_ts: m.created_at,
+                    last_ts: m.created_at,
+                    seqs: std::collections::BTreeSet::new(),
+                    real_seqs: std::collections::BTreeSet::new(),
+                    essence_items: 0,
+                    essence_preview: None,
+                });
+                acc.first_ts = acc.first_ts.min(m.created_at);
+                acc.last_ts = acc.last_ts.max(m.created_at);
+                acc.essence_items += 1;
+                let sec = m
+                    .metadata
+                    .get(MNEMO_META_SECTION)
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let is_open = m.metadata.get(MNEMO_META_STATUS).and_then(Value::as_str)
+                    != Some(essence_status::RESOLVED);
+                let rank: u8 = match (sec, is_open) {
+                    ("intent", true) => 0,
+                    ("state", true) => 1,
+                    ("next", true) => 2,
+                    (_, true) => 3,
+                    _ => 4,
+                };
+                let preview = one_line_clipped(&m.content, 140);
+                let replace = match &acc.essence_preview {
+                    None => true,
+                    Some((prev_rank, prev_ts, _)) => {
+                        rank < *prev_rank || (rank == *prev_rank && m.created_at > *prev_ts)
+                    }
+                };
+                if replace && !preview.is_empty() {
+                    acc.essence_preview = Some((rank, m.created_at, preview));
+                }
+            }
+        }
+
+        let mut out: Vec<ThreadSummary> = map
+            .into_iter()
+            .map(|(thread_id, acc)| ThreadSummary {
+                thread_id,
+                first_ts: acc.first_ts,
+                last_ts: acc.last_ts,
+                turn_count: acc.seqs.len(),
+                real_turn_count: acc.real_seqs.len(),
+                essence_items: acc.essence_items,
+                essence_preview: acc.essence_preview.map(|(_, _, s)| s),
+            })
+            .collect();
+
+        out.sort_by(|a, b| {
+            b.last_ts
+                .cmp(&a.last_ts)
+                .then_with(|| a.thread_id.cmp(&b.thread_id))
+        });
+        if let Some(lim) = limit.filter(|&n| n > 0) {
+            out.truncate(lim);
+        }
+        Ok(out)
+    }
+
+    /// v0.24.0 (`REV-021.4`, `REV-027.1`): lexical / hybrid search over
+    /// **non-marker** thread turns returning compact snippets with
+    /// `(thread_id, turn_seq, role, created_at, score)`.
+    ///
+    /// Strictly read-only, and **never** indexes turns into the main fact BM25
+    /// index (keeping fact BM25 IDF/avgdl 100% unpolluted).
+    pub fn thread_search(&mut self, req: &ThreadSearchRequest) -> Result<Vec<ThreadSearchHit>> {
+        use super::records::ROW_KIND_TURN;
+        use std::collections::{BTreeMap, HashMap};
+
+        let query_trimmed = req.query.trim();
+        if query_trimmed.is_empty() && req.query_vector.is_none() {
+            return Ok(Vec::new());
+        }
+        let top_k = if req.top_k == 0 { 10 } else { req.top_k };
+        let now = memory::now_secs();
+
+        // Collect candidate turn records (optionally narrowed to one thread).
+        let entries: Vec<CatalogEntry> = if let Some(tid) = req.thread.as_deref() {
+            self.thread_entries(tid)?
+        } else {
+            self.catalog
+                .iter()
+                .filter(|e| !e.deleted)
+                .filter(|e| e.v9.is_none_or(|r| r.kind == ROW_KIND_TURN))
+                .cloned()
+                .collect()
+        };
+
+        // Reassemble multi-part turns by `(thread_id, seq)` and filter out
+        // marker-only turns.
+        struct TurnDoc {
+            thread_id: String,
+            seq: u64,
+            turn_id: String,
+            role: String,
+            created_at: i64,
+            parts: Vec<(u64, String)>,
+            vector: Option<Vec<f32>>,
+            markers_only: bool,
+        }
+
+        let need_vec = req.query_vector.is_some();
+        let mut docs_map: BTreeMap<(String, u64), TurnDoc> = BTreeMap::new();
+        for e in entries {
+            let m = if need_vec {
+                self.read_memory(&e)?
+            } else {
+                self.read_memory_meta(&e)?
+            };
+            if m.is_expired(now) || !req.visibility.shows(&m) {
+                continue;
+            }
+            if m.metadata.get(MNEMO_META_KIND).and_then(Value::as_str) != Some(MNEMO_META_KIND_TURN)
+            {
+                continue;
+            }
+            let Some(tid) = m.metadata.get(MNEMO_META_THREAD).and_then(Value::as_str) else {
+                continue;
+            };
+            if let Some(want) = req.thread.as_deref() {
+                if tid != want {
+                    continue;
+                }
+            }
+            let seq = m
+                .metadata
+                .get(MNEMO_META_SEQ)
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            let part = m
+                .metadata
+                .get(MNEMO_META_PART)
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            let is_marker = m.metadata.get(MNEMO_META_MARKERS_ONLY) == Some(&Value::Bool(true));
+            let turn_id = m
+                .metadata
+                .get(MNEMO_META_TURN_ID)
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            let role = m
+                .metadata
+                .get(MNEMO_META_ROLE)
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            let entry = docs_map
+                .entry((tid.to_string(), seq))
+                .or_insert_with(|| TurnDoc {
+                    thread_id: tid.to_string(),
+                    seq,
+                    turn_id,
+                    role,
+                    created_at: m.created_at,
+                    parts: Vec::new(),
+                    vector: None,
+                    markers_only: is_marker,
+                });
+            if !is_marker {
+                entry.markers_only = false;
+            }
+            if need_vec && part == 0 && !embed::is_zero_vector(&m.vector) {
+                entry.vector = Some(m.vector);
+            }
+            entry.parts.push((part, m.content));
+        }
+
+        struct ReadyTurn {
+            thread_id: String,
+            seq: u64,
+            turn_id: String,
+            role: String,
+            created_at: i64,
+            content: String,
+            vector: Option<Vec<f32>>,
+            tf: HashMap<String, usize>,
+            len: usize,
+        }
+
+        let query_terms: Vec<String> = {
+            let mut seen = std::collections::BTreeSet::new();
+            crate::text::tokenize_with(crate::text::Tokenizer::V2, query_trimmed)
+                .into_iter()
+                .filter(|t| seen.insert(t.clone()))
+                .collect()
+        };
+        let query_idents: Vec<String> = crate::ident::identifiers(query_trimmed);
+
+        let mut ready: Vec<ReadyTurn> = Vec::new();
+        let mut df: HashMap<String, usize> = HashMap::new();
+        let mut total_len: usize = 0;
+
+        for (_, mut doc) in docs_map {
+            if doc.markers_only {
+                continue;
+            }
+            doc.parts.sort_by_key(|(p, _)| *p);
+            let content: String = doc
+                .parts
+                .into_iter()
+                .map(|(_, c)| c)
+                .collect::<Vec<_>>()
+                .join("");
+            if crate::transcript::is_marker_only(&content) {
+                continue;
+            }
+            let toks = crate::text::tokenize_with(crate::text::Tokenizer::V2, &content);
+            let len = toks.len();
+            total_len += len;
+            let mut tf: HashMap<String, usize> = HashMap::new();
+            for t in toks {
+                *tf.entry(t).or_insert(0) += 1;
+            }
+            for qt in &query_terms {
+                if tf.contains_key(qt) {
+                    *df.entry(qt.clone()).or_insert(0) += 1;
+                }
+            }
+            ready.push(ReadyTurn {
+                thread_id: doc.thread_id,
+                seq: doc.seq,
+                turn_id: doc.turn_id,
+                role: doc.role,
+                created_at: doc.created_at,
+                content,
+                vector: doc.vector,
+                tf,
+                len,
+            });
+        }
+
+        if ready.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let n_docs = ready.len() as f32;
+        let avgdl = (total_len as f32 / n_docs).max(1.0);
+        let k1 = 1.2f32;
+        let b = 0.75f32;
+
+        let mut scored: Vec<ThreadSearchHit> = Vec::new();
+        for doc in ready {
+            let mut lex = 0.0f32;
+            for qt in &query_terms {
+                if let Some(&freq) = doc.tf.get(qt) {
+                    let df_t = *df.get(qt).unwrap_or(&0) as f32;
+                    let idf = ((n_docs - df_t + 0.5) / (df_t + 0.5) + 1.0).ln().max(0.0);
+                    let f = freq as f32;
+                    let denom = f + k1 * (1.0 - b + b * (doc.len as f32 / avgdl));
+                    lex += idf * ((f * (k1 + 1.0)) / denom.max(1e-6));
+                }
+            }
+            for ident in &query_idents {
+                if doc.content.contains(ident.as_str()) {
+                    lex += 0.5;
+                }
+            }
+            let cos = match (&req.query_vector, &doc.vector) {
+                (Some(qv), Some(dv)) => cosine_sim_f32(qv, dv),
+                _ => 0.0,
+            };
+            let matched = if req.query_vector.is_some() && !query_terms.is_empty() {
+                lex > 0.0 || cos >= 0.25
+            } else if req.query_vector.is_some() {
+                cos >= 0.25
+            } else {
+                lex > 0.0
+            };
+            if !matched {
+                continue;
+            }
+            let score = lex + cos;
+            let snippet = build_turn_snippet(&doc.content, &query_terms, &query_idents, 240);
+            scored.push(ThreadSearchHit {
+                thread_id: doc.thread_id,
+                turn_seq: doc.seq,
+                turn_id: doc.turn_id,
+                role: doc.role,
+                created_at: doc.created_at,
+                score,
+                snippet,
+            });
+        }
+
+        scored.sort_by(|a, b| {
+            b.score
+                .total_cmp(&a.score)
+                .then_with(|| b.created_at.cmp(&a.created_at))
+                .then_with(|| a.thread_id.cmp(&b.thread_id))
+                .then_with(|| a.turn_seq.cmp(&b.turn_seq))
+        });
+        scored.truncate(top_k);
+
+        if req.max_bytes > 0 {
+            let mut used = 0usize;
+            let mut bounded = Vec::with_capacity(scored.len());
+            for mut hit in scored {
+                let row_bytes = hit.thread_id.len() + hit.role.len() + hit.snippet.len() + 32;
+                if !bounded.is_empty() && used + row_bytes > req.max_bytes {
+                    break;
+                }
+                if bounded.is_empty() && row_bytes > req.max_bytes {
+                    let allow = req
+                        .max_bytes
+                        .saturating_sub(hit.thread_id.len() + 32)
+                        .max(32);
+                    hit.snippet = clip_utf8_ellipsis(&hit.snippet, allow);
+                }
+                used += hit.thread_id.len() + hit.role.len() + hit.snippet.len() + 32;
+                bounded.push(hit);
+            }
+            return Ok(bounded);
+        }
+
+        Ok(scored)
+    }
+
+    /// v0.24.0 (`REV-021.4`, `REV-027.1`): ranged, byte-budgeted read of a
+    /// thread's turns in `_mnemo.seq` order. Strictly read-only; sets
+    /// `truncated = true` and `next_seq` when cut to `max_bytes`.
+    pub fn thread_read(
+        &mut self,
+        thread_id: &str,
+        from_seq: Option<u64>,
+        to_seq: Option<u64>,
+        max_bytes: usize,
+    ) -> Result<ThreadReadResult> {
+        let budget = if max_bytes == 0 { 8_192 } else { max_bytes };
+        let vis = crate::memory::VisibilitySet::DEFAULT;
+        let now = memory::now_secs();
+        let records = self.thread_export(thread_id)?;
+
+        // Merge multi-part records per `seq`, preserving visibility/expiry filter.
+        let mut all_turns: Vec<ThreadReadTurn> = Vec::new();
+        for m in records {
+            if m.is_expired(now) || !vis.shows(&m) {
+                continue;
+            }
+            let seq = m
+                .metadata
+                .get(MNEMO_META_SEQ)
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            if let Some(lo) = from_seq {
+                if seq < lo {
+                    continue;
+                }
+            }
+            if let Some(hi) = to_seq {
+                if seq > hi {
+                    continue;
+                }
+            }
+            let is_marker = m.metadata.get(MNEMO_META_MARKERS_ONLY) == Some(&Value::Bool(true))
+                || crate::transcript::is_marker_only(&m.content);
+            if let Some(last) = all_turns.last_mut() {
+                if last.turn_seq == seq {
+                    last.content.push_str(&m.content);
+                    if !is_marker {
+                        last.markers_only = false;
+                    }
+                    continue;
+                }
+            }
+            let turn_id = m
+                .metadata
+                .get(MNEMO_META_TURN_ID)
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            let role = m
+                .metadata
+                .get(MNEMO_META_ROLE)
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            all_turns.push(ThreadReadTurn {
+                turn_seq: seq,
+                turn_id,
+                role,
+                created_at: m.created_at,
+                markers_only: is_marker,
+                content: m.content,
+            });
+        }
+
+        let total_turns_in_range = all_turns.len();
+        let mut turns = Vec::new();
+        let mut used = 0usize;
+        let mut truncated = false;
+        let mut next_seq = None;
+
+        for mut t in all_turns {
+            let cost = t.content.len() + t.role.len() + t.turn_id.len() + 24;
+            if !turns.is_empty() && used + cost > budget {
+                truncated = true;
+                next_seq = Some(t.turn_seq);
+                break;
+            }
+            if turns.is_empty() && cost > budget {
+                let allow = budget
+                    .saturating_sub(t.role.len() + t.turn_id.len() + 40)
+                    .max(32);
+                t.content = format!("{} [truncated]", clip_utf8_ellipsis(&t.content, allow));
+                truncated = true;
+                next_seq = Some(t.turn_seq + 1);
+                turns.push(t);
+                break;
+            }
+            used += cost;
+            turns.push(t);
+        }
+
+        let returned_turns = turns.len();
+        Ok(ThreadReadResult {
+            thread_id: thread_id.to_string(),
+            total_turns_in_range,
+            returned_turns,
+            truncated,
+            next_seq,
+            turns,
+        })
+    }
+}
+
+/// v0.24.0 (`REV-021.4`, `REV-027.1`): one thread summary returned by
+/// [`Mnemo::thread_list`].
+#[derive(Clone, Debug, serde::Serialize)]
+#[non_exhaustive]
+pub struct ThreadSummary {
+    /// Thread identifier (e.g. `claude-code:<id>` or `antigravity:<id>`).
+    pub thread_id: String,
+    /// Earliest turn or essence timestamp in unix seconds.
+    pub first_ts: i64,
+    /// Latest turn or essence timestamp in unix seconds.
+    pub last_ts: i64,
+    /// Total logical turns archived in this thread.
+    pub turn_count: usize,
+    /// Non-marker (real text) turns archived in this thread.
+    pub real_turn_count: usize,
+    /// Live visible essence items scoped to this thread.
+    pub essence_items: usize,
+    /// Short preview of the highest-priority open essence item, if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub essence_preview: Option<String>,
+}
+
+/// v0.24.0 (`REV-021.4`, `REV-027.1`): query parameters for
+/// [`Mnemo::thread_search`].
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub struct ThreadSearchRequest {
+    /// Lexical query text (tokenized with the identifier-aware V2 tokenizer).
+    pub query: String,
+    /// Optional query vector for hybrid lexical + cosine turn search.
+    pub query_vector: Option<Vec<f32>>,
+    /// Optional thread ID filter.
+    pub thread: Option<String>,
+    /// Maximum hits to return (default 10).
+    pub top_k: usize,
+    /// Optional UTF-8 byte budget across returned hits (`0` = unbounded).
+    pub max_bytes: usize,
+    /// Visibility filter (defaults to public + team).
+    pub visibility: crate::memory::VisibilitySet,
+}
+
+impl ThreadSearchRequest {
+    /// Create a lexical turn-search request.
+    pub fn new(query: impl Into<String>) -> Self {
+        Self {
+            query: query.into(),
+            query_vector: None,
+            thread: None,
+            top_k: 10,
+            max_bytes: 0,
+            visibility: crate::memory::VisibilitySet::DEFAULT,
+        }
+    }
+
+    /// Attach an optional embedding vector for hybrid search.
+    pub fn with_vector(mut self, v: Vec<f32>) -> Self {
+        self.query_vector = Some(v);
+        self
+    }
+
+    /// Restrict search to one thread ID.
+    pub fn thread(mut self, thread: impl Into<String>) -> Self {
+        self.thread = Some(thread.into());
+        self
+    }
+
+    /// Maximum hits to return.
+    pub fn top_k(mut self, k: usize) -> Self {
+        self.top_k = k;
+        self
+    }
+
+    /// Optional UTF-8 byte budget across returned hits.
+    pub fn max_bytes(mut self, bytes: usize) -> Self {
+        self.max_bytes = bytes;
+        self
+    }
+
+    /// Set the visibility levels included.
+    pub fn visibility(mut self, vis: crate::memory::VisibilitySet) -> Self {
+        self.visibility = vis;
+        self
+    }
+}
+
+/// v0.24.0 (`REV-021.4`, `REV-027.1`): one turn match returned by
+/// [`Mnemo::thread_search`].
+#[derive(Clone, Debug, serde::Serialize)]
+#[non_exhaustive]
+pub struct ThreadSearchHit {
+    /// Owning thread ID.
+    pub thread_id: String,
+    /// Turn sequence number (`_mnemo.seq`) for ranged follow-up via `thread_read`.
+    pub turn_seq: u64,
+    /// Turn identifier (`_mnemo.turn_id`).
+    pub turn_id: String,
+    /// Turn role (`user`, `assistant`, `tool`, etc.).
+    pub role: String,
+    /// Creation timestamp (unix seconds).
+    pub created_at: i64,
+    /// Combined lexical (+ optional semantic) relevance score.
+    pub score: f32,
+    /// Compact snippet centered around the first match.
+    pub snippet: String,
+}
+
+/// v0.24.0 (`REV-021.4`, `REV-027.1`): one ordered turn returned by
+/// [`Mnemo::thread_read`].
+#[derive(Clone, Debug, serde::Serialize)]
+#[non_exhaustive]
+pub struct ThreadReadTurn {
+    /// Turn sequence number (`_mnemo.seq`).
+    pub turn_seq: u64,
+    /// Turn identifier (`_mnemo.turn_id`).
+    pub turn_id: String,
+    /// Turn role.
+    pub role: String,
+    /// Creation timestamp (unix seconds).
+    pub created_at: i64,
+    /// Whether the turn consists only of transcript markers.
+    pub markers_only: bool,
+    /// Turn content (multi-part chunks joined).
+    pub content: String,
+}
+
+/// v0.24.0 (`REV-021.4`, `REV-027.1`): ranged, budgeted output of
+/// [`Mnemo::thread_read`].
+#[derive(Clone, Debug, serde::Serialize)]
+#[non_exhaustive]
+pub struct ThreadReadResult {
+    /// Thread ID read.
+    pub thread_id: String,
+    /// Total matching turns inside `[from_seq, to_seq]`.
+    pub total_turns_in_range: usize,
+    /// Number of turns included within `max_bytes`.
+    pub returned_turns: usize,
+    /// True when turns or content were cut to stay inside `max_bytes`.
+    pub truncated: bool,
+    /// First omitted `turn_seq` when truncated, for pagination.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_seq: Option<u64>,
+    /// Ordered turns returned.
+    pub turns: Vec<ThreadReadTurn>,
+}
+
+fn cosine_sim_f32(a: &[f32], b: &[f32]) -> f32 {
+    if a.len() != b.len() || a.is_empty() {
+        return 0.0;
+    }
+    let mut dot = 0.0f64;
+    let mut na = 0.0f64;
+    let mut nb = 0.0f64;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        let fx = f64::from(x);
+        let fy = f64::from(y);
+        dot += fx * fy;
+        na += fx * fx;
+        nb += fy * fy;
+    }
+    let denom = (na * nb).sqrt();
+    if denom == 0.0 || !denom.is_finite() {
+        0.0
+    } else {
+        (dot / denom) as f32
+    }
+}
+
+pub(crate) fn one_line_clipped(s: &str, max_bytes: usize) -> String {
+    let flat: String = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    clip_utf8_ellipsis(&flat, max_bytes)
+}
+
+pub(crate) fn clip_utf8_ellipsis(s: &str, max_bytes: usize) -> String {
+    if s.len() <= max_bytes {
+        return s.to_string();
+    }
+    let keep = max_bytes.saturating_sub(3);
+    let mut cut = 0usize;
+    for (i, _) in s.char_indices() {
+        if i > keep {
+            break;
+        }
+        cut = i;
+    }
+    format!("{}...", &s[..cut])
+}
+
+fn build_turn_snippet(
+    content: &str,
+    query_terms: &[String],
+    query_idents: &[String],
+    max_bytes: usize,
+) -> String {
+    let flat: String = content.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.len() <= max_bytes {
+        return flat;
+    }
+    // Find earliest byte position matching an exact identifier or query term.
+    let mut hit_pos: Option<usize> = None;
+    for ident in query_idents {
+        if let Some(p) = flat.find(ident.as_str()) {
+            hit_pos = Some(hit_pos.map_or(p, |cur| cur.min(p)));
+        }
+    }
+    if hit_pos.is_none() {
+        let lower = flat.to_lowercase();
+        for qt in query_terms {
+            if let Some(p) = lower.find(qt.as_str()) {
+                // Map lowercase byte offset defensively via char boundary clamp.
+                let approx = p.min(flat.len());
+                hit_pos = Some(hit_pos.map_or(approx, |cur| cur.min(approx)));
+            }
+        }
+    }
+    let center = hit_pos.unwrap_or(0);
+    let half = max_bytes / 3;
+    let raw_start = center.saturating_sub(half);
+    let mut start = 0usize;
+    for (i, _) in flat.char_indices() {
+        if i >= raw_start {
+            start = i;
+            break;
+        }
+    }
+    let mut end = flat.len();
+    let max_end = start.saturating_add(max_bytes.saturating_sub(6));
+    for (i, _) in flat.char_indices() {
+        if i > max_end {
+            break;
+        }
+        end = i;
+    }
+    if end < start {
+        end = start;
+    }
+    let mut out = String::new();
+    if start > 0 {
+        out.push_str("...");
+    }
+    out.push_str(flat[start..end].trim());
+    if end < flat.len() {
+        out.push_str("...");
+    }
+    out
 }

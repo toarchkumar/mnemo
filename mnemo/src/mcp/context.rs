@@ -303,6 +303,15 @@ pub(super) fn prompts_list() -> Value {
                 { "name": "thread", "description": "The thread whose open items to show.", "required": false },
             ],
         },
+        {
+            "name": "consolidate",
+            "title": "4-phase read-only memory consolidation prep",
+            "description": "Orient -> Gather -> Deltas -> Verify packet of unconsolidated non-marker turns, near-duplicate clusters, and stale/expired facts so you can emit discrete keyed deltas (zero extra API keys).",
+            "arguments": [
+                { "name": "since", "description": "Optional lower bound: duration ago (e.g. '7d', '24h'), date ('YYYY-MM-DD'), or unix seconds.", "required": false },
+                { "name": "budget", "description": "Optional UTF-8 byte budget (default 8192).", "required": false },
+            ],
+        },
     ]})
 }
 
@@ -348,10 +357,29 @@ pub(super) fn prompts_get(
             };
             ("Save what lasts before ending", text)
         }
+        "consolidate" => {
+            let since_str = prompt_arg(params, "since").map(str::to_string);
+            let since = since_str.as_deref().map(parse_prompt_since).transpose()?;
+            let budget = match prompt_arg(params, "budget") {
+                Some(b) => b.parse::<usize>().map_err(|_| {
+                    RpcError::new(
+                        INVALID_PARAMS,
+                        format!(
+                            "consolidate: invalid budget {b:?} (expected positive integer bytes)"
+                        ),
+                    )
+                })?,
+                None => crate::DEFAULT_CONSOLIDATE_BUDGET_BYTES,
+            };
+            let text = read_with(db, |m| consolidate_prompt_text(m, since, budget))?;
+            ("4-phase read-only memory consolidation prep", text)
+        }
         other => {
             return Err(RpcError::new(
                 INVALID_PARAMS,
-                format!("unknown prompt '{other}' (there are session-start and session-end)"),
+                format!(
+                "unknown prompt '{other}' (there are session-start, session-end, and consolidate)"
+            ),
             ))
         }
     };
@@ -451,6 +479,69 @@ pub(super) fn session_end_text(
     Ok(fit(
         &format!("{head}{}", guide::escape_brain(render.trim())),
         PROMPT_BYTES,
+    ))
+}
+
+/// Parse an optional `since` argument for the MCP `consolidate` prompt:
+/// unix seconds, a duration ago (`7d`, `24h`, `30m`, `2w`, `90s`), or a date
+/// (`YYYY-MM-DD`, midnight UTC).
+fn parse_prompt_since(raw: &str) -> std::result::Result<i64, RpcError> {
+    let s = raw.trim();
+    if let Ok(n) = s.parse::<i64>() {
+        if n >= 0 {
+            return Ok(n);
+        }
+    }
+    if let Ok(dur) = crate::memory::parse_duration_secs(s) {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs() as i64);
+        return Ok(now.saturating_sub(dur).max(0));
+    }
+    let parts: Vec<&str> = s.split('-').collect();
+    if let [y, m, d] = parts[..] {
+        if let (Ok(y), Ok(m), Ok(d)) = (y.parse::<i64>(), m.parse::<i64>(), d.parse::<i64>()) {
+            if (1..=12).contains(&m) && (1..=31).contains(&d) && y >= 1970 {
+                // Howard Hinnant's `days_from_civil`.
+                let y = y - i64::from(m <= 2);
+                let era = y.div_euclid(400);
+                let yoe = y - era * 400;
+                let mp = m + if m > 2 { -3 } else { 9 };
+                let doy = (153 * mp + 2) / 5 + d - 1;
+                let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+                let days = era * 146_097 + doe - 719_468;
+                return Ok((days * 86_400).max(0));
+            }
+        }
+    }
+    Err(RpcError::new(
+        INVALID_PARAMS,
+        format!("consolidate: invalid since {s:?} (expected duration like 7d/24h, YYYY-MM-DD, or unix seconds)"),
+    ))
+}
+
+/// Strictly read-only 4-phase consolidation prompt text (`Orient -> Gather ->
+/// Deltas -> Verify`).
+fn consolidate_prompt_text(
+    m: &mut Mnemo,
+    since: Option<i64>,
+    budget: usize,
+) -> std::result::Result<String, RpcError> {
+    let budget = if budget == 0 {
+        crate::DEFAULT_CONSOLIDATE_BUDGET_BYTES
+    } else {
+        budget.min(64 * 1024)
+    };
+    let opts = crate::ConsolidateOptions::default()
+        .since(since)
+        .budget_bytes(budget)
+        .workdir(std::env::current_dir().ok());
+    let packet = m.consolidate_candidates(&opts).map_err(mnemo_err)?;
+    let rendered = packet.render_markdown(budget);
+    let framed = format!("{}\n\n{}", guide::FRAMING, guide::escape_brain(&rendered));
+    Ok(fit(
+        &framed,
+        budget.saturating_add(guide::FRAMING.len() + 32),
     ))
 }
 

@@ -276,6 +276,9 @@ fn is_read_tool(name: &str) -> bool {
             | "history"
             | "get"
             | "thread_export"
+            | "thread_list"
+            | "thread_search"
+            | "thread_read"
             | "recall"
             | "list"
             | "snapshot_list"
@@ -1429,7 +1432,7 @@ fn needs_brain(req: &Request) -> bool {
         "tools/call" => true,
         "resources/read" => req.params.get("uri").and_then(Value::as_str) != Some("mnemo://guide"),
         "prompts/get" => match req.params.get("name").and_then(Value::as_str) {
-            Some("session-start") => true,
+            Some("session-start" | "consolidate") => true,
             Some("session-end") => req
                 .params
                 .get("arguments")
@@ -2029,6 +2032,47 @@ fn tools_list() -> Value {
                 }
             },
             {
+                "name": "thread_list",
+                "description": "v0.24.0: list archived threads newest-first with timestamp range, turn counts, real (non-marker) turn counts, and essence preview. Read-only.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "limit": { "type": "integer", "minimum": 1, "description": "Optional maximum number of threads to return." }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            {
+                "name": "thread_search",
+                "description": "v0.24.0: lexical/hybrid search over non-marker archived turns returning compact snippets + thread_id + turn_seq + role + created_at + score (without polluting the main fact BM25 index). Read-only.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "query": { "type": "string", "description": "Query text / keywords to search." },
+                        "text": { "type": "string", "description": "Alias for `query`." },
+                        "thread": { "type": "string", "description": "Optional thread id filter." },
+                        "top_k": { "type": "integer", "minimum": 1, "default": 10 },
+                        "max_bytes": { "type": "integer", "minimum": 0, "default": 6144 }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            {
+                "name": "thread_read",
+                "description": "v0.24.0: ranged, byte-budgeted read of a thread's turns in `_mnemo.seq` order with truncation metadata (`truncated`, `next_seq`). Read-only.",
+                "inputSchema": {
+                    "type": "object",
+                    "required": ["thread"],
+                    "properties": {
+                        "thread": { "type": "string", "description": "Thread id to read." },
+                        "from_seq": { "type": "integer", "minimum": 0, "description": "First turn_seq (inclusive)." },
+                        "to_seq": { "type": "integer", "minimum": 0, "description": "Last turn_seq (inclusive)." },
+                        "max_bytes": { "type": "integer", "minimum": 0, "default": 8192 }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            {
                 "name": "history",
                 "description": "Walk the full chain for a keyed slot (Phase 12.1), newest first. Entry 0 is the live record (or empty if the slot is empty); subsequent entries are the superseded history. Slot resolution matches keyed `remember`: with no `agent` and `shared=false`, walks the default agent's private slot (v0.8.1 bugfix — pre-v0.8.1 this walked the shared slot by accident and returned empty for the common case). Pass `shared: true` for the shared slot; `agent` + `shared=true` is rejected.",
                 "inputSchema": {
@@ -2337,6 +2381,9 @@ fn tools_call(db: &mut Mnemo, params: &Value) -> std::result::Result<Value, RpcE
         "finding" => tool_finding(guard.db, args)?,
         "thread_ingest" => tool_thread_ingest(guard.db, args)?,
         "thread_export" => tool_thread_export(guard.db, args)?,
+        "thread_list" => tool_thread_list(guard.db, args)?,
+        "thread_search" => tool_thread_search(guard.db, args)?,
+        "thread_read" => tool_thread_read(guard.db, args)?,
         "thread_start" => tool_thread_start(guard.db, args)?,
         "commit_deltas" => tool_commit_deltas(guard.db, args)?,
         "essence" => tool_essence(guard.db, args)?,
@@ -2677,6 +2724,57 @@ fn tool_thread_export(db: &mut Mnemo, args: &Value) -> std::result::Result<Strin
     let turns = db.thread_export_turns(thread).map_err(mnemo_err)?;
     let arr: Vec<Value> = turns.iter().map(|t| t.to_json()).collect();
     Ok(Value::Array(arr).to_string())
+}
+
+fn tool_thread_list(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcError> {
+    let limit = args
+        .get("limit")
+        .and_then(|v| v.as_u64())
+        .map(|n| n as usize);
+    let rows = db.thread_list(limit).map_err(mnemo_err)?;
+    Ok(serde_json::to_string(&rows).unwrap_or_else(|_| "[]".into()))
+}
+
+fn tool_thread_search(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcError> {
+    let query = args
+        .get("query")
+        .or_else(|| args.get("text"))
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| {
+            RpcError::new(INVALID_PARAMS, "thread_search: missing 'query' (or 'text')")
+        })?;
+    let top_k = args.get("top_k").and_then(|v| v.as_u64()).unwrap_or(10) as usize;
+    let max_bytes = args
+        .get("max_bytes")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(6144) as usize;
+    let mut req = crate::ThreadSearchRequest::new(query)
+        .top_k(top_k)
+        .max_bytes(max_bytes);
+    if let Some(t) = args.get("thread").and_then(|v| v.as_str()) {
+        if !t.is_empty() {
+            req = req.thread(t);
+        }
+    }
+    let hits = db.thread_search(&req).map_err(mnemo_err)?;
+    Ok(serde_json::to_string(&hits).unwrap_or_else(|_| "[]".into()))
+}
+
+fn tool_thread_read(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcError> {
+    let thread = args
+        .get("thread")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| RpcError::new(INVALID_PARAMS, "thread_read: missing 'thread'"))?;
+    let from_seq = args.get("from_seq").and_then(|v| v.as_u64());
+    let to_seq = args.get("to_seq").and_then(|v| v.as_u64());
+    let max_bytes = args
+        .get("max_bytes")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(8192) as usize;
+    let res = db
+        .thread_read(thread, from_seq, to_seq, max_bytes)
+        .map_err(mnemo_err)?;
+    Ok(serde_json::to_string(&res).unwrap_or_else(|_| "{}".into()))
 }
 
 fn tool_remember(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcError> {

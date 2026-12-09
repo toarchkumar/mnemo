@@ -35,6 +35,165 @@ impl Mnemo {
         v
     }
 
+    /// v0.24.0 (`REV-018.2`, `REV-027.3`): strictly read-only, privacy-safe
+    /// diff between two retained snapshots (`txn_a` -> `txn_b`).
+    ///
+    /// Reports added, modified, superseded, deleted, and `private_omitted`
+    /// counts plus per-record summary rows (ULID, kind, key/slug, one-line
+    /// snippet). When `include_private` is `false` (the default), any record
+    /// whose visibility is `private` in either snapshot is strictly omitted
+    /// from `entries` and counted only in `private_omitted`.
+    pub fn snapshot_diff(
+        &mut self,
+        txn_a: u64,
+        txn_b: u64,
+        include_private: bool,
+    ) -> Result<SnapshotDiff> {
+        use std::collections::{BTreeMap, BTreeSet};
+
+        let snap_a = self
+            .manifest
+            .iter()
+            .find(|s| s.txn_id == txn_a)
+            .cloned()
+            .ok_or_else(|| MnemoError::NotFound(format!("snapshot txn {txn_a}")))?;
+        let snap_b = self
+            .manifest
+            .iter()
+            .find(|s| s.txn_id == txn_b)
+            .cloned()
+            .ok_or_else(|| MnemoError::NotFound(format!("snapshot txn {txn_b}")))?;
+
+        let cat_a = {
+            let base = load_catalog(
+                &mut self.pager,
+                snap_a.catalog_start,
+                snap_a.catalog_pages,
+                snap_a.catalog_len,
+                snap_a.catalog_gen(),
+            )?;
+            apply_delta_chain(&mut self.pager, base, snap_a.delta_head())?.0
+        };
+        let cat_b = {
+            let base = load_catalog(
+                &mut self.pager,
+                snap_b.catalog_start,
+                snap_b.catalog_pages,
+                snap_b.catalog_len,
+                snap_b.catalog_gen(),
+            )?;
+            apply_delta_chain(&mut self.pager, base, snap_b.delta_head())?.0
+        };
+
+        let map_a: BTreeMap<u128, CatalogEntry> = cat_a
+            .into_iter()
+            .filter(|e| !e.deleted)
+            .map(|e| (e.id, e))
+            .collect();
+        let map_b: BTreeMap<u128, CatalogEntry> = cat_b
+            .into_iter()
+            .filter(|e| !e.deleted)
+            .map(|e| (e.id, e))
+            .collect();
+
+        let mut all_ids: BTreeSet<u128> = BTreeSet::new();
+        all_ids.extend(map_a.keys().copied());
+        all_ids.extend(map_b.keys().copied());
+
+        let mut added = 0usize;
+        let mut modified = 0usize;
+        let mut superseded = 0usize;
+        let mut deleted = 0usize;
+        let mut private_omitted = 0usize;
+        let mut entries = Vec::new();
+
+        for id in all_ids {
+            match (map_a.get(&id), map_b.get(&id)) {
+                (None, Some(eb)) => {
+                    let m = self.read_memory_meta(eb)?;
+                    if is_tombstone(&m) {
+                        continue;
+                    }
+                    let vis = crate::memory::visibility_of(&m);
+                    if vis == "private" && !include_private {
+                        private_omitted += 1;
+                        continue;
+                    }
+                    added += 1;
+                    entries.push(snapshot_diff_entry(&m, SnapshotDiffKind::Added));
+                }
+                (Some(ea), None) => {
+                    let m = self.read_memory_meta(ea)?;
+                    if is_tombstone(&m) {
+                        continue;
+                    }
+                    let vis = crate::memory::visibility_of(&m);
+                    if vis == "private" && !include_private {
+                        private_omitted += 1;
+                        continue;
+                    }
+                    deleted += 1;
+                    entries.push(snapshot_diff_entry(&m, SnapshotDiffKind::Deleted));
+                }
+                (Some(ea), Some(eb)) => {
+                    let same_storage = ea.start_page == eb.start_page
+                        && ea.page_count == eb.page_count
+                        && ea.len == eb.len
+                        && ea.gen == eb.gen
+                        && ea.v9.map(|r| (r.rec_slot, r.flags))
+                            == eb.v9.map(|r| (r.rec_slot, r.flags));
+                    if same_storage {
+                        continue;
+                    }
+                    let ma = self.read_memory_meta(ea)?;
+                    let mb = self.read_memory_meta(eb)?;
+                    if is_tombstone(&ma) && is_tombstone(&mb) {
+                        continue;
+                    }
+                    let was_superseded = ma.metadata.contains_key(MNEMO_META_SUPERSEDED_BY);
+                    let now_superseded = mb.metadata.contains_key(MNEMO_META_SUPERSEDED_BY);
+                    let change = if !was_superseded && now_superseded {
+                        SnapshotDiffKind::Superseded
+                    } else if ma.content != mb.content
+                        || ma.metadata != mb.metadata
+                        || ma.importance != mb.importance
+                        || ma.ttl_secs != mb.ttl_secs
+                        || ma.memory_type != mb.memory_type
+                    {
+                        SnapshotDiffKind::Modified
+                    } else {
+                        continue;
+                    };
+                    let vis_a = crate::memory::visibility_of(&ma);
+                    let vis_b = crate::memory::visibility_of(&mb);
+                    if (vis_a == "private" || vis_b == "private") && !include_private {
+                        private_omitted += 1;
+                        continue;
+                    }
+                    match change {
+                        SnapshotDiffKind::Superseded => superseded += 1,
+                        SnapshotDiffKind::Modified => modified += 1,
+                        _ => {}
+                    }
+                    entries.push(snapshot_diff_entry(&mb, change));
+                }
+                (None, None) => {}
+            }
+        }
+
+        Ok(SnapshotDiff {
+            txn_a,
+            txn_b,
+            added,
+            modified,
+            superseded,
+            deleted,
+            private_omitted,
+            include_private,
+            entries,
+        })
+    }
+
     /// INSP-1 step 4 (RB-001.25): what is restorable right now, from the
     /// retained snapshots rather than the retention policy: how many there
     /// are, when the oldest was committed, and the bytes they keep from
@@ -302,5 +461,90 @@ impl Mnemo {
             created_at: snap.created_at,
             memory_count: snap.memory_count,
         })
+    }
+}
+
+/// v0.24.0 (`REV-018.2`, `REV-027.3`): how a record changed between two
+/// retained snapshots.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SnapshotDiffKind {
+    /// Record exists in `txn_b` but not `txn_a`.
+    Added,
+    /// Record exists in both snapshots and changed content, metadata,
+    /// importance, type, or TTL.
+    Modified,
+    /// Record was live in `txn_a` and gained `_mnemo.superseded_by` in `txn_b`.
+    Superseded,
+    /// Record existed in `txn_a` and was deleted by `txn_b`.
+    Deleted,
+}
+
+/// v0.24.0 (`REV-018.2`, `REV-027.3`): one per-record summary row returned by
+/// [`Mnemo::snapshot_diff`].
+#[derive(Clone, Debug, serde::Serialize)]
+#[non_exhaustive]
+pub struct SnapshotDiffEntry {
+    /// Record ULID.
+    pub id: Ulid,
+    /// Kind of change between `txn_a` and `txn_b`.
+    pub change: SnapshotDiffKind,
+    /// Logical kind (`fact`, `turn`, `essence`, `task`, `message`, `finding`, …).
+    pub kind: String,
+    /// Optional explicit key, task slug, finding id, or thread id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key_or_slug: Option<String>,
+    /// Visibility level (`public`, `team`, or `private`).
+    pub visibility: String,
+    /// Clipped single-line content preview (`<= 140` bytes).
+    pub snippet: String,
+}
+
+/// v0.24.0 (`REV-018.2`, `REV-027.3`): privacy-safe summary of changes between
+/// retained snapshots `txn_a` and `txn_b`.
+#[derive(Clone, Debug, serde::Serialize)]
+#[non_exhaustive]
+pub struct SnapshotDiff {
+    /// Starting snapshot transaction id.
+    pub txn_a: u64,
+    /// Ending snapshot transaction id.
+    pub txn_b: u64,
+    /// Number of visible added records.
+    pub added: usize,
+    /// Number of visible modified records.
+    pub modified: usize,
+    /// Number of visible records marked superseded.
+    pub superseded: usize,
+    /// Number of visible deleted records.
+    pub deleted: usize,
+    /// Count of private records omitted because `include_private` was `false`.
+    pub private_omitted: usize,
+    /// Whether private records were included in `entries`.
+    pub include_private: bool,
+    /// Per-record diff summary rows in deterministic ULID order.
+    pub entries: Vec<SnapshotDiffEntry>,
+}
+
+fn snapshot_diff_entry(m: &Memory, change: SnapshotDiffKind) -> SnapshotDiffEntry {
+    let meta_str = |k: &str| {
+        m.metadata
+            .get(k)
+            .and_then(Value::as_str)
+            .map(str::to_string)
+    };
+    let kind = meta_str(MNEMO_META_KIND).unwrap_or_else(|| "fact".to_string());
+    let key_or_slug = meta_str(MNEMO_META_KEY)
+        .or_else(|| meta_str(crate::memory::MNEMO_META_SLUG))
+        .or_else(|| meta_str(crate::memory::MNEMO_META_FINDING_ID))
+        .or_else(|| meta_str(MNEMO_META_THREAD));
+    let visibility = crate::memory::visibility_of(m).to_string();
+    let snippet = super::threads::one_line_clipped(&m.content, 140);
+    SnapshotDiffEntry {
+        id: m.id,
+        change,
+        kind,
+        key_or_slug,
+        visibility,
+        snippet,
     }
 }

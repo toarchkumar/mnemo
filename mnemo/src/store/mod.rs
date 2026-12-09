@@ -73,6 +73,10 @@ use crate::result_cache::{
 use crate::text;
 use crate::veccol;
 use crate::wal;
+pub use consolidate::{
+    ConsolidateGather, ConsolidateOptions, ConsolidateOrient, ConsolidatePacket,
+    ConsolidateStaleItem, ConsolidateThreadCandidate, DEFAULT_CONSOLIDATE_BUDGET_BYTES,
+};
 pub use coordination::{
     slug_of, AgentSnapshot, Alive, Claim, ClaimOutcome, ClaimStatus, CoordinationSnapshot,
     FindingsSnapshot, InboxSnapshot, KindCounts, Message, MessageSummary, MilestoneSummary,
@@ -85,11 +89,16 @@ pub use dedupe::{
     DEFAULT_DEDUPE_JACCARD_THRESHOLD,
 };
 pub use findings::{valid_finding_id, Finding, FindingFilter, FindingSpec};
+pub use snapshots::{SnapshotDiff, SnapshotDiffEntry, SnapshotDiffKind};
+pub use threads::{
+    ThreadReadResult, ThreadReadTurn, ThreadSearchHit, ThreadSearchRequest, ThreadSummary,
+};
 
 mod ann;
 mod backup;
 mod cache_api;
 mod catchup;
+mod consolidate;
 mod continuation;
 mod crud;
 mod dedupe;

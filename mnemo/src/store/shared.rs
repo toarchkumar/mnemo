@@ -466,6 +466,45 @@ impl SharedMnemo {
         self.window(LockKind::Shared, |s| s.run_read(f))
     }
 
+    /// v0.24.0 (`REV-021.4`, `REV-027.1`): strictly read-only [`Mnemo::thread_list`].
+    pub fn thread_list(&mut self, limit: Option<usize>) -> Result<Vec<ThreadSummary>> {
+        self.read(|db| db.thread_list(limit))
+    }
+
+    /// v0.24.0 (`REV-021.4`, `REV-027.1`): strictly read-only [`Mnemo::thread_search`].
+    pub fn thread_search(&mut self, req: &ThreadSearchRequest) -> Result<Vec<ThreadSearchHit>> {
+        self.read(|db| db.thread_search(req))
+    }
+
+    /// v0.24.0 (`REV-021.4`, `REV-027.1`): strictly read-only [`Mnemo::thread_read`].
+    pub fn thread_read(
+        &mut self,
+        thread_id: &str,
+        from_seq: Option<u64>,
+        to_seq: Option<u64>,
+        max_bytes: usize,
+    ) -> Result<ThreadReadResult> {
+        self.read(|db| db.thread_read(thread_id, from_seq, to_seq, max_bytes))
+    }
+
+    /// v0.24.0 (`REV-012.1`, `REV-027.1`): strictly read-only [`Mnemo::consolidate_candidates`].
+    pub fn consolidate_candidates(
+        &mut self,
+        opts: &ConsolidateOptions,
+    ) -> Result<ConsolidatePacket> {
+        self.read(|db| db.consolidate_candidates(opts))
+    }
+
+    /// v0.24.0 (`REV-018.2`, `REV-027.3`): strictly read-only [`Mnemo::snapshot_diff`].
+    pub fn snapshot_diff(
+        &mut self,
+        txn_a: u64,
+        txn_b: u64,
+        include_private: bool,
+    ) -> Result<SnapshotDiff> {
+        self.read(|db| db.snapshot_diff(txn_a, txn_b, include_private))
+    }
+
     /// Run `f` on the handle under the file's exclusive lock, after catching
     /// up, and commit before the lock is released. See [`SharedMnemo`] for
     /// what each failure means.
