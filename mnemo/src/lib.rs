@@ -196,6 +196,15 @@ pub use store::{
     DEFAULT_TURN_COMPRESS_AFTER_SECS, DEFAULT_VECTOR_CACHE_BUDGET, INDEX_PERSIST_EVERY_CHANGES,
     INDEX_PERSIST_EVERY_COMMITS, V9_ANN_MIN_FACTS, V9_RERANK_PER_HIT,
 };
+/// v0.24.0 (`REV-021.4`, `REV-027.1`, `REV-012.1`, `REV-018.2`): L1/L2 thread
+/// foraging, zero-API-key 4-phase consolidation prep, and privacy-safe
+/// snapshot diffing.
+pub use store::{
+    ConsolidateGather, ConsolidateOptions, ConsolidateOrient, ConsolidatePacket,
+    ConsolidateStaleItem, ConsolidateThreadCandidate, SnapshotDiff, SnapshotDiffEntry,
+    SnapshotDiffKind, ThreadReadResult, ThreadReadTurn, ThreadSearchHit, ThreadSearchRequest,
+    ThreadSummary, DEFAULT_CONSOLIDATE_BUDGET_BYTES,
+};
 /// v0.24.0 (`REV-027.3`): safe near-duplicate fact detection & merge.
 pub use store::{
     DedupeApplyReport, DedupeOptions, DuplicatePair, DEFAULT_DEDUPE_COSINE_THRESHOLD,

@@ -93,6 +93,7 @@ fn brain_arg(cmd: &mut Command) -> Option<&mut String> {
         | Command::Inbox { path, .. }
         | Command::Stale { path, .. }
         | Command::Dedupe { path, .. }
+        | Command::Consolidate { path, .. }
         | Command::Supersede { path, .. }
         | Command::Forget { path, .. }
         | Command::Stats { path, .. }
@@ -106,7 +107,13 @@ fn brain_arg(cmd: &mut Command) -> Option<&mut String> {
         | Command::Wait { path, .. }
         | Command::Watch { path, .. }
         | Command::Search { path, .. }
-        | Command::Snapshots { path, .. }
+        | Command::Snapshots {
+            cmd: Some(SnapshotsCmd::Diff { path, .. }),
+            ..
+        }
+        | Command::Snapshots {
+            cmd: None, path, ..
+        }
         | Command::History { path, .. }
         | Command::Serve { path, .. }
         | Command::Mcp {
@@ -125,7 +132,10 @@ fn brain_arg(cmd: &mut Command) -> Option<&mut String> {
                 ThreadCmd::Ingest { path, .. }
                 | ThreadCmd::Export { path, .. }
                 | ThreadCmd::Forget { path, .. }
-                | ThreadCmd::Start { path, .. },
+                | ThreadCmd::Start { path, .. }
+                | ThreadCmd::List { path, .. }
+                | ThreadCmd::Search { path, .. }
+                | ThreadCmd::Read { path, .. },
         }
         | Command::Essence {
             cmd:
@@ -206,6 +216,22 @@ fn shift_get_args(cmd: &mut Command) -> std::result::Result<(), String> {
                     *file = Some(std::mem::take(path));
                 }
             }
+        }
+        return Ok(());
+    }
+    if let Command::Snapshots {
+        path: parent_path,
+        cmd: Some(SnapshotsCmd::Diff {
+            path, txn_a, txn_b, ..
+        }),
+        ..
+    } = cmd
+    {
+        if txn_b.is_none() {
+            let b = std::mem::take(txn_a);
+            let a = std::mem::replace(path, std::mem::take(parent_path));
+            *txn_a = a;
+            *txn_b = Some(b);
         }
         return Ok(());
     }
@@ -1071,6 +1097,34 @@ enum Command {
         #[arg(long)]
         passphrase: Option<String>,
     },
+    /// v0.24.0 (`REV-012.1`, `REV-027.1`): strictly read-only 4-phase memory
+    /// consolidation prep (`Orient -> Gather -> Deltas -> Verify`).
+    ///
+    /// Zero external LLM API keys, zero brain mutation. Gathers unconsolidated
+    /// non-marker thread turns, near-duplicate fact clusters, and stale /
+    /// expired / git-drifted facts into a bounded packet for an agent or human
+    /// to emit discrete keyed deltas (`remember --key`, `dedupe --apply`).
+    Consolidate {
+        /// Path to the `.mnemo` file. Leave it out for this project's brain.
+        #[arg(default_value = "", hide_default_value = true)]
+        path: String,
+        /// Show consolidation candidates in a strictly read-only 4-phase packet
+        /// (also the default behavior; kept explicit for clarity).
+        #[arg(long)]
+        candidates: bool,
+        /// Include turns since a duration ago (`7d`, `24h`), date
+        /// (`2026-12-01`), or unix seconds.
+        #[arg(long, value_name = "WHEN")]
+        since: Option<String>,
+        /// Byte budget for the rendered packet (default 8192).
+        #[arg(long, default_value_t = mnemo_engine::DEFAULT_CONSOLIDATE_BUDGET_BYTES)]
+        budget: usize,
+        /// Output format (`text`/`table`, `json`, or `jsonl`).
+        #[arg(long, value_enum, default_value_t = OutputFormat::Table)]
+        format: OutputFormat,
+        #[arg(long)]
+        passphrase: Option<String>,
+    },
     /// v0.20.1: wait until the brain has work that may wake you, then print
     /// it and exit 0.
     ///
@@ -1628,8 +1682,11 @@ enum Command {
         #[command(subcommand)]
         cmd: EssenceCmd,
     },
-    /// List the restorable snapshots (one per committed flush).
+    /// List the restorable snapshots (one per committed flush), or diff two
+    /// retained snapshots (`mnemo snapshots diff <TXN_A> <TXN_B>`).
     Snapshots {
+        #[command(subcommand)]
+        cmd: Option<SnapshotsCmd>,
         /// Path to the `.mnemo` file. Leave it out for this project's brain
         /// (v0.16.1).
         #[arg(default_value = "", hide_default_value = true)]
@@ -2257,6 +2314,97 @@ enum ThreadCmd {
         /// Previous thread id to continue from.
         #[arg(long)]
         from: String,
+        #[arg(long)]
+        passphrase: Option<String>,
+    },
+    /// v0.24.0 (`REV-021.4`, `REV-027.1`): list archived threads newest-first
+    /// with timestamps, turn counts, real-turn counts, and essence preview.
+    List {
+        /// Path to the `.mnemo` file. Leave it out for this project's brain.
+        #[arg(default_value = "", hide_default_value = true)]
+        path: String,
+        /// Maximum number of threads to show.
+        #[arg(long)]
+        limit: Option<usize>,
+        /// Output format (`text`/`table`, `json`, or `jsonl`).
+        #[arg(long, value_enum, default_value_t = OutputFormat::Table)]
+        format: OutputFormat,
+        #[arg(long)]
+        passphrase: Option<String>,
+    },
+    /// v0.24.0 (`REV-021.4`, `REV-027.1`): lexical search over non-marker
+    /// archived turns returning compact snippets + `(thread_id, turn_seq)`.
+    /// Keeps the main fact BM25 index completely untouched.
+    Search {
+        /// Path to the `.mnemo` file. Leave it out for this project's brain.
+        #[arg(default_value = "", hide_default_value = true)]
+        path: String,
+        /// Query text / keywords to search across non-marker turns.
+        #[arg(long, alias = "text")]
+        query: String,
+        /// Restrict search to one thread id.
+        #[arg(long)]
+        thread: Option<String>,
+        /// Maximum hits to return (default 10).
+        #[arg(long, default_value_t = 10)]
+        top_k: usize,
+        /// Byte budget across returned snippets (default 6144; 0 = unbounded).
+        #[arg(long, default_value_t = 6144)]
+        max_bytes: usize,
+        /// Output format (`text`/`table`, `json`, or `jsonl`).
+        #[arg(long, value_enum, default_value_t = OutputFormat::Table)]
+        format: OutputFormat,
+        #[arg(long)]
+        passphrase: Option<String>,
+    },
+    /// v0.24.0 (`REV-021.4`, `REV-027.1`): ranged, byte-budgeted read of a
+    /// thread's turns in `_mnemo.seq` order.
+    Read {
+        /// Path to the `.mnemo` file. Leave it out for this project's brain.
+        #[arg(default_value = "", hide_default_value = true)]
+        path: String,
+        /// Thread id to read.
+        #[arg(long)]
+        thread: String,
+        /// First `_mnemo.seq` to include (inclusive).
+        #[arg(long)]
+        from_seq: Option<u64>,
+        /// Last `_mnemo.seq` to include (inclusive).
+        #[arg(long)]
+        to_seq: Option<u64>,
+        /// Byte budget for returned turns (default 8192).
+        #[arg(long, default_value_t = 8192)]
+        max_bytes: usize,
+        /// Output format (`text`/`table`, `json`, or `jsonl`).
+        #[arg(long, value_enum, default_value_t = OutputFormat::Table)]
+        format: OutputFormat,
+        #[arg(long)]
+        passphrase: Option<String>,
+    },
+}
+
+/// Subcommands under `mnemo snapshots` (v0.24.0).
+#[derive(Subcommand)]
+enum SnapshotsCmd {
+    /// v0.24.0 (`REV-018.2`, `REV-027.3`): privacy-safe diff between two
+    /// retained snapshots (`<TXN_A>` -> `<TXN_B>`). Strictly read-only; omits
+    /// private record bodies unless `--include-private` is passed.
+    Diff {
+        /// Path to the `.mnemo` file (when 3 args are given), else `<TXN_A>`.
+        #[arg(value_name = "PATH_OR_TXN_A")]
+        path: String,
+        /// `<TXN_A>` (when PATH is given), else `<TXN_B>`.
+        #[arg(value_name = "TXN_A")]
+        txn_a: String,
+        /// `<TXN_B>` (when PATH is given).
+        #[arg(value_name = "TXN_B")]
+        txn_b: Option<String>,
+        /// Include private record bodies and snippets (omitted by default).
+        #[arg(long)]
+        include_private: bool,
+        /// Output format (`text`/`table`, `json`, or `jsonl`).
+        #[arg(long, value_enum, default_value_t = OutputFormat::Table)]
+        format: OutputFormat,
         #[arg(long)]
         passphrase: Option<String>,
     },
@@ -5930,6 +6078,52 @@ fn run() -> std::result::Result<(), String> {
                 }
             }
         }
+        Command::Consolidate {
+            path,
+            candidates: _,
+            since,
+            budget,
+            format,
+            passphrase: pp,
+        } => {
+            let since_ts = since
+                .as_deref()
+                .map(|s| parse_when(s, false).map_err(|e| format!("--since: {e}")))
+                .transpose()?;
+            let pp = secret_for(&path, &pp, &None)?;
+            let mut db = open_r(&path, &pp).map_err(fmt)?;
+            let opts = mnemo_engine::ConsolidateOptions::default()
+                .since(since_ts)
+                .budget_bytes(budget)
+                .workdir(std::env::current_dir().ok());
+            let packet = db.consolidate_candidates(&opts).map_err(fmt)?;
+            match format {
+                OutputFormat::Json => {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&packet).unwrap_or_else(|_| "{}".into())
+                    );
+                }
+                OutputFormat::Jsonl => {
+                    println!(
+                        "{}",
+                        serde_json::to_string(&packet).unwrap_or_else(|_| "{}".into())
+                    );
+                }
+                OutputFormat::Table => {
+                    let pen = term::Pen::for_stdout(term::stdout_is_tty(), None);
+                    if pen.tier().is_styled() {
+                        println!(
+                            "{} {} {}",
+                            pen.glyph_str(term::Glyph::Active),
+                            pen.paint(term::Tone::Teal, "consolidate"),
+                            pen.paint(term::Tone::Dim, "(read-only prep)")
+                        );
+                    }
+                    print!("{}", packet.render_markdown(budget));
+                }
+            }
+        }
         Command::Supersede {
             path,
             id,
@@ -6991,21 +7185,104 @@ fn run() -> std::result::Result<(), String> {
         Command::Thread { cmd } => handle_thread_cmd(cmd)?,
         Command::Essence { cmd } => handle_essence_cmd(cmd)?,
         Command::Snapshots {
+            cmd,
             path,
             passphrase: pp,
-        } => {
-            let pp = secret_for(&path, &pp, &None)?;
-            let db = open_r(&path, &pp).map_err(fmt)?;
-            let snaps = db.snapshots();
-            if snaps.is_empty() {
-                println!("no snapshots yet (nothing has been flushed)");
-            } else {
-                println!("{:<8}  {:<12}  committed (unix)", "txn", "memories");
-                for s in snaps {
-                    println!("{:<8}  {:<12}  {}", s.txn_id, s.memory_count, s.created_at);
+        } => match cmd {
+            None => {
+                let pp = secret_for(&path, &pp, &None)?;
+                let db = open_r(&path, &pp).map_err(fmt)?;
+                let snaps = db.snapshots();
+                if snaps.is_empty() {
+                    println!("no snapshots yet (nothing has been flushed)");
+                } else {
+                    println!("{:<8}  {:<12}  committed (unix)", "txn", "memories");
+                    for s in snaps {
+                        println!("{:<8}  {:<12}  {}", s.txn_id, s.memory_count, s.created_at);
+                    }
                 }
             }
-        }
+            Some(SnapshotsCmd::Diff {
+                path: diff_path,
+                txn_a,
+                txn_b,
+                include_private,
+                format,
+                passphrase: diff_pp,
+            }) => {
+                let a: u64 = txn_a
+                    .parse()
+                    .map_err(|_| format!("invalid TXN_A {txn_a:?}: expected a transaction id"))?;
+                let b_str = txn_b.unwrap_or_default();
+                let b: u64 = b_str
+                    .parse()
+                    .map_err(|_| format!("invalid TXN_B {b_str:?}: expected a transaction id"))?;
+                let pp = secret_for(&diff_path, &diff_pp.or(pp), &None)?;
+                let mut db = open_r(&diff_path, &pp).map_err(fmt)?;
+                let diff = db.snapshot_diff(a, b, include_private).map_err(fmt)?;
+                match format {
+                    OutputFormat::Json => {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&diff).unwrap_or_else(|_| "{}".into())
+                        );
+                    }
+                    OutputFormat::Jsonl => {
+                        for e in &diff.entries {
+                            println!("{}", serde_json::to_string(e).unwrap_or_default());
+                        }
+                    }
+                    OutputFormat::Table => {
+                        let pen = term::Pen::for_stdout(term::stdout_is_tty(), None);
+                        println!(
+                            "{} snapshot diff txn {} -> {}: +{} added, ~{} modified, >{} superseded, -{} deleted{}",
+                            pen.glyph_str(term::Glyph::Active),
+                            diff.txn_a,
+                            diff.txn_b,
+                            diff.added,
+                            diff.modified,
+                            diff.superseded,
+                            diff.deleted,
+                            if diff.private_omitted > 0 {
+                                format!(
+                                    ", {} private omitted (pass --include-private to show)",
+                                    diff.private_omitted
+                                )
+                            } else {
+                                String::new()
+                            }
+                        );
+                        for e in &diff.entries {
+                            let (sym, tone) = match e.change {
+                                mnemo_engine::SnapshotDiffKind::Added => ("+", term::Tone::Teal),
+                                mnemo_engine::SnapshotDiffKind::Modified => {
+                                    ("~", term::Tone::Amber)
+                                }
+                                mnemo_engine::SnapshotDiffKind::Superseded => {
+                                    (">", term::Tone::Dim)
+                                }
+                                mnemo_engine::SnapshotDiffKind::Deleted => {
+                                    ("-", term::Tone::Crimson)
+                                }
+                            };
+                            let key_str = e
+                                .key_or_slug
+                                .as_deref()
+                                .map(|k| format!(" [{k}]"))
+                                .unwrap_or_default();
+                            println!(
+                                "  {} {}  {:<8}{}  {}",
+                                pen.paint(tone, sym),
+                                pen.paint(term::Tone::Dim, &e.id.to_string()),
+                                e.kind,
+                                key_str,
+                                e.snippet
+                            );
+                        }
+                    }
+                }
+            }
+        },
         Command::Restore {
             path,
             to_txn,
@@ -7548,6 +7825,160 @@ fn handle_thread_cmd(cmd: ThreadCmd) -> std::result::Result<(), String> {
             println!(
                 "thread '{new}' continues from '{from}' (link record {id}; try `mnemo essence {path} --thread {new}`)"
             );
+            Ok(())
+        }
+        ThreadCmd::List {
+            path,
+            limit,
+            format,
+            passphrase: pp,
+        } => {
+            let pp = secret_for(&path, &pp, &None)?;
+            let mut db = open_r(&path, &pp).map_err(fmt)?;
+            let rows = db.thread_list(limit).map_err(fmt)?;
+            match format {
+                OutputFormat::Json => {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&rows).unwrap_or_else(|_| "[]".into())
+                    );
+                }
+                OutputFormat::Jsonl => {
+                    for r in &rows {
+                        println!("{}", serde_json::to_string(r).unwrap_or_default());
+                    }
+                }
+                OutputFormat::Table => {
+                    if rows.is_empty() {
+                        println!("no archived threads");
+                    } else {
+                        for r in &rows {
+                            let preview = r
+                                .essence_preview
+                                .as_deref()
+                                .map(|p| format!("  {p}"))
+                                .unwrap_or_default();
+                            println!(
+                                "{}  {}..{}  turns={} (real={})  essence={}{}",
+                                r.thread_id,
+                                mnemo_engine::date_of(r.first_ts),
+                                mnemo_engine::date_of(r.last_ts),
+                                r.turn_count,
+                                r.real_turn_count,
+                                r.essence_items,
+                                preview
+                            );
+                        }
+                    }
+                }
+            }
+            Ok(())
+        }
+        ThreadCmd::Search {
+            path,
+            query,
+            thread,
+            top_k,
+            max_bytes,
+            format,
+            passphrase: pp,
+        } => {
+            let pp = secret_for(&path, &pp, &None)?;
+            let mut db = open_r(&path, &pp).map_err(fmt)?;
+            let mut req = mnemo_engine::ThreadSearchRequest::new(query)
+                .top_k(top_k)
+                .max_bytes(max_bytes);
+            if let Some(t) = thread {
+                req = req.thread(t);
+            }
+            let hits = db.thread_search(&req).map_err(fmt)?;
+            match format {
+                OutputFormat::Json => {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&hits).unwrap_or_else(|_| "[]".into())
+                    );
+                }
+                OutputFormat::Jsonl => {
+                    for h in &hits {
+                        println!("{}", serde_json::to_string(h).unwrap_or_default());
+                    }
+                }
+                OutputFormat::Table => {
+                    if hits.is_empty() {
+                        println!("no matching turns");
+                    } else {
+                        for h in &hits {
+                            println!(
+                                "score={:.3}  {}#{}  [{}]  {}  {}",
+                                h.score,
+                                h.thread_id,
+                                h.turn_seq,
+                                h.role,
+                                mnemo_engine::date_of(h.created_at),
+                                h.snippet
+                            );
+                        }
+                    }
+                }
+            }
+            Ok(())
+        }
+        ThreadCmd::Read {
+            path,
+            thread,
+            from_seq,
+            to_seq,
+            max_bytes,
+            format,
+            passphrase: pp,
+        } => {
+            let pp = secret_for(&path, &pp, &None)?;
+            let mut db = open_r(&path, &pp).map_err(fmt)?;
+            let res = db
+                .thread_read(&thread, from_seq, to_seq, max_bytes)
+                .map_err(fmt)?;
+            match format {
+                OutputFormat::Json => {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&res).unwrap_or_else(|_| "{}".into())
+                    );
+                }
+                OutputFormat::Jsonl => {
+                    for t in &res.turns {
+                        println!("{}", serde_json::to_string(t).unwrap_or_default());
+                    }
+                }
+                OutputFormat::Table => {
+                    if res.turns.is_empty() {
+                        println!("no turns in range for thread '{}'", res.thread_id);
+                    } else {
+                        for t in &res.turns {
+                            println!(
+                                "#{} [{}] ({})  {}",
+                                t.turn_seq,
+                                t.role,
+                                mnemo_engine::date_of(t.created_at),
+                                t.content
+                            );
+                        }
+                        if res.truncated {
+                            if let Some(next) = res.next_seq {
+                                println!(
+                                    "[truncated: showed {}/{} turns within {max_bytes}B; rerun with --from-seq {next}]",
+                                    res.returned_turns, res.total_turns_in_range
+                                );
+                            } else {
+                                println!(
+                                    "[truncated: showed {}/{} turns within {max_bytes}B]",
+                                    res.returned_turns, res.total_turns_in_range
+                                );
+                            }
+                        }
+                    }
+                }
+            }
             Ok(())
         }
     }
