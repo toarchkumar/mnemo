@@ -1095,6 +1095,10 @@ enum Command {
         /// Output format (`text`/`table`, `json`, or `jsonl`).
         #[arg(long, value_enum, default_value_t = OutputFormat::Table)]
         format: OutputFormat,
+        /// Visibility levels to scan: `public`, `team`, `private`, or `all`
+        /// (comma-separated; default `public,team`).
+        #[arg(long, value_name = "LEVELS", value_delimiter = ',')]
+        visibility: Vec<String>,
         #[arg(long)]
         passphrase: Option<String>,
     },
@@ -5997,12 +6001,15 @@ fn run() -> std::result::Result<(), String> {
             jaccard,
             apply,
             format,
+            visibility,
             passphrase: pp,
         } => {
+            let vis = mnemo_engine::VisibilitySet::parse(&visibility).map_err(fmt)?;
             let pp = secret_for(&path, &pp, &None)?;
             let opts = mnemo_engine::DedupeOptions {
                 cosine_threshold: threshold,
                 jaccard_threshold: jaccard,
+                visibility: vis,
                 ..Default::default()
             };
             let (pairs, applied) = if apply {

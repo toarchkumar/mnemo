@@ -42,8 +42,9 @@ pub struct DedupeOptions {
     /// Reject pairs whose extracted identifiers or digit-bearing tokens
     /// (versions, numbers, issue IDs, flags) differ (default `true`).
     pub check_ident_mismatch: bool,
-    /// Optional visibility filter (defaults to showing all levels, still
-    /// strictly isolating merges within each visibility level).
+    /// Visibility filter (defaults to [`VisibilitySet::DEFAULT`], i.e. `public`
+    /// and `team`, so `private` previews are never exposed unless requested;
+    /// merges are always strictly isolated within each visibility level).
     pub visibility: VisibilitySet,
 }
 
@@ -53,7 +54,7 @@ impl Default for DedupeOptions {
             cosine_threshold: DEFAULT_DEDUPE_COSINE_THRESHOLD,
             jaccard_threshold: DEFAULT_DEDUPE_JACCARD_THRESHOLD,
             check_ident_mismatch: true,
-            visibility: VisibilitySet::ALL,
+            visibility: VisibilitySet::DEFAULT,
         }
     }
 }

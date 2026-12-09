@@ -147,22 +147,49 @@ impl Mnemo {
 
         let mut checks = Vec::with_capacity(8);
 
-        // (a) Brain header / format / snapshots (+ optional full page verify).
+        // (a) Brain header / format / snapshots (+ optional full page & index verify).
         let mut verified_records = None;
         if opts.verify {
             match self.verify_report() {
                 Ok(vr) => {
                     verified_records = Some(vr.records);
-                    let (st, action) = if format_version < 9 || vr.zero_vector_memories > 0 {
-                        (DoctorStatus::Warn, Some("mnemo compact".to_string()))
+                    let mut st = if format_version < 9 || vr.zero_vector_memories > 0 {
+                        DoctorStatus::Warn
                     } else {
-                        (DoctorStatus::Ok, None)
+                        DoctorStatus::Ok
                     };
-                    let extra = if vr.zero_vector_memories > 0 {
+                    let mut action = if format_version < 9 || vr.zero_vector_memories > 0 {
+                        Some("mnemo compact".to_string())
+                    } else {
+                        None
+                    };
+                    let mut extra = if vr.zero_vector_memories > 0 {
                         format!(", {} legacy all-zero vector(s)", vr.zero_vector_memories)
                     } else {
                         String::new()
                     };
+                    // RB-024.4: also verify any persisted ANN index on `--verify`.
+                    match self.verify_index() {
+                        Ok(IndexCheck::Ok {
+                            vectors,
+                            delta_runs,
+                        }) => {
+                            extra.push_str(&format!(
+                                "; ANN index ok ({vectors} vector(s), {delta_runs} delta run(s))"
+                            ));
+                        }
+                        Ok(IndexCheck::Damaged(reason)) => {
+                            st = DoctorStatus::Warn;
+                            action = Some("mnemo index --rebuild".to_string());
+                            extra.push_str(&format!("; ANN index damaged ({reason})"));
+                        }
+                        Ok(IndexCheck::None | IndexCheck::UnknownLayout(_)) => {}
+                        Err(e) => {
+                            st = DoctorStatus::Warn;
+                            action = Some("mnemo index --rebuild".to_string());
+                            extra.push_str(&format!("; ANN index check failed ({e})"));
+                        }
+                    }
                     checks.push(DoctorCheck {
                         id: "storage".into(),
                         status: st,

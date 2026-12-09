@@ -360,19 +360,53 @@ fn mcp_destructive_gate_path_b_preview_hash_confirm_and_normal_writes_ungated() 
         serde_json::from_str(r_rem["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
     assert_eq!(rem_v["outcome"], "inserted", "{rem_v}");
 
+    let parse_framed_json = |resp: &Value| -> Value {
+        let text = resp["result"]["content"][0]["text"]
+            .as_str()
+            .expect("text content");
+        assert!(
+            text.starts_with(mnemo_engine::guide::FRAMING),
+            "destructive preview/cancel response must carry guide::FRAMING: {text:?}"
+        );
+        let (_, body) = text
+            .split_once("\n\n")
+            .expect("framed response should separate framing and json with blank line");
+        serde_json::from_str(body).unwrap_or_else(|e| panic!("bad framed json {e}: {body:?}"))
+    };
+
     // 1. `forget` without confirm -> structured dry-run preview (`deleted: 0`).
     let r_prev = ask(
         3,
         "tools/call",
         json!({"name": "forget", "arguments": {"id": mem_id.to_string()}}),
     );
-    let prev: Value =
-        serde_json::from_str(r_prev["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    let prev = parse_framed_json(&r_prev);
     assert_eq!(prev["requires_confirmation"], true, "{prev}");
     assert_eq!(prev["deleted"], 0);
     let hash = prev["preview_hash"].as_str().unwrap().to_string();
     assert_eq!(hash.len(), 12, "{hash}");
     assert_eq!(prev["affected"][0]["key"], "config.target");
+
+    // 1b. RB-024.2: blind `confirm: true` without `preview_hash` MUST be rejected.
+    let r_blind = ask(
+        31,
+        "tools/call",
+        json!({
+            "name": "forget",
+            "arguments": {
+                "id": mem_id.to_string(),
+                "confirm": true
+            }
+        }),
+    );
+    assert!(r_blind.get("error").is_some(), "{r_blind}");
+    assert!(
+        r_blind["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("requires a matching preview_hash"),
+        "{r_blind}"
+    );
 
     // 2. `forget` with mismatched `preview_hash` -> rejected cleanly!
     let r_bad = ask(
@@ -419,8 +453,7 @@ fn mcp_destructive_gate_path_b_preview_hash_confirm_and_normal_writes_ungated() 
         "tools/call",
         json!({"name": "essence", "arguments": {"op": "remove", "id": ess_id.to_string()}}),
     );
-    let eprev: Value =
-        serde_json::from_str(r_eprev["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    let eprev = parse_framed_json(&r_eprev);
     assert_eq!(eprev["requires_confirmation"], true, "{eprev}");
     let ehash = eprev["preview_hash"].as_str().unwrap().to_string();
 
@@ -441,13 +474,150 @@ fn mcp_destructive_gate_path_b_preview_hash_confirm_and_normal_writes_ungated() 
         serde_json::from_str(r_eok["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
     assert_eq!(eok_v["outcome"], "removed", "{eok_v}");
 
+    // 5. RB-024.2: `commit_deltas` with `essence_ops` `kind: remove` is gated,
+    //    while non-remove `commit_deltas` remains ungated.
+    let r_add_ess = ask(
+        8,
+        "tools/call",
+        json!({
+            "name": "essence",
+            "arguments": {"op": "add", "project": true, "section": "state", "text": "Remove via commit_deltas"}
+        }),
+    );
+    let cd_ess_id =
+        serde_json::from_str::<Value>(r_add_ess["result"]["content"][0]["text"].as_str().unwrap())
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+
+    let r_cd_prev = ask(
+        9,
+        "tools/call",
+        json!({
+            "name": "commit_deltas",
+            "arguments": {
+                "essence_ops": [{"kind": "remove", "id": cd_ess_id}]
+            }
+        }),
+    );
+    let cd_prev = parse_framed_json(&r_cd_prev);
+    assert_eq!(cd_prev["requires_confirmation"], true, "{cd_prev}");
+    assert_eq!(cd_prev["tool"], "commit_deltas.essence.remove");
+    let cd_hash = cd_prev["preview_hash"].as_str().unwrap().to_string();
+
+    let r_cd_blind = ask(
+        10,
+        "tools/call",
+        json!({
+            "name": "commit_deltas",
+            "arguments": {
+                "essence_ops": [{"kind": "remove", "id": cd_ess_id}],
+                "confirm": true
+            }
+        }),
+    );
+    assert!(r_cd_blind.get("error").is_some(), "{r_cd_blind}");
+
+    let r_cd_ok = ask(
+        11,
+        "tools/call",
+        json!({
+            "name": "commit_deltas",
+            "arguments": {
+                "essence_ops": [{"kind": "remove", "id": cd_ess_id}],
+                "confirm": true,
+                "preview_hash": cd_hash
+            }
+        }),
+    );
+    assert!(r_cd_ok.get("error").is_none(), "{r_cd_ok}");
+
+    // 6. RB-024.4: stray JSON-RPC response frames (no `method`, has `result` or
+    //    `error`) are silently ignored rather than emitting PARSE_ERROR (-32700).
+    writeln!(
+        stdin,
+        "{}",
+        json!({"jsonrpc": "2.0", "id": "late-elicit-99", "result": {"action": "cancel"}})
+    )
+    .unwrap();
+    writeln!(
+        stdin,
+        "{}",
+        json!({"jsonrpc": "2.0", "id": 12, "method": "ping", "params": {}})
+    )
+    .unwrap();
+    let mut ping_line = String::new();
+    rd.read_line(&mut ping_line).unwrap();
+    let r_ping: Value = serde_json::from_str(&ping_line).unwrap();
+    assert_eq!(
+        r_ping["id"], 12,
+        "stray response must not emit parse error: {r_ping}"
+    );
+    assert!(r_ping.get("error").is_none(), "{r_ping}");
+
     drop(stdin);
     let _ = server.wait();
 
-    // Confirm both targets are actually deleted on disk.
-    let mut db = Mnemo::open(&brain, PW).unwrap();
-    assert!(db.get(&mem_id).is_err());
-    assert!(db.get(&ess_id).is_err());
+    // Confirm all deleted targets are gone on disk, and verify tombstones
+    // cannot be targeted by `forget` (RB-024.2).
+    let tomb_id = {
+        let mut db = Mnemo::open(&brain, PW).unwrap();
+        assert!(db.get(&mem_id).is_err());
+        assert!(db.get(&ess_id).is_err());
+        assert!(db
+            .get(&mnemo_engine::Ulid::from_string(&cd_ess_id).unwrap())
+            .is_err());
+        db.memories()
+            .unwrap()
+            .into_iter()
+            .find(|m| m.metadata.get("_mnemo.kind").and_then(Value::as_str) == Some("tombstone"))
+            .expect("expected tombstone after delete")
+            .id
+    };
+
+    let mut server2 = Command::new(bin())
+        .current_dir(dir.path())
+        .env("MNEMO_DEV_NO_KEYCHAIN", "1")
+        .env("MNEMO_PASSPHRASE", PW)
+        .args(["serve", brain.to_str().unwrap(), "--mcp"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdin2 = server2.stdin.take().unwrap();
+    let mut rd2 = BufReader::new(server2.stdout.take().unwrap());
+    let mut ask2 = |id: u32, method: &str, params: Value| -> Value {
+        let req = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
+        writeln!(stdin2, "{req}").unwrap();
+        let mut line = String::new();
+        rd2.read_line(&mut line).unwrap();
+        serde_json::from_str(&line).unwrap()
+    };
+    ask2(
+        1,
+        "initialize",
+        json!({"protocolVersion": "2025-06-18", "capabilities": {}}),
+    );
+    let r_tomb = ask2(
+        2,
+        "tools/call",
+        json!({"name": "forget", "arguments": {"id": tomb_id.to_string()}}),
+    );
+    assert!(
+        r_tomb.get("error").is_some(),
+        "tombstone forget must error: {r_tomb}"
+    );
+    assert!(
+        r_tomb["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("tombstone"),
+        "{r_tomb}"
+    );
+    drop(stdin2);
+    let _ = server2.wait();
 }
 
 #[test]
@@ -513,6 +683,18 @@ fn mcp_destructive_gate_path_a_elicitation_and_lock_free_concurrent_write() {
     );
     let _init = recv(&mut rd);
 
+    let parse_framed_json = |resp: &Value| -> Value {
+        let text = resp["result"]["content"][0]["text"]
+            .as_str()
+            .expect("text content");
+        assert!(
+            text.starts_with(mnemo_engine::guide::FRAMING),
+            "framed response expected: {text:?}"
+        );
+        let (_, body) = text.split_once("\n\n").expect("blank line after framing");
+        serde_json::from_str(body).unwrap_or_else(|e| panic!("bad framed json {e}: {body:?}"))
+    };
+
     // 1. Decline: server sends `elicitation/create`, client declines -> safe no-op.
     send(
         &mut stdin,
@@ -542,8 +724,7 @@ fn mcp_destructive_gate_path_a_elicitation_and_lock_free_concurrent_write() {
     );
     let resp1 = recv(&mut rd);
     assert_eq!(resp1["id"], 2);
-    let body1: Value =
-        serde_json::from_str(resp1["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    let body1 = parse_framed_json(&resp1);
     assert_eq!(body1["cancelled"], true, "{body1}");
     assert_eq!(body1["deleted"], 0);
 
@@ -568,12 +749,63 @@ fn mcp_destructive_gate_path_a_elicitation_and_lock_free_concurrent_write() {
         }),
     );
     let resp2 = recv(&mut rd);
-    let body2: Value =
-        serde_json::from_str(resp2["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    let body2 = parse_framed_json(&resp2);
     assert_eq!(body2["cancelled"], true, "{body2}");
     assert_eq!(body2["deleted"], 0);
 
-    // 3. Unsupported (-32601) falls back cleanly to Path B dry-run preview.
+    // 3. RB-024.2 TOCTOU + SAME-LENGTH CONTENT HASH PROOF:
+    //    Start `essence remove` on `ess_id`, receive `elicitation/create`, and
+    //    WHILE paused, concurrently mutate `ess_id` with a SAME-LENGTH edit
+    //    ("Essence item gated by elicitation" -> "Essence item EDITED!! elicitation").
+    //    When the client accepts, the write-lock TOCTOU check MUST detect the
+    //    changed content hash and abort the deletion!
+    send(
+        &mut stdin,
+        json!({
+            "jsonrpc": "2.0",
+            "id": 31,
+            "method": "tools/call",
+            "params": {"name": "essence", "arguments": {"op": "remove", "id": ess_id.to_string()}}
+        }),
+    );
+    let elicit_toctou = recv(&mut rd);
+    assert_eq!(elicit_toctou["method"], "elicitation/create");
+    {
+        let mut opts = SharedOptions::default();
+        opts.deadline = std::time::Duration::from_secs(1);
+        let mut other = Mnemo::open_shared(&brain, PW, opts).unwrap();
+        other
+            .write(|db| db.essence_update(&ess_id, "Essence item EDITED!! elicitation", None))
+            .expect("concurrent same-length edit while elicitation waits must succeed");
+    }
+    send(
+        &mut stdin,
+        json!({
+            "jsonrpc": "2.0",
+            "id": elicit_toctou["id"],
+            "result": { "action": "accept", "content": { "confirm": true } }
+        }),
+    );
+    let resp_toctou = recv(&mut rd);
+    assert_eq!(resp_toctou["id"], 31, "{resp_toctou}");
+    assert!(
+        resp_toctou.get("error").is_some(),
+        "TOCTOU concurrent edit must abort deletion: {resp_toctou}"
+    );
+    assert!(
+        resp_toctou["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("preview_hash mismatch inside write lock"),
+        "{resp_toctou}"
+    );
+
+    // 4. LOCK-FREE CONCURRENCY PROOF (`REV-027.2`):
+    //    Send `forget`, receive `elicitation/create`, and WHILE the MCP server
+    //    is paused awaiting human confirmation, acquire an exclusive
+    //    `SharedMnemo::write` lock from another handle and write + flush an
+    //    unrelated record! It MUST succeed immediately without blocking, and
+    //    accepting the elicitation must still delete the unchanged `mem_id`!
     send(
         &mut stdin,
         json!({
@@ -583,41 +815,9 @@ fn mcp_destructive_gate_path_a_elicitation_and_lock_free_concurrent_write() {
             "params": {"name": "forget", "arguments": {"id": mem_id.to_string()}}
         }),
     );
-    let elicit3 = recv(&mut rd);
-    assert_eq!(elicit3["method"], "elicitation/create");
-    send(
-        &mut stdin,
-        json!({
-            "jsonrpc": "2.0",
-            "id": elicit3["id"],
-            "error": { "code": -32601, "message": "Method not found" }
-        }),
-    );
-    let resp3 = recv(&mut rd);
-    let body3: Value =
-        serde_json::from_str(resp3["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
-    assert_eq!(body3["requires_confirmation"], true, "{body3}");
-    assert_eq!(body3["deleted"], 0);
-
-    // 4. LOCK-FREE CONCURRENCY PROOF (`REV-027.2`):
-    //    Send `forget`, receive `elicitation/create`, and WHILE the MCP server
-    //    is paused awaiting human confirmation, acquire an exclusive
-    //    `SharedMnemo::write` lock from another handle and write + flush!
-    //    It MUST succeed immediately without blocking/timing out!
-    send(
-        &mut stdin,
-        json!({
-            "jsonrpc": "2.0",
-            "id": 5,
-            "method": "tools/call",
-            "params": {"name": "forget", "arguments": {"id": mem_id.to_string()}}
-        }),
-    );
     let elicit4 = recv(&mut rd);
     assert_eq!(elicit4["method"], "elicitation/create");
 
-    // Server is now waiting for our reply — perform a concurrent write under a
-    // tight lock wait timeout (1s) to PROVE zero lock is held!
     let concurrent_id = {
         let mut opts = SharedOptions::default();
         opts.deadline = std::time::Duration::from_secs(1);
@@ -633,7 +833,6 @@ fn mcp_destructive_gate_path_a_elicitation_and_lock_free_concurrent_write() {
             .expect("concurrent write MUST succeed immediately while elicitation waits")
     };
 
-    // Now accept the elicitation -> server re-acquires write lock and deletes `mem_id`!
     send(
         &mut stdin,
         json!({
@@ -643,19 +842,69 @@ fn mcp_destructive_gate_path_a_elicitation_and_lock_free_concurrent_write() {
         }),
     );
     let resp4 = recv(&mut rd);
-    assert_eq!(resp4["id"], 5, "{resp4}");
+    assert_eq!(resp4["id"], 4, "{resp4}");
     let body4: Value =
         serde_json::from_str(resp4["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
     assert_eq!(body4["deleted"], mem_id.to_string(), "{body4}");
 
+    // 5. RB-024.2: Unsupported (-32601) falls back cleanly to Path B dry-run
+    //    preview AND caches `client_supports_elicitation = false` so the NEXT
+    //    destructive call goes directly to Path B without retrying elicitation.
+    send(
+        &mut stdin,
+        json!({
+            "jsonrpc": "2.0",
+            "id": 5,
+            "method": "tools/call",
+            "params": {"name": "essence", "arguments": {"op": "remove", "id": ess_id.to_string()}}
+        }),
+    );
+    let elicit5 = recv(&mut rd);
+    assert_eq!(elicit5["method"], "elicitation/create");
+    send(
+        &mut stdin,
+        json!({
+            "jsonrpc": "2.0",
+            "id": elicit5["id"],
+            "error": { "code": -32601, "message": "Method not found" }
+        }),
+    );
+    let resp5 = recv(&mut rd);
+    assert_eq!(resp5["id"], 5, "{resp5}");
+    let body5 = parse_framed_json(&resp5);
+    assert_eq!(body5["requires_confirmation"], true, "{body5}");
+    assert_eq!(body5["deleted"], 0);
+
+    // Second destructive call MUST return Path B dry-run directly (id: 6) with
+    // NO `elicitation/create` request sent!
+    send(
+        &mut stdin,
+        json!({
+            "jsonrpc": "2.0",
+            "id": 6,
+            "method": "tools/call",
+            "params": {"name": "essence", "arguments": {"op": "remove", "id": ess_id.to_string()}}
+        }),
+    );
+    let resp6 = recv(&mut rd);
+    assert_eq!(
+        resp6["id"], 6,
+        "after -32601, server must cache unsupported and skip elicitation/create: {resp6}"
+    );
+    let body6 = parse_framed_json(&resp6);
+    assert_eq!(body6["requires_confirmation"], true, "{body6}");
+
     drop(stdin);
     let _ = server.wait();
 
-    // Verify BOTH the concurrent write survived AND `mem_id` was deleted (while
-    // `ess_id` survived because it was cancelled).
+    // Verify concurrent write survived, `mem_id` was deleted, and `ess_id`
+    // survived with its concurrent edit intact!
     let mut db = Mnemo::open(&brain, PW).unwrap();
     assert!(db.get(&mem_id).is_err());
-    assert!(db.get(&ess_id).is_ok());
+    assert_eq!(
+        db.get(&ess_id).unwrap().content,
+        "Essence item EDITED!! elicitation"
+    );
     assert_eq!(
         db.get(&concurrent_id).unwrap().content,
         "Concurrent write while elicitation waits"

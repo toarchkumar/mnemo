@@ -493,7 +493,7 @@ The server also offers resources and prompts:
 
 - `mnemo://about`, `mnemo://recent`, `mnemo://guide` and
   `mnemo://key/{key}` are resources.
-- `session-start` and `session-end` are prompts.
+- `session-start`, `session-end`, `consolidate` and `doctor` are prompts.
 
 ## 6. Working with other agents
 
