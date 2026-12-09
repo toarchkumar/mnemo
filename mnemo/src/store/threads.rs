@@ -9,6 +9,10 @@ pub(super) struct PendingTurn {
     pub(super) role: String,
     pub(super) created_at: i64,
     pub(super) parts: Vec<String>,
+    /// Texts sent to the embedder for this turn (identical to `parts` before
+    /// any folded marker summary is appended, so real-text embeddings aren't
+    /// diluted by tool names).
+    pub(super) embed_parts: Vec<String>,
     /// Hex sha256 + original length, set only for a truncated
     /// tool-result turn. Applied to the single chunk the truncation
     /// yielded.
@@ -16,6 +20,10 @@ pub(super) struct PendingTurn {
     /// v0.16.1: only markers ([`crate::transcript::is_marker_only`]): kept,
     /// with the sentinel vector, not embedded.
     pub(super) markers_only: bool,
+    /// v0.24.0 (`decision.turn-markers-fold`): turn IDs of consecutive
+    /// marker-only turns folded into this record, kept so re-ingesting the
+    /// same transcript remains idempotent.
+    pub(super) folded_turn_ids: Vec<String>,
 }
 
 /// Output of `Mnemo::plan_ingest`: the turns to write, the first free
@@ -34,7 +42,7 @@ impl IngestPlan {
         self.pending
             .iter()
             .filter(|p| !p.markers_only)
-            .flat_map(|p| p.parts.iter().map(String::as_str))
+            .flat_map(|p| p.embed_parts.iter().map(String::as_str))
             .collect()
     }
 
@@ -42,9 +50,61 @@ impl IngestPlan {
         self.pending
             .iter()
             .filter(|p| !p.markers_only)
-            .map(|p| p.parts.len())
+            .map(|p| p.embed_parts.len())
             .sum()
     }
+}
+
+/// v0.24.0 (`decision.turn-markers-fold`, `REV-027.3`): flush a run of
+/// consecutive marker-only turns into `pending`. When a preceding real-text
+/// turn exists in `pending` and has room in its last chunk (and isn't a
+/// truncated tool result whose sha256 describes the original bytes), append a
+/// bounded `[folded N tool steps: …]` line onto it and record the absorbed
+/// turn IDs in `folded_turn_ids`. Otherwise emit one standalone folded
+/// marker-only record for the entire run.
+fn flush_marker_run(
+    pending: &mut Vec<PendingTurn>,
+    run: &mut Vec<(String, String, i64, String)>,
+    chunk_bytes: usize,
+) {
+    if run.is_empty() {
+        return;
+    }
+    let contents: Vec<&str> = run.iter().map(|(_, _, _, c)| c.as_str()).collect();
+    let summary = crate::transcript::format_folded_marker_summary(&contents);
+
+    if let Some(last) = pending.last_mut() {
+        if !last.markers_only
+            && last.truncation.is_none()
+            && last
+                .parts
+                .last()
+                .is_some_and(|p| p.len() + 1 + summary.len() <= chunk_bytes)
+        {
+            if let Some(last_part) = last.parts.last_mut() {
+                last_part.push('\n');
+                last_part.push_str(&summary);
+            }
+            for (tid, _, _, _) in run.drain(..) {
+                last.folded_turn_ids.push(tid);
+            }
+            return;
+        }
+    }
+
+    let mut iter = run.drain(..);
+    let (first_id, first_role, first_ts, _) = iter.next().expect("non-empty marker run");
+    let folded_turn_ids: Vec<String> = iter.map(|(tid, _, _, _)| tid).collect();
+    pending.push(PendingTurn {
+        turn_id: first_id,
+        role: first_role,
+        created_at: first_ts,
+        parts: vec![summary],
+        embed_parts: Vec::new(),
+        truncation: None,
+        markers_only: true,
+        folded_turn_ids,
+    });
 }
 
 /// Hex-encode a byte slice. Low-dependency alternative to pulling in a
@@ -295,8 +355,10 @@ impl Mnemo {
 
         // Determine each incoming turn's final text pieces (post-
         // chunking / truncation) before any writes, so the caller can
-        // embed the whole batch in one `embed()` call.
+        // embed the whole batch in one `embed()` call. Consecutive
+        // marker-only turns are folded (v0.24.0 `decision.turn-markers-fold`).
         let mut pending: Vec<PendingTurn> = Vec::new();
+        let mut marker_run: Vec<(String, String, i64, String)> = Vec::new();
         let now = memory::now_secs();
         for t in turns {
             if t.turn_id.is_empty() {
@@ -308,6 +370,16 @@ impl Mnemo {
                 report.skipped_existing_turns += 1;
                 continue;
             }
+            if crate::transcript::is_marker_only(&t.content) {
+                marker_run.push((
+                    t.turn_id.clone(),
+                    t.role.clone(),
+                    t.timestamp.unwrap_or(now),
+                    t.content.clone(),
+                ));
+                continue;
+            }
+            flush_marker_run(&mut pending, &mut marker_run, chunk_bytes);
             let content_bytes = t.content.len();
             let is_tool = t.role == "tool";
             let (parts, truncation) =
@@ -326,15 +398,19 @@ impl Mnemo {
                 } else {
                     (vec![t.content.clone()], None)
                 };
+            let embed_parts = parts.clone();
             pending.push(PendingTurn {
                 turn_id: t.turn_id.clone(),
                 role: t.role.clone(),
                 created_at: t.timestamp.unwrap_or(now),
-                markers_only: crate::transcript::is_marker_only(&t.content),
+                markers_only: false,
                 parts,
+                embed_parts,
                 truncation,
+                folded_turn_ids: Vec::new(),
             });
         }
+        flush_marker_run(&mut pending, &mut marker_run, chunk_bytes);
         Ok(IngestPlan {
             pending,
             next_seq,
@@ -403,6 +479,18 @@ impl Mnemo {
                 if p.markers_only {
                     m.metadata
                         .insert(MNEMO_META_MARKERS_ONLY.into(), Value::Bool(true));
+                }
+                if part_idx == 0 && !p.folded_turn_ids.is_empty() {
+                    m.metadata.insert(
+                        MNEMO_META_FOLDED_TURN_IDS.into(),
+                        Value::Array(
+                            p.folded_turn_ids
+                                .iter()
+                                .cloned()
+                                .map(Value::String)
+                                .collect(),
+                        ),
+                    );
                 }
                 if let Some((sha, len)) = &p.truncation {
                     m.metadata

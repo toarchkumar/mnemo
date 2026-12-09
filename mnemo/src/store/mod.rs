@@ -46,12 +46,13 @@ use crate::memory::{
     EssenceScope, EssenceSection, ExportedTurn, Filter, FilterTerm, IngestReport, KeyScope, Memory,
     MemoryPatch, MemoryType, Metric, Scope, ScoreWeights, ThreadTurn, TurnPolicy, WriteOutcome,
     CONTINUATION_TIMELINE_ENTRIES, ESSENCE_DEFAULT_RENDER_BYTES, ESSENCE_TRANSITIONS,
-    MNEMO_META_CONTINUES, MNEMO_META_INVALID_AT, MNEMO_META_KEY, MNEMO_META_KIND,
-    MNEMO_META_KIND_ESSENCE, MNEMO_META_KIND_THREAD_LINK, MNEMO_META_KIND_TURN, MNEMO_META_LENGTH,
-    MNEMO_META_MARKERS_ONLY, MNEMO_META_PART, MNEMO_META_REFS, MNEMO_META_ROLE, MNEMO_META_SECTION,
-    MNEMO_META_SEQ, MNEMO_META_SHA256, MNEMO_META_STATUS, MNEMO_META_STATUS_HISTORY,
-    MNEMO_META_SUPERSEDED_BY, MNEMO_META_SUPERSEDES, MNEMO_META_THREAD, MNEMO_META_TURN_ID,
-    MNEMO_META_UPDATED_AT, THREAD_TOOL_RESULT_TRUNCATE_BYTES, THREAD_TURN_CHUNK_BYTES,
+    MNEMO_META_CONTINUES, MNEMO_META_FOLDED_TURN_IDS, MNEMO_META_INVALID_AT, MNEMO_META_KEY,
+    MNEMO_META_KIND, MNEMO_META_KIND_ESSENCE, MNEMO_META_KIND_THREAD_LINK, MNEMO_META_KIND_TURN,
+    MNEMO_META_LENGTH, MNEMO_META_MARKERS_ONLY, MNEMO_META_PART, MNEMO_META_REFS, MNEMO_META_ROLE,
+    MNEMO_META_SECTION, MNEMO_META_SEQ, MNEMO_META_SHA256, MNEMO_META_STATUS,
+    MNEMO_META_STATUS_HISTORY, MNEMO_META_SUPERSEDED_BY, MNEMO_META_SUPERSEDES, MNEMO_META_THREAD,
+    MNEMO_META_TURN_ID, MNEMO_META_UPDATED_AT, THREAD_TOOL_RESULT_TRUNCATE_BYTES,
+    THREAD_TURN_CHUNK_BYTES,
 };
 pub(crate) use crate::memory::{
     is_caller_key, is_coordination, MNEMO_META_ACKED_AT, MNEMO_META_AUTHOR,
@@ -79,6 +80,10 @@ pub use coordination::{
     TaskOutcome, TaskSpec, TaskStatusCounts, TaskSummary, TaskTaken, TasksSnapshot, WaiterInfo,
     Wake, WakeItems, WakePauseInfo, UNKEYED_STALE_SECS,
 };
+pub use dedupe::{
+    DedupeApplyReport, DedupeOptions, DuplicatePair, DEFAULT_DEDUPE_COSINE_THRESHOLD,
+    DEFAULT_DEDUPE_JACCARD_THRESHOLD,
+};
 pub use findings::{valid_finding_id, Finding, FindingFilter, FindingSpec};
 
 mod ann;
@@ -87,6 +92,7 @@ mod cache_api;
 mod catchup;
 mod continuation;
 mod crud;
+mod dedupe;
 mod essence;
 pub(crate) use essence::format_unix_date;
 mod coordination;
@@ -1007,6 +1013,10 @@ pub struct CompactReport {
     /// Other memories with an all-zero vector, carried unchanged: their
     /// content and recall behaviour are the same as before.
     pub zero_vector_memories: usize,
+    /// v0.24.0 (`decision.turn-markers-fold`): marker-only thread turn records
+    /// folded into a preceding real-text turn or collapsed into a single
+    /// bounded summary record during compaction.
+    pub folded_marker_turns: usize,
 }
 
 /// v0.21.0 (13.7): the secret for one input of [`Mnemo::merge_files`].

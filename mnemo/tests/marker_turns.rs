@@ -62,8 +62,11 @@ fn marker_only_turns_are_kept_but_never_recalled() {
     let mut db = Mnemo::create(&p, PW, cfg()).unwrap();
     let turns = turns();
     assert_eq!(turns.len(), 6);
-    assert_eq!(db.ingest_thread_new_turns("s", &turns).unwrap(), 6);
-    // Only the two turns with text are embedded.
+    // v0.24.0 (`decision.turn-markers-fold`): consecutive marker-only turns
+    // fold onto their preceding real-text turn (`u1..=u3` -> `u0`, `u5` -> `u4`).
+    assert_eq!(db.ingest_thread_new_turns("s", &turns).unwrap(), 2);
+    // Only the two turns with text are embedded (with their pure real text,
+    // before the folded summary line is appended).
     let texts = db.ingest_thread_texts("s", &turns).unwrap();
     assert_eq!(
         texts,
@@ -76,28 +79,24 @@ fn marker_only_turns_are_kept_but_never_recalled() {
     let r = db
         .ingest_thread_with_vectors("s", &turns, &vectors)
         .unwrap();
-    assert_eq!(r.added_records, 6);
+    assert_eq!(r.added_records, 2);
     db.flush().unwrap();
 
-    // Export: all six, in order; the four marker-only ones flagged.
+    // Export: two real-text turns carrying compact folded marker summaries.
     let out = db.thread_export("s").unwrap();
     let contents: Vec<&str> = out.iter().map(|m| m.content.as_str()).collect();
     assert_eq!(
         contents,
         [
-            "Where does this project deploy?",
-            "[thinking]",
-            "[tool_use name=mcp__mnemo__recall]",
-            "[tool_result ok, 30 bytes]",
-            "It deploys to staging-7.\n[tool_use name=Bash]",
-            "[redacted_thinking]\n[tool_use name=Read]",
+            "Where does this project deploy?\n[folded 3 tool steps: mcp__mnemo__recall x1, thinking x1, tool_result(ok) x1]",
+            "It deploys to staging-7.\n[tool_use name=Bash]\n[folded 2 tool steps: Read x1, redacted_thinking x1]",
         ]
     );
     let flagged: Vec<bool> = out
         .iter()
         .map(|m| m.metadata.get(MNEMO_META_MARKERS_ONLY) == Some(&Value::Bool(true)))
         .collect();
-    assert_eq!(flagged, [false, true, true, true, false, true]);
+    assert_eq!(flagged, [false, false]);
 
     // A turn-filtered recall returns only the text turns, with any query.
     for q in [
@@ -118,7 +117,8 @@ fn marker_only_turns_are_kept_but_never_recalled() {
         assert!(got.iter().all(|c| c.contains("deploy")), "{got:?}");
     }
 
-    // A re-run adds nothing, after a reopen too.
+    // A re-run adds nothing, after a reopen too (all 6 source turn IDs,
+    // including folded ones, are remembered idempotently).
     db.close().unwrap();
     let mut db = Mnemo::open(&p, PW).unwrap();
     assert_eq!(db.ingest_thread_new_turns("s", &turns).unwrap(), 0);
@@ -126,11 +126,12 @@ fn marker_only_turns_are_kept_but_never_recalled() {
     let r = db.ingest_thread_with_vectors("s", &turns, &[]).unwrap();
     assert_eq!(r.added_records, 0);
     assert_eq!(r.skipped_existing_turns, 6);
-    assert_eq!(db.thread_export("s").unwrap().len(), 6);
+    assert_eq!(db.thread_export("s").unwrap().len(), 2);
 }
 
 /// A save whose new turns are all marker-only (the tail of a session that
-/// ended on tool calls) writes them, with no vectors to embed.
+/// ended on tool calls) collapses them into 1 standalone folded marker record,
+/// with no vectors to embed and never returned by recall.
 #[test]
 fn a_batch_of_marker_only_turns_is_still_written() {
     let dir = tempfile::tempdir().unwrap();
@@ -142,10 +143,25 @@ fn a_batch_of_marker_only_turns_is_still_written() {
         .cloned()
         .collect();
     assert!(db.ingest_thread_texts("s", &tail).unwrap().is_empty());
-    assert_eq!(db.ingest_thread_new_turns("s", &tail).unwrap(), 4);
+    assert_eq!(db.ingest_thread_new_turns("s", &tail).unwrap(), 1);
     let r = db.ingest_thread_with_vectors("s", &tail, &[]).unwrap();
-    assert_eq!(r.added_records, 4);
+    assert_eq!(r.added_records, 1);
+    let exported = db.thread_export("s").unwrap();
+    assert_eq!(exported.len(), 1);
+    assert_eq!(
+        exported[0].metadata.get(MNEMO_META_MARKERS_ONLY),
+        Some(&Value::Bool(true))
+    );
+    assert!(
+        exported[0].content.starts_with("[folded 5 tool steps: "),
+        "{}",
+        exported[0].content
+    );
     // And through ingest_thread, which needs no embedder for them.
     let r = db.ingest_thread("other", &tail).unwrap();
-    assert_eq!(r.added_records, 4);
+    assert_eq!(r.added_records, 1);
+    // Re-ingest is idempotent across all 4 source turn IDs.
+    let r2 = db.ingest_thread("other", &tail).unwrap();
+    assert_eq!(r2.added_records, 0);
+    assert_eq!(r2.skipped_existing_turns, 4);
 }

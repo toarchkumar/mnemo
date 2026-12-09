@@ -92,6 +92,7 @@ fn brain_arg(cmd: &mut Command) -> Option<&mut String> {
         | Command::DefaultAgent { path, .. }
         | Command::Inbox { path, .. }
         | Command::Stale { path, .. }
+        | Command::Dedupe { path, .. }
         | Command::Supersede { path, .. }
         | Command::Forget { path, .. }
         | Command::Stats { path, .. }
@@ -675,6 +676,11 @@ enum Command {
         metadata: Option<String>,
         #[command(flatten)]
         fresh: FreshArgs,
+        /// v0.24.0 (`REV-027.3`): expire this memory after a duration
+        /// (e.g. `7d`, `24h`, `30m`, `2w`, or whole seconds). Unified onto
+        /// `ttl_secs`.
+        #[arg(long, value_name = "DURATION")]
+        expires: Option<String>,
         /// Phase 12.1: optional upsert key. When set, this `remember`
         /// behaves as a keyed write: if a live memory already holds this
         /// `(scope_owner, key)` slot, the prior record is marked
@@ -1034,6 +1040,34 @@ enum Command {
         format: OutputFormat,
         #[command(flatten)]
         who: AsArgs,
+        #[arg(long)]
+        passphrase: Option<String>,
+    },
+    /// v0.24.0 (`REV-027.3`): detect near-duplicate live facts and optionally
+    /// merge them by superseding older unkeyed duplicates.
+    ///
+    /// Strictly read-only dry-run by default; pass `--apply` to supersede
+    /// older duplicates via `_mnemo.superseded_by` (never hard-deletes).
+    /// Requires cosine >= `--threshold` (default 0.94), normalized token
+    /// Jaccard >= 0.55, exact identifier/version/numeric match, and identical
+    /// visibility & agent scope; never merges across distinct explicit keys.
+    Dedupe {
+        /// Path to the `.mnemo` file. Leave it out for this project's brain.
+        #[arg(default_value = "", hide_default_value = true)]
+        path: String,
+        /// Minimum cosine similarity in (0.0, 1.0] (default 0.94).
+        #[arg(long, default_value_t = mnemo_engine::DEFAULT_DEDUPE_COSINE_THRESHOLD)]
+        threshold: f32,
+        /// Minimum normalized token Jaccard similarity in [0.0, 1.0] (default 0.55).
+        #[arg(long, default_value_t = mnemo_engine::DEFAULT_DEDUPE_JACCARD_THRESHOLD)]
+        jaccard: f32,
+        /// Supersede detected older unkeyed duplicates in place (default is a
+        /// strictly read-only dry-run).
+        #[arg(long)]
+        apply: bool,
+        /// Output format (`text`/`table`, `json`, or `jsonl`).
+        #[arg(long, value_enum, default_value_t = OutputFormat::Table)]
+        format: OutputFormat,
         #[arg(long)]
         passphrase: Option<String>,
     },
@@ -1511,8 +1545,12 @@ enum Command {
         metadata: Option<String>,
         /// Set the TTL (seconds). Pass `--clear-ttl` to drop any
         /// existing TTL instead.
-        #[arg(long, conflicts_with = "clear_ttl")]
+        #[arg(long, conflicts_with_all = ["clear_ttl", "expires"])]
         ttl_secs: Option<i64>,
+        /// v0.24.0 (`REV-027.3`): set the TTL from a duration (`7d`, `24h`,
+        /// `30m`, `2w`, or whole seconds).
+        #[arg(long, value_name = "DURATION", conflicts_with_all = ["clear_ttl", "ttl_secs"])]
+        expires: Option<String>,
         /// Clear any TTL on this memory.
         #[arg(long)]
         clear_ttl: bool,
@@ -2248,6 +2286,10 @@ enum EssenceCmd {
         /// `essence update|resolve|remove`.
         #[arg(long)]
         ids: bool,
+        /// v0.24.0: show resolved items inline instead of folding them into
+        /// `- +N resolved (essence render --all)`.
+        #[arg(long)]
+        all: bool,
         #[arg(long)]
         passphrase: Option<String>,
     },
@@ -3360,6 +3402,20 @@ struct FreshArgs {
     /// Left out, it's when it was written.
     #[arg(long, value_name = "WHEN")]
     as_of: Option<String>,
+    /// v0.24.0 (`REV-027.3`, `REV-028.1`): repeatable artifact-agnostic
+    /// reference (`src/lib.rs`, `file:src/lib.rs`, `git:<sha>`, `pr:<n>`,
+    /// `doc:<name>[@<ver>]`, `campaign:<slug>`, `url:<url>`, `ticket:<id>`).
+    #[arg(long = "ref", value_name = "REF")]
+    refs: Vec<String>,
+    /// v0.24.0 (`REV-027.3`): repeatable linked memory ULID or key.
+    #[arg(long = "link", value_name = "ID|KEY")]
+    links: Vec<String>,
+    /// v0.24.0 (`REV-027.3`): originating thread id (L0->L2 provenance).
+    #[arg(long, value_name = "THREAD")]
+    source_thread: Option<String>,
+    /// v0.24.0 (`REV-027.3`): originating turn range, e.g. `10..24`.
+    #[arg(long, value_name = "FROM..TO")]
+    source_turns: Option<String>,
 }
 
 impl FreshArgs {
@@ -3384,6 +3440,42 @@ impl FreshArgs {
                     .map_err(|e| format!("--as-of: {e}"))?
                     .into(),
             );
+        }
+        if !self.refs.is_empty() {
+            let val = serde_json::Value::Array(
+                self.refs
+                    .iter()
+                    .cloned()
+                    .map(serde_json::Value::String)
+                    .collect(),
+            );
+            mnemo_engine::check_caller_key(mnemo_engine::MNEMO_META_REFS, &val)
+                .map_err(|e| format!("--ref: {e}"))?;
+            m.insert(mnemo_engine::MNEMO_META_REFS.into(), val);
+        }
+        if !self.links.is_empty() {
+            let val = serde_json::Value::Array(
+                self.links
+                    .iter()
+                    .cloned()
+                    .map(serde_json::Value::String)
+                    .collect(),
+            );
+            mnemo_engine::check_caller_key(mnemo_engine::MNEMO_META_LINKS, &val)
+                .map_err(|e| format!("--link: {e}"))?;
+            m.insert(mnemo_engine::MNEMO_META_LINKS.into(), val);
+        }
+        if let Some(st) = &self.source_thread {
+            let val = serde_json::Value::String(st.clone());
+            mnemo_engine::check_caller_key(mnemo_engine::MNEMO_META_SOURCE_THREAD, &val)
+                .map_err(|e| format!("--source-thread: {e}"))?;
+            m.insert(mnemo_engine::MNEMO_META_SOURCE_THREAD.into(), val);
+        }
+        if let Some(tr) = &self.source_turns {
+            let val = serde_json::Value::String(tr.clone());
+            mnemo_engine::check_caller_key(mnemo_engine::MNEMO_META_SOURCE_TURNS, &val)
+                .map_err(|e| format!("--source-turns: {e}"))?;
+            m.insert(mnemo_engine::MNEMO_META_SOURCE_TURNS.into(), val);
         }
         Ok(m)
     }
@@ -3717,6 +3809,7 @@ enum BootFormat {
 #[clap(rename_all = "lowercase")]
 enum OutputFormat {
     /// Human-readable text rows.
+    #[value(alias = "text")]
     Table,
     /// One JSON document per response.
     Json,
@@ -4356,6 +4449,12 @@ fn run() -> std::result::Result<(), String> {
                 "compacted {path} (v9): {} -> {} live memories",
                 report.before, report.after
             );
+            if report.folded_marker_turns > 0 {
+                println!(
+                    "  folded {} marker-only thread turn(s)",
+                    report.folded_marker_turns
+                );
+            }
             if report.zero_vector_manifests + report.zero_vector_memories > 0 {
                 println!(
                     "  all-zero vectors: {} legacy manifest memories given the sentinel \
@@ -4612,6 +4711,7 @@ fn run() -> std::result::Result<(), String> {
             agent,
             metadata,
             fresh,
+            expires,
             key,
             supersedes,
             embed_cmd,
@@ -4701,6 +4801,11 @@ fn run() -> std::result::Result<(), String> {
                 }
             }
             memory.metadata.extend(fresh.keys()?);
+            if let Some(exp) = expires {
+                let secs = mnemo_engine::parse_duration_secs(&exp)
+                    .map_err(|e| format!("--expires: {e}"))?;
+                memory = memory.with_ttl(secs);
+            }
             // (Scope defaults to Private; add `--shared` later if the
             // CLI needs to opt into Scope::Shared.)
             //
@@ -5671,6 +5776,12 @@ fn run() -> std::result::Result<(), String> {
             let mut rows = db.stale().map_err(fmt)?;
             // v0.20.2 (G8): and the old unkeyed episodic facts, oldest first.
             rows.extend(db.stale_unkeyed().map_err(fmt)?);
+            // v0.24.0 (`REV-027.3`, `REV-018.2`): expired memories and drifted
+            // local repo file refs.
+            rows.extend(db.stale_expired().map_err(fmt)?);
+            if let Ok(cwd) = std::env::current_dir() {
+                rows.extend(db.stale_refs(&cwd).map_err(fmt)?);
+            }
             rows.sort_by_key(|r| (r.since, r.id));
             if mine {
                 rows.retain(|r| r.whose == agent);
@@ -5705,6 +5816,116 @@ fn run() -> std::result::Result<(), String> {
                                 .unwrap_or_default(),
                             r.text
                         );
+                    }
+                }
+            }
+        }
+        Command::Dedupe {
+            path,
+            threshold,
+            jaccard,
+            apply,
+            format,
+            passphrase: pp,
+        } => {
+            let pp = secret_for(&path, &pp, &None)?;
+            let opts = mnemo_engine::DedupeOptions {
+                cosine_threshold: threshold,
+                jaccard_threshold: jaccard,
+                ..Default::default()
+            };
+            let (pairs, applied) = if apply {
+                let mut db = open_w(&path, &pp, "dedupe").map_err(fmt)?;
+                let pairs = db.find_duplicates(&opts).map_err(fmt)?;
+                let report = if pairs.is_empty() {
+                    mnemo_engine::DedupeApplyReport::default()
+                } else {
+                    let r = db.apply_dedupe(&pairs).map_err(fmt)?;
+                    db.flush_noting()?;
+                    r
+                };
+                (pairs, Some(report))
+            } else {
+                // Strictly read-only dry-run: zero bytes modified.
+                let mut db = open_r(&path, &pp).map_err(fmt)?;
+                let pairs = db.find_duplicates(&opts).map_err(fmt)?;
+                (pairs, None)
+            };
+            match format {
+                OutputFormat::Json => {
+                    let doc = serde_json::json!({
+                        "dry_run": !apply,
+                        "cosine_threshold": threshold,
+                        "jaccard_threshold": jaccard,
+                        "count": pairs.len(),
+                        "pairs": pairs,
+                        "applied": applied,
+                    });
+                    println!("{doc}");
+                }
+                OutputFormat::Jsonl => {
+                    for p in &pairs {
+                        println!("{}", serde_json::to_string(p).unwrap_or_default());
+                    }
+                }
+                OutputFormat::Table => {
+                    let pen = term::Pen::for_stdout(term::stdout_is_tty(), None);
+                    if pairs.is_empty() {
+                        println!(
+                            "{} no near-duplicate facts found (cosine >= {threshold:.2}, jaccard >= {jaccard:.2})",
+                            pen.glyph_str(term::Glyph::Ok)
+                        );
+                    } else {
+                        let mode = if apply {
+                            pen.paint(term::Tone::Teal, "applied")
+                        } else {
+                            pen.paint(term::Tone::Amber, "dry-run")
+                        };
+                        println!(
+                            "{} {} near-duplicate pair(s) [{}] (cosine >= {threshold:.2}, jaccard >= {jaccard:.2})",
+                            pen.glyph_str(if apply {
+                                term::Glyph::Ok
+                            } else {
+                                term::Glyph::Attention
+                            }),
+                            pairs.len(),
+                            mode
+                        );
+                        for p in &pairs {
+                            let key_note = p
+                                .keep_key
+                                .as_deref()
+                                .map(|k| format!(" [key:{k}]"))
+                                .unwrap_or_default();
+                            println!(
+                                "  {} {}  keep {}{}  {}  supersede {}",
+                                pen.paint(
+                                    term::Tone::Dim,
+                                    &format!("cos={:.3} jac={:.2}", p.cosine, p.jaccard)
+                                ),
+                                pen.paint(term::Tone::Dim, &format!("({})", p.visibility)),
+                                pen.paint(term::Tone::Teal, &p.keep_id.to_string()),
+                                key_note,
+                                pen.dot(),
+                                pen.paint(term::Tone::Amber, &p.duplicate_id.to_string()),
+                            );
+                            println!("      keep: {}", p.keep_preview);
+                            println!("      dup:  {}", p.duplicate_preview);
+                        }
+                        if let Some(r) = applied {
+                            println!(
+                                "  superseded {} duplicate(s) (non-destructive via _mnemo.superseded_by)",
+                                r.superseded
+                            );
+                        } else {
+                            println!(
+                                "  {}",
+                                pen.paint(
+                                    term::Tone::Dim,
+                                    "dry-run only — rerun with --apply to supersede older duplicates"
+                                )
+                            );
+                        }
                     }
                 }
             }
@@ -6578,6 +6799,7 @@ fn run() -> std::result::Result<(), String> {
             importance,
             metadata,
             ttl_secs,
+            expires,
             clear_ttl,
             embed_cmd,
             embed_name,
@@ -6609,6 +6831,10 @@ fn run() -> std::result::Result<(), String> {
             }
             if clear_ttl {
                 patch.ttl_secs = Some(None);
+            } else if let Some(exp) = expires {
+                let secs = mnemo_engine::parse_duration_secs(&exp)
+                    .map_err(|e| format!("--expires: {e}"))?;
+                patch.ttl_secs = Some(Some(secs));
             } else if let Some(ttl) = ttl_secs {
                 patch.ttl_secs = Some(Some(ttl));
             }
@@ -7356,17 +7582,13 @@ fn handle_essence_cmd(cmd: EssenceCmd) -> std::result::Result<(), String> {
             project,
             budget,
             ids,
+            all,
             passphrase: pp,
         } => {
             let pp = secret_for(&path, &pp, &None)?;
             let scope = resolve_scope(thread, project)?;
             let mut db = open_r(&path, &pp).map_err(fmt)?;
-            let out = if ids {
-                db.essence_with_ids(scope, budget)
-            } else {
-                db.essence(scope, budget)
-            }
-            .map_err(fmt)?;
+            let out = db.essence_render(scope, budget, ids, all).map_err(fmt)?;
             print!("{out}");
             Ok(())
         }

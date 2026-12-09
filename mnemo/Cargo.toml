@@ -90,8 +90,8 @@ path = "src/bin/mnemo.rs"
 [dependencies]
 aes-gcm = "=0.10.3"
 argon2 = "=0.5.3"
-# Bumped `=1.0.210` -> `=1.0.229` (MSRV 1.56) as required by `serde_json =1.0.157` (`^1.0.220`).
-serde = { version = "=1.0.229", features = ["derive"] }
+# Bumped `=1.0.229` -> `=1.0.230` (MSRV 1.71; `1.0.229` was yanked on crates.io, `decision.serde-1-0-230`).
+serde = { version = "=1.0.230", features = ["derive"] }
 # `raw_value` (12.3 step 3): `mcp install` keeps other servers' entries in a
 # client config byte for byte. No new crate.
 # Bumped `=1.0.128` -> `=1.0.157` (MSRV 1.71) for RUSTSEC-2026-0650

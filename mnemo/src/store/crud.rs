@@ -64,6 +64,15 @@ impl LayerCache {
             if let Some(turn_id) = meta_str(m, MNEMO_META_TURN_ID) {
                 *tc.turns.entry(turn_id.to_string()).or_insert(0) += 1;
             }
+            if let Some(folded) = m
+                .metadata
+                .get(MNEMO_META_FOLDED_TURN_IDS)
+                .and_then(Value::as_array)
+            {
+                for tid in folded.iter().filter_map(Value::as_str) {
+                    *tc.turns.entry(tid.to_string()).or_insert(0) += 1;
+                }
+            }
             if let Some(seq) = m.metadata.get(MNEMO_META_SEQ).and_then(|v| v.as_u64()) {
                 tc.max_seq = Some(tc.max_seq.map_or(seq, |s| s.max(seq)));
             }
@@ -96,12 +105,24 @@ impl LayerCache {
         };
         tc.records.remove(&id);
         if meta_str(m, MNEMO_META_KIND) == Some(MNEMO_META_KIND_TURN) {
-            if let Some(turn_id) = meta_str(m, MNEMO_META_TURN_ID) {
-                if let Some(n) = tc.turns.get_mut(turn_id) {
+            let mut dec = |tid: &str| {
+                if let Some(n) = tc.turns.get_mut(tid) {
                     *n -= 1;
                     if *n == 0 {
-                        tc.turns.remove(turn_id);
+                        tc.turns.remove(tid);
                     }
+                }
+            };
+            if let Some(turn_id) = meta_str(m, MNEMO_META_TURN_ID) {
+                dec(turn_id);
+            }
+            if let Some(folded) = m
+                .metadata
+                .get(MNEMO_META_FOLDED_TURN_IDS)
+                .and_then(Value::as_array)
+            {
+                for tid in folded.iter().filter_map(Value::as_str) {
+                    dec(tid);
                 }
             }
         }

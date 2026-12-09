@@ -110,7 +110,8 @@ pub use memory::{
 };
 /// 13a (13.5, 13.6): visibility and freshness.
 pub use memory::{
-    date_of, is_merge_conflict, stale_after, stale_since, visibility_of, VisibilitySet,
+    date_of, is_merge_conflict, local_repo_file_ref, parse_duration_secs, stale_after, stale_since,
+    visibility_of, VisibilitySet,
 };
 /// 13a (13.1): messages between agents.
 pub use memory::{
@@ -131,12 +132,13 @@ pub use memory::{
     MemoryPatch, MemoryType, Metric, Scope, ScoreWeights, ThreadTurn, TurnPolicy, WriteOutcome,
     CONTINUATION_TIMELINE_ENTRIES, ESSENCE_DEFAULT_RENDER_BYTES, ESSENCE_SECTION_MAX_BYTES,
     ESSENCE_TIMELINE_MAX_BYTES, ESSENCE_TRANSITIONS, FINDING_TRANSITIONS, MNEMO_META_CONTINUES,
-    MNEMO_META_INVALID_AT, MNEMO_META_KEY, MNEMO_META_KIND, MNEMO_META_KIND_ESSENCE,
-    MNEMO_META_KIND_THREAD_LINK, MNEMO_META_KIND_TURN, MNEMO_META_LENGTH, MNEMO_META_MARKERS_ONLY,
-    MNEMO_META_NS, MNEMO_META_PART, MNEMO_META_REFS, MNEMO_META_ROLE, MNEMO_META_SECTION,
-    MNEMO_META_SEQ, MNEMO_META_SHA256, MNEMO_META_STATUS, MNEMO_META_STATUS_HISTORY,
-    MNEMO_META_SUPERSEDED_BY, MNEMO_META_SUPERSEDES, MNEMO_META_THREAD, MNEMO_META_TURN_ID,
-    MNEMO_META_UPDATED_AT, TASK_TRANSITIONS, THREAD_TOOL_RESULT_TRUNCATE_BYTES,
+    MNEMO_META_FOLDED_TURN_IDS, MNEMO_META_INVALID_AT, MNEMO_META_KEY, MNEMO_META_KIND,
+    MNEMO_META_KIND_ESSENCE, MNEMO_META_KIND_THREAD_LINK, MNEMO_META_KIND_TURN, MNEMO_META_LENGTH,
+    MNEMO_META_LINKS, MNEMO_META_MARKERS_ONLY, MNEMO_META_NS, MNEMO_META_PART, MNEMO_META_REFS,
+    MNEMO_META_ROLE, MNEMO_META_SECTION, MNEMO_META_SEQ, MNEMO_META_SHA256,
+    MNEMO_META_SOURCE_THREAD, MNEMO_META_SOURCE_TURNS, MNEMO_META_STATUS,
+    MNEMO_META_STATUS_HISTORY, MNEMO_META_SUPERSEDED_BY, MNEMO_META_SUPERSEDES, MNEMO_META_THREAD,
+    MNEMO_META_TURN_ID, MNEMO_META_UPDATED_AT, TASK_TRANSITIONS, THREAD_TOOL_RESULT_TRUNCATE_BYTES,
     THREAD_TURN_CHUNK_BYTES,
 };
 /// 13a (13.1): tasks.
@@ -194,6 +196,11 @@ pub use store::{
     DEFAULT_TURN_COMPRESS_AFTER_SECS, DEFAULT_VECTOR_CACHE_BUDGET, INDEX_PERSIST_EVERY_CHANGES,
     INDEX_PERSIST_EVERY_COMMITS, V9_ANN_MIN_FACTS, V9_RERANK_PER_HIT,
 };
+/// v0.24.0 (`REV-027.3`): safe near-duplicate fact detection & merge.
+pub use store::{
+    DedupeApplyReport, DedupeOptions, DuplicatePair, DEFAULT_DEDUPE_COSINE_THRESHOLD,
+    DEFAULT_DEDUPE_JACCARD_THRESHOLD,
+};
 /// v0.22.0 step 2–3: encrypted sync lifecycle, state info, chunked export,
 /// incremental in-place import, folder sync, and status.
 pub use store::{
@@ -220,7 +227,8 @@ pub use sync::state::{
 };
 pub use text::{KeywordIndex, KeywordTokenizer};
 pub use transcript::{
-    read_transcript, read_transcript_with, ToolResults, TranscriptFormat, TranscriptOptions,
+    is_harness_only_turn, read_transcript, read_transcript_with, ToolResults, TranscriptFormat,
+    TranscriptOptions, FOLDED_MARKER_SUMMARY_MAX_BYTES,
 };
 
 /// Re-export of [`ulid::Ulid`], the identifier type used for memories.

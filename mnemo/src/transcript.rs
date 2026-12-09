@@ -493,6 +493,11 @@ pub(crate) fn is_marker_only(content: &str) -> bool {
     any
 }
 
+/// v0.24.0 (`REV-027.3`, `decision.turn-markers-fold`): strict UTF-8 byte cap
+/// on any folded marker-only summary line so long 20-100+ tool runs never bloat
+/// a single turn record.
+pub const FOLDED_MARKER_SUMMARY_MAX_BYTES: usize = 512;
+
 fn is_marker(l: &str) -> bool {
     let Some(inner) = l.strip_prefix('[').and_then(|r| r.strip_suffix(']')) else {
         return false;
@@ -511,7 +516,183 @@ fn is_marker(l: &str) -> bool {
                     .is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))
             });
     }
+    if inner.starts_with("folded ") && inner.contains(" tool step") {
+        return true;
+    }
     !inner.is_empty() && inner.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+}
+
+/// v0.24.0 (`decision.turn-markers-fold`, `REV-027.3`): fold one or more
+/// marker-only turn contents (and any already-folded `[folded N tool steps: …]`
+/// line) into a compact summary capped strictly at
+/// [`FOLDED_MARKER_SUMMARY_MAX_BYTES`] (512 bytes), e.g.:
+/// `[folded 14 tool steps: run_command x8, read_file x6]`.
+pub(crate) fn format_folded_marker_summary(contents: &[&str]) -> String {
+    let mut counts: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    let mut total_steps: usize = 0;
+
+    for content in contents {
+        for raw_line in content.lines() {
+            let l = raw_line.trim();
+            if l.is_empty() {
+                continue;
+            }
+            let Some(inner) = l.strip_prefix('[').and_then(|r| r.strip_suffix(']')) else {
+                continue;
+            };
+            if let Some(rest) = inner.strip_prefix("folded ") {
+                // Re-parse an already-folded summary so compaction stays exact and bounded.
+                if let Some((num_part, tail)) = rest.split_once(' ') {
+                    if let Ok(n) = num_part.parse::<usize>() {
+                        total_steps = total_steps.saturating_add(n);
+                    }
+                    if let Some((_, list)) = tail.split_once(": ") {
+                        for item in list.split(", ") {
+                            let item = item.trim();
+                            if item.starts_with('+') && item.ends_with(" more") {
+                                continue;
+                            }
+                            if let Some((label, cnt_s)) = item.rsplit_once(" x") {
+                                if let Ok(c) = cnt_s.parse::<usize>() {
+                                    *counts.entry(label.to_string()).or_insert(0) += c;
+                                }
+                            }
+                        }
+                    }
+                    continue;
+                }
+            }
+            if let Some(name) = inner.strip_prefix("tool_use name=") {
+                *counts.entry(name.to_string()).or_insert(0) += 1;
+                total_steps += 1;
+            } else if let Some(rest) = inner.strip_prefix("tool_result ") {
+                let status = rest.split_once(", ").map_or(rest, |(s, _)| s);
+                let label = if status == "error" {
+                    "tool_result(error)"
+                } else {
+                    "tool_result(ok)"
+                };
+                *counts.entry(label.to_string()).or_insert(0) += 1;
+                total_steps += 1;
+            } else {
+                *counts.entry(inner.to_string()).or_insert(0) += 1;
+                total_steps += 1;
+            }
+        }
+    }
+
+    if total_steps == 0 {
+        total_steps = contents.len().max(1);
+    }
+    let step_word = if total_steps == 1 {
+        "tool step"
+    } else {
+        "tool steps"
+    };
+    let prefix = format!("[folded {total_steps} {step_word}");
+    if counts.is_empty() {
+        return format!("{prefix}]");
+    }
+
+    let mut ranked: Vec<(String, usize)> = counts.into_iter().collect();
+    ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+
+    let mut out = format!("{prefix}: ");
+    let total_kinds = ranked.len();
+    for (idx, (label, count)) in ranked.iter().enumerate() {
+        let remaining_after = total_kinds - idx - 1;
+        let sep = if idx == 0 { "" } else { ", " };
+        let piece = format!("{label} x{count}");
+        // Reserve room for closing `]` (or `, +N more]` if later items get truncated).
+        let reserve_tail = if remaining_after > 0 {
+            format!(", +{remaining_after} more]").len()
+        } else {
+            1
+        };
+        if out.len() + sep.len() + piece.len() + reserve_tail <= FOLDED_MARKER_SUMMARY_MAX_BYTES {
+            out.push_str(sep);
+            out.push_str(&piece);
+        } else {
+            let omitted = total_kinds - idx;
+            let more = if idx == 0 {
+                // Even the first label was huge: clip label at a UTF-8 char boundary.
+                let suffix = format!(" x{count}");
+                let max_label =
+                    FOLDED_MARKER_SUMMARY_MAX_BYTES.saturating_sub(out.len() + suffix.len() + 1);
+                let mut cut = 0usize;
+                for (bi, _) in label.char_indices() {
+                    if bi > max_label {
+                        break;
+                    }
+                    cut = bi;
+                }
+                if cut > 0 {
+                    out.push_str(&label[..cut]);
+                    out.push_str(&suffix);
+                    break;
+                }
+                format!("+{omitted} more")
+            } else {
+                format!(", +{omitted} more")
+            };
+            if out.len() + more.len() < FOLDED_MARKER_SUMMARY_MAX_BYTES {
+                out.push_str(&more);
+            }
+            break;
+        }
+    }
+    out.push(']');
+    debug_assert!(out.len() <= FOLDED_MARKER_SUMMARY_MAX_BYTES);
+    out
+}
+
+/// v0.24.0 (`status.backlog-small` 18, `REV-027.3`): whether a turn consists
+/// solely of harness-injected wrapper blocks (`<task-notification>...</task-notification>`
+/// or Antigravity `<SYSTEM_MESSAGE>...</SYSTEM_MESSAGE>`), so hooks skip saving
+/// noisy harness notifications into thread recall.
+pub fn is_harness_only_turn(content: &str) -> bool {
+    let mut rest = content.trim();
+    if rest.is_empty() {
+        return false;
+    }
+    let mut matched = false;
+    loop {
+        rest = rest.trim_start();
+        if rest.is_empty() {
+            return matched;
+        }
+        // Antigravity precedes `<SYSTEM_MESSAGE>` blocks with a fixed
+        // boilerplate notice line; strip that line only when followed by a
+        // `<SYSTEM_MESSAGE>` block.
+        if rest.starts_with("The following is a <SYSTEM_MESSAGE> not actually sent by the user.") {
+            if let Some(nl) = rest.find('\n') {
+                let after_line = rest[nl + 1..].trim_start();
+                if after_line.starts_with("<SYSTEM_MESSAGE>") {
+                    rest = after_line;
+                    continue;
+                }
+            }
+            return false;
+        }
+        if let Some(after) = rest.strip_prefix("<task-notification>") {
+            matched = true;
+            if let Some(end) = after.find("</task-notification>") {
+                rest = &after[end + "</task-notification>".len()..];
+            } else {
+                // Truncated notification block with no other text.
+                return true;
+            }
+        } else if let Some(after) = rest.strip_prefix("<SYSTEM_MESSAGE>") {
+            matched = true;
+            if let Some(end) = after.find("</SYSTEM_MESSAGE>") {
+                rest = &after[end + "</SYSTEM_MESSAGE>".len()..];
+            } else {
+                return true;
+            }
+        } else {
+            return false;
+        }
+    }
 }
 
 /// Minimal ISO 8601 parser — enough for Claude Code's

@@ -4184,6 +4184,7 @@ fn compact_report_dict(py: Python<'_>, report: mnemo_core::CompactReport) -> PyR
     d.set_item("cache_after", report.cache_after)?;
     d.set_item("zero_vector_manifests", report.zero_vector_manifests)?;
     d.set_item("zero_vector_memories", report.zero_vector_memories)?;
+    d.set_item("folded_marker_turns", report.folded_marker_turns)?;
     Ok(d.into_any().unbind())
 }
 

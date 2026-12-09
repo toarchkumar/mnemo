@@ -617,7 +617,9 @@ fn saves_keep_new_turns_only_without_tool_output_or_secrets() {
     let out = String::from_utf8_lossy(&o.stdout);
     assert!(out.len() <= 600 && out.contains("claude-code:s1"), "{out}");
     let stored = e.export("claude-code:s1");
-    assert_eq!(stored.len(), 3, "{stored:?}");
+    // v0.24.0 (`decision.turn-markers-fold`): the trailing tool_result marker
+    // folds onto u1, leaving 2 stored turn records.
+    assert_eq!(stored.len(), 2, "{stored:?}");
     let all = serde_json::to_string(&stored).unwrap();
     assert!(!all.contains(&token), "{all}");
     assert!(all.contains("[redacted: github-token]"));
@@ -625,9 +627,8 @@ fn saves_keep_new_turns_only_without_tool_output_or_secrets() {
         !all.contains("SECRET_BODY") && !all.contains("the whole file"),
         "{all}"
     );
-    let n = "SECRET_BODY=xyz the whole file".len();
     assert!(
-        all.contains(&format!("[tool_result ok, {n} bytes]")),
+        all.contains("[folded 1 tool step: tool_result(ok) x1]"),
         "{all}"
     );
     assert!(all.contains("[tool_use name=Bash]"));
@@ -636,14 +637,14 @@ fn saves_keep_new_turns_only_without_tool_output_or_secrets() {
     turns.push(("assistant", json!("Done.")));
     let t = e.transcript("t.jsonl", &turns);
     save(&e, "session-end", "s1", &t);
-    assert_eq!(e.export("claude-code:s1").len(), 4);
+    assert_eq!(e.export("claude-code:s1").len(), 3);
     // A half-written last line is skipped, not fatal.
     let mut f = std::fs::OpenOptions::new().append(true).open(&t).unwrap();
     f.write_all(b"{\"type\":\"user\",\"uuid\":\"u9\",\"mess")
         .unwrap();
     let o = save(&e, "session-end", "s1", &t);
     assert!(!stderr(&o).contains("can't be read"), "{}", stderr(&o));
-    assert_eq!(e.export("claude-code:s1").len(), 4);
+    assert_eq!(e.export("claude-code:s1").len(), 3);
 }
 
 #[test]
@@ -689,7 +690,10 @@ fn thread_ingest_takes_the_same_options() {
     assert!(stderr(&o).contains("1 secret redacted (aws-key-id)"));
     let all = serde_json::to_string(&e.export("direct")).unwrap();
     assert!(!all.contains(key) && !all.contains("body text"), "{all}");
-    assert!(all.contains("[tool_result ok, 9 bytes]"), "{all}");
+    assert!(
+        all.contains("[folded 1 tool step: tool_result(ok) x1]"),
+        "{all}"
+    );
     // Without the options, today's behaviour: the body and the key stay.
     let t2 = e.transcript("t2.jsonl", &[("user", json!(format!("the key {key}")))]);
     e.ok_cmd(
@@ -1045,10 +1049,12 @@ fn marker_only_turns_are_saved_but_not_recalled() {
     let o = save(&e, "session-end", "s1", &t);
     assert!(!stderr(&o).contains("wasn't saved"), "{}", stderr(&o));
     let stored = e.export("claude-code:s1");
-    assert_eq!(stored.len(), 4, "{stored:?}");
+    // v0.24.0 (`decision.turn-markers-fold`): the two appended marker-only
+    // turns collapse into 1 standalone folded marker record (total 3).
+    assert_eq!(stored.len(), 3, "{stored:?}");
     let all = serde_json::to_string(&stored).unwrap();
     assert!(
-        all.contains("[thinking]") && all.contains("[tool_use name=Bash]"),
+        all.contains("[folded 2 tool steps: Bash x1, thinking x1]"),
         "{all}"
     );
     let out = e.ok_cmd(
@@ -2339,9 +2345,10 @@ fn antigravity_stop_continuation_guardrails_and_incremental_tail_save() {
         json!({})
     );
 
-    // Verify batch 1 was saved cleanly on the first Stop above (3 turns: step-0, step-1, step-4).
+    // Verify batch 1 was saved cleanly on the first Stop above (2 stored turns:
+    // step-1 folded onto step-0, plus step-4).
     let turns = e.export("antigravity:agy-stop-1");
-    assert_eq!(turns.len(), 3, "{turns:?}");
+    assert_eq!(turns.len(), 2, "{turns:?}");
     let all_text: String = turns
         .iter()
         .filter_map(|t| t["content"].as_str())
@@ -2387,20 +2394,20 @@ fn antigravity_stop_continuation_guardrails_and_incremental_tail_save() {
     assert!(reason.contains("1 message to you"), "{reason}");
 
     let turns2 = e.export("antigravity:agy-stop-1");
-    assert_eq!(turns2.len(), 5, "{turns2:?}");
+    assert_eq!(turns2.len(), 4, "{turns2:?}");
     assert!(turns2.iter().any(|t| t["content"] == "Run clippy"));
     assert!(turns2
         .iter()
         .any(|t| t["content"] == "Clippy passed with zero warnings."));
 
-    // 4. Subsequent NO_TOOL_CALL stop with nothing new to wake returns `{}` and keeps 5 turns.
+    // 4. Subsequent NO_TOOL_CALL stop with nothing new to wake returns `{}` and keeps 4 turns.
     let o_idle = run_stop("NO_TOOL_CALL", false);
     assert!(o_idle.status.success(), "{}", stderr(&o_idle));
     assert_eq!(
         serde_json::from_slice::<Value>(&o_idle.stdout).unwrap(),
         json!({})
     );
-    assert_eq!(e.export("antigravity:agy-stop-1").len(), 5);
+    assert_eq!(e.export("antigravity:agy-stop-1").len(), 4);
 }
 
 /// v0.23.0 (v0230-2, REV-026.2/.3): `Client::Codex` and `Client::Devin`
@@ -2516,4 +2523,39 @@ fn rb023_2_antigravity_unknown_event_exits_0_and_prints_empty_json() {
     );
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "{}");
+}
+
+/// v0.24.0 (`decision.turn-markers-fold`): hook transcript saves skip
+/// harness-only `<task-notification>` and Antigravity `<SYSTEM_MESSAGE>`
+/// wrapper turns while preserving real user/assistant turns.
+#[test]
+fn v0240_hook_skips_harness_only_wrapper_turns() {
+    let e = Env::new();
+    let t = e.transcript(
+        "harness.jsonl",
+        &[
+            ("user", json!("Real question about compaction")),
+            (
+                "user",
+                json!("<task-notification><task-id>t1</task-id><status>completed</status></task-notification>"),
+            ),
+            (
+                "user",
+                json!("The following is a <SYSTEM_MESSAGE> not actually sent by the user.\n\n<SYSTEM_MESSAGE>\n[Message] background task finished\n</SYSTEM_MESSAGE>"),
+            ),
+            ("assistant", json!("Compaction folds marker turns cleanly.")),
+        ],
+    );
+    let o = save(&e, "session-end", "s-harness", &t);
+    assert!(o.status.success(), "{}", stderr(&o));
+    let stored = e.export("claude-code:s-harness");
+    assert_eq!(stored.len(), 2, "{stored:?}");
+    let all = serde_json::to_string(&stored).unwrap();
+    assert!(all.contains("Real question about compaction"), "{all}");
+    assert!(
+        all.contains("Compaction folds marker turns cleanly."),
+        "{all}"
+    );
+    assert!(!all.contains("<task-notification>"), "{all}");
+    assert!(!all.contains("<SYSTEM_MESSAGE>"), "{all}");
 }
