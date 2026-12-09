@@ -194,7 +194,7 @@ with mnemo_engine.open("agent.mnemo") as db:   # the key comes from the keychain
         print(round(hit["score"], 3), hit["content"])
 
     # A fact that changes: the key replaces the old version, and history is kept
-    db.remember_text("the current release is v0.23.0", "semantic", key="current-release")
+    db.remember_text("the current release is v0.24.0", "semantic", key="current-release")
 ```
 
 To create a file from Python, pass a passphrase and the width:
@@ -215,6 +215,46 @@ the keychain.
 The full Rust API, every CLI command, the cache, the file format, durability
 and the security model are documented in [`mnemo/README.md`](mnemo/README.md).
 The Python API is in [`mnemo-python/README.md`](mnemo-python/README.md).
+
+## What's new in v0.24.0: smarter memory — `mnemo doctor`, safe dedupe, turn folding, thread foraging, and lock-free MCP safety
+
+- **Brain diagnostics (`mnemo doctor`, CLI + MCP + MCP `doctor` prompt).**
+  One strictly read-only health check across eight dimensions — format &
+  crypto (`--verify` also checks the vector index), stale git-anchored or
+  expired facts, near-duplicate candidates, uncompressed turn bloat,
+  essence hygiene, unread inbox/claims, open review findings, and embedder
+  status — with `--format json` and zero private `SECURITY` leaks.
+- **Safe deduplication (`mnemo dedupe`).** Finds near-duplicate facts by
+  meaning and token overlap with an exact-identifier guard so distinct
+  versions, PRs, or symbols never collide. Defaults to a read-only dry-run
+  and non-private visibility (`--visibility` to override); `--apply`
+  supersedes losers without erasing history.
+- **Marker-only turn folding & cleaner essence.** Consecutive tool-marker
+  turns (`<= 512 B`) fold automatically at save/ingest and during
+  `mnemo compact` (with full CRDT HLC/version stamping and turn tombstones
+  for sync safety), harness-only system notifications are skipped, and
+  resolved essence items fold to `- +N resolved (essence render --all)` by
+  default.
+- **L1/L2 thread foraging, zero-API-key consolidation, and snapshot diffs.**
+  Browse and search saved session transcripts without polluting fact search
+  (`mnemo thread list|search|read` + MCP tools), surface candidate clusters
+  and stale/expiry hints with `mnemo consolidate --candidates` and the MCP
+  `consolidate` prompt (your already-running coding agent synthesizes the
+  facts, no extra API key), and inspect history with privacy-safe
+  `mnemo snapshots diff <TXN_A> <TXN_B>`.
+- **Artifact-agnostic curation & staleness (`--expires`, `--ref`, `--link`,
+  `mnemo stale`).** Attach TTL expirations, typed source refs (`file:`,
+  `git:`, `pr:`, `doc:`, `url:`, …), causal links, and thread/turn
+  provenance to memories, and detect deleted or modified repo references
+  with literal-pathspec and symlink-containment safety.
+- **Lock-free MCP destructive confirmation gate.** Destructive MCP calls
+  (`forget`, `essence op=remove`, and `commit_deltas` essence removals)
+  require explicit confirmation — via MCP `elicitation/create` when the
+  client supports it or a dry-run preview + matching `preview_hash` +
+  `confirm: true` otherwise — without holding the file write lock during
+  user prompts, with write-lock TOCTOU re-verification before mutating.
+- There's no file format or encryption change. The Swift and Android
+  libraries stay at 0.20.0.
 
 ## What's new in v0.23.0: seven editors in `mnemo onboard`, Antigravity hooks, and one-command memory import
 
