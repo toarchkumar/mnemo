@@ -53,6 +53,26 @@ pub struct DoctorCheck {
     pub action: Option<String>,
 }
 
+impl DoctorCheck {
+    /// Construct a diagnostic check row (for session-level checks such as
+    /// attached brains in `v0.25.0`).
+    pub fn new(
+        id: impl Into<String>,
+        status: DoctorStatus,
+        count: usize,
+        summary: impl Into<String>,
+        action: Option<String>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            status,
+            count,
+            summary: summary.into(),
+            action,
+        }
+    }
+}
+
 /// Options controlling [`Mnemo::doctor`].
 #[derive(Clone, Debug, Default)]
 #[non_exhaustive]
@@ -109,6 +129,28 @@ pub struct DoctorReport {
 }
 
 impl DoctorReport {
+    /// Construct an empty report when the primary brain is unbound and only
+    /// attached brains are being inspected (`v0.25.0`, `REV-029.3`).
+    pub fn unbound() -> Self {
+        Self {
+            status: DoctorStatus::Ok,
+            format_version: 0,
+            live_memories: 0,
+            snapshots: 0,
+            verified_records: None,
+            checks: Vec::new(),
+        }
+    }
+
+    /// Append a diagnostic check and promote overall [`Self::status`] if the
+    /// appended check has higher severity.
+    pub fn push_check(&mut self, check: DoctorCheck) {
+        if check.status > self.status {
+            self.status = check.status;
+        }
+        self.checks.push(check);
+    }
+
     /// Render the doctor report as plain Markdown (suitable for MCP prompts or
     /// non-TTY output).
     pub fn render_markdown(&self) -> String {

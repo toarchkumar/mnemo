@@ -94,6 +94,14 @@ pub struct Opts {
     pub moved: bool,
     /// `None`: keep what an earlier run chose.
     pub wake: Option<Wake>,
+    /// v0.25.0 (`REV-029.1`): attach personal brain as `:ro` (default).
+    pub with_personal: bool,
+    /// v0.25.0 (`REV-029.1`): implies `--with-personal` and attaches as `:rw`.
+    pub personal_rw: bool,
+    /// v0.25.0 (`REV-029.3`): remove personal attach wiring on re-run.
+    pub without_personal: bool,
+    /// v0.25.0 (`REV-029.3`): repeatable local-only `--attach` specs.
+    pub attach: Vec<String>,
 }
 
 /// The MCP server's name in every client.
@@ -167,12 +175,17 @@ struct Ctx {
     budget: Option<usize>,
     plugin: bool,
     wake: Option<Wake>,
+    attaches: Vec<mnemo_engine::AttachSpec>,
 }
 
 /// One thing the plan does (or found already right).
 enum Item {
     /// Create the brain with a generated key.
     CreateBrain,
+    /// Create the user's personal brain (`~/.mnemo/personal.mnemo` or
+    /// `$MNEMO_PERSONAL_BRAIN`) when `--with-personal` / `--personal-rw` is
+    /// passed and it does not exist yet.
+    CreatePersonalBrain(PathBuf),
     /// The brain is there, and its key opens it: where the key came from,
     /// in a few words (never a key, never a path but a file's name).
     BrainOk(String),
@@ -297,6 +310,7 @@ impl Item {
         match self {
             Item::Write { old, new, .. } => old.as_deref() != Some(new.as_str()),
             Item::CreateBrain
+            | Item::CreatePersonalBrain(_)
             | Item::InstallModel(_)
             | Item::Remove { .. }
             | Item::Claude { .. } => true,
@@ -395,6 +409,17 @@ fn hook_command(ctx: &Ctx, client: Client, event: &str) -> String {
     if event == "session-start" {
         if let Some(b) = ctx.budget {
             c.push_str(&format!(" --budget {b}"));
+        }
+    }
+    if matches!(event, "session-start" | "user-prompt") {
+        for spec in &ctx.attaches {
+            let formatted = format!(
+                "{}:{}:{}",
+                spec.alias,
+                spec.path.display(),
+                spec.mode.as_str()
+            );
+            c.push_str(&format!(" --attach {}", quote(&formatted)));
         }
     }
     c
@@ -885,6 +910,183 @@ fn read(path: &Path) -> Result<Option<String>, String> {
 
 // --- The plan --------------------------------------------------------------------
 
+fn append_attach_args(ctx: &Ctx, args: &mut Vec<String>) {
+    for spec in &ctx.attaches {
+        args.push("--attach".into());
+        args.push(format!(
+            "{}:{}:{}",
+            spec.alias,
+            spec.path.display(),
+            spec.mode.as_str()
+        ));
+    }
+}
+
+/// Extract `--attach` specs from an existing MCP server entry's `args` array.
+fn extract_attaches_from_entry(entry: &Value) -> Vec<mnemo_engine::AttachSpec> {
+    let Some(arr) = entry.get("args").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < arr.len() {
+        let Some(s) = arr[i].as_str() else {
+            i += 1;
+            continue;
+        };
+        let raw = if s == "--attach" {
+            i += 1;
+            arr.get(i).and_then(Value::as_str)
+        } else {
+            s.strip_prefix("--attach=")
+        };
+        if let Some(r) = raw {
+            if let Ok(mut spec) = mnemo_engine::AttachSpec::parse(r) {
+                spec.path = project::plain(spec.path);
+                if !out
+                    .iter()
+                    .any(|existing: &mnemo_engine::AttachSpec| existing.alias == spec.alias)
+                {
+                    out.push(spec);
+                }
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Scan existing MCP server entries for the targeted clients to preserve
+/// previously configured `--attach` specs on bare `mnemo onboard` re-runs
+/// (`REV-029.3`).
+fn existing_client_attaches(ctx: &Ctx, targets: &[Target]) -> Vec<mnemo_engine::AttachSpec> {
+    let mut entries: Vec<Value> = Vec::new();
+    let read_json_server = |path: PathBuf, root_key: &str| -> Option<Value> {
+        let text = read(&path).ok().flatten()?;
+        let servers = member(&text, root_key).ok().flatten()?;
+        let e = servers.get(NAME)?;
+        is_our_server(e).then(|| e.clone())
+    };
+    for t in targets {
+        match t {
+            Target::ClaudeCode => {
+                if let Some(e) = claude_local_entry(ctx) {
+                    if is_our_server(&e) {
+                        entries.push(e);
+                    }
+                }
+                if let Some(e) = read_json_server(ctx.root.join(".mcp.json"), "mcpServers") {
+                    entries.push(e);
+                }
+            }
+            Target::Cursor => {
+                if let Some(e) = read_json_server(ctx.root.join(".cursor/mcp.json"), "mcpServers") {
+                    entries.push(e);
+                }
+            }
+            Target::Antigravity => {
+                if let Some(e) = read_json_server(
+                    ctx.root.join(".agents/plugins/mnemo/mcp_config.json"),
+                    "mcpServers",
+                ) {
+                    entries.push(e);
+                }
+            }
+            Target::Codex => {
+                if let Ok(Some(text)) = read(&ctx.root.join(".codex/config.toml")) {
+                    if let Ok(Some(e)) = mi::toml_mcp::read_server(&text, NAME) {
+                        if is_our_server(&e) {
+                            entries.push(e);
+                        }
+                    }
+                }
+            }
+            Target::Vscode => {
+                if let Some(e) = read_json_server(ctx.root.join(".vscode/mcp.json"), "servers") {
+                    entries.push(e);
+                }
+            }
+            Target::Devin => {
+                if let Some(e) =
+                    read_json_server(ctx.root.join(".devin/mcp_config.local.json"), "mcpServers")
+                {
+                    entries.push(e);
+                }
+            }
+            Target::GeminiCli => {
+                if let Some(e) =
+                    read_json_server(ctx.root.join(".gemini/settings.json"), "mcpServers")
+                {
+                    entries.push(e);
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for entry in &entries {
+        for spec in extract_attaches_from_entry(entry) {
+            if !out
+                .iter()
+                .any(|existing: &mnemo_engine::AttachSpec| existing.alias == spec.alias)
+            {
+                out.push(spec);
+            }
+        }
+    }
+    out
+}
+
+/// Merge existing client attachments with explicit `--with-personal`,
+/// `--personal-rw`, `--without-personal`, and `--attach` flags (`REV-029.1`,
+/// `REV-029.3`).
+fn resolve_onboard_attaches(
+    ctx: &Ctx,
+    targets: &[Target],
+    o: &Opts,
+) -> Result<(Vec<mnemo_engine::AttachSpec>, Option<PathBuf>), String> {
+    if o.undo || ctx.scope == Scope::Project {
+        return Ok((Vec::new(), None));
+    }
+    let mut merged = existing_client_attaches(ctx, targets);
+    if o.without_personal {
+        merged.retain(|s| s.alias != "personal");
+    }
+    let mut personal_to_create = None;
+    if o.with_personal || o.personal_rw {
+        let (personal_path, _) = project::personal_path()?;
+        project::refuse_link(&personal_path)?;
+        if !personal_path.is_file() {
+            personal_to_create = Some(personal_path.clone());
+        }
+        let mode = if o.personal_rw {
+            mnemo_engine::AttachMode::ReadWrite
+        } else {
+            mnemo_engine::AttachMode::ReadOnly
+        };
+        let spec = mnemo_engine::AttachSpec::new("personal", project::plain(personal_path), mode)
+            .map_err(|e| e.to_string())?;
+        if let Some(existing) = merged.iter_mut().find(|s| s.alias == "personal") {
+            *existing = spec;
+        } else {
+            merged.push(spec);
+        }
+    }
+    for raw in &o.attach {
+        let mut spec = mnemo_engine::AttachSpec::parse(raw).map_err(|e| e.to_string())?;
+        spec.path = project::plain(spec.path);
+        if let Some(existing) = merged.iter_mut().find(|s| s.alias == spec.alias) {
+            *existing = spec;
+        } else {
+            merged.push(spec);
+        }
+    }
+    if !merged.is_empty() {
+        mnemo_engine::AttachSpec::validate_list(&merged, Some(&ctx.brain))
+            .map_err(|e| e.to_string())?;
+    }
+    Ok((merged, personal_to_create))
+}
+
 /// The MCP entry for a client.
 fn server_entry(ctx: &Ctx, client: Client) -> Value {
     let mut args: Vec<String> = Vec::new();
@@ -892,6 +1094,7 @@ fn server_entry(ctx: &Ctx, client: Client) -> Value {
         args.extend(["-C".to_string(), "${workspaceFolder}".to_string()]);
     }
     args.extend(["serve", "--mcp", "--shared"].map(String::from));
+    append_attach_args(ctx, &mut args);
     json!({"type": "stdio", "command": command(ctx), "args": args})
 }
 
@@ -1770,10 +1973,20 @@ fn plan_antigravity(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
     let plugin_dir = ctx.root.join(".agents").join("plugins").join(NAME);
     plan_antigravity_plugin_manifest(ctx, &plugin_dir.join("plugin.json"), undo, items);
     let entry = match ctx.scope {
-        Scope::Local => json!({
-            "command": ctx.exe,
-            "args": ["-C", ctx.root.display().to_string(), "serve", "--mcp", "--shared"],
-        }),
+        Scope::Local => {
+            let mut args = vec![
+                "-C".to_string(),
+                ctx.root.display().to_string(),
+                "serve".into(),
+                "--mcp".into(),
+                "--shared".into(),
+            ];
+            append_attach_args(ctx, &mut args);
+            json!({
+                "command": ctx.exe,
+                "args": args,
+            })
+        }
         Scope::Project => json!({
             "command": "mnemo",
             "args": ["serve", "--mcp", "--shared"],
@@ -2060,12 +2273,22 @@ fn plan_codex_toml(ctx: &Ctx, path: &Path, entry: &Value, undo: bool, items: &mu
 /// NEVER writes `[hooks.state]` SHA-256 trust hashes and NEVER edits `AGENTS.md`.
 fn plan_codex(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
     let entry = match ctx.scope {
-        Scope::Local => json!({
-            "command": ctx.exe,
-            "args": ["-C", ctx.root.display().to_string(), "serve", "--mcp", "--shared"],
-            "startup_timeout_sec": 10,
-            "tool_timeout_sec": 60,
-        }),
+        Scope::Local => {
+            let mut args = vec![
+                "-C".to_string(),
+                ctx.root.display().to_string(),
+                "serve".into(),
+                "--mcp".into(),
+                "--shared".into(),
+            ];
+            append_attach_args(ctx, &mut args);
+            json!({
+                "command": ctx.exe,
+                "args": args,
+                "startup_timeout_sec": 10,
+                "tool_timeout_sec": 60,
+            })
+        }
         Scope::Project => json!({
             "command": "mnemo",
             "args": ["serve", "--mcp", "--shared"],
@@ -2096,10 +2319,18 @@ fn plan_codex(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
 /// (YAML frontmatter `applyTo: "**"`, never touching `.github/copilot-instructions.md`
 /// and deferring preview `.github/hooks/`).
 fn plan_vscode(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
+    let mut args = vec![
+        "-C".to_string(),
+        "${workspaceFolder}".into(),
+        "serve".into(),
+        "--mcp".into(),
+        "--shared".into(),
+    ];
+    append_attach_args(ctx, &mut args);
     let entry = json!({
         "type": "stdio",
         "command": command(ctx),
-        "args": ["-C", "${workspaceFolder}", "serve", "--mcp", "--shared"],
+        "args": args,
     });
     plan_server_file_under(
         ctx,
@@ -2126,14 +2357,24 @@ fn plan_vscode(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
 /// `.devin/hooks.v1.json`.
 fn plan_devin(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
     let (mcp_path, entry) = match ctx.scope {
-        Scope::Local => (
-            ctx.root.join(".devin/mcp_config.local.json"),
-            json!({
-                "type": "stdio",
-                "command": ctx.exe,
-                "args": ["-C", ctx.root.display().to_string(), "serve", "--mcp", "--shared"],
-            }),
-        ),
+        Scope::Local => {
+            let mut args = vec![
+                "-C".to_string(),
+                ctx.root.display().to_string(),
+                "serve".into(),
+                "--mcp".into(),
+                "--shared".into(),
+            ];
+            append_attach_args(ctx, &mut args);
+            (
+                ctx.root.join(".devin/mcp_config.local.json"),
+                json!({
+                    "type": "stdio",
+                    "command": ctx.exe,
+                    "args": args,
+                }),
+            )
+        }
         Scope::Project => (
             ctx.root.join(".devin/mcp_config.json"),
             json!({
@@ -2166,11 +2407,21 @@ fn plan_devin(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
 /// `GEMINI.md`), merging `mcpServers.mnemo` into `.gemini/settings.json`.
 fn plan_gemini_cli(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
     let entry = match ctx.scope {
-        Scope::Local => json!({
-            "type": "stdio",
-            "command": ctx.exe,
-            "args": ["-C", ctx.root.display().to_string(), "serve", "--mcp", "--shared"],
-        }),
+        Scope::Local => {
+            let mut args = vec![
+                "-C".to_string(),
+                ctx.root.display().to_string(),
+                "serve".into(),
+                "--mcp".into(),
+                "--shared".into(),
+            ];
+            append_attach_args(ctx, &mut args);
+            json!({
+                "type": "stdio",
+                "command": ctx.exe,
+                "args": args,
+            })
+        }
         Scope::Project => json!({
             "type": "stdio",
             "command": "mnemo",
@@ -2493,6 +2744,7 @@ fn context(o: &Opts) -> Result<Ctx, String> {
         budget: o.hook_budget.map(|b| b.min(super::hook::BUDGET_MAX)),
         plugin: o.plugin,
         wake: o.wake,
+        attaches: Vec::new(),
     })
 }
 
@@ -2583,6 +2835,10 @@ fn show(ctx: &Ctx, items: &[Item], undo: bool) {
                 "- brain: create {} with a generated key, kept in the keychain",
                 rel(ctx, &ctx.brain)
             ),
+            Item::CreatePersonalBrain(p) => println!(
+                "- personal brain: create {} (0700 dir, generated key in keychain)",
+                tilde(ctx, p)
+            ),
             Item::BrainOk(_) => println!("- brain: {} (its key opens it)", rel(ctx, &ctx.brain)),
             Item::InstallModel(size) => println!("- model: install the built-in model ({size})"),
             Item::Note(n) | Item::Failed(n) | Item::Skip(n) => println!("- {n}"),
@@ -2660,6 +2916,13 @@ fn tty_lines(ctx: &Ctx, it: &Item) -> Vec<(Mark, String)> {
             format!(
                 "{} (a generated key, kept in the keychain)",
                 rel(ctx, &ctx.brain)
+            ),
+        )],
+        Item::CreatePersonalBrain(p) => vec![(
+            Mark::Add,
+            format!(
+                "personal brain {} (generated key, kept in the keychain)",
+                tilde(ctx, p)
             ),
         )],
         Item::BrainOk(from) => vec![(Mark::Same, format!("{} ({from})", rel(ctx, &ctx.brain)))],
@@ -2969,6 +3232,11 @@ fn apply_one(
             create_brain(&ctx.brain, say.as_deref(), human)?;
             done.push(Done::file(format!("created: {}", ctx.brain.display())));
         }
+        Item::CreatePersonalBrain(p) => {
+            let say = (!crate::term::onboard_is_tty()).then(|| p.display().to_string());
+            create_personal_brain(p, say.as_deref(), human)?;
+            done.push(Done::file(format!("created personal: {}", p.display())));
+        }
         Item::InstallModel(_) => return Ok(install_model(human, done)),
         Item::Write { path, old, new, .. } => {
             if old.as_deref() == Some(new.as_str()) {
@@ -3043,10 +3311,59 @@ fn install_model(human: &mut Vec<String>, done: &mut Vec<Done>) -> Outcome {
     }
 }
 
+fn create_personal_brain(
+    brain: &Path,
+    say: Option<&str>,
+    human: &mut Vec<String>,
+) -> Result<(), String> {
+    project::refuse_link(brain)?;
+    if brain.is_file() {
+        return Ok(());
+    }
+    project::create_personal_dir(brain)?;
+    match create_brain(brain, say, human) {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            if let Ok(pp) = std::env::var("MNEMO_PASSPHRASE") {
+                if !pp.is_empty() {
+                    let cfg = mnemo_engine::MnemoConfig {
+                        dimensions: 384,
+                        ..Default::default()
+                    };
+                    let mut db = mnemo_engine::Mnemo::create(brain, &pp, cfg)
+                        .map_err(|err| err.to_string())?;
+                    db.remember(mnemo_engine::Memory::scaffold_manifest(384))
+                        .map_err(|err| err.to_string())?;
+                    db.flush().map_err(|err| err.to_string())?;
+                    db.close().map_err(|err| err.to_string())?;
+                    if let Some(shown) = say {
+                        println!(
+                            "created personal brain {shown} (encrypted with MNEMO_PASSPHRASE)"
+                        );
+                    }
+                    return Ok(());
+                }
+            }
+            Err(e)
+        }
+    }
+}
+
 /// Run `mnemo onboard` (without `--guide`).
 pub fn run(o: Opts) -> Result<(), String> {
-    let ctx = context(&o)?;
+    if o.scope == Scope::Project && (o.with_personal || o.personal_rw || !o.attach.is_empty()) {
+        return Err(
+            "`mnemo onboard --with-personal` / `--personal-rw` / `--attach` cannot be used with \
+             `--scope project` because attached brain paths are machine-local and must never leak \
+             into committed repository configs; use `--scope local` (the default) or set \
+             `MNEMO_ATTACH` in your environment"
+                .into(),
+        );
+    }
+    let mut ctx = context(&o)?;
     let clients = clients(&o, &ctx);
+    let (attaches, personal_to_create) = resolve_onboard_attaches(&ctx, &clients, &o)?;
+    ctx.attaches = attaches;
     let mut items = Vec::new();
     if !o.undo {
         project::refuse_link(&ctx.brain)?;
@@ -3060,6 +3377,9 @@ pub fn run(o: Opts) -> Result<(), String> {
             items.push(Item::BrainOk(from));
         } else {
             items.push(Item::CreateBrain);
+        }
+        if let Some(p) = personal_to_create {
+            items.push(Item::CreatePersonalBrain(p));
         }
     }
     sections.push((Section::Model, items.len()));

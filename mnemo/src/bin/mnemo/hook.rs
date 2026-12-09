@@ -95,6 +95,9 @@ const READ_WAIT: Duration = Duration::from_secs(2);
 /// `session-start`'s time budget for its own work, before the recall is
 /// dropped.
 const TIME_BUDGET: Duration = Duration::from_secs(3);
+/// v0.25.0 (`REV-029.3`): hard time budget slice for read-only attached brain
+/// reads inside hooks (never exceeds 500ms inside the 3s hook budget).
+const ATTACH_TIME_BUDGET: Duration = Duration::from_millis(500);
 /// The most of a transcript read: its last 64 MiB.
 const TRANSCRIPT_MAX: u64 = 64 << 20;
 /// The most of the hook's input read.
@@ -112,6 +115,8 @@ pub struct Args {
     pub dir: Option<PathBuf>,
     pub wait: Option<String>,
     pub model_dir: Option<PathBuf>,
+    /// v0.25.0: repeatable `--attach <alias>:<path>[:ro|:rw]`.
+    pub attach: Vec<String>,
     /// Notes on what was left out, in order.
     pub notes: Vec<String>,
 }
@@ -148,6 +153,14 @@ pub fn parse_args(argv: &[std::ffi::OsString]) -> Option<Args> {
         }
         if let Some(v) = value("--model-dir") {
             a.model_dir = v.map(PathBuf::from);
+            continue;
+        }
+        if let Some(v) = value("--attach") {
+            if let Some(val) = v {
+                a.attach.push(val.to_string_lossy().into_owned());
+            } else {
+                a.notes.push("--attach was missing a value".into());
+            }
             continue;
         }
         if s == "-C" {
@@ -252,6 +265,7 @@ pub fn run_args(a: Args) {
         client,
         budget: a.budget,
         moved: a.dir.is_some(),
+        attach: a.attach,
     });
 }
 
@@ -275,6 +289,8 @@ pub struct Opts {
     pub budget: Option<usize>,
     /// `-C` moved the process: the brain is found from here.
     pub moved: bool,
+    /// v0.25.0: repeatable `--attach` specs (also merges `MNEMO_ATTACH`).
+    pub attach: Vec<String>,
 }
 
 /// Run the hook. It never fails: every problem is a one-line note, and a
@@ -489,13 +505,211 @@ fn one_line(s: &str) -> String {
 
 /// A read-only open with the 2 s wait.
 fn open_read(path: &Path, s: &Secret) -> Result<Mnemo, String> {
+    open_read_within(path, s, READ_WAIT)
+}
+
+/// A read-only open bounded by `deadline`.
+fn open_read_within(path: &Path, s: &Secret, deadline: Duration) -> Result<Mnemo, String> {
     let mut opts = mnemo_engine::SharedOptions::default();
-    opts.deadline = READ_WAIT;
+    opts.deadline = deadline;
     match s {
         Secret::Passphrase(p) => Mnemo::open_read_only_waiting(path, p, opts),
         Secret::Key(k) => Mnemo::open_read_only_waiting_with_key(path, k, opts),
     }
     .map_err(|e| open_note(&e))
+}
+
+/// Parse `MNEMO_ATTACH` + `--attach` flags for hooks, silently skipping
+/// invalid entries or primary duplicates so hooks always exit 0.
+fn resolve_hook_attaches(
+    raw_flags: &[String],
+    primary: Option<&Path>,
+) -> Vec<mnemo_engine::AttachSpec> {
+    let mut specs = Vec::new();
+    if let Ok(env_raw) = std::env::var("MNEMO_ATTACH") {
+        if !env_raw.trim().is_empty() {
+            for seg in env_raw.split(';') {
+                let s = seg.trim();
+                if s.is_empty() {
+                    continue;
+                }
+                if let Ok(parsed) = mnemo_engine::AttachSpec::parse(s) {
+                    specs.push(parsed);
+                }
+            }
+        }
+    }
+    for raw in raw_flags {
+        if let Ok(parsed) = mnemo_engine::AttachSpec::parse(raw) {
+            specs.push(parsed);
+        }
+    }
+    let primary_canon = primary.and_then(|p| std::fs::canonicalize(p).ok());
+    let mut seen_aliases = std::collections::HashSet::new();
+    let mut seen_paths = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for spec in specs {
+        if !seen_aliases.insert(spec.alias.clone()) {
+            continue;
+        }
+        let canon = std::fs::canonicalize(&spec.path).unwrap_or_else(|_| spec.path.clone());
+        if primary_canon.as_ref().is_some_and(|p| p == &canon) {
+            continue;
+        }
+        if !seen_paths.insert(canon) {
+            continue;
+        }
+        out.push(spec);
+    }
+    out
+}
+
+/// v0.25.0 (`REV-029.2`, `REV-029.3`): read attached brains strictly read-only
+/// inside a hard `<= 500ms` budget slice, enforcing `VisibilitySet::DEFAULT`
+/// (NEVER injecting `private` attached records!), refusing symlinks, and
+/// framing every line with `guide::format_federated_hit`.
+fn read_attached_facts(
+    specs: &[mnemo_engine::AttachSpec],
+    query: &str,
+    max_bytes: usize,
+    budget: Duration,
+) -> Vec<String> {
+    if specs.is_empty() || max_bytes < 32 {
+        return Vec::new();
+    }
+    let cap = budget.min(ATTACH_TIME_BUDGET);
+    if cap.is_zero() {
+        return Vec::new();
+    }
+    let specs_owned = specs.to_vec();
+    let query_owned = query.to_string();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(read_attached_facts_inner(
+            &specs_owned,
+            &query_owned,
+            max_bytes,
+            cap,
+        ));
+    });
+    rx.recv_timeout(cap).unwrap_or_default()
+}
+
+fn read_attached_facts_inner(
+    specs: &[mnemo_engine::AttachSpec],
+    query: &str,
+    max_bytes: usize,
+    budget: Duration,
+) -> Vec<String> {
+    use mnemo_engine::{MemoryType, VisibilitySet};
+    let deadline = Instant::now() + budget;
+    let vis = VisibilitySet::DEFAULT;
+    let mut lines: Vec<String> = Vec::new();
+    let mut used = 0usize;
+
+    for spec in specs {
+        let rem = deadline.saturating_duration_since(Instant::now());
+        if rem.is_zero() {
+            break;
+        }
+        // Refuse symlinks on attached paths in hooks (`RB-011.2`).
+        if mnemo_engine::check_auto_discovered_path(&spec.path).is_err() {
+            continue;
+        }
+        if !spec.path.is_file() {
+            continue;
+        }
+        let Ok(s) = secret(&spec.path) else {
+            continue;
+        };
+        let open_budget = rem.min(Duration::from_millis(250));
+        let Ok(mut db) = open_read_within(&spec.path, &s, open_budget) else {
+            continue;
+        };
+        let mut chosen: Vec<mnemo_engine::Memory> = Vec::new();
+        let mut seen_ids = std::collections::HashSet::new();
+
+        let is_eligible = |m: &mnemo_engine::Memory| -> bool {
+            if !vis.shows(m) {
+                return false;
+            }
+            if m.metadata
+                .get("scaffold")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            {
+                return false;
+            }
+            // Skip internal turn/essence/coordination records; surface user facts.
+            if m.metadata.contains_key("_mnemo.kind") {
+                return false;
+            }
+            true
+        };
+
+        if !query.trim().is_empty() {
+            let req = RecallRequest::new(Vec::new())
+                .keywords(query)
+                .top_k(5)
+                .visibility(vis)
+                .track_access(false);
+            if let Ok(resp) = db.recall_budgeted(&req) {
+                for h in resp.hits {
+                    if is_eligible(&h.memory) && seen_ids.insert(h.memory.id) {
+                        chosen.push(h.memory);
+                        if chosen.len() >= 3 {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        if chosen.len() < 3 {
+            if let Ok(all) = db.memories() {
+                let mut extras: Vec<mnemo_engine::Memory> = all
+                    .into_iter()
+                    .filter(|m| {
+                        matches!(m.memory_type, MemoryType::Semantic | MemoryType::Procedural)
+                            && is_eligible(m)
+                            && !seen_ids.contains(&m.id)
+                    })
+                    .collect();
+                extras.sort_by(|a, b| {
+                    b.importance
+                        .total_cmp(&a.importance)
+                        .then_with(|| b.created_at.cmp(&a.created_at))
+                        .then_with(|| a.id.cmp(&b.id))
+                });
+                for m in extras {
+                    if seen_ids.insert(m.id) {
+                        chosen.push(m);
+                        if chosen.len() >= 3 {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        for m in chosen {
+            if Instant::now() >= deadline {
+                break;
+            }
+            let body = one_line(&m.content);
+            let line = format!(
+                "{} {}",
+                guide::brain_provenance_tag(&spec.alias, spec.mode),
+                guide::escape_brain(&body)
+            );
+            let line = fit_plain(&line, 260);
+            if used + line.len() + 1 > max_bytes {
+                break;
+            }
+            used += line.len() + 1;
+            lines.push(line);
+        }
+    }
+    lines
 }
 
 // --- The embedder ----------------------------------------------------------------
@@ -546,22 +760,48 @@ fn embedder(
 
 /// The parts' shares of what's left after the card and the framing line:
 /// the project notes, the project essence, the thread essence, "Your work"
-/// (13a; its 600 come from the recall's share), the recall.
-const SHARES: [usize; 5] = [800, 2_400, 1_600, 600, 1_400];
+/// (13a; its 600 come from the recall's share), the recall, and (v0.25.0)
+/// read-only attached brains.
+const SHARES: [usize; 6] = [800, 2_400, 1_600, 600, 1_400, 800];
 
 /// 13a: "Your work" at most.
 pub const YOUR_WORK_MAX: usize = 600;
 
 /// What `session-start` adds to the context: the card and the framing line,
-/// then up to five parts, each first given its share of what's left
+/// then up to six parts, each first given its share of what's left
 /// ([`SHARES`]), then what the others didn't use, in order.
 pub fn session_start(o: &Opts, input: &Value) -> String {
     let started = Instant::now();
     let budget = o.budget.unwrap_or(BUDGET_DEFAULT).min(BUDGET_MAX);
     let path = match brain(o, input) {
         Ok(p) => p,
-        Err(note) => return note,
+        Err(note) => {
+            // v0.25.0 (`REV-029.3`): if primary is unbound/missing but attached
+            // brains are configured, still surface bounded read-only attached
+            // facts enforcing `VisibilitySet::DEFAULT`.
+            let attached_specs = resolve_hook_attaches(&o.attach, None);
+            if !attached_specs.is_empty() {
+                let attach_budget = TIME_BUDGET
+                    .saturating_sub(started.elapsed())
+                    .min(ATTACH_TIME_BUDGET);
+                let attached_lines = read_attached_facts(&attached_specs, "", 1_600, attach_budget);
+                if !attached_lines.is_empty() {
+                    let card = guide::card();
+                    let out = format!(
+                        "{card}\n\n{}\n\n## Attached brains\n\n{}\n",
+                        guide::FEDERATED_FRAMING,
+                        attached_lines.join("\n")
+                    );
+                    return fit(
+                        &out,
+                        budget.max(card.len() + guide::FEDERATED_FRAMING.len() + 2),
+                    );
+                }
+            }
+            return note;
+        }
     };
+    let attached_specs = resolve_hook_attaches(&o.attach, Some(&path));
     // RB-012.6 item 2: per-turn and save stamps a session left 30 days ago.
     mnemo_engine::sidecar_notes::prune(&path, "hook.turn.", Duration::from_secs(30 * 86_400));
     mnemo_engine::sidecar_notes::prune(&path, "hook.save.", Duration::from_secs(30 * 86_400));
@@ -570,8 +810,8 @@ pub fn session_start(o: &Opts, input: &Value) -> String {
         Err(note) => return note,
     };
     let card = guide::card();
-    let head = format!("{card}\n\n{}\n", guide::FRAMING);
-    let room = budget.saturating_sub(head.len() + 200);
+    let framing_len = guide::FEDERATED_FRAMING.len().max(guide::FRAMING.len());
+    let room = budget.saturating_sub(card.len() + framing_len + 204);
     let resume = matches!(
         input.get("source").and_then(Value::as_str),
         Some("resume") | Some("compact")
@@ -630,8 +870,9 @@ pub fn session_start(o: &Opts, input: &Value) -> String {
         let left = TIME_BUDGET.saturating_sub(started.elapsed());
         let (tx, rx) = std::sync::mpsc::channel();
         let path2 = path.clone();
+        let query2 = query.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(recall(&path2, &s, &query, width, identity.as_ref(), room));
+            let _ = tx.send(recall(&path2, &s, &query2, width, identity.as_ref(), room));
         });
         match rx.recv_timeout(left) {
             Ok(Some(l)) => lines = l,
@@ -640,6 +881,25 @@ pub fn session_start(o: &Opts, input: &Value) -> String {
         }
     }
     parts.push(("Relevant memories", lines.join("\n")));
+
+    // 6. v0.25.0 (`REV-029.2`, `REV-029.3`): read-only attached brains,
+    // strictly enforcing `VisibilitySet::DEFAULT` within a `<= 500ms` slice
+    // inside the 3s hook budget.
+    let attached_lines = if !attached_specs.is_empty() {
+        let attach_budget = TIME_BUDGET
+            .saturating_sub(started.elapsed())
+            .min(ATTACH_TIME_BUDGET);
+        read_attached_facts(&attached_specs, &query, 1_200, attach_budget)
+    } else {
+        Vec::new()
+    };
+    let framing = if attached_lines.is_empty() {
+        guide::FRAMING
+    } else {
+        guide::FEDERATED_FRAMING
+    };
+    let head = format!("{card}\n\n{framing}\n");
+    parts.push(("Attached brains", attached_lines.join("\n")));
 
     // Each part's room: its share, then what the others left, in order.
     let section = |title: &str| format!("\n## {title}\n\n").len() + 1;
@@ -666,26 +926,29 @@ pub fn session_start(o: &Opts, input: &Value) -> String {
         left -= more;
     }
     let mut out = head;
-    for (((title, body), a), last) in parts
+    for (((title, body), a), line_mode) in parts
         .iter()
         .zip(&alloc)
-        .zip([false, false, false, false, true])
+        .zip([false, false, false, false, true, true])
     {
         if body.is_empty() || *a <= section(title) + 16 {
             continue;
         }
         let space = a - section(title);
-        let text = if last {
+        let text = if line_mode {
             // Whole lines only.
             let mut kept = String::new();
             for l in body.lines() {
-                if kept.len() + l.len() + 1 > space {
+                let extra = usize::from(!kept.is_empty());
+                if kept.len() + extra + l.len() > space {
                     break;
                 }
+                if !kept.is_empty() {
+                    kept.push('\n');
+                }
                 kept.push_str(l);
-                kept.push('\n');
             }
-            kept.trim_end().to_string()
+            kept
         } else {
             fit(body, space)
         };
@@ -699,7 +962,7 @@ pub fn session_start(o: &Opts, input: &Value) -> String {
              call `recall` with your task)\n",
         );
     }
-    fit(&out, budget.max(card.len() + guide::FRAMING.len() + 2))
+    fit(&out, budget.max(card.len() + framing.len() + 2))
 }
 
 /// 13a: "Your work": how many messages are unread for this session's agent
@@ -1213,10 +1476,64 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
         return false;
     }
     let (agent, role) = super::env_identity();
+    let primary_path = brain_fast(o, input).ok();
+    let attached_specs = resolve_hook_attaches(&o.attach, primary_path.as_deref());
+    let prompt_text = input
+        .get("prompt")
+        .or_else(|| input.get("userPrompt"))
+        .or_else(|| input.get("message"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let attached_lines = if !attached_specs.is_empty() {
+        read_attached_facts(&attached_specs, prompt_text, 1_200, ATTACH_TIME_BUDGET)
+    } else {
+        Vec::new()
+    };
+
+    let emit_turn_context = |text: &str| {
+        let v = match o.client {
+            Client::ClaudeCode | Client::Codex | Client::Devin => json!({
+                "hookSpecificOutput": {
+                    "hookEventName": "UserPromptSubmit",
+                    "additionalContext": text,
+                }
+            }),
+            Client::Cursor => json!({ "additional_context": text }),
+            Client::Antigravity => json!({
+                "injectSteps": [{
+                    "systemMessage": {
+                        "systemMessage": text,
+                    }
+                }]
+            }),
+        };
+        println!("{v}");
+        use std::io::Write;
+        let _ = std::io::stdout().flush();
+    };
+
+    let attached_block = if attached_lines.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "{}\n\n## Attached brains\n\n{}",
+            guide::FEDERATED_FRAMING,
+            attached_lines.join("\n")
+        )
+    };
+
     if agent.is_none() && role.is_none() {
+        if !attached_block.is_empty() {
+            emit_turn_context(&attached_block);
+            return true;
+        }
         return false;
     }
-    let Ok(path) = brain_fast(o, input) else {
+    let Some(path) = primary_path else {
+        if !attached_block.is_empty() {
+            emit_turn_context(&attached_block);
+            return true;
+        }
         return false;
     };
     let now = now_secs();
@@ -1249,15 +1566,27 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
                     &st.line(),
                 );
             }
+            if !attached_block.is_empty() {
+                emit_turn_context(&attached_block);
+                return true;
+            }
             return false;
         }
     }
     let Ok(s) = secret(&path) else {
+        if !attached_block.is_empty() {
+            emit_turn_context(&attached_block);
+            return true;
+        }
         return false;
     };
     let (work, cnow, next_warn_at) = match open_read(&path, &s) {
         Ok(mut db) => {
             let Ok(w) = db.new_work(agent.as_deref(), role.as_deref()) else {
+                if !attached_block.is_empty() {
+                    emit_turn_context(&attached_block);
+                    return true;
+                }
                 return false;
             };
             let cnow = db.coordination_now();
@@ -1277,47 +1606,44 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
                 .map_or(i64::MAX, |t| t - (cnow - now));
             (w, cnow, next)
         }
-        Err(_) => return false,
+        Err(_) => {
+            if !attached_block.is_empty() {
+                emit_turn_context(&attached_block);
+                return true;
+            }
+            return false;
+        }
     };
     let mut file_after = file_before;
     let mut printed = false;
-    if !work.is_empty() {
-        let text = turn_text(&work, cnow);
-        let v = match o.client {
-            Client::ClaudeCode | Client::Codex | Client::Devin => json!({
-                "hookSpecificOutput": {
-                    "hookEventName": "UserPromptSubmit",
-                    "additionalContext": text,
-                }
-            }),
-            Client::Cursor => json!({ "additional_context": text }),
-            Client::Antigravity => json!({
-                "injectSteps": [{
-                    "systemMessage": {
-                        "systemMessage": text,
-                    }
-                }]
-            }),
-        };
-        println!("{v}");
-        printed = true;
-        {
-            use std::io::Write;
-            let _ = std::io::stdout().flush();
+    if !work.is_empty() || !attached_block.is_empty() {
+        let mut combined = String::new();
+        if !work.is_empty() {
+            combined.push_str(&turn_text(&work, cnow));
         }
-        let marked = open_shared(&path, &s).and_then(|mut sh| {
-            sh.set_author(agent.clone());
-            sh.write(|db| db.mark_shown(&work))
-                .map_err(|e| one_line(&e.to_string()))
-        });
-        // RB-012.5: a turn that showed something writes no stamp, so a
-        // commit that landed while it showed and marked is seen by the next
-        // turn (which takes the slow path once, then stamps as usual).
-        file_after = None;
-        if let Err(e) = marked {
-            eprintln!(
-                "mnemo: what this turn showed wasn't marked seen ({e}); it shows again next turn"
-            );
+        if !attached_block.is_empty() {
+            if !combined.is_empty() {
+                combined.push_str("\n\n");
+            }
+            combined.push_str(&attached_block);
+        }
+        emit_turn_context(&combined);
+        printed = true;
+        if !work.is_empty() {
+            let marked = open_shared(&path, &s).and_then(|mut sh| {
+                sh.set_author(agent.clone());
+                sh.write(|db| db.mark_shown(&work))
+                    .map_err(|e| one_line(&e.to_string()))
+            });
+            // RB-012.5: a turn that showed something writes no stamp, so a
+            // commit that landed while it showed and marked is seen by the next
+            // turn (which takes the slow path once, then stamps as usual).
+            file_after = None;
+            if let Err(e) = marked {
+                eprintln!(
+                    "mnemo: what this turn showed wasn't marked seen ({e}); it shows again next turn"
+                );
+            }
         }
     }
     if let (Some(n), Some(f)) = (&name, file_after) {

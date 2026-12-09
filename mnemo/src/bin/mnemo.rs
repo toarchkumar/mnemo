@@ -284,8 +284,42 @@ fn shift_get_args(cmd: &mut Command) -> std::result::Result<(), String> {
 /// the MCP handshake succeeds and binds via `roots/list`. Returns whether it
 /// was left out.
 fn resolve_brain_arg(cmd: &mut Command, moved: bool) -> std::result::Result<bool, String> {
+    if let Command::Init {
+        path,
+        personal: true,
+        ..
+    } = cmd
+    {
+        if !path.is_empty() {
+            return Err(
+                "`mnemo init --personal` uses ~/.mnemo/personal.mnemo (or $MNEMO_PERSONAL_BRAIN); \
+                 omit the positional PATH"
+                    .into(),
+            );
+        }
+        let (personal, _) = project::personal_path()?;
+        project::refuse_link(&personal)?;
+        project::create_personal_dir(&personal)?;
+        *path = personal
+            .to_str()
+            .ok_or_else(|| format!("{}: the path isn't UTF-8", personal.display()))?
+            .to_string();
+        return Ok(false);
+    }
     let creating = matches!(cmd, Command::Init { .. });
-    let lazy_serve = matches!(cmd, Command::Serve { mcp: true, .. }) && !moved;
+    let allow_unbound = match cmd {
+        Command::Serve { mcp: true, .. } => !moved,
+        Command::Recall { attach, .. }
+        | Command::About { attach, .. }
+        | Command::Boot { attach, .. }
+        | Command::Doctor { attach, .. } => attach.has_any(),
+        Command::Remember { attach, brain, .. }
+        | Command::Update { attach, brain, .. }
+        | Command::Forget { attach, brain, .. } => {
+            attach.has_any() && brain.as_deref().is_some_and(|b| b != "primary")
+        }
+        _ => false,
+    };
     let Some(path) = brain_arg(cmd) else {
         return Ok(false);
     };
@@ -294,13 +328,13 @@ fn resolve_brain_arg(cmd: &mut Command, moved: bool) -> std::result::Result<bool
     }
     let brain = match project::find(moved, false) {
         Ok(b) => b,
-        Err(e) if lazy_serve && !e.contains("symbolic link") => return Ok(true),
+        Err(e) if allow_unbound && !e.contains("symbolic link") => return Ok(true),
         Err(e) => return Err(e),
     };
     if creating {
         project::create_dir(&brain)?;
     } else if !brain.is_file() {
-        if lazy_serve {
+        if allow_unbound {
             return Ok(true);
         }
         return Err(format!(
@@ -368,6 +402,11 @@ enum Command {
         /// of keeping it in the keychain.
         #[arg(long, value_name = "PATH")]
         key_file: Option<String>,
+        /// v0.25.0: idempotently create the personal brain at
+        /// `~/.mnemo/personal.mnemo` (or `$MNEMO_PERSONAL_BRAIN`) with mode
+        /// 0700 directory permissions on Unix and symlink refusal (`RB-011.2`).
+        #[arg(long)]
+        personal: bool,
     },
     /// Keep a brain's key in this machine's keychain, from its recovery code.
     ///
@@ -756,6 +795,13 @@ enum Command {
         /// embedder misbehaves.
         #[arg(long, default_value_t = 60)]
         embed_timeout: u64,
+        #[command(flatten)]
+        attach: AttachArgs,
+        /// v0.25.0: target brain alias for this write (`primary` or a `:rw`
+        /// attached brain; `:ro` attachments are refused and never fall back
+        /// to primary).
+        #[arg(long, value_name = "ALIAS")]
+        brain: Option<String>,
         #[arg(long)]
         passphrase: Option<String>,
     },
@@ -852,6 +898,8 @@ enum Command {
         /// passphrase.
         #[arg(long, value_name = "PATH", conflicts_with = "passphrase")]
         key_file: Option<String>,
+        #[command(flatten)]
+        attach: AttachArgs,
         #[arg(long)]
         passphrase: Option<String>,
     },
@@ -881,6 +929,8 @@ enum Command {
         /// passphrase.
         #[arg(long, value_name = "PATH", conflicts_with = "passphrase")]
         key_file: Option<String>,
+        #[command(flatten)]
+        attach: AttachArgs,
         #[arg(long)]
         passphrase: Option<String>,
     },
@@ -1032,6 +1082,13 @@ enum Command {
         id: Option<String>,
         #[command(flatten)]
         who: AsArgs,
+        #[command(flatten)]
+        attach: AttachArgs,
+        /// v0.25.0: target brain alias for this forget (`primary` or a `:rw`
+        /// attached brain; `:ro` attachments are refused and never fall back
+        /// to primary).
+        #[arg(long, value_name = "ALIAS")]
+        brain: Option<String>,
         #[arg(long)]
         passphrase: Option<String>,
     },
@@ -1149,6 +1206,8 @@ enum Command {
         /// Output format (`text`/`table`, `json`, or `jsonl`).
         #[arg(long, value_enum, default_value_t = OutputFormat::Table)]
         format: OutputFormat,
+        #[command(flatten)]
+        attach: AttachArgs,
         #[arg(long)]
         passphrase: Option<String>,
     },
@@ -1588,6 +1647,12 @@ enum Command {
         /// passphrase.
         #[arg(long, value_name = "PATH", conflicts_with = "passphrase")]
         key_file: Option<String>,
+        #[command(flatten)]
+        attach: AttachArgs,
+        /// v0.25.0: restrict federated recall to one brain alias (`primary` or
+        /// an attached alias), allocating 100% of `--max-bytes` to it.
+        #[arg(long, value_name = "ALIAS")]
+        brain: Option<String>,
         #[arg(long)]
         passphrase: Option<String>,
     },
@@ -1655,6 +1720,13 @@ enum Command {
         /// Per-request embedder timeout in seconds.
         #[arg(long, default_value_t = 60)]
         embed_timeout: u64,
+        #[command(flatten)]
+        attach: AttachArgs,
+        /// v0.25.0: target brain alias for this update (`primary` or a `:rw`
+        /// attached brain; `:ro` attachments are refused and never fall back
+        /// to primary).
+        #[arg(long, value_name = "ALIAS")]
+        brain: Option<String>,
         #[arg(long)]
         passphrase: Option<String>,
     },
@@ -1790,6 +1862,27 @@ enum Command {
         /// an agent runs it).
         #[arg(long)]
         plugin: bool,
+        /// v0.25.0 (`REV-029.1`): attach your personal brain
+        /// (`~/.mnemo/personal.mnemo` or `$MNEMO_PERSONAL_BRAIN`) as `:ro`
+        /// across local editor configs, initializing it if absent (unless
+        /// `--print`). Refused with `--scope project`.
+        #[arg(long, conflicts_with = "without_personal")]
+        with_personal: bool,
+        /// v0.25.0 (`REV-029.1`): implies `--with-personal` and attaches the
+        /// personal brain as `:rw` so agents can save durable personal
+        /// preferences when explicitly targeting `--brain personal`. Refused
+        /// with `--scope project`.
+        #[arg(long, conflicts_with = "without_personal")]
+        personal_rw: bool,
+        /// v0.25.0 (`REV-029.3`): remove personal brain attach wiring on
+        /// re-run (bare `mnemo onboard` re-runs preserve existing attachments).
+        #[arg(long, conflicts_with_all = ["with_personal", "personal_rw"])]
+        without_personal: bool,
+        /// v0.25.0 (`REV-029.3`): attach an extra `.mnemo` brain in local
+        /// editor configs (`<alias>:<path>[:ro|:rw]`, default `:ro`).
+        /// Repeatable. Refused with `--scope project`.
+        #[arg(long = "attach", value_name = "SPEC")]
+        attach: Vec<String>,
         /// The guide's format: `markdown`; `llms-txt`, the site's `llms.txt`
         /// (the card and links, in the llms.txt shape); or `llms-full`, the
         /// site's `llms-full.txt` (the whole guide).
@@ -1816,6 +1909,11 @@ enum Command {
         /// 9,000; the card always fits).
         #[arg(long)]
         budget: Option<usize>,
+        /// v0.25.0: read-only attached brains (`<alias>:<path>[:ro|:rw]`).
+        /// Repeatable. Also reads `MNEMO_ATTACH` (semicolon-delimited; quote
+        /// `;` in POSIX shells).
+        #[arg(long = "attach", value_name = "SPEC")]
+        attach: Vec<String>,
     },
     /// MCP clients: `mcp install` adds this brain's server to one.
     Mcp {
@@ -1880,6 +1978,8 @@ enum Command {
         /// where the lock may not reach every process.
         #[arg(long, conflicts_with = "exclusive")]
         allow_network_fs: bool,
+        #[command(flatten)]
+        attach: AttachArgs,
     },
     /// 12.3 step 5: the built-in embedder (snowflake-arctic-embed-xs on
     /// candle). Its model is fetched once into the cache directory, on first
@@ -2226,6 +2326,11 @@ enum McpCmd {
         /// Write without asking.
         #[arg(long, conflicts_with = "print")]
         yes: bool,
+        /// v0.25.0 (`REV-029.1`, `REV-029.3`): attach an extra `.mnemo` brain
+        /// in local/user MCP configs (`<alias>:<path>[:ro|:rw]`, default `:ro`).
+        /// Repeatable. Refused with `--scope project`.
+        #[arg(long = "attach", value_name = "SPEC")]
+        attach: Vec<String>,
         /// Path to the `.mnemo` file. Leave it out for this project's brain,
         /// `<git-common-dir>/mnemo/project.mnemo` (12.2), found from `-C`,
         /// else `CLAUDE_PROJECT_DIR`, else the working directory.
@@ -4187,6 +4292,632 @@ fn print_recall_hits(hits: &[RecallResult], format: OutputFormat) {
     }
 }
 
+/// v0.25.0 (`REV-016.1`, `REV-029.1..3`): repeatable `--attach` CLI flags plus
+/// semicolon-delimited `MNEMO_ATTACH` env var.
+#[derive(clap::Args, Clone, Debug, Default)]
+struct AttachArgs {
+    /// Attach an extra `.mnemo` brain for this command (`<alias>:<path>[:ro|:rw]`,
+    /// default `:ro`). Repeatable. Also reads `MNEMO_ATTACH` (semicolon-delimited;
+    /// in POSIX shells quote `;`, e.g.
+    /// `MNEMO_ATTACH='personal:~/.mnemo/personal.mnemo:ro;ops:/path/ops.mnemo'`).
+    #[arg(long = "attach", value_name = "SPEC")]
+    attach: Vec<String>,
+}
+
+impl AttachArgs {
+    fn has_any(&self) -> bool {
+        !self.attach.is_empty() || std::env::var_os("MNEMO_ATTACH").is_some_and(|v| !v.is_empty())
+    }
+
+    fn resolve_specs(
+        &self,
+        primary: Option<&std::path::Path>,
+    ) -> std::result::Result<Vec<mnemo_engine::AttachSpec>, String> {
+        let mut specs = Vec::new();
+        if let Ok(env_raw) = std::env::var("MNEMO_ATTACH") {
+            if !env_raw.trim().is_empty() {
+                let parsed = mnemo_engine::AttachSpec::parse_env_list(&env_raw).map_err(fmt)?;
+                specs.extend(parsed);
+            }
+        }
+        for raw in &self.attach {
+            let parsed = mnemo_engine::AttachSpec::parse(raw).map_err(fmt)?;
+            specs.push(parsed);
+        }
+        if !specs.is_empty() {
+            mnemo_engine::AttachSpec::validate_list(&specs, primary).map_err(fmt)?;
+        }
+        Ok(specs)
+    }
+}
+
+/// Resolve the write target brain path for `remember`, `update`, and `forget`.
+/// Never falls back silently from an attached `:ro` brain to primary.
+fn resolve_write_target_path(
+    primary_path: &str,
+    attach: &AttachArgs,
+    brain: Option<&str>,
+) -> std::result::Result<String, String> {
+    let primary_opt = (!primary_path.is_empty()).then(|| std::path::Path::new(primary_path));
+    let specs = attach.resolve_specs(primary_opt)?;
+    match brain {
+        None | Some("primary") => {
+            if primary_path.is_empty() {
+                Err(
+                    "no project brain here; create one with `mnemo init`, pass a brain path, \
+                     or target a `:rw` attached brain with `--brain <alias>`"
+                        .into(),
+                )
+            } else {
+                Ok(primary_path.to_string())
+            }
+        }
+        Some(alias) => {
+            let Some(spec) = specs.iter().find(|s| s.alias == alias) else {
+                return Err(format!(
+                    "attached brain '{alias}' is not attached (pass --attach {alias}:<path>:rw \
+                     or set MNEMO_ATTACH)"
+                ));
+            };
+            if spec.mode == mnemo_engine::AttachMode::ReadOnly {
+                return Err(format!(
+                    "attached brain '{alias}' is read-only (:ro); writes require explicit :rw \
+                     attachment (e.g. --attach {alias}:{}:rw) and never fall back to primary",
+                    spec.path.display()
+                ));
+            }
+            if spec.auto_discovered {
+                mnemo_engine::check_auto_discovered_path(&spec.path).map_err(fmt)?;
+            }
+            Ok(spec.path.to_string_lossy().into_owned())
+        }
+    }
+}
+
+/// Non-interactive secret resolver for an attached brain: tries the standard
+/// per-file key chain (env + OS keychain) first, falling back to an explicit
+/// CLI `--passphrase` / `--key-file` when the file has no keychain/env source.
+fn resolve_attached_secret(
+    path: &std::path::Path,
+    pp: &Option<String>,
+    key_file: &Option<String>,
+) -> mnemo_engine::Result<mnemo_engine::keys::Secret> {
+    use mnemo_engine::keys::{self, Resolution, SecretKind};
+    let store = keys::default_store();
+    match keys::resolve(path, store.as_deref(), keys::CLI_COMMAND_TIMEOUT)? {
+        Resolution::Found(r) => Ok(r.secret),
+        Resolution::NoSource { kind, .. } => match kind {
+            SecretKind::Passphrase => {
+                if let Some(p) = pp {
+                    return Ok(mnemo_engine::keys::Secret::Passphrase(
+                        zeroize::Zeroizing::new(p.clone()),
+                    ));
+                }
+                Err(mnemo_engine::MnemoError::WrongPassphrase)
+            }
+            SecretKind::Key => {
+                if let Some(kf) = key_file {
+                    let key =
+                        inspect::read_key_file(kf).map_err(mnemo_engine::MnemoError::Invalid)?;
+                    return Ok(mnemo_engine::keys::Secret::Key(key));
+                }
+                Err(mnemo_engine::MnemoError::Invalid(format!(
+                    "no key available for {}",
+                    path.display()
+                )))
+            }
+        },
+    }
+}
+
+fn open_shared_with_secret(
+    path: &std::path::Path,
+    secret: &inspect::Secret,
+    opts: mnemo_engine::SharedOptions,
+) -> mnemo_engine::Result<mnemo_engine::SharedMnemo> {
+    match secret {
+        inspect::Secret::Passphrase(p) => Mnemo::open_shared(path, p, opts),
+        inspect::Secret::Key(k) => Mnemo::open_shared_with_key(path, k, opts),
+    }
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+struct AttachedBrainSummary {
+    alias: String,
+    path: String,
+    mode: String,
+    healthy: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    degraded_reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    live_memories: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dimensions: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    embedder_name: Option<String>,
+    embedder_parity: String,
+}
+
+fn inspect_attached_brains(
+    specs: &[mnemo_engine::AttachSpec],
+    primary_dims: Option<usize>,
+    primary_embedder: Option<&mnemo_engine::EmbedderIdentity>,
+    pp: &Option<String>,
+    key_file: &Option<String>,
+) -> Vec<AttachedBrainSummary> {
+    let mut out = Vec::with_capacity(specs.len());
+    for spec in specs {
+        let base = |reason: String| AttachedBrainSummary {
+            alias: spec.alias.clone(),
+            path: spec.path.display().to_string(),
+            mode: spec.mode.as_str().to_string(),
+            healthy: false,
+            degraded_reason: Some(reason),
+            live_memories: None,
+            dimensions: None,
+            embedder_name: None,
+            embedder_parity: "unavailable".into(),
+        };
+        if spec.auto_discovered {
+            if let Err(e) = mnemo_engine::check_auto_discovered_path(&spec.path) {
+                out.push(base(e.to_string()));
+                continue;
+            }
+        }
+        let secret = match resolve_attached_secret(&spec.path, pp, key_file) {
+            Ok(s) => s,
+            Err(e) => {
+                out.push(base(e.to_string()));
+                continue;
+            }
+        };
+        let path_str = spec.path.to_string_lossy();
+        let mut db = match open_ro(&path_str, &secret) {
+            Ok(db) => db,
+            Err(e) => {
+                out.push(base(e.to_string()));
+                continue;
+            }
+        };
+        let stats = match db.stats() {
+            Ok(s) => s,
+            Err(e) => {
+                out.push(base(e.to_string()));
+                continue;
+            }
+        };
+        let counts = match db.kind_counts() {
+            Ok(c) => c,
+            Err(e) => {
+                out.push(base(e.to_string()));
+                continue;
+            }
+        };
+        let emb = db.embedder_identity().ok().flatten();
+        let live = stats.memories.saturating_sub(counts.tombstones);
+        let parity = match (primary_dims, primary_embedder, emb.as_ref()) {
+            (Some(p_dims), Some(p_id), Some(a_id)) => {
+                if p_dims == stats.dimensions && p_id == a_id {
+                    "match"
+                } else {
+                    "mismatch"
+                }
+            }
+            (Some(p_dims), None, _) => {
+                if p_dims == stats.dimensions {
+                    "match"
+                } else {
+                    "mismatch"
+                }
+            }
+            (Some(p_dims), Some(_), None) => {
+                if p_dims == stats.dimensions {
+                    "unknown"
+                } else {
+                    "mismatch"
+                }
+            }
+            (None, _, _) => "unbound-primary",
+        };
+        out.push(AttachedBrainSummary {
+            alias: spec.alias.clone(),
+            path: spec.path.display().to_string(),
+            mode: spec.mode.as_str().to_string(),
+            healthy: true,
+            degraded_reason: None,
+            live_memories: Some(live),
+            dimensions: Some(stats.dimensions),
+            embedder_name: emb.map(|e| e.name),
+            embedder_parity: parity.into(),
+        });
+    }
+    out
+}
+
+fn print_attached_about_table(attached: &[AttachedBrainSummary]) {
+    if attached.is_empty() {
+        return;
+    }
+    println!();
+    println!("## Attached brains ({})", attached.len());
+    for a in attached {
+        if a.healthy {
+            let live = a.live_memories.unwrap_or(0);
+            let dims = a.dimensions.unwrap_or(0);
+            let emb = a.embedder_name.as_deref().unwrap_or("none");
+            println!(
+                "  - {} ({})  healthy  {} live · {}-dim · embedder={} · parity={}",
+                a.alias, a.mode, live, dims, emb, a.embedder_parity
+            );
+        } else {
+            println!(
+                "  - {} ({})  degraded: {}",
+                a.alias,
+                a.mode,
+                a.degraded_reason.as_deref().unwrap_or("unavailable")
+            );
+        }
+    }
+}
+
+fn render_attached_boot_section(attached: &[AttachedBrainSummary], max_bytes: usize) -> String {
+    if attached.is_empty() || max_bytes < 32 {
+        return String::new();
+    }
+    let mut out = String::from("\n## Attached brains\n");
+    for a in attached {
+        let line = if a.healthy {
+            format!(
+                "- {} ({}): healthy, {} live, parity={}\n",
+                a.alias,
+                a.mode,
+                a.live_memories.unwrap_or(0),
+                a.embedder_parity
+            )
+        } else {
+            format!(
+                "- {} ({}): degraded ({})\n",
+                a.alias,
+                a.mode,
+                a.degraded_reason.as_deref().unwrap_or("unavailable")
+            )
+        };
+        if out.len() + line.len() > max_bytes {
+            break;
+        }
+        out.push_str(&line);
+    }
+    if out == "\n## Attached brains\n" {
+        String::new()
+    } else {
+        out
+    }
+}
+
+fn attached_doctor_check(attached: &[AttachedBrainSummary]) -> mnemo_engine::DoctorCheck {
+    let degraded: Vec<&AttachedBrainSummary> = attached.iter().filter(|a| !a.healthy).collect();
+    let healthy = attached.len() - degraded.len();
+    let details: Vec<String> = attached
+        .iter()
+        .map(|a| {
+            if a.healthy {
+                format!(
+                    "{}({}:{} live,parity={})",
+                    a.alias,
+                    a.mode,
+                    a.live_memories.unwrap_or(0),
+                    a.embedder_parity
+                )
+            } else {
+                format!(
+                    "{}({}:degraded={})",
+                    a.alias,
+                    a.mode,
+                    a.degraded_reason.as_deref().unwrap_or("unavailable")
+                )
+            }
+        })
+        .collect();
+    if degraded.is_empty() {
+        mnemo_engine::DoctorCheck::new(
+            "attached_brains",
+            mnemo_engine::DoctorStatus::Ok,
+            attached.len(),
+            format!("{} attached healthy: {}", healthy, details.join(", ")),
+            None,
+        )
+    } else {
+        mnemo_engine::DoctorCheck::new(
+            "attached_brains",
+            mnemo_engine::DoctorStatus::Warn,
+            degraded.len(),
+            format!(
+                "{} degraded, {} healthy: {}",
+                degraded.len(),
+                healthy,
+                details.join(", ")
+            ),
+            Some("check --attach / MNEMO_ATTACH paths and unlock keys".into()),
+        )
+    }
+}
+
+fn print_federated_recall_hits(res: &mnemo_engine::FederatedRecallResult, format: OutputFormat) {
+    match format {
+        OutputFormat::Table => {
+            if res.hits.is_empty() {
+                println!("no results");
+                return;
+            }
+            let pen = term::Pen::for_stdout(term::stdout_is_tty(), None);
+            println!(
+                "{}",
+                pen.paint(term::Tone::Dim, mnemo_engine::guide::FEDERATED_FRAMING)
+            );
+            for h in &res.hits {
+                let tag = mnemo_engine::guide::brain_provenance_tag(&h.brain, h.mode);
+                let styled_tag = if h.brain == "primary" {
+                    pen.paint(term::Tone::Teal, &tag)
+                } else {
+                    pen.paint(term::Tone::Amber, &tag)
+                };
+                let content =
+                    mnemo_engine::guide::escape_brain(&truncate(&h.hit.memory.content, 80));
+                println!(
+                    "score={:.3}  sim={:.3}  {}  [{}]  {}  {}",
+                    h.hit.score,
+                    h.hit.similarity,
+                    styled_tag,
+                    h.hit.memory.memory_type.as_str(),
+                    h.hit.memory.id,
+                    content,
+                );
+            }
+        }
+        OutputFormat::Json => {
+            let arr: Vec<_> = res
+                .hits
+                .iter()
+                .map(|h| {
+                    serde_json::json!({
+                        "brain": h.brain,
+                        "mode": h.mode.as_str(),
+                        "lexical_fallback": h.lexical_fallback,
+                        "score": h.hit.score,
+                        "similarity": h.hit.similarity,
+                        "memory": memory_to_json(&h.hit.memory, false),
+                    })
+                })
+                .collect();
+            let doc = serde_json::json!({
+                "framing": mnemo_engine::guide::FEDERATED_FRAMING,
+                "count": arr.len(),
+                "truncated": res.truncated,
+                "brains": res.brains,
+                "hits": arr,
+            });
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&doc).unwrap_or_else(|_| "{}".into())
+            );
+        }
+        OutputFormat::Jsonl => {
+            for h in &res.hits {
+                let line = serde_json::json!({
+                    "brain": h.brain,
+                    "mode": h.mode.as_str(),
+                    "lexical_fallback": h.lexical_fallback,
+                    "score": h.hit.score,
+                    "similarity": h.hit.similarity,
+                    "memory": memory_to_json(&h.hit.memory, false),
+                });
+                println!(
+                    "{}",
+                    serde_json::to_string(&line).unwrap_or_else(|_| "{}".into())
+                );
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_federated_recall(
+    path: String,
+    specs: Vec<mnemo_engine::AttachSpec>,
+    brain_filter: Option<String>,
+    query: Option<String>,
+    query_file: Option<String>,
+    text: Option<String>,
+    keywords: Option<String>,
+    no_keywords: bool,
+    top_k: usize,
+    visibility: Vec<String>,
+    format: OutputFormat,
+    r#type: Option<String>,
+    agent: Option<String>,
+    metric: String,
+    n_probe: Option<usize>,
+    n_rerank: Option<usize>,
+    session: Option<String>,
+    thread: Option<String>,
+    filter: Vec<String>,
+    max_bytes: Option<usize>,
+    embed_cmd: Option<String>,
+    embed_name: Option<String>,
+    embed_normalize: bool,
+    embed_query: Option<String>,
+    embed_timeout: u64,
+    key_file: Option<String>,
+    pp: Option<String>,
+) -> std::result::Result<(), String> {
+    if query.is_none() && query_file.is_none() && text.is_none() && keywords.is_none() {
+        return Err("recall requires one of --query / --query-file / --text / --keywords".into());
+    }
+    let opts = wait_opts();
+    let primary_shared = if path.is_empty() {
+        None
+    } else {
+        let secret = secret_for(&path, &pp, &key_file)?;
+        Some(
+            open_shared_with_secret(std::path::Path::new(&path), &secret, opts.clone())
+                .map_err(fmt)?,
+        )
+    };
+    let mut set = mnemo_engine::BrainSet::new(primary_shared).map_err(fmt)?;
+    for spec in &specs {
+        set.attach_with_resolver(
+            spec.clone(),
+            |p| resolve_attached_secret(p, &pp, &key_file),
+            opts.clone(),
+        )
+        .map_err(fmt)?;
+    }
+
+    // Determine embedder if `--text` was passed.
+    let mut keyword: Option<String> = if no_keywords {
+        Some(String::new())
+    } else {
+        keywords
+    };
+    let mut query_text: Option<String> = None;
+    let q = match text {
+        Some(t) => {
+            let probe_path = |p: &std::path::Path| {
+                let s = resolve_attached_secret(p, &pp, &key_file).ok()?;
+                let mut db = open_ro(&p.to_string_lossy(), &s).ok()?;
+                Some((db.dimensions(), db.embedder_identity().ok().flatten()))
+            };
+            let first_meta = if !path.is_empty() {
+                probe_path(std::path::Path::new(&path))
+            } else {
+                None
+            }
+            .or_else(|| {
+                set.attached()
+                    .iter()
+                    .filter(|a| a.is_healthy())
+                    .find_map(|a| probe_path(&a.spec().path))
+            });
+            let embedder_res: std::result::Result<Box<dyn mnemo_engine::Embedder>, String> =
+                if embed_cmd.is_some() {
+                    new_embedder(
+                        embed_cmd.as_deref(),
+                        embed_name.as_deref(),
+                        embed_normalize,
+                        embed_timeout,
+                        embed_query.as_deref().unwrap_or_default(),
+                        first_meta.as_ref().map(|(d, _)| *d),
+                    )
+                } else {
+                    let recorded = first_meta.as_ref().and_then(|(_, id)| id.clone());
+                    let builtin = if builtin_ready()
+                        || (recorded.is_some() && recorded == builtin_identity())
+                    {
+                        Some(builtin_embedder())
+                    } else {
+                        None
+                    };
+                    match builtin {
+                        Some(Ok(b)) if recorded.as_ref() == Some(&b.identity()) => Ok(b),
+                        Some(Err(e)) => Err(e),
+                        _ => Err("no matching embedder configured".into()),
+                    }
+                };
+            match embedder_res {
+                Ok(emb) => {
+                    set.set_embedder(std::sync::Arc::from(emb));
+                    query_text = Some(t);
+                    Vec::new()
+                }
+                Err(why) => {
+                    if no_keywords {
+                        return Err(format!(
+                            "--no-keywords with --text needs an embedder: {why}"
+                        ));
+                    }
+                    eprintln!("mnemo: recalling by keywords only: {why}");
+                    if keyword.is_none() {
+                        keyword = Some(t);
+                    }
+                    Vec::new()
+                }
+            }
+        }
+        None if query.is_none() && query_file.is_none() => Vec::new(),
+        None => resolve_query(query, query_file)?,
+    };
+
+    let metric = parse_metric(&metric)?;
+    let mut req = RecallRequest::new(q)
+        .top_k(top_k)
+        .metric(metric)
+        .visibility(mnemo_engine::VisibilitySet::parse(&visibility).map_err(fmt)?)
+        .track_access(false);
+    if let Some(k) = keyword {
+        req = req.keywords(k);
+    }
+    if let Some(t) = query_text {
+        req = req.text(t);
+    }
+    if let Some(s) = r#type {
+        req = req.types(parse_memory_types(&s)?);
+    }
+    if let Some(a) = agent {
+        req = req.agent(a);
+    }
+    if let Some(n) = n_probe {
+        req = req.n_probe(n);
+    }
+    if let Some(n) = n_rerank {
+        req = req.n_rerank(n);
+    }
+    let mut f = mnemo_engine::Filter::default();
+    if let Some(s) = session {
+        f = f.with_session(s);
+    }
+    if let Some(t) = thread {
+        f = thread_filter(f, t);
+    }
+    for expr in filter {
+        f = parse_filter_expr(&expr, f)?;
+    }
+    req = req.filter(f);
+    if let Some(b) = max_bytes {
+        req = req.max_bytes(b);
+    }
+
+    let mut fed_req = mnemo_engine::FederatedRecallRequest::new(req);
+    if let Some(b) = brain_filter {
+        fed_req = fed_req.brain(b);
+    }
+
+    let res = set.recall(&fed_req).map_err(fmt)?;
+    for b in &res.brains {
+        if !b.healthy {
+            if b.alias == "primary" && b.degraded_reason.as_deref() == Some("unbound") {
+                eprintln!(
+                    "mnemo: primary brain is unbound; recalling read-only from attached brain(s)"
+                );
+            } else {
+                eprintln!(
+                    "mnemo: attached brain '{}' ({}) degraded: {}",
+                    b.alias,
+                    b.mode.as_str(),
+                    b.degraded_reason.as_deref().unwrap_or("unavailable")
+                );
+            }
+        }
+    }
+    print_federated_recall_hits(&res, format);
+    if res.truncated {
+        eprintln!(
+            "(truncated: hits dropped by --max-bytes; rerun with a larger \
+             budget or smaller --top-k to see more)"
+        );
+    }
+    Ok(())
+}
+
 fn run() -> std::result::Result<(), String> {
     // RB-011.3: `mnemo hook` reads its own command line, so no usage error
     // and no missing `-C` directory can make it exit with anything but 0.
@@ -4220,7 +4951,13 @@ fn run() -> std::result::Result<(), String> {
             passphrase: pp,
             ask_passphrase,
             key_file,
+            personal,
         } => {
+            if personal && std::path::Path::new(&path).is_file() {
+                project::refuse_link(std::path::Path::new(&path))?;
+                println!("personal brain already exists at {path}");
+                return Ok(());
+            }
             use mnemo_engine::keys;
             let cfg = MnemoConfig {
                 dimensions,
@@ -4894,8 +5631,11 @@ fn run() -> std::result::Result<(), String> {
             embed_normalize,
             embed_query,
             embed_timeout,
+            attach,
+            brain,
             passphrase: pp,
         } => {
+            let path = resolve_write_target_path(&path, &attach, brain.as_deref())?;
             // RB-013.4: a new write's agent is checked as every agent id is.
             if let Some(a) = &agent {
                 if !mnemo_engine::valid_agent_id(a) {
@@ -5113,13 +5853,41 @@ fn run() -> std::result::Result<(), String> {
             format,
             who,
             key_file,
+            attach,
             passphrase: pp,
         } => {
             // Strictly validate non-empty `--as`/`--role` and `MNEMO_AGENT`/`MNEMO_ROLE`
             // with `valid_agent_id` (CLI error on invalid values), without writing anything.
             let (agent, role) = who.resolve_for_write()?;
+            let primary_opt = (!path.is_empty()).then(|| std::path::Path::new(&path));
+            let specs = attach.resolve_specs(primary_opt)?;
+            if path.is_empty() {
+                let attached = inspect_attached_brains(&specs, None, None, &pp, &key_file);
+                match format {
+                    BootFormat::Text => {
+                        let max_b = budget.unwrap_or(6000).min(16_384);
+                        println!(
+                            "primary: unbound (read-only attached brains){}",
+                            render_attached_boot_section(&attached, max_b.saturating_sub(48))
+                        );
+                    }
+                    BootFormat::Json => {
+                        let doc = serde_json::json!({
+                            "primary_unbound": true,
+                            "attached": attached,
+                        });
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&doc).unwrap_or_else(|_| "{}".into())
+                        );
+                    }
+                }
+                return Ok(());
+            }
             let secret = secret_for(&path, &pp, &key_file)?;
             let mut db = open_ro(&path, &secret).map_err(fmt)?;
+            let primary_dims = Some(db.dimensions());
+            let primary_emb = db.embedder_identity().ok().flatten();
             let packet = mnemo_engine::boot::build(
                 &mut db,
                 &mnemo_engine::boot::BootOptions {
@@ -5130,18 +5898,38 @@ fn run() -> std::result::Result<(), String> {
                 },
             )
             .map_err(fmt)?;
+            drop(db);
+            let attached = if specs.is_empty() {
+                Vec::new()
+            } else {
+                inspect_attached_brains(&specs, primary_dims, primary_emb.as_ref(), &pp, &key_file)
+            };
             match format {
                 BootFormat::Text => {
+                    let max_b = budget.unwrap_or(6000).min(16_384);
+                    let remaining = max_b.saturating_sub(packet.text.len());
+                    let suffix = render_attached_boot_section(&attached, remaining);
                     if packet.text.ends_with('\n') {
-                        print!("{}", packet.text);
+                        print!("{}{}", packet.text, suffix.trim_start_matches('\n'));
                     } else {
-                        println!("{}", packet.text);
+                        println!("{}{}", packet.text, suffix);
                     }
                 }
                 BootFormat::Json => {
+                    let mut v =
+                        serde_json::to_value(&packet).unwrap_or_else(|_| serde_json::json!({}));
+                    if !attached.is_empty() {
+                        if let Some(obj) = v.as_object_mut() {
+                            obj.insert(
+                                "attached".into(),
+                                serde_json::to_value(&attached)
+                                    .unwrap_or_else(|_| serde_json::json!([])),
+                            );
+                        }
+                    }
                     println!(
                         "{}",
-                        serde_json::to_string_pretty(&packet).unwrap_or_else(|_| "{}".into())
+                        serde_json::to_string_pretty(&v).unwrap_or_else(|_| "{}".into())
                     );
                 }
             }
@@ -5152,11 +5940,41 @@ fn run() -> std::result::Result<(), String> {
             manifest_only,
             visibility,
             key_file,
+            attach,
             passphrase: pp,
         } => {
+            let primary_opt = (!path.is_empty()).then(|| std::path::Path::new(&path));
+            let specs = attach.resolve_specs(primary_opt)?;
+            if path.is_empty() {
+                let attached = inspect_attached_brains(&specs, None, None, &pp, &key_file);
+                match format {
+                    OutputFormat::Json | OutputFormat::Jsonl => {
+                        let doc = serde_json::json!({
+                            "primary_unbound": true,
+                            "attached": attached,
+                        });
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&doc).unwrap_or_else(|_| "{}".into())
+                        );
+                    }
+                    OutputFormat::Table => {
+                        println!("# primary: unbound (read-only attached brains)");
+                        print_attached_about_table(&attached);
+                    }
+                }
+                return Ok(());
+            }
             let vis = mnemo_engine::VisibilitySet::parse(&visibility).map_err(fmt)?;
             let secret = secret_for(&path, &pp, &key_file)?;
             let mut db = open_ro(&path, &secret).map_err(fmt)?;
+            let primary_dims = Some(db.dimensions());
+            let primary_emb = db.embedder_identity().ok().flatten();
+            let attached = if specs.is_empty() {
+                Vec::new()
+            } else {
+                inspect_attached_brains(&specs, primary_dims, primary_emb.as_ref(), &pp, &key_file)
+            };
             let stats = db.stats().map_err(fmt)?;
             let snapshots = db.snapshots().len();
             let counts = db.kind_counts().map_err(fmt)?;
@@ -5211,7 +6029,7 @@ fn run() -> std::result::Result<(), String> {
                         }),
                         None => serde_json::json!({ "enabled": false }),
                     };
-                    let doc = serde_json::json!({
+                    let mut doc = serde_json::json!({
                         "path": path,
                         "stats": {
                             "format_version": stats.format_version,
@@ -5239,6 +6057,15 @@ fn run() -> std::result::Result<(), String> {
                             .collect::<Vec<_>>(),
                         "essence": essence.as_deref(),
                     });
+                    if !attached.is_empty() {
+                        if let Some(obj) = doc.as_object_mut() {
+                            obj.insert(
+                                "attached".into(),
+                                serde_json::to_value(&attached)
+                                    .unwrap_or_else(|_| serde_json::json!([])),
+                            );
+                        }
+                    }
                     println!(
                         "{}",
                         serde_json::to_string_pretty(&doc).unwrap_or_else(|_| "{}".into())
@@ -5337,6 +6164,7 @@ fn run() -> std::result::Result<(), String> {
                         );
                         println!("that introduces the project, embedder, and conventions.");
                         print_essence();
+                        print_attached_about_table(&attached);
                     } else {
                         println!();
                         println!(
@@ -5380,6 +6208,7 @@ fn run() -> std::result::Result<(), String> {
                             println!("{}", m.content);
                         }
                         print_essence();
+                        print_attached_about_table(&attached);
                         println!();
                         println!("## Quick start");
                         println!(
@@ -5683,8 +6512,52 @@ fn run() -> std::result::Result<(), String> {
             embed_query,
             embed_timeout,
             key_file,
+            attach,
+            brain,
             passphrase: pp,
         } => {
+            let primary_opt = (!path.is_empty()).then(|| std::path::Path::new(&path));
+            let specs = attach.resolve_specs(primary_opt)?;
+            if !specs.is_empty() {
+                run_federated_recall(
+                    path,
+                    specs,
+                    brain,
+                    query,
+                    query_file,
+                    text,
+                    keywords,
+                    no_keywords,
+                    top_k,
+                    visibility,
+                    format,
+                    r#type,
+                    agent,
+                    metric,
+                    n_probe,
+                    n_rerank,
+                    session,
+                    thread,
+                    filter,
+                    max_bytes,
+                    embed_cmd,
+                    embed_name,
+                    embed_normalize,
+                    embed_query,
+                    embed_timeout,
+                    key_file,
+                    pp,
+                )?;
+                return Ok(());
+            }
+            if let Some(alias) = &brain {
+                if alias != "primary" {
+                    return Err(format!(
+                        "attached brain '{alias}' is not attached (pass --attach {alias}:<path> \
+                         or set MNEMO_ATTACH)"
+                    ));
+                }
+            }
             let secret = secret_for(&path, &pp, &key_file)?;
             if query.is_none() && query_file.is_none() && text.is_none() && keywords.is_none() {
                 return Err(
@@ -6158,19 +7031,54 @@ fn run() -> std::result::Result<(), String> {
             path,
             verify,
             format,
+            attach,
             passphrase: pp,
         } => {
-            let pp = secret_for(&path, &pp, &None)?;
-            let mut db = open_r(&path, &pp).map_err(fmt)?;
-            let opts = mnemo_engine::DoctorOptions::default()
-                .verify(verify)
-                .workdir(std::env::current_dir().ok());
-            let report = db.doctor(&opts).map_err(fmt)?;
+            let primary_opt = (!path.is_empty()).then(|| std::path::Path::new(&path));
+            let specs = attach.resolve_specs(primary_opt)?;
+            let (report, attached) = if path.is_empty() {
+                let attached = inspect_attached_brains(&specs, None, None, &pp, &None);
+                let mut r = mnemo_engine::DoctorReport::unbound();
+                if !attached.is_empty() {
+                    r.push_check(attached_doctor_check(&attached));
+                }
+                (r, attached)
+            } else {
+                let pp_secret = secret_for(&path, &pp, &None)?;
+                let mut db = open_r(&path, &pp_secret).map_err(fmt)?;
+                let primary_dims = Some(db.dimensions());
+                let primary_emb = db.embedder_identity().ok().flatten();
+                let opts = mnemo_engine::DoctorOptions::default()
+                    .verify(verify)
+                    .workdir(std::env::current_dir().ok());
+                let mut report = db.doctor(&opts).map_err(fmt)?;
+                drop(db);
+                let attached = if specs.is_empty() {
+                    Vec::new()
+                } else {
+                    inspect_attached_brains(&specs, primary_dims, primary_emb.as_ref(), &pp, &None)
+                };
+                if !attached.is_empty() {
+                    report.push_check(attached_doctor_check(&attached));
+                }
+                (report, attached)
+            };
             match format {
                 OutputFormat::Json => {
+                    let mut v =
+                        serde_json::to_value(&report).unwrap_or_else(|_| serde_json::json!({}));
+                    if !attached.is_empty() {
+                        if let Some(obj) = v.as_object_mut() {
+                            obj.insert(
+                                "attached".into(),
+                                serde_json::to_value(&attached)
+                                    .unwrap_or_else(|_| serde_json::json!([])),
+                            );
+                        }
+                    }
                     println!(
                         "{}",
-                        serde_json::to_string_pretty(&report).unwrap_or_else(|_| "{}".into())
+                        serde_json::to_string_pretty(&v).unwrap_or_else(|_| "{}".into())
                     );
                 }
                 OutputFormat::Jsonl => {
@@ -6204,7 +7112,11 @@ fn run() -> std::result::Result<(), String> {
                                 report.snapshots
                             )
                         ),
-                        term::brain_label(&path)
+                        if path.is_empty() {
+                            "unbound (attached)".to_string()
+                        } else {
+                            term::brain_label(&path)
+                        }
                     );
                     for c in &report.checks {
                         let (g, t) = match c.status {
@@ -6276,8 +7188,11 @@ fn run() -> std::result::Result<(), String> {
             path,
             id,
             who,
+            attach,
+            brain,
             passphrase: pp,
         } => {
+            let path = resolve_write_target_path(&path, &attach, brain.as_deref())?;
             let (agent, role) = who.resolve()?;
             let id = parse_ulid(id.as_deref().unwrap_or_default())?;
             let pp = secret_for(&path, &pp, &None)?;
@@ -7109,8 +8024,11 @@ fn run() -> std::result::Result<(), String> {
             embed_normalize,
             embed_query,
             embed_timeout,
+            attach,
+            brain,
             passphrase: pp,
         } => {
+            let path = resolve_write_target_path(&path, &attach, brain.as_deref())?;
             use mnemo_engine::{MemoryPatch, WriteOutcome};
             let pp = secret_for(&path, &pp, &None)?;
             let id = id.unwrap_or_default();
@@ -7421,10 +8339,13 @@ fn run() -> std::result::Result<(), String> {
             shared: _,
             exclusive,
             allow_network_fs,
+            attach,
         } => {
             if !mcp {
                 return Err("serve requires --mcp today (other transports may come later)".into());
             }
+            let primary_opt = (!path.is_empty()).then(|| std::path::Path::new(&path));
+            let _attached_specs = attach.resolve_specs(primary_opt)?;
             // The MCP server finds its secret itself, through the key-source
             // chain with no prompt (12.3) — passing `passphrase()` here would
             // open a TTY prompt and break the
@@ -7496,6 +8417,10 @@ fn run() -> std::result::Result<(), String> {
             no_model,
             undo,
             plugin,
+            with_personal,
+            personal_rw,
+            without_personal,
+            attach,
             wake,
         } => {
             if !guide {
@@ -7510,6 +8435,10 @@ fn run() -> std::result::Result<(), String> {
                     plugin,
                     moved,
                     wake,
+                    with_personal,
+                    personal_rw,
+                    without_personal,
+                    attach,
                 });
             }
             let text = match format {
@@ -7524,11 +8453,13 @@ fn run() -> std::result::Result<(), String> {
             event,
             client,
             budget,
+            attach,
         } => hook::run(hook::Opts {
             event,
             client,
             budget,
             moved,
+            attach,
         }),
         Command::Embedder { cmd } => run_embedder(cmd)?,
         Command::Cache { op } => run_cache_op(op)?,
@@ -7540,6 +8471,7 @@ fn run() -> std::result::Result<(), String> {
                     name,
                     print,
                     yes,
+                    attach,
                     path,
                 },
         } => mcp_install::run(mcp_install::Install {
@@ -7550,6 +8482,7 @@ fn run() -> std::result::Result<(), String> {
             name,
             print,
             yes,
+            attach,
         })?,
     }
     Ok(())

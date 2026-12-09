@@ -104,6 +104,9 @@ pub struct Install {
     pub name: String,
     pub print: bool,
     pub yes: bool,
+    /// v0.25.0 (`REV-029.1`, `REV-029.3`): repeatable `--attach` specs.
+    /// Refused with `--scope project`.
+    pub attach: Vec<String>,
 }
 
 fn client_name(c: Client) -> &'static str {
@@ -276,6 +279,23 @@ fn plan(o: &Install) -> Result<Plan, String> {
             cwd.display()
         ));
     }
+    let mut parsed_attaches = Vec::with_capacity(o.attach.len());
+    for raw in &o.attach {
+        parsed_attaches.push(mnemo_engine::AttachSpec::parse(raw).map_err(|e| e.to_string())?);
+    }
+    if !parsed_attaches.is_empty() {
+        if scope == Scope::Project {
+            return Err(
+                "`mnemo mcp install --attach` cannot be used with `--scope project` because \
+                 attached paths are machine-local and must never leak into committed repository \
+                 configs; use `--scope local` (or `--scope user`) or set `MNEMO_ATTACH` in your \
+                 environment"
+                    .into(),
+            );
+        }
+        mnemo_engine::AttachSpec::validate_list(&parsed_attaches, Some(&brain))
+            .map_err(|e| e.to_string())?;
+    }
     // The command and the path. In a project scope (committed), `mnemo`
     // from the PATH and a path relative to the project root; otherwise
     // absolute, since a GUI client doesn't get the shell's PATH.
@@ -344,6 +364,15 @@ fn plan(o: &Install) -> Result<Plan, String> {
         }
     }
     args.extend(["serve", "--mcp", "--shared"].map(String::from));
+    for spec in &parsed_attaches {
+        args.push("--attach".into());
+        args.push(format!(
+            "{}:{}:{}",
+            spec.alias,
+            super::project::plain(spec.path.clone()).display(),
+            spec.mode.as_str()
+        ));
+    }
     args.extend(brain_arg);
     let mut entry = json!({
         "command": command,
@@ -485,6 +514,12 @@ fn check_rules(entry: &Value, scope: Scope) -> Result<(), String> {
             .any(|a| a.contains("embed-cmd") || a.contains("KEY_COMMAND"))
         {
             return Err("internal: an embedder or key command in a project scope".into());
+        }
+        if args
+            .iter()
+            .any(|a| *a == "--attach" || a.starts_with("--attach="))
+        {
+            return Err("internal: --attach in a project scope".into());
         }
     }
     Ok(())
