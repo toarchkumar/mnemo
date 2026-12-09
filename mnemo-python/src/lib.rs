@@ -221,7 +221,7 @@ fn to_py(e: mnemo_core::MnemoError) -> PyErr {
         E::EmbedderMismatch { .. } => exc::EmbedderMismatchError::new_err(msg),
         E::WrongPassphrase => exc::WrongPassphraseError::new_err(msg),
         E::Locked { .. } => exc::LockedError::new_err(msg),
-        E::ReadOnly => exc::ReadOnlyError::new_err(msg),
+        E::ReadOnly | E::ReadOnlyAttachment { .. } => exc::ReadOnlyError::new_err(msg),
         E::NeedsWriteOpen { .. } => exc::NeedsWriteOpenError::new_err(msg),
         E::PageAuthFailed(_) | E::HeaderChecksum | E::HeaderTampered => {
             exc::CorruptError::new_err(msg)
@@ -4345,6 +4345,553 @@ fn build_info(py: Python<'_>) -> PyResult<PyObject> {
 /// series via a pure-Python shim that re-exports this module and
 /// emits one `DeprecationWarning` on import; the alias is removed in
 /// v0.8.0.
+/// v0.25.0 (`REV-016.1`, `REV-029.1..4`): session-side set of an optional
+/// primary `.mnemo` brain plus zero or more independently locked attached
+/// brains (`:ro` by default, `:rw` explicit opt-in).
+#[pyclass(name = "BrainSet")]
+struct PyBrainSet {
+    inner: Option<mnemo_core::BrainSet>,
+    embedder: Option<std::sync::Arc<dyn Embedder>>,
+    shared_opts: SharedOptions,
+}
+
+impl PyBrainSet {
+    fn set(&self) -> PyResult<&mnemo_core::BrainSet> {
+        self.inner
+            .as_ref()
+            .ok_or_else(|| PyRuntimeError::new_err("BrainSet is closed"))
+    }
+
+    fn set_mut(&mut self) -> PyResult<&mut mnemo_core::BrainSet> {
+        self.inner
+            .as_mut()
+            .ok_or_else(|| PyRuntimeError::new_err("BrainSet is closed"))
+    }
+}
+
+fn resolve_py_secret(
+    path: &std::path::Path,
+    passphrase: Option<&str>,
+    key: Option<&[u8]>,
+) -> mnemo_core::Result<mnemo_core::keys::Secret> {
+    if let Some(k) = key {
+        if k.len() != 32 {
+            return Err(mnemo_core::MnemoError::Invalid(format!(
+                "key must be 32 bytes (got {})",
+                k.len()
+            )));
+        }
+        let mut arr = [0u8; 32];
+        arr.copy_from_slice(k);
+        return Ok(mnemo_core::keys::Secret::from_key(arr));
+    }
+    if let Some(pp) = passphrase {
+        return Ok(mnemo_core::keys::Secret::from_passphrase(pp));
+    }
+    let store = mnemo_core::keys::default_store();
+    match mnemo_core::keys::resolve(
+        path,
+        store.as_deref(),
+        mnemo_core::keys::CLI_COMMAND_TIMEOUT,
+    )? {
+        mnemo_core::keys::Resolution::Found(r) => Ok(r.secret),
+        mnemo_core::keys::Resolution::NoSource { .. } => {
+            Err(mnemo_core::MnemoError::Invalid(format!(
+                "no secret available for {}: pass passphrase=... or key=...",
+                path.display()
+            )))
+        }
+    }
+}
+
+fn federated_result_to_py(
+    py: Python<'_>,
+    res: mnemo_core::FederatedRecallResult,
+    budgeted: bool,
+) -> PyResult<PyObject> {
+    let mut hits = Vec::with_capacity(res.hits.len());
+    for h in res.hits {
+        let dict = memory_to_dict(py, &h.hit.memory)?;
+        let bound = dict.bind(py);
+        bound.set_item("score", h.hit.score)?;
+        bound.set_item("similarity", h.hit.similarity)?;
+        bound.set_item("brain", h.brain)?;
+        bound.set_item("brain_mode", h.mode.as_str())?;
+        bound.set_item("lexical_fallback", h.lexical_fallback)?;
+        hits.push(dict);
+    }
+    if !budgeted {
+        return Ok(PyList::new_bound(py, hits).into_any().unbind());
+    }
+    let brains_list = PyList::empty_bound(py);
+    for b in res.brains {
+        let bd = PyDict::new_bound(py);
+        bd.set_item("alias", b.alias)?;
+        bd.set_item("mode", b.mode.as_str())?;
+        bd.set_item("healthy", b.healthy)?;
+        bd.set_item("hit_count", b.hit_count)?;
+        bd.set_item("degraded_lexical", b.degraded_lexical)?;
+        bd.set_item("degraded_reason", b.degraded_reason)?;
+        brains_list.append(bd)?;
+    }
+    let out = PyDict::new_bound(py);
+    out.set_item("hits", PyList::new_bound(py, hits))?;
+    out.set_item("truncated", res.truncated)?;
+    out.set_item("brains", brains_list)?;
+    Ok(out.into_any().unbind())
+}
+
+#[pymethods]
+impl PyBrainSet {
+    /// Create a session-side `BrainSet` with an optional primary `.mnemo` path.
+    /// Pass `primary_path=None` for an unbound primary (read-only attached recall
+    /// or explicit `:rw` attached writes).
+    #[new]
+    #[pyo3(signature = (primary_path=None, passphrase=None, *, key=None, allow_network_fs=false))]
+    fn new(
+        primary_path: Option<String>,
+        passphrase: Option<String>,
+        key: Option<Vec<u8>>,
+        allow_network_fs: bool,
+    ) -> PyResult<Self> {
+        let mut opts = SharedOptions::default();
+        opts.allow_network_fs = allow_network_fs;
+        let primary = match primary_path {
+            Some(p) => {
+                let path = std::path::Path::new(&p);
+                let secret = resolve_py_secret(path, passphrase.as_deref(), key.as_deref())
+                    .map_err(to_py)?;
+                let sh = match &secret {
+                    mnemo_core::keys::Secret::Passphrase(pp) => {
+                        Core::open_shared(path, pp, opts.clone()).map_err(to_py)?
+                    }
+                    mnemo_core::keys::Secret::Key(k) => {
+                        Core::open_shared_with_key(path, k, opts.clone()).map_err(to_py)?
+                    }
+                };
+                Some(sh)
+            }
+            None => None,
+        };
+        let inner = mnemo_core::BrainSet::new(primary).map_err(to_py)?;
+        Ok(Self {
+            inner: Some(inner),
+            embedder: None,
+            shared_opts: opts,
+        })
+    }
+
+    fn __enter__(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
+        slf
+    }
+
+    #[pyo3(signature = (_exc_type=None, _exc_val=None, _exc_tb=None))]
+    fn __exit__(
+        &mut self,
+        _exc_type: Option<&Bound<'_, PyAny>>,
+        _exc_val: Option<&Bound<'_, PyAny>>,
+        _exc_tb: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<bool> {
+        self.close();
+        Ok(false)
+    }
+
+    /// Release all handles held by this `BrainSet`.
+    fn close(&mut self) {
+        self.inner = None;
+        self.embedder = None;
+    }
+
+    /// Register a Python embedder used for embed-once `recall_text` and
+    /// `remember_text`.
+    #[pyo3(signature = (fn_, name, dimensions, normalize=true, query_fn=None, query_convention=None))]
+    fn set_embedder(
+        &mut self,
+        fn_: Py<PyAny>,
+        name: String,
+        dimensions: usize,
+        normalize: bool,
+        query_fn: Option<Py<PyAny>>,
+        query_convention: Option<String>,
+    ) -> PyResult<()> {
+        let query_convention = match (&query_fn, query_convention) {
+            (Some(_), Some(c)) if !c.is_empty() => c,
+            (None, None) => String::new(),
+            (None, Some(c)) if c.is_empty() => String::new(),
+            _ => {
+                return Err(PyValueError::new_err(
+                    "pass query_fn and query_convention together, or neither",
+                ))
+            }
+        };
+        let identity = EmbedderIdentity {
+            name,
+            dimensions,
+            normalize,
+            query_convention,
+        };
+        let emb: std::sync::Arc<dyn Embedder> = std::sync::Arc::new(PyFnEmbedder {
+            identity,
+            callback: fn_,
+            query_callback: query_fn,
+        });
+        self.set_mut()?.set_embedder(std::sync::Arc::clone(&emb));
+        self.embedder = Some(emb);
+        Ok(())
+    }
+
+    /// Attach an extra `.mnemo` brain under `alias` (`mode='ro'` default or
+    /// `'rw'`). Missing/unreadable/locked files degrade gracefully without
+    /// failing primary operations.
+    #[pyo3(signature = (alias, path, mode="ro", passphrase=None, *, key=None))]
+    fn attach<'py>(
+        mut slf: PyRefMut<'py, Self>,
+        alias: &str,
+        path: &str,
+        mode: &str,
+        passphrase: Option<String>,
+        key: Option<Vec<u8>>,
+    ) -> PyResult<PyRefMut<'py, Self>> {
+        let attach_mode = match mode {
+            "ro" => mnemo_core::AttachMode::ReadOnly,
+            "rw" => mnemo_core::AttachMode::ReadWrite,
+            other => {
+                return Err(PyValueError::new_err(format!(
+                    "invalid attach mode '{other}' (expected 'ro' or 'rw')"
+                )))
+            }
+        };
+        let spec = mnemo_core::AttachSpec::new(alias, path, attach_mode).map_err(to_py)?;
+        let opts = slf.shared_opts.clone();
+        slf.set_mut()?
+            .attach_with_resolver(
+                spec,
+                |p| resolve_py_secret(p, passphrase.as_deref(), key.as_deref()),
+                opts,
+            )
+            .map_err(to_py)?;
+        Ok(slf)
+    }
+
+    /// Run calibrated embed-once federated recall by text across primary +
+    /// healthy attached brains (or lexical BM25 fallback when no embedder is
+    /// registered). Returns a list of hit dicts (with `brain`, `brain_mode`,
+    /// `lexical_fallback`) or `{hits, truncated, brains}` when `max_bytes` is
+    /// set.
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (query, top_k=10, *, max_bytes=None, brain=None,
+                        memory_types=None, agent_id=None, filter=None,
+                        keywords=None, visibility=None))]
+    fn recall_text(
+        slf: Py<Self>,
+        py: Python<'_>,
+        query: &str,
+        top_k: usize,
+        max_bytes: Option<usize>,
+        brain: Option<String>,
+        memory_types: Option<Vec<String>>,
+        agent_id: Option<String>,
+        filter: Option<Bound<'_, PyDict>>,
+        keywords: Option<String>,
+        visibility: Option<Vec<String>>,
+    ) -> PyResult<PyObject> {
+        let emb_opt = {
+            let s = slf.borrow(py);
+            let _ = s.set()?;
+            s.embedder.clone()
+        };
+        let vector = match emb_opt {
+            Some(emb) => {
+                let mut vs = emb.embed_query(&[query]).map_err(to_py)?;
+                vs.pop().ok_or_else(|| {
+                    PyRuntimeError::new_err("embedder returned no vector for query text")
+                })?
+            }
+            None => Vec::new(),
+        };
+        let vis = vis_arg(visibility)?;
+        let mut req = RecallRequest::new(vector)
+            .visibility(vis)
+            .text(query)
+            .top_k(top_k)
+            .track_access(false);
+        if let Some(k) = keywords {
+            req = req.keywords(k);
+        } else if req.query.is_empty() {
+            req = req.keywords(query);
+        }
+        if let Some(types) = memory_types {
+            let parsed: PyResult<Vec<MemoryType>> = types.iter().map(|t| parse_type(t)).collect();
+            req = req.types(parsed?);
+        }
+        if let Some(a) = agent_id {
+            req = req.agent(a);
+        }
+        if let Some(fd) = filter {
+            req = req.filter(filter_from_py_dict(&fd)?);
+        }
+        let budgeted = max_bytes.is_some();
+        if let Some(b) = max_bytes {
+            req = req.max_bytes(b);
+        }
+        let mut fed_req = mnemo_core::FederatedRecallRequest::new(req);
+        if let Some(b) = brain {
+            fed_req = fed_req.brain(b);
+        }
+        let mut s = slf.borrow_mut(py);
+        let set = s.set_mut()?;
+        let res = py.allow_threads(|| set.recall(&fed_req)).map_err(to_py)?;
+        drop(s);
+        federated_result_to_py(py, res, budgeted)
+    }
+
+    /// Run federated recall using an explicit query vector.
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (vector, top_k=10, *, max_bytes=None, brain=None,
+                        memory_types=None, agent_id=None, filter=None,
+                        keywords=None, visibility=None))]
+    fn recall(
+        slf: Py<Self>,
+        py: Python<'_>,
+        vector: Vec<f32>,
+        top_k: usize,
+        max_bytes: Option<usize>,
+        brain: Option<String>,
+        memory_types: Option<Vec<String>>,
+        agent_id: Option<String>,
+        filter: Option<Bound<'_, PyDict>>,
+        keywords: Option<String>,
+        visibility: Option<Vec<String>>,
+    ) -> PyResult<PyObject> {
+        let vis = vis_arg(visibility)?;
+        let mut req = RecallRequest::new(vector)
+            .visibility(vis)
+            .top_k(top_k)
+            .track_access(false);
+        if let Some(k) = keywords {
+            req = req.keywords(k);
+        }
+        if let Some(types) = memory_types {
+            let parsed: PyResult<Vec<MemoryType>> = types.iter().map(|t| parse_type(t)).collect();
+            req = req.types(parsed?);
+        }
+        if let Some(a) = agent_id {
+            req = req.agent(a);
+        }
+        if let Some(fd) = filter {
+            req = req.filter(filter_from_py_dict(&fd)?);
+        }
+        let budgeted = max_bytes.is_some();
+        if let Some(b) = max_bytes {
+            req = req.max_bytes(b);
+        }
+        let mut fed_req = mnemo_core::FederatedRecallRequest::new(req);
+        if let Some(b) = brain {
+            fed_req = fed_req.brain(b);
+        }
+        let mut s = slf.borrow_mut(py);
+        let set = s.set_mut()?;
+        let res = py.allow_threads(|| set.recall(&fed_req)).map_err(to_py)?;
+        drop(s);
+        federated_result_to_py(py, res, budgeted)
+    }
+
+    /// Store a memory strictly in one brain: `brain=None` or `'primary'`
+    /// targets primary; an explicit alias targets that `:rw` attached brain
+    /// only (refusing `:ro` with `ReadOnlyError` and never falling back).
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (text, kind="semantic", *, brain=None, vector=None,
+                        agent_id=None, importance=None, session_id=None,
+                        ttl_secs=None, shared=false, metadata=None,
+                        key=None, visibility=None))]
+    fn remember_text(
+        slf: Py<Self>,
+        py: Python<'_>,
+        text: String,
+        kind: &str,
+        brain: Option<String>,
+        vector: Option<Vec<f32>>,
+        agent_id: Option<String>,
+        importance: Option<f32>,
+        session_id: Option<String>,
+        ttl_secs: Option<i64>,
+        shared: bool,
+        metadata: Option<Bound<'_, PyDict>>,
+        key: Option<String>,
+        visibility: Option<String>,
+    ) -> PyResult<PyObject> {
+        let mt = parse_type(kind)?;
+        let fresh = fresh_keys(visibility, None, None)?;
+        let vec = match vector {
+            Some(v) => v,
+            None => {
+                let emb = {
+                    let s = slf.borrow(py);
+                    let _ = s.set()?;
+                    s.embedder.clone().ok_or_else(|| {
+                        exc::InvalidArgumentError::new_err(
+                            "remember_text requires set_embedder(...) or explicit vector=...",
+                        )
+                    })?
+                };
+                let mut vs = emb.embed(&[text.as_str()]).map_err(to_py)?;
+                vs.pop().ok_or_else(|| {
+                    PyRuntimeError::new_err("embedder returned no vector for input text")
+                })?
+            }
+        };
+        let mut memory = Memory::new(text, mt, vec);
+        memory.metadata.extend(fresh);
+        if let Some(a) = agent_id {
+            memory = memory.with_agent(a);
+        }
+        if let Some(i) = importance {
+            memory = memory.with_importance(i);
+        }
+        if let Some(sess) = session_id {
+            memory = memory.with_session(sess);
+        }
+        if let Some(t) = ttl_secs {
+            memory = memory.with_ttl(t);
+        }
+        if shared {
+            memory = memory.with_scope(Scope::Shared);
+        }
+        if let Some(dict) = metadata {
+            for (k, v) in dict.iter() {
+                memory
+                    .metadata
+                    .insert(k.extract::<String>()?, py_to_json(&v)?);
+            }
+        }
+        let mut s = slf.borrow_mut(py);
+        let target = s.set_mut()?.write_target(brain.as_deref()).map_err(to_py)?;
+        match key {
+            None => {
+                let id = target.write(|db| db.remember(memory)).map_err(to_py)?;
+                Ok(id.to_string().into_py(py))
+            }
+            Some(k) => {
+                let (id, outcome) = target
+                    .write(|db| db.remember_keyed(memory, &k))
+                    .map_err(to_py)?;
+                let out = PyDict::new_bound(py);
+                out.set_item("id", id.to_string())?;
+                out.set_item("outcome", write_outcome_str(outcome))?;
+                Ok(out.into_any().unbind())
+            }
+        }
+    }
+
+    /// Return health, mode, live count, and embedder compatibility status for
+    /// primary and all attached brains.
+    fn status(&mut self, py: Python<'_>) -> PyResult<PyObject> {
+        let set = self.set_mut()?;
+        let primary_dict = PyDict::new_bound(py);
+        primary_dict.set_item("alias", mnemo_core::PRIMARY_ALIAS)?;
+        primary_dict.set_item("mode", "rw")?;
+        if let Some(p) = set.primary_mut() {
+            primary_dict.set_item("bound", true)?;
+            match p.read(|db| {
+                let stats = db.stats()?;
+                let counts = db.kind_counts()?;
+                let emb = db.embedder_identity()?;
+                Ok((
+                    stats.memories.saturating_sub(counts.tombstones),
+                    stats.dimensions,
+                    emb.map(|e| e.name),
+                ))
+            }) {
+                Ok((count, dims, emb)) => {
+                    primary_dict.set_item("healthy", true)?;
+                    primary_dict.set_item("count", count)?;
+                    primary_dict.set_item("dimensions", dims)?;
+                    primary_dict.set_item("embedder", emb)?;
+                }
+                Err(e) => {
+                    primary_dict.set_item("healthy", false)?;
+                    primary_dict.set_item("degraded_reason", e.to_string())?;
+                    primary_dict.set_item("count", py.None())?;
+                    primary_dict.set_item("dimensions", py.None())?;
+                    primary_dict.set_item("embedder", py.None())?;
+                }
+            }
+        } else {
+            primary_dict.set_item("bound", false)?;
+            primary_dict.set_item("healthy", false)?;
+            primary_dict.set_item("degraded_reason", "unbound")?;
+            primary_dict.set_item("count", py.None())?;
+            primary_dict.set_item("dimensions", py.None())?;
+            primary_dict.set_item("embedder", py.None())?;
+        }
+
+        let attached_list = PyList::empty_bound(py);
+        for att in set.attached_mut() {
+            let d = PyDict::new_bound(py);
+            d.set_item("alias", att.alias())?;
+            d.set_item("path", att.spec().path.display().to_string())?;
+            d.set_item("mode", att.mode().as_str())?;
+            match att.status().clone() {
+                mnemo_core::AttachedStatus::Healthy {
+                    embedder_compatible,
+                    ..
+                } => {
+                    d.set_item("healthy", true)?;
+                    d.set_item("degraded_reason", py.None())?;
+                    d.set_item("embedder_compatible", embedder_compatible)?;
+                    if let Some(sh) = att.handle_mut() {
+                        match sh.read(|db| {
+                            let stats = db.stats()?;
+                            let counts = db.kind_counts()?;
+                            let emb = db.embedder_identity()?;
+                            Ok((
+                                stats.memories.saturating_sub(counts.tombstones),
+                                stats.dimensions,
+                                emb.map(|e| e.name),
+                            ))
+                        }) {
+                            Ok((count, dims, emb)) => {
+                                d.set_item("count", count)?;
+                                d.set_item("dimensions", dims)?;
+                                d.set_item("embedder", emb)?;
+                            }
+                            Err(e) => {
+                                d.set_item("healthy", false)?;
+                                d.set_item("degraded_reason", e.to_string())?;
+                                d.set_item("count", py.None())?;
+                                d.set_item("dimensions", py.None())?;
+                                d.set_item("embedder", py.None())?;
+                            }
+                        }
+                    }
+                }
+                mnemo_core::AttachedStatus::Degraded { reason, .. } => {
+                    d.set_item("healthy", false)?;
+                    d.set_item("degraded_reason", reason)?;
+                    d.set_item("embedder_compatible", false)?;
+                    d.set_item("count", py.None())?;
+                    d.set_item("dimensions", py.None())?;
+                    d.set_item("embedder", py.None())?;
+                }
+                _ => {
+                    d.set_item("healthy", false)?;
+                    d.set_item("degraded_reason", "unknown status")?;
+                    d.set_item("embedder_compatible", false)?;
+                    d.set_item("count", py.None())?;
+                    d.set_item("dimensions", py.None())?;
+                    d.set_item("embedder", py.None())?;
+                }
+            }
+            attached_list.append(d)?;
+        }
+
+        let out = PyDict::new_bound(py);
+        out.set_item("primary", primary_dict)?;
+        out.set_item("attached", attached_list)?;
+        Ok(out.into_any().unbind())
+    }
+}
+
 #[pymodule]
 fn mnemo_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     let py = m.py();
@@ -4400,6 +4947,7 @@ fn mnemo_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
         py.get_type_bound::<exc::ReplacedDuringWriteError>(),
     )?;
     m.add_class::<Mnemo>()?;
+    m.add_class::<PyBrainSet>()?;
     m.add_class::<CancelToken>()?;
     m.add_class::<Session>()?;
     m.add_class::<Turn>()?;

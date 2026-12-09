@@ -560,9 +560,64 @@ impl BrainSet {
         &self.attached
     }
 
+    /// Mutably borrow all attached brains, in attach order.
+    pub fn attached_mut(&mut self) -> &mut [AttachedBrain] {
+        &mut self.attached
+    }
+
     /// Look up an attached brain by alias.
     pub fn attached_by_alias(&self, alias: &str) -> Option<&AttachedBrain> {
         self.attached.iter().find(|a| a.spec.alias == alias)
+    }
+
+    /// Mutably look up an attached brain by alias.
+    pub fn attached_by_alias_mut(&mut self, alias: &str) -> Option<&mut AttachedBrain> {
+        self.attached.iter_mut().find(|a| a.spec.alias == alias)
+    }
+
+    /// Take the primary [`SharedMnemo`] handle out of this set, leaving primary
+    /// unbound (`None`).
+    pub fn take_primary(&mut self) -> Option<SharedMnemo> {
+        self.primary_path = None;
+        self.primary_dimensions = None;
+        self.primary_embedder_id = None;
+        self.primary.take()
+    }
+
+    /// Bind or replace the primary [`SharedMnemo`] handle. Rejects binding to a
+    /// canonical path already held by an attached brain.
+    pub fn set_primary(&mut self, mut primary: Option<SharedMnemo>) -> Result<()> {
+        if let Some(ref mut p) = primary {
+            let canon = canonical_or_clean(p.path());
+            if self
+                .attached
+                .iter()
+                .any(|a| a.canonical_path.as_ref().is_some_and(|ap| *ap == canon))
+            {
+                return Err(MnemoError::Invalid(format!(
+                    "primary brain path ({}) collides with an already-attached brain",
+                    p.path().display()
+                )));
+            }
+            let (dims, emb_id) = p.read(|db| Ok((db.dimensions(), db.embedder_identity()?)))?;
+            self.primary_path = Some(canon);
+            self.primary_dimensions = Some(dims);
+            self.primary_embedder_id = emb_id;
+            self.primary = primary;
+        } else {
+            self.take_primary();
+        }
+        Ok(())
+    }
+
+    /// Borrow the query embedder registered on this set, if any.
+    pub fn embedder(&self) -> Option<&Arc<dyn Embedder>> {
+        self.embedder.as_ref()
+    }
+
+    /// Remove any query embedder registered on this set.
+    pub fn clear_embedder(&mut self) {
+        self.embedder = None;
     }
 
     /// Validate that `spec` does not duplicate an alias or canonical path
@@ -915,6 +970,24 @@ impl BrainSet {
     /// Calibrated, embed-once federated recall across primary + healthy
     /// attached brains (`REV-029.2`).
     pub fn recall(&mut self, req: &FederatedRecallRequest) -> Result<FederatedRecallResult> {
+        self.recall_inner(None, req)
+    }
+
+    /// Run [`Self::recall`] using a borrowed exclusive [`Mnemo`] handle as the
+    /// primary brain (used by `--exclusive` MCP servers).
+    pub fn recall_with_primary_mut(
+        &mut self,
+        primary: &mut Mnemo,
+        req: &FederatedRecallRequest,
+    ) -> Result<FederatedRecallResult> {
+        self.recall_inner(Some(primary), req)
+    }
+
+    fn recall_inner(
+        &mut self,
+        borrowed_primary: Option<&mut Mnemo>,
+        req: &FederatedRecallRequest,
+    ) -> Result<FederatedRecallResult> {
         // Validate explicit brain filter up front.
         if let Some(filter_alias) = req.brain.as_deref() {
             if filter_alias != PRIMARY_ALIAS
@@ -966,59 +1039,100 @@ impl BrainSet {
 
         // 2. Query primary brain (if requested).
         if want_primary {
-            match self.primary.as_mut() {
-                Some(primary) => {
-                    let compatible = !query_vec.is_empty()
-                        && embedders_compatible(
-                            query_dims,
-                            query_embedder_id.as_ref(),
-                            self.primary_dimensions,
-                            self.primary_embedder_id.as_ref(),
-                        );
-                    let mut sub = req.request.clone();
-                    sub.max_bytes = None;
-                    let (hits, lexical_fallback) = if compatible {
-                        sub.query = query_vec.clone();
-                        (primary.read(|db| db.recall(&sub))?, false)
-                    } else {
-                        (primary.read(|db| db.recall_calibrated_bm25(&sub))?, true)
-                    };
-                    let hit_count = hits.len();
-                    for h in hits {
-                        candidates.push(RankedCandidate {
-                            hit: FederatedHit {
-                                hit: h,
-                                brain: PRIMARY_ALIAS.to_string(),
-                                mode: AttachMode::ReadWrite,
-                                lexical_fallback,
-                            },
-                            is_attached: false,
-                            attach_order: 0,
-                        });
-                    }
-                    brain_statuses.push(BrainRecallStatus {
-                        alias: PRIMARY_ALIAS.to_string(),
-                        mode: AttachMode::ReadWrite,
-                        healthy: true,
-                        hit_count,
-                        degraded_lexical: lexical_fallback,
-                        degraded_reason: None,
+            if let Some(primary_db) = borrowed_primary {
+                let p_dims = Some(primary_db.dimensions());
+                let p_emb = primary_db.embedder_identity().ok().flatten();
+                let compatible = !query_vec.is_empty()
+                    && embedders_compatible(
+                        query_dims,
+                        query_embedder_id.as_ref(),
+                        p_dims,
+                        p_emb.as_ref(),
+                    );
+                let mut sub = req.request.clone();
+                sub.max_bytes = None;
+                let (hits, lexical_fallback) = if compatible {
+                    sub.query = query_vec.clone();
+                    (primary_db.recall(&sub)?, false)
+                } else {
+                    (primary_db.recall_calibrated_bm25(&sub)?, true)
+                };
+                let hit_count = hits.len();
+                for h in hits {
+                    candidates.push(RankedCandidate {
+                        hit: FederatedHit {
+                            hit: h,
+                            brain: PRIMARY_ALIAS.to_string(),
+                            mode: AttachMode::ReadWrite,
+                            lexical_fallback,
+                        },
+                        is_attached: false,
+                        attach_order: 0,
                     });
                 }
-                None => {
-                    if req.brain.as_deref() == Some(PRIMARY_ALIAS) {
-                        return Err(MnemoError::Invalid(
-                            "no primary project brain is bound".into(),
-                        ));
+                brain_statuses.push(BrainRecallStatus {
+                    alias: PRIMARY_ALIAS.to_string(),
+                    mode: AttachMode::ReadWrite,
+                    healthy: true,
+                    hit_count,
+                    degraded_lexical: lexical_fallback,
+                    degraded_reason: None,
+                });
+            } else {
+                match self.primary.as_mut() {
+                    Some(primary) => {
+                        let compatible = !query_vec.is_empty()
+                            && embedders_compatible(
+                                query_dims,
+                                query_embedder_id.as_ref(),
+                                self.primary_dimensions,
+                                self.primary_embedder_id.as_ref(),
+                            );
+                        let mut sub = req.request.clone();
+                        sub.max_bytes = None;
+                        let (hits, lexical_fallback) = if compatible {
+                            sub.query = query_vec.clone();
+                            (primary.read(|db| db.recall(&sub))?, false)
+                        } else {
+                            (primary.read(|db| db.recall_calibrated_bm25(&sub))?, true)
+                        };
+                        let hit_count = hits.len();
+                        for h in hits {
+                            candidates.push(RankedCandidate {
+                                hit: FederatedHit {
+                                    hit: h,
+                                    brain: PRIMARY_ALIAS.to_string(),
+                                    mode: AttachMode::ReadWrite,
+                                    lexical_fallback,
+                                },
+                                is_attached: false,
+                                attach_order: 0,
+                            });
+                        }
+                        brain_statuses.push(BrainRecallStatus {
+                            alias: PRIMARY_ALIAS.to_string(),
+                            mode: AttachMode::ReadWrite,
+                            healthy: true,
+                            hit_count,
+                            degraded_lexical: lexical_fallback,
+                            degraded_reason: None,
+                        });
                     }
-                    brain_statuses.push(BrainRecallStatus {
-                        alias: PRIMARY_ALIAS.to_string(),
-                        mode: AttachMode::ReadWrite,
-                        healthy: false,
-                        hit_count: 0,
-                        degraded_lexical: false,
-                        degraded_reason: Some("unbound".into()),
-                    });
+                    None => {
+                        if req.brain.as_deref() == Some(PRIMARY_ALIAS) {
+                            return Err(MnemoError::Invalid(
+                                "no primary project brain is bound".into(),
+                            ));
+                        }
+                        brain_statuses.push(BrainRecallStatus {
+                            alias: PRIMARY_ALIAS.to_string(),
+                            mode: AttachMode::ReadWrite,
+                            healthy: false,
+                            hit_count: 0,
+                            degraded_lexical: false,
+                            degraded_reason: Some("unbound".into()),
+                        });
+                    }
                 }
             }
         }

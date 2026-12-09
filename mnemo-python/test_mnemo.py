@@ -2444,4 +2444,7 @@ if __name__ == "__main__":
     test_merge_files()
     test_sync_folder_round_trip_and_zero_group_key_leak()
     test_sync_copy_guard_rebind_new_replica_and_dry_run()
+    from tests.test_brain_set import run_all as _run_brain_set_tests
+
+    _run_brain_set_tests()
     print("\nall Python binding tests passed")

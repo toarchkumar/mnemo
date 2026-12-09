@@ -1820,6 +1820,38 @@ One item is deliberately left as a roadmap item and is **not** in this build:
   and a `Mnemo` class (`pip install maturin && maturin build`). The Rust core
   a TypeScript binding would wrap is complete.
 
+## Attached brains (v0.25.0)
+
+One `.mnemo` file remains one trust, encryption, lock and sync boundary.
+Attachment configuration is strictly session-side (never stored in `.mnemo`
+headers):
+
+- **Personal brain:** `mnemo init --personal` idempotently creates
+  `~/.mnemo/personal.mnemo` (overridable via `MNEMO_PERSONAL_BRAIN`, mode
+  `0700` on Unix, refusing symlinks) with its own OS Keychain key and
+  recovery code.
+- **Editor setup:** `mnemo onboard --with-personal` wires your personal
+  brain as `:ro` by default across all 7 editors (Claude Code, Cursor,
+  Antigravity, Codex TOML, VS Code/Copilot, Devin/Windsurf, and Gemini
+  CLI). Use `--personal-rw` to opt into `:rw`, `--without-personal` to
+  remove personal wiring on re-run, or repeatable
+  `--attach <alias>:<path>[:ro|:rw]` (also supported by
+  `mnemo mcp install --attach`). Bare `mnemo onboard` re-runs preserve
+  existing attachments; `--scope project` refuses `--with-personal`,
+  `--personal-rw`, and `--attach` so local home paths never leak into
+  committed configs.
+- **CLI & MCP federated recall + single-brain writes:** pass repeatable
+  `--attach <alias>:<path>[:ro|:rw]` or semicolon-delimited
+  `MNEMO_ATTACH` (quote `;` in POSIX shells) to `recall`, `remember`,
+  `update`, `forget`, `about`, `boot`, `doctor`, `serve --mcp`, and
+  `hook`. Federated recall embeds the query once, frames hits with
+  per-brain provenance tags, calibrates mismatched-embedder BM25
+  fallbacks (`<= 0.65`), and reserves a 65% primary `max_bytes` floor
+  (`100%` when filtered with `--brain <alias>` / MCP `brain`). Writes
+  target primary by default and require explicit `--brain <alias>` / MCP
+  `brain` on a `:rw` attachment (`:ro` attachments are refused and never
+  fall back to primary).
+
 ## License
 
 Apache-2.0.

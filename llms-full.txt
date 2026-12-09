@@ -812,3 +812,55 @@ mnemo thread list --format json
 ```json
 {"name": "thread_list", "arguments": {"limit": 5}}
 ```
+
+## Attached brains
+
+One `.mnemo` file remains one trust, encryption, lock and sync boundary.
+Attachment configuration is strictly session-side (never written into
+`.mnemo` headers), so your project brain stays self-contained while you
+overlay a personal brain or read-only team playbook alongside it.
+
+- **Create your personal brain:** `mnemo init --personal` idempotently
+  creates `~/.mnemo/personal.mnemo` (or `$MNEMO_PERSONAL_BRAIN`, mode
+  0700 on Unix, refusing symlinks) with its own OS keychain key and
+  recovery code.
+- **Personal-brain hygiene:** keep only durable cross-project preferences
+  and working habits in your personal brain — never store repository
+  secrets, credentials, or repo-specific PR/task state there.
+- **Wire editors locally:** `mnemo onboard --with-personal` attaches your
+  personal brain as `:ro` by default across local editor configs
+  (Claude Code, Cursor, Antigravity, Codex, VS Code, Devin and Gemini
+  CLI). Pass `mnemo onboard --personal-rw` to opt into `:rw`,
+  `mnemo onboard --without-personal` to remove it, or repeatable
+  `--attach <alias>:<path>[:ro|:rw]` for extra local brains (and
+  `mnemo mcp install --client codex --scope local --attach <spec>`).
+  Bare `mnemo onboard` re-runs preserve existing attachments;
+  `--scope project` refuses `--with-personal`, `--personal-rw` and
+  `--attach` so local home paths never leak into committed configs.
+- **CLI federated recall and single-brain writes:** pass repeatable
+  `--attach <alias>:<path>[:ro|:rw]` or semicolon-delimited
+  `MNEMO_ATTACH` (quote `;` in POSIX shells, e.g.
+  `MNEMO_ATTACH='personal:~/.mnemo/personal.mnemo:ro;ops:/path/ops.mnemo'`)
+  to `mnemo recall`, `mnemo about`, `mnemo boot`, `mnemo doctor`,
+  `mnemo remember`, `mnemo update`, `mnemo forget` and `mnemo serve --mcp`.
+  Federated recall embeds the query once, tags hits with provenance
+  (`[brain=primary mode=rw]`, `[brain=personal mode=ro]`), calibrates
+  mismatched-embedder BM25 fallbacks (`<= 0.65`), reserves a 65% primary
+  `--max-bytes` floor, and degrades cleanly if an attached brain is
+  missing or locked. Writes target primary by default and require explicit
+  `--brain <alias>` on a `:rw` attachment (`:ro` attachments are refused
+  and never fall back to primary).
+- **MCP and hooks:** `recall`, `remember`, `update` and `forget` accept
+  an optional `brain` parameter (`"primary"` or an attached alias), and
+  `about`, `boot` and `doctor` report attached brain health, mode,
+  embedder parity and live counts (flagging degraded attachments as
+  `warn` in `doctor`). When no project brain is bound yet, read-only
+  `recall`, `about`, `boot` and `doctor` still serve healthy attached
+  brains while reporting `primary: unbound`. Destructive `forget` on a
+  `:rw` attached brain keeps the full lock-free confirmation gate and
+  write-lock `preview_hash` verification. `SessionStart` and
+  `PreInvocation` hooks read attached brains strictly read-only with
+  `VisibilitySet::DEFAULT` (never injecting `private` attached records)
+  inside a `<= 500ms` slice; `Stop` / transcript capture always writes
+  only to the primary project brain.
+

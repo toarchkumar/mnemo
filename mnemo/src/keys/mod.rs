@@ -41,6 +41,16 @@ pub enum Secret {
 }
 
 impl Secret {
+    /// Construct a passphrase secret (wrapped in [`Zeroizing`]).
+    pub fn from_passphrase(passphrase: impl Into<String>) -> Self {
+        Secret::Passphrase(Zeroizing::new(passphrase.into()))
+    }
+
+    /// Construct a raw 256-bit key secret (wrapped in [`Zeroizing`]).
+    pub fn from_key(key: [u8; 32]) -> Self {
+        Secret::Key(Zeroizing::new(key))
+    }
+
     /// Which kind it is.
     pub fn kind(&self) -> SecretKind {
         match self {
