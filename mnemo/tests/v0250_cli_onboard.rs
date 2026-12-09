@@ -692,7 +692,7 @@ fn onboard_all_seven_editors_personal_attach_scope_refusal_preserve_and_undo() {
     let primary = repo.join(".git/mnemo/project.mnemo");
     make_brain(&primary, 384, &[]);
 
-    let personal = home.join(".mnemo/personal.mnemo");
+    let personal = home.join(".mnemo").join("personal.mnemo");
     let ops = tmp.path().join("ops.mnemo");
     make_brain(&ops, 384, &[]);
 
