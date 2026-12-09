@@ -8,6 +8,93 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ## [Unreleased]
 
+## [0.24.0] — 2026-12-08
+
+"Smarter memory": marker-only turn folding and harness-only turn skipping,
+curation metadata with expiry and git-anchored `mnemo stale`, safe near-duplicate
+detection and supersede-only `mnemo dedupe`, essence resolved-item folding,
+L1/L2 thread foraging (`thread list|search|read` in CLI and MCP), zero-API-key
+4-phase `mnemo consolidate --candidates` and MCP `consolidate` prompt,
+privacy-safe `mnemo snapshots diff`, `mnemo doctor` health/security checks (CLI
+and MCP tool/prompt), and a lock-free two-path MCP destructive confirmation gate
+(no file format or encryption change — stays v9; zero external LLM API keys).
+The Swift and Android packages aren't published in this release: they stay at
+0.20.0 (`.github/release-mobile` is `false`).
+
+### Added
+
+- **Marker-only turn folding & harness-only turn skip** (`v0240-1`):
+  - Folds marker-only turns (`<= 512` bytes) on save/ingest and during
+    `mnemo compact`, reporting `folded_marker_turns` in `CompactReport` (Rust
+    and `mnemo-python`), tracking `_mnemo.folded_turn_ids` in `LayerCache` for
+    idempotency, and embedding real text only.
+  - Skips harness-only `<task-notification>` and Antigravity `<SYSTEM_MESSAGE>`
+    turns in `mnemo hook` transcript capture.
+- **Curation metadata, `--expires`, `--ref`, `--link`, provenance & `mnemo stale`**
+  (`v0240-1`):
+  - Added unified `--expires <duration>` on `Memory::ttl_secs` in CLI
+    `remember`/`update` and MCP `expires`.
+  - Added repeatable artifact-agnostic `--ref` (e.g. `file:<path>@<commit>`,
+    `symbol:`, `pr:`, `issue:`, `url:`, `commit:`), repeatable `--link`, and
+    L0->L2 provenance (`--source-thread`, `--source-turns`).
+  - Added expiry + git-anchored `mnemo stale` (`--format text|table|json|jsonl`)
+    to surface expired facts and facts whose git-anchored file refs have drifted.
+- **Safe near-duplicate detection & merge (`mnemo dedupe`)** (`v0240-1`):
+  - Added `Mnemo::find_duplicates`, `Mnemo::apply_dedupe`, and `mnemo dedupe`
+    requiring cosine `>= 0.94`, Jaccard `>= 0.55`, and passing an exact
+    identifier/version/numeric mismatch guard.
+  - Operates on live `ROW_KIND_FACT` records only, forbids cross-key or
+    cross-visibility merges, defaults to dry-run (`--apply` to commit), and
+    supersedes duplicates via `_mnemo.superseded_by` without erasing history.
+- **Essence resolved-item folding** (`v0240-1`):
+  - `mnemo essence render` now folds resolved items by default
+    (`- +N resolved (essence render --all)`), with `--all` (CLI) and
+    `include_resolved` (MCP) to expand them.
+- **L1/L2 thread foraging (`thread list|search|read`)** (`v0240-2`):
+  - Added strictly read-only `Mnemo`/`SharedMnemo` thread listing, search, and
+    bounded read APIs (`#[non_exhaustive]` `Serialize`), CLI
+    `mnemo thread list|search|read`, and MCP `thread_list`, `thread_search`, and
+    `thread_read`.
+  - Scoped non-marker BM25+identifier turn search keeps fact BM25 IDF and recall
+    scores completely unpolluted.
+- **Zero-API-key 4-phase `mnemo consolidate --candidates` & MCP `consolidate`
+  prompt** (`v0240-2`):
+  - Added strictly read-only 4-phase (`Orient -> Gather -> Deltas -> Verify`)
+    consolidation candidates output in CLI (`mnemo consolidate --candidates`,
+    styled via `term.rs`) and paired MCP `consolidate` prompt (`prompts/list`,
+    `prompts/get`).
+- **Privacy-safe `mnemo snapshots diff`** (`v0240-2`):
+  - Added `Mnemo::snapshot_diff`, `SharedMnemo::snapshot_diff`, and CLI
+    `mnemo snapshots diff [PATH] <TXN_A> <TXN_B> [--include-private] [--format text|json]`,
+    omitting private records and unverified `SECURITY` findings by default.
+- **`mnemo doctor` health & security diagnostics (CLI + MCP tool & prompt)**
+  (`v0240-3`):
+  - Added strictly read-only `Mnemo::doctor` / `SharedMnemo::doctor`, CLI
+    `mnemo doctor [--verify] [--format text|json]`, MCP `doctor` tool, and MCP
+    `doctor` prompt covering all 8 health and security checks (file integrity &
+    `--verify` page/WAL verification, sync/cloud-folder tripwire, security
+    hygiene without leaking unverified `SECURITY` titles or `group_key`,
+    stale/expired facts, near-duplicate facts, marker-only turn bloat,
+    active/stale claims, and hook/onboard wiring).
+- **Lock-free two-path MCP destructive confirmation gate** (`v0240-3`):
+  - Gates destructive MCP operations (`forget`, `essence` with `op: "remove"`)
+    while leaving normal writes ungated.
+  - Gathers a brief READ-locked preview and 12-char `preview_hash` and releases
+    all locks before prompting: Path A uses native MCP `elicitation/create`, and
+    Path B returns a structured dry-run preview requiring `confirm: true` plus
+    the matching `preview_hash`.
+- **Refreshed guide & `llms-full.txt`** (`v0240-3`):
+  - Updated `mnemo/guide/guide.md` and regenerated `llms-full.txt` documenting
+    all `v0.24.0` workflows (`stale`, `dedupe`, `thread list|search|read`,
+    `consolidate`, `snapshots diff`, `doctor`, and MCP confirmation).
+
+### Changed
+
+- **Pinned `serde` update** (`v0240-1`, `decision.serde-1-0-230`):
+  - Bumped pinned `serde = "=1.0.229"` to `"=1.0.230"` in `mnemo/Cargo.toml`
+    and refreshed `mnemo/Cargo.lock` and `mnemo-python/Cargo.lock` after
+    crates.io yanked `serde 1.0.229`.
+
 ## [0.23.0] — 2026-12-08
 
 Full Antigravity hook parity, four more AI coding editors in `mnemo onboard`
