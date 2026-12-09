@@ -745,3 +745,72 @@ reads them, and their history stays.
 - **Retire an old fact:** `mnemo supersede <old id> --by <newer id or
   key>` marks a fact written without a key as replaced, so recall leaves
   it out, as it leaves out a keyed fact's older versions.
+
+## Smarter memory and curation
+
+- **Expiry, typed refs, links and provenance:** pass `--expires 7d` on
+  `remember` or `update` (unified onto `ttl_secs`, also `expires` over
+  MCP) for facts that should lapse automatically. Attach artifact-agnostic
+  references with repeatable `--ref` (`src/lib.rs`, `file:src/lib.rs`,
+  `git:<sha>`, `pr:<n>`, `doc:<name>[@<ver>]`, `campaign:<slug>`,
+  `url:<url>`, `ticket:<id>`), link related records with repeatable
+  `--link <id|key>`, and record L0→L2 provenance with `--source-thread`
+  and `--source-turns 10..24`. `mnemo stale` surfaces expired facts and
+  local repo file refs that were modified or deleted since the memory was
+  written, while skipping non-file refs and non-git directories.
+- **L1/L2 thread foraging:** list archived threads newest-first with
+  `mnemo thread list`, search non-marker turns with compact snippets and
+  `(thread_id, turn_seq)` via `mnemo thread search --query "deploy"`
+  (without polluting the main fact BM25 index), and read a budgeted turn
+  range with `mnemo thread read --thread <id> --from-seq 0 --to-seq 20 --max-bytes 4096`.
+  The matching read-only MCP tools are `thread_list`, `thread_search` and
+  `thread_read`.
+- **Safe near-duplicate merge:** `mnemo dedupe` runs a strictly read-only
+  dry-run over live facts (cosine ≥ 0.94, normalized token Jaccard ≥ 0.55,
+  exact identifier/version/number match, and identical visibility and
+  agent scope; never merging across distinct explicit keys). Pass
+  `mnemo dedupe --apply` to supersede older unkeyed duplicates via
+  `_mnemo.superseded_by` without hard-deleting them.
+- **Zero-API-key 4-phase consolidation:** `mnemo consolidate --candidates`
+  builds a strictly read-only `Orient → Gather → Deltas → Verify` packet
+  (unconsolidated non-marker turns, near-duplicate clusters and stale
+  facts) so your active agent emits small discrete keyed deltas with zero
+  extra LLM API keys. The matching MCP prompt is `consolidate` (via
+  `prompts/list` and `prompts/get`).
+- **Brain health checks:** `mnemo doctor` (and `mnemo doctor --verify` for
+  a full page decrypt check) runs strictly read-only checks covering
+  format/snapshots, stale/expired/drifted refs, merge conflicts,
+  near-duplicates, unverified accepted finding count (without leaking
+  private `SECURITY` titles), marker-only turn bloat, git hygiene
+  (`.claude/settings.local.json`, `MEMORY.md`, `*.mnemo`), and binary
+  freshness. Also exposed as the read-only MCP `doctor` tool and `doctor`
+  prompt.
+- **Privacy-safe snapshot diffs:** `mnemo snapshots diff 1 2` compares
+  two retained transactions read-only (added, modified, superseded,
+  deleted, `private_omitted`), omitting private record bodies unless
+  `--include-private` is passed.
+- **Essence resolved folding:** `mnemo essence render --project` folds
+  resolved items into `- +N resolved (essence render --all)` by default;
+  pass `mnemo essence render --project --all` (or `include_resolved: true`
+  over MCP) to expand them inline.
+- **Destructive MCP confirmation:** `forget` and `essence` `op: "remove"`
+  gather an exact affected preview under a brief read lock and release the
+  lock before confirming. Clients advertising `capabilities.elicitation`
+  prompt via `elicitation/create` (proceeding only on accept + confirm);
+  other clients receive a dry-run preview with a 12-char `preview_hash`
+  and retry with `confirm: true` and `preview_hash`.
+
+```sh test
+mnemo doctor --format json
+mnemo dedupe --format json
+mnemo consolidate --candidates --format json
+mnemo thread list --format json
+```
+
+```json mcp
+{"name": "doctor", "arguments": {}}
+```
+
+```json mcp
+{"name": "thread_list", "arguments": {"limit": 5}}
+```

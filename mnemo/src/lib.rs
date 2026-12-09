@@ -201,9 +201,10 @@ pub use store::{
 /// snapshot diffing.
 pub use store::{
     ConsolidateGather, ConsolidateOptions, ConsolidateOrient, ConsolidatePacket,
-    ConsolidateStaleItem, ConsolidateThreadCandidate, SnapshotDiff, SnapshotDiffEntry,
-    SnapshotDiffKind, ThreadReadResult, ThreadReadTurn, ThreadSearchHit, ThreadSearchRequest,
-    ThreadSummary, DEFAULT_CONSOLIDATE_BUDGET_BYTES,
+    ConsolidateStaleItem, ConsolidateThreadCandidate, DoctorCheck, DoctorOptions, DoctorReport,
+    DoctorStatus, SnapshotDiff, SnapshotDiffEntry, SnapshotDiffKind, ThreadReadResult,
+    ThreadReadTurn, ThreadSearchHit, ThreadSearchRequest, ThreadSummary,
+    DEFAULT_CONSOLIDATE_BUDGET_BYTES,
 };
 /// v0.24.0 (`REV-027.3`): safe near-duplicate fact detection & merge.
 pub use store::{

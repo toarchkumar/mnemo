@@ -76,6 +76,13 @@ fn fit_inline(text: &str, max: usize) -> String {
 }
 
 /// Run `f` on the server's handle: directly, or in a shared read window.
+pub(super) fn read_with_db<T>(
+    db: &mut ServerDb,
+    f: impl FnOnce(&mut Mnemo) -> std::result::Result<T, RpcError>,
+) -> std::result::Result<T, RpcError> {
+    read_with(db, f)
+}
+
 fn read_with<T>(
     db: &mut ServerDb,
     f: impl FnOnce(&mut Mnemo) -> std::result::Result<T, RpcError>,
@@ -312,6 +319,14 @@ pub(super) fn prompts_list() -> Value {
                 { "name": "budget", "description": "Optional UTF-8 byte budget (default 8192).", "required": false },
             ],
         },
+        {
+            "name": "doctor",
+            "title": "Read-only brain health and hygiene report",
+            "description": "Checks storage/snapshots, stale/expired/ref-drifted facts, merge conflicts, near-duplicates, accepted finding count, marker-only turn bloat, git hygiene, and binary freshness.",
+            "arguments": [
+                { "name": "verify", "description": "Set to 'true' to also decrypt and verify every live page.", "required": false },
+            ],
+        },
     ]})
 }
 
@@ -374,12 +389,16 @@ pub(super) fn prompts_get(
             let text = read_with(db, |m| consolidate_prompt_text(m, since, budget))?;
             ("4-phase read-only memory consolidation prep", text)
         }
+        "doctor" => {
+            let verify = prompt_arg(params, "verify")
+                .is_some_and(|v| v.eq_ignore_ascii_case("true") || v == "1");
+            let text = read_with(db, |m| doctor_prompt_text(m, verify))?;
+            ("Read-only brain health and hygiene report", text)
+        }
         other => {
             return Err(RpcError::new(
                 INVALID_PARAMS,
-                format!(
-                "unknown prompt '{other}' (there are session-start, session-end, and consolidate)"
-            ),
+                format!("unknown prompt '{other}' (there are session-start, session-end, consolidate, and doctor)"),
             ))
         }
     };
@@ -543,6 +562,17 @@ fn consolidate_prompt_text(
         &framed,
         budget.saturating_add(guide::FRAMING.len() + 32),
     ))
+}
+
+/// Strictly read-only brain doctor report prompt text.
+fn doctor_prompt_text(m: &mut Mnemo, verify: bool) -> std::result::Result<String, RpcError> {
+    let opts = crate::DoctorOptions::default()
+        .verify(verify)
+        .workdir(std::env::current_dir().ok());
+    let report = m.doctor(&opts).map_err(mnemo_err)?;
+    let rendered = report.render_markdown();
+    let framed = format!("{}\n\n{}", guide::FRAMING, guide::escape_brain(&rendered));
+    Ok(fit(&framed, PROMPT_BYTES))
 }
 
 #[cfg(test)]

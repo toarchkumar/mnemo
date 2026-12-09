@@ -237,7 +237,10 @@ fn the_lists_name_every_resource_template_and_prompt() {
         .iter()
         .map(|p| p["name"].as_str().unwrap())
         .collect();
-    assert_eq!(prompts, ["session-start", "session-end", "consolidate"]);
+    assert_eq!(
+        prompts,
+        ["session-start", "session-end", "consolidate", "doctor"]
+    );
 }
 
 #[test]
