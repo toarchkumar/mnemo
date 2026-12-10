@@ -2639,13 +2639,12 @@ fn parse_guardrail_refs_cache(text: &str) -> Option<(String, GuardrailRefsCache)
         let mut parts = rest.split_whitespace();
         let stamp = parts.next()?.to_string();
         let hex = parts.next()?;
-        if hex.len() != 64 {
+        if hex.len() != 64 || !hex.is_ascii() {
             return None;
         }
         let mut bits = [0u8; 32];
-        for (i, chunk) in hex.as_bytes().chunks_exact(2).enumerate() {
-            let s = std::str::from_utf8(chunk).ok()?;
-            bits[i] = u8::from_str_radix(s, 16).ok()?;
+        for (i, slot) in bits.iter_mut().enumerate() {
+            *slot = u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).ok()?;
         }
         return Some((stamp, GuardrailRefsCache::Bloom(bits)));
     }
