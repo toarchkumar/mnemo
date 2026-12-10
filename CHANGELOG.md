@@ -8,6 +8,75 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ## [Unreleased]
 
+## [0.25.0] — 2026-12-09
+
+"Attached Brains": session-side multi-brain federation (`BrainSet`), calibrated
+embed-once federated recall with per-brain trust/provenance framing, CLI
+`--attach` / `MNEMO_ATTACH` / `--brain`, `mnemo init --personal`, 7-editor
+`mnemo onboard --with-personal` / `--attach`, bounded read-only hooks, MCP
+server `BrainSet` integration (eager, lazy `roots/list`, unbound-primary
+read-only attach, and lock-free TOCTOU confirmation gate on `:rw` attached
+`forget`), Python `mnemo_engine.BrainSet` bindings, and dogfood hygiene fixes
+(no file format or encryption change — stays v9; single-brain writes only, no
+cross-file transactions). The Swift and Android packages aren't published in
+this release: they stay at 0.20.0 (`.github/release-mobile` is `false`).
+
+### Added
+
+- **Core `BrainSet` engine** (`v0250-1`):
+  - Session-side multi-brain federation via `--attach alias:path[:ro|:rw]` (zero
+    file-format bump, stays v9; single-file invariant preserved with no
+    in-file pointers or cross-file transactions).
+  - Independent OS Keychain / passphrase keys and independent per-file locks
+    per attached brain, graceful degradation when an attached brain is missing
+    or locked, canonical-path deduplication against primary self-aliasing,
+    auto-discovered symlink refusal (`RB-011.2`), and strictly single-brain
+    writes (refusing `:ro` targets with `ReadOnlyAttachment`).
+- **Calibrated embed-once federated recall & trust framing** (`v0250-1`):
+  - Embeds the query once and federates across primary and attached brains
+    with raw-BM25 fallback calibration (`<= 0.65`) when embedders differ,
+    primary score preference (`1.0x` primary vs `0.90x` attached), a `65%`
+    primary `max_bytes` floor, and `guide::FEDERATED_FRAMING` per-brain
+    trust/provenance framing with degraded notices inside the framed payload.
+- **CLI `--attach`, `init --personal`, 7-editor `onboard`, and bounded hooks**
+  (`v0250-2`):
+  - Added repeatable `--attach`, `MNEMO_ATTACH` env var, and explicit `--brain`
+    targeting on CLI `recall` / `remember` / `update` / `forget` / `about` /
+    `boot` / `doctor` / `serve`.
+  - Added `mnemo init --personal` (`~/.mnemo/personal.mnemo`) and 7-editor
+    `mnemo onboard --with-personal` (`:ro` default) / `--personal-rw` /
+    `--without-personal` / repeatable `--attach`, refusing `--scope project`
+    with personal attachments, preserving existing attachments on bare re-run,
+    and wiring Codex TOML parity.
+  - Added bounded read-only hook recall across attached brains (`<= 500ms`
+    budget, `VisibilitySet::DEFAULT`, strictly primary-only `Stop` capture).
+- **MCP server `BrainSet` & Python `mnemo_engine.BrainSet`** (`v0250-3`):
+  - Wired `--attach` and `MNEMO_ATTACH` into eager (`--shared`) and lazy
+    (`roots/list` + `roots/list_changed` rebinding) MCP server entrypoints,
+    supporting unbound-primary read-only `recall` / `about` / `boot` / `doctor`
+    while refusing writes without an explicit `:rw` target (`REV-029.3`).
+  - Added explicit `brain` routing on MCP `recall` / `remember` / `update` /
+    `forget` (coordination, threads, cache, and essence remain primary-only),
+    read-only attached summaries in `about` / `boot` / `doctor`, and full
+    lock-free two-path confirmation gate + write-lock TOCTOU `preview_hash`
+    re-verification (binding brain alias + full content + `_mnemo.status`) on
+    attached `:rw` `forget` (`RB-024.2`, `REV-029.4`).
+  - Exposed `mnemo_engine.BrainSet` in `mnemo-python` (`primary_path=None`,
+    context manager, `.attach`, `.set_embedder`, `.recall_text`, `.recall`,
+    `.remember_text`, `.status`), mapping `ReadOnlyAttachment` to
+    `ReadOnlyError`, with end-to-end Python tests.
+- **Refreshed guide, `llms-full.txt`, and crate READMEs** (`v0250-3`):
+  - Updated `mnemo/guide/guide.md` (including the `REV-029.1` personal-brain
+    hygiene rule), regenerated `llms-full.txt`, and updated `mnemo/README.md`
+    and `mnemo-python/README.md`.
+
+### Fixed
+
+- **Dogfood hygiene fixes** (`v0250-1`):
+  - Carved out `tests/fixtures/**` from `mnemo doctor`'s tracked `*.mnemo`
+    git-hygiene warning so test fixtures do not trigger false positives.
+  - Auto-redacted local home directory paths during `mnemo export --git`.
+
 ## [0.24.0] — 2026-12-08
 
 "Smarter memory": marker-only turn folding and harness-only turn skipping,
