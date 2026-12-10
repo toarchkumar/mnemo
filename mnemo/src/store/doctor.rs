@@ -898,8 +898,11 @@ mod tests {
         ))
         .unwrap();
         db.flush().unwrap();
+        db.close().unwrap();
         let bytes_before = std::fs::read(&path).unwrap();
+        let mut db = Mnemo::open_read_only(&path, "pw").unwrap();
         let r_warn = db.doctor(&DoctorOptions::default()).unwrap();
+        db.close().unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), bytes_before);
         let c_warn = r_warn
             .checks
@@ -914,6 +917,7 @@ mod tests {
         );
 
         // Refresh project essence `next` -> back to Ok!
+        let mut db = Mnemo::open(&path, "pw").unwrap();
         db.essence_add(
             EssenceScope::Project,
             EssenceSection::Next,

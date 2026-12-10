@@ -945,8 +945,11 @@ fn doctor_essence_freshness_warns_only_when_stale_with_newer_activity_and_is_rea
     )
     .unwrap();
     db.flush().unwrap();
+    db.close().unwrap();
     let bytes_before = std::fs::read(&brain).unwrap();
-    let r1 = db.doctor(&DoctorOptions::default()).unwrap();
+    let mut ro = Mnemo::open_read_only(&brain, PW).unwrap();
+    let r1 = ro.doctor(&DoctorOptions::default()).unwrap();
+    ro.close().unwrap();
     assert_eq!(
         std::fs::read(&brain).unwrap(),
         bytes_before,
@@ -958,7 +961,6 @@ fn doctor_essence_freshness_warns_only_when_stale_with_newer_activity_and_is_rea
         .find(|c| c.id == "essence_freshness")
         .unwrap();
     assert_eq!(c1.status, DoctorStatus::Ok);
-    db.close().unwrap();
 }
 
 // ---------------------------------------------------------------------------
