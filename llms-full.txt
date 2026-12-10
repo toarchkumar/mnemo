@@ -882,16 +882,21 @@ creating extra files, shadow Git branches, or committed raw transcripts.
 - **Decision archaeology (`why`):** run `mnemo why src/cache.rs` (or pass
   a key, ULID, `git:<sha>`, `pr:<n>`, or natural-language topic) to get a
   deterministic timeline of governing confirmed facts, hypotheses,
-  superseded revisions, and 1-hop `--link` context. Use `--as-of 2026-12-01`
-  or `--between 2026-11-01..2026-12-01` for time-scoped views, `--all` to
-  include superseded revisions, and `--share` for a sanitized,
-  copy-pasteable Markdown or JSON brief. Also exposed as the read-only
-  MCP `why` tool.
+  superseded revisions, related tasks/findings, open questions, and 1-hop
+  `--link` context. Use `--as-of 2026-12-01` or
+  `--between 2026-11-01..2026-12-01` for time-scoped views, `--budget` to
+  cap bytes, `--attach` for federated read-only lookup, and
+  `--format text` or `--format json`. Also exposed as the read-only MCP
+  `why` tool.
 - **Session handoff briefs (`brief`):** run `mnemo brief --since HEAD~5`
-  or `mnemo brief --since 2026-12-01` (with optional `--for worker` and
-  `--share`) to summarize confirmed decisions, drifted refs, open tasks,
-  and unconfirmed hypotheses since a date or git revision. Also exposed as
-  the read-only MCP `brief` tool.
+  or `mnemo brief --since 2026-12-01` (with optional `--ref src/cache`,
+  `--pr` for `Mnemo-Ref:` commit trailers, `--budget`, and
+  `--format markdown` or `--format json`) to generate an unconditionally
+  privacy-safe brief of confirmed decisions, unconfirmed/hypothesis items,
+  drifted/superseded history, and `[Unknown]` gaps (secrets, local home
+  paths, private records, unverified `SECURITY` findings, and raw prompts
+  are always omitted/redacted). Also exposed as the read-only MCP `brief`
+  tool.
 - **Browser 1-click confirmation (`inspect`):** `mnemo inspect` displays
   live epistemic badges and lets a human confirm `[Unconfirmed]` /
   `[Hypothesis]` memories with one click over a localhost CSRF-guarded

@@ -1589,65 +1589,139 @@ impl BrainSet {
         primary_src: PrimarySource<'_>,
         opts: &crate::provenance::WhyOptions,
     ) -> Result<crate::provenance::WhyReport> {
-        let mut merged = match primary_src {
-            PrimarySource::Owned => {
-                if let Some(p) = self.primary.as_mut() {
-                    let mut rep = p.why(opts)?;
-                    tag_why_report(&mut rep, PRIMARY_ALIAS, "primary");
-                    rep
-                } else {
-                    empty_why_report(opts)
-                }
-            }
-            PrimarySource::BorrowedShared(p) => {
-                let mut rep = p.why(opts)?;
-                tag_why_report(&mut rep, PRIMARY_ALIAS, "primary");
-                rep
-            }
-            PrimarySource::BorrowedPlain(p) => {
-                let mut rep = p.why(opts)?;
-                tag_why_report(&mut rep, PRIMARY_ALIAS, "primary");
-                rep
-            }
-        };
+        let brain_filter = opts
+            .brain
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("all"));
+        let only_primary = brain_filter.is_some_and(|b| b.eq_ignore_ascii_case(PRIMARY_ALIAS));
+        let target_attached = brain_filter.filter(|b| !b.eq_ignore_ascii_case(PRIMARY_ALIAS));
 
-        // Query each healthy attached brain read-only (never using primary's workdir
-        // for attached brains' local repo drift unless same repo).
-        let mut att_opts = opts.clone();
-        att_opts.workdir = None;
-        for att in &mut self.attached {
-            if !att.is_healthy() {
-                continue;
-            }
-            let alias = att.spec.alias.clone();
-            let mode = att.spec.mode.as_str().to_string();
-            let Some(handle) = att.handle.as_mut() else {
-                continue;
-            };
-            if let Ok(mut sub) = handle.why(&att_opts) {
-                tag_why_report(&mut sub, &alias, &mode);
-                merged.facts.extend(sub.facts);
-                merged.unconfirmed.extend(sub.unconfirmed);
-                merged.hypotheses.extend(sub.hypotheses);
-                merged.history.extend(sub.history);
-                merged.related_tasks.extend(sub.related_tasks);
-                merged.related_findings.extend(sub.related_findings);
-                merged.open_questions.extend(sub.open_questions);
+        // Validate explicit attached alias before running queries.
+        if let Some(alias) = target_attached {
+            if !self
+                .attached
+                .iter()
+                .any(|a| a.spec.alias.eq_ignore_ascii_case(alias))
+            {
+                return Err(MnemoError::Invalid(format!(
+                    "why: unknown attached brain '{alias}'"
+                )));
             }
         }
 
-        merged
-            .facts
-            .sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
-        merged
-            .unconfirmed
-            .sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
-        merged
-            .hypotheses
-            .sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
-        merged
-            .history
-            .sort_by(|a, b| a.created_at.cmp(&b.created_at).then(a.id.cmp(&b.id)));
+        let has_primary = match &primary_src {
+            PrimarySource::Owned => self.primary.is_some(),
+            PrimarySource::BorrowedShared(_) | PrimarySource::BorrowedPlain(_) => true,
+        };
+        if only_primary && !has_primary {
+            return Err(MnemoError::Invalid(
+                "why: primary brain is unbound (pass an attached brain alias or omit `brain`)"
+                    .into(),
+            ));
+        }
+
+        let mut merged = if target_attached.is_some() {
+            empty_why_report(opts)
+        } else {
+            match primary_src {
+                PrimarySource::Owned => {
+                    if let Some(p) = self.primary.as_mut() {
+                        let mut rep = p.why(opts)?;
+                        tag_why_report(&mut rep, PRIMARY_ALIAS, "rw");
+                        rep
+                    } else {
+                        empty_why_report(opts)
+                    }
+                }
+                PrimarySource::BorrowedShared(p) => {
+                    let mut rep = p.why(opts)?;
+                    tag_why_report(&mut rep, PRIMARY_ALIAS, "rw");
+                    rep
+                }
+                PrimarySource::BorrowedPlain(p) => {
+                    let mut rep = p.why(opts)?;
+                    tag_why_report(&mut rep, PRIMARY_ALIAS, "rw");
+                    rep
+                }
+            }
+        };
+
+        // Query healthy attached brains read-only (never using primary's workdir
+        // and NEVER merging external coordination tasks/findings/open_questions
+        // into the primary project's coordination sections — RB-026.3).
+        let mut att_opts = opts.clone();
+        att_opts.workdir = None;
+        att_opts.brain = None;
+        let mut queried_attached = false;
+        if !only_primary {
+            for att in &mut self.attached {
+                if let Some(wanted) = target_attached {
+                    if !att.spec.alias.eq_ignore_ascii_case(wanted) {
+                        continue;
+                    }
+                }
+                queried_attached = true;
+                let alias = att.spec.alias.clone();
+                let mode = att.spec.mode.as_str().to_string();
+                if !att.is_healthy() {
+                    let why = match &att.status {
+                        AttachedStatus::Degraded { reason, .. } => reason.clone(),
+                        _ => "unavailable".to_string(),
+                    };
+                    merged.degraded.push(format!("{alias}: {why}"));
+                    continue;
+                }
+                let Some(handle) = att.handle.as_mut() else {
+                    merged.degraded.push(format!("{alias}: unavailable"));
+                    continue;
+                };
+                match handle.why(&att_opts) {
+                    Ok(mut sub) => {
+                        tag_why_report(&mut sub, &alias, &mode);
+                        merged.facts.extend(sub.facts);
+                        merged.unconfirmed.extend(sub.unconfirmed);
+                        merged.hypotheses.extend(sub.hypotheses);
+                        merged.history.extend(sub.history);
+                    }
+                    Err(e) => {
+                        merged.degraded.push(format!("{alias}: {e}"));
+                    }
+                }
+            }
+        }
+
+        // RB-026.3: primary entries ALWAYS sort ahead of attached entries within
+        // every bucket so primary decisions are never truncated out of budget by
+        // newer external `:ro` notes.
+        let is_primary =
+            |e: &crate::provenance::WhyEntry| e.brain.as_deref() == Some(PRIMARY_ALIAS);
+        merged.facts.sort_by(|a, b| {
+            is_primary(b)
+                .cmp(&is_primary(a))
+                .then(b.created_at.cmp(&a.created_at))
+                .then(a.id.cmp(&b.id))
+        });
+        merged.unconfirmed.sort_by(|a, b| {
+            is_primary(b)
+                .cmp(&is_primary(a))
+                .then(b.created_at.cmp(&a.created_at))
+                .then(a.id.cmp(&b.id))
+        });
+        merged.hypotheses.sort_by(|a, b| {
+            is_primary(b)
+                .cmp(&is_primary(a))
+                .then(b.created_at.cmp(&a.created_at))
+                .then(a.id.cmp(&b.id))
+        });
+        merged.history.sort_by(|a, b| {
+            is_primary(b)
+                .cmp(&is_primary(a))
+                .then(a.created_at.cmp(&b.created_at))
+                .then(a.id.cmp(&b.id))
+        });
+
+        merged.federated = !only_primary && (queried_attached || !has_primary);
         merged.refresh_status();
         let (_, truncated) = merged.render_text(opts.budget_bytes);
         merged.truncated = truncated;
@@ -1683,6 +1757,8 @@ fn empty_why_report(opts: &crate::provenance::WhyOptions) -> crate::provenance::
         related_tasks: Vec::new(),
         related_findings: Vec::new(),
         open_questions: Vec::new(),
+        federated: false,
+        degraded: Vec::new(),
         truncated: false,
     };
     rep.refresh_status();

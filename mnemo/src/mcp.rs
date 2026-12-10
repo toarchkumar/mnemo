@@ -3245,9 +3245,10 @@ fn dispatch_tools_call(
     let name = params.get("name").and_then(Value::as_str).unwrap_or("");
     let args = params.get("arguments").unwrap_or(&Value::Null);
 
-    // RB-025.2: primary-only tools must never silently ignore a non-primary
-    // `brain` argument and mutate or read primary instead.
-    if !matches!(name, "recall" | "remember" | "update" | "forget") {
+    // RB-025.2 / RB-026.3: primary-only tools must never silently ignore a
+    // non-primary `brain` argument and mutate or read primary instead. `why`
+    // supports optional `brain` filtering across primary and attached brains.
+    if !matches!(name, "recall" | "why" | "remember" | "update" | "forget") {
         reject_primary_only_brain(name, args)?;
     }
 
@@ -3475,6 +3476,7 @@ fn tools_list() -> Value {
                         "between": { "type": "string", "description": "Optional YYYY-MM-DD..YYYY-MM-DD inclusive date window." },
                         "budget": { "type": "integer", "minimum": 256, "default": 6144, "description": "Byte budget for rendered lineage output." },
                         "max_bytes": { "type": "integer", "minimum": 256, "description": "Alias for `budget`." },
+                        "brain": { "type": "string", "description": "Optional brain filter ('primary', 'all', or an attached brain alias)." },
                         "format": { "type": "string", "enum": ["text", "json"], "default": "text", "description": "Output format ('text' or 'json')." }
                     },
                     "additionalProperties": false
@@ -4571,8 +4573,8 @@ fn tool_remember(db: &mut Mnemo, args: &Value) -> std::result::Result<String, Rp
         mem = mem.with_agent(agent);
     }
     mem.metadata.extend(fresh_keys("remember", args)?);
-    mem.metadata
-        .extend(epistemic_write_keys("remember", args, db.author(), false)?);
+    let (ep_keys, confirm_opts) = epistemic_write_keys("remember", args, db.author(), false)?;
+    mem.metadata.extend(ep_keys);
     if let Some(sess) = args.get("session_id").and_then(|v| v.as_str()) {
         mem = mem.with_session(sess);
     }
@@ -4638,15 +4640,30 @@ fn tool_remember(db: &mut Mnemo, args: &Value) -> std::result::Result<String, Rp
         )),
         None => {
             let id = db.remember(mem).map_err(mnemo_err)?;
+            if let Some(opts) = confirm_opts {
+                db.confirm_memory(&id.to_string(), opts)
+                    .map_err(mnemo_err)?;
+            }
             db.flush().map_err(mnemo_err)?;
             Ok(json!({ "id": id.to_string(), "outcome": "inserted" }).to_string())
         }
         Some(k) => {
-            let (id, outcome) = match &supersedes {
+            let (id, mut outcome) = match &supersedes {
                 Some(old) => db.remember_keyed_superseding(mem, k, old),
                 None => db.remember_keyed(mem, k),
             }
             .map_err(mnemo_err)?;
+            if let Some(opts) = confirm_opts {
+                let was_confirmed = db.get(&id).ok().is_some_and(|m| {
+                    m.metadata
+                        .contains_key(crate::memory::MNEMO_META_CONFIRMED_AT)
+                });
+                db.confirm_memory(&id.to_string(), opts)
+                    .map_err(mnemo_err)?;
+                if !was_confirmed && outcome == crate::WriteOutcome::Unchanged {
+                    outcome = crate::WriteOutcome::Updated;
+                }
+            }
             db.flush().map_err(mnemo_err)?;
             let outcome_str = match outcome {
                 crate::WriteOutcome::Added => "added",
@@ -4689,14 +4706,16 @@ fn fresh_keys(tool: &str, args: &Value) -> std::result::Result<Map<String, Value
     Ok(m)
 }
 
-/// v0.26.0 (`spec.v0260` rev 2): parse optional `epistemic` and `confirm`
-/// write arguments for MCP `remember` and `update`.
+/// v0.26.0 (`spec.v0260` rev 2, `RB-026.1`): parse optional `epistemic` and
+/// `confirm` write arguments for MCP `remember` and `update`. Returns caller
+/// epistemic metadata plus optional engine `ConfirmOpts` (never putting
+/// `_mnemo.confirmed_*` directly into caller metadata).
 fn epistemic_write_keys(
     tool: &str,
     args: &Value,
     author: Option<&str>,
-    is_update: bool,
-) -> std::result::Result<Map<String, Value>, RpcError> {
+    _is_update: bool,
+) -> std::result::Result<(Map<String, Value>, Option<crate::ConfirmOpts>), RpcError> {
     let mut m = Map::new();
     let epistemic = match args.get("epistemic") {
         None | Some(Value::Null) => None,
@@ -4727,8 +4746,7 @@ fn epistemic_write_keys(
             format!("{tool}: 'confirm: true' conflicts with 'epistemic: \"hypothesis\"'"),
         ));
     }
-    if confirm {
-        let now = crate::memory::now_secs();
+    let confirm_opts = if confirm {
         let actor = author
             .map(str::trim)
             .filter(|s| !s.is_empty())
@@ -4740,27 +4758,17 @@ fn epistemic_write_keys(
             crate::memory::MNEMO_META_EPISTEMIC.into(),
             Value::String("fact".into()),
         );
-        m.insert(
-            crate::memory::MNEMO_META_CONFIRMED_AT.into(),
-            Value::Number(now.into()),
-        );
-        m.insert(crate::memory::MNEMO_META_CONFIRMED_BY.into(), by_val);
-        m.insert(
-            crate::memory::MNEMO_META_CONFIRMED_VIA.into(),
-            Value::String("mcp".into()),
-        );
+        Some(crate::ConfirmOpts::via("mcp").by(actor))
     } else if let Some(ep) = epistemic {
         m.insert(
             crate::memory::MNEMO_META_EPISTEMIC.into(),
-            Value::String(ep.clone()),
+            Value::String(ep),
         );
-        if is_update && ep == "hypothesis" {
-            m.insert(crate::memory::MNEMO_META_CONFIRMED_AT.into(), Value::Null);
-            m.insert(crate::memory::MNEMO_META_CONFIRMED_BY.into(), Value::Null);
-            m.insert(crate::memory::MNEMO_META_CONFIRMED_VIA.into(), Value::Null);
-        }
-    }
-    Ok(m)
+        None
+    } else {
+        None
+    };
+    Ok((m, confirm_opts))
 }
 
 fn tool_confirm(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcError> {
@@ -4862,6 +4870,19 @@ fn parse_why_args(args: &Value) -> std::result::Result<(crate::WhyOptions, Strin
     {
         opts = opts.budget(b as usize);
     }
+    if let Some(v) = args.get("brain").filter(|v| !v.is_null()) {
+        let b = v
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| {
+                RpcError::new(
+                    INVALID_PARAMS,
+                    "why: 'brain' must be a non-empty string ('primary', 'all', or attached alias)",
+                )
+            })?;
+        opts = opts.brain(b);
+    }
     if let Ok(cwd) = std::env::current_dir() {
         opts = opts.workdir(cwd);
     }
@@ -4884,8 +4905,13 @@ fn parse_why_args(args: &Value) -> std::result::Result<(crate::WhyOptions, Strin
 fn format_why_mcp(report: &crate::WhyReport, budget: usize, format: &str) -> String {
     let (rendered, _) = report.render_mcp(budget);
     if format == "json" {
+        let framing = if report.federated {
+            crate::guide::FEDERATED_FRAMING
+        } else {
+            crate::guide::FRAMING
+        };
         let doc = json!({
-            "framing": crate::guide::FRAMING,
+            "framing": framing,
             "formatted": rendered,
             "report": report,
         });
@@ -4897,6 +4923,14 @@ fn format_why_mcp(report: &crate::WhyReport, budget: usize, format: &str) -> Str
 
 fn tool_why(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcError> {
     let (opts, format) = parse_why_args(args)?;
+    if let Some(b) = opts.brain.as_deref() {
+        if !b.eq_ignore_ascii_case(crate::PRIMARY_ALIAS) && !b.eq_ignore_ascii_case("all") {
+            return Err(RpcError::new(
+                INVALID_PARAMS,
+                format!("why: unknown attached brain '{b}' (no attached brains configured)"),
+            ));
+        }
+    }
     let report = db.why(&opts).map_err(|e| match e {
         MnemoError::Invalid(msg) => RpcError::new(INVALID_PARAMS, msg),
         other => mnemo_err(other),
@@ -5034,7 +5068,8 @@ fn tool_update(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcE
         patch.metadata = Some(meta.clone());
     }
     let mut keys = fresh_keys("update", args)?;
-    keys.extend(epistemic_write_keys("update", args, db.author(), true)?);
+    let (ep_keys, confirm_opts) = epistemic_write_keys("update", args, db.author(), true)?;
+    keys.extend(ep_keys);
     if !keys.is_empty() {
         patch.caller_keys = Some(keys);
     }
@@ -5066,7 +5101,7 @@ fn tool_update(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcE
         patch.ttl_secs = Some(Some(ttl));
     }
 
-    let outcome = if has_text {
+    let mut outcome = if has_text {
         let t = args
             .get("text")
             .and_then(|v| v.as_str())
@@ -5075,6 +5110,17 @@ fn tool_update(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcE
     } else {
         db.update(&id, patch).map_err(mnemo_err)?
     };
+    if let Some(opts) = confirm_opts {
+        let was_confirmed = db.get(&id).ok().is_some_and(|m| {
+            m.metadata
+                .contains_key(crate::memory::MNEMO_META_CONFIRMED_AT)
+        });
+        db.confirm_memory(&id.to_string(), opts)
+            .map_err(mnemo_err)?;
+        if !was_confirmed && outcome == WriteOutcome::Unchanged {
+            outcome = WriteOutcome::Updated;
+        }
+    }
     db.flush().map_err(mnemo_err)?;
     let outcome_str = match outcome {
         WriteOutcome::Updated => "updated",

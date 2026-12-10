@@ -302,7 +302,7 @@ fn meta_str<'a>(m: &'a Memory, k: &str) -> Option<&'a str> {
     m.metadata.get(k).and_then(Value::as_str)
 }
 
-fn memory_json(m: &Memory, eval_now: i64) -> Value {
+fn memory_json(m: &Memory, eval_now: i64, drifted: &[String]) -> Value {
     let mut r = Map::new();
     r.insert("id".into(), json!(m.id.to_string()));
     r.insert("type".into(), json!(m.memory_type.as_str()));
@@ -340,7 +340,7 @@ fn memory_json(m: &Memory, eval_now: i64) -> Value {
             .and_then(Value::as_bool)
             .unwrap_or(false);
     if !is_system {
-        let ep = classify_memory(m, eval_now, &[]);
+        let ep = classify_memory(m, eval_now, drifted);
         let can_confirm = matches!(ep, EpistemicState::Unconfirmed | EpistemicState::Hypothesis);
         r.insert("epistemic".into(), json!(ep.label()));
         r.insert("epistemic_badge".into(), json!(ep.badge()));
@@ -484,6 +484,25 @@ fn agent_status_label(a: &AgentSnapshot) -> (&'static str, String) {
     ("offline", "offline".to_string())
 }
 
+/// Detect the git work-tree root for a brain path (e.g. `<repo>/.git/mnemo/project.mnemo`
+/// or a `.mnemo` file inside a git repo) so `inspect::load` can check ref drift (`RB-026.5`).
+fn detect_brain_workdir(path: &Path) -> Option<std::path::PathBuf> {
+    let abs = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let mut cur = abs.parent();
+    while let Some(dir) = cur {
+        if dir.file_name().and_then(|s| s.to_str()) == Some(".git") {
+            if let Some(root) = dir.parent() {
+                return Some(root.to_path_buf());
+            }
+        }
+        if let Some(root) = super::project::toplevel_fast(dir) {
+            return Some(root);
+        }
+        cur = dir.parent();
+    }
+    None
+}
+
 /// Open `path` read-only, read everything, and close it. The open waits
 /// up to `--wait` for a writer (12.4), alongside other readers.
 pub fn load(path: &str, secret: &Secret) -> Result<Loaded, String> {
@@ -520,7 +539,21 @@ pub fn load(path: &str, secret: &Secret) -> Result<Loaded, String> {
     let cache = db.cache_stats(None);
     let coordination = db.coordination_snapshot(None).map_err(e)?;
     let stale_records = db.stale().map_err(e)?;
+    // RB-026.5: compute git-ref drift when inspecting a repo brain so
+    // ref-drifted memories render `[Stale | drifted]` and count in
+    // `overview.epistemic.stale`.
+    let drifted_map: BTreeMap<Ulid, Vec<String>> = match detect_brain_workdir(Path::new(path)) {
+        Some(ref root) => db.stale_refs(root).unwrap_or_default().into_iter().fold(
+            BTreeMap::new(),
+            |mut acc, s| {
+                acc.entry(s.id).or_default().push(s.what);
+                acc
+            },
+        ),
+        None => BTreeMap::new(),
+    };
     let all = db.memories().map_err(e)?;
+    let eval_now = now();
 
     let mut thread_ids: BTreeSet<String> = BTreeSet::new();
     let mut essence_counts: BTreeMap<String, usize> = BTreeMap::new();
@@ -554,7 +587,8 @@ pub fn load(path: &str, secret: &Secret) -> Result<Loaded, String> {
                 Scope::Private => m.agent_id.clone(),
                 Scope::Shared => String::new(),
             };
-            let ep = classify_memory(m, now(), &[]);
+            let drifted = drifted_map.get(&m.id).map(Vec::as_slice).unwrap_or(&[]);
+            let ep = classify_memory(m, eval_now, drifted);
             let can_confirm = !m.metadata.contains_key(MNEMO_META_KIND)
                 && matches!(ep, EpistemicState::Unconfirmed | EpistemicState::Hypothesis);
             keys.entry((k.to_string(), owner))
@@ -723,9 +757,14 @@ pub fn load(path: &str, secret: &Secret) -> Result<Loaded, String> {
     drop(raw_messages);
     drop(raw_tasks);
 
-    let eval_now = now();
     let contents = KeywordIndex::new(shown.iter().map(|m| m.content.as_str()));
-    let memories: Vec<Value> = shown.iter().map(|m| memory_json(m, eval_now)).collect();
+    let memories: Vec<Value> = shown
+        .iter()
+        .map(|m| {
+            let drifted = drifted_map.get(&m.id).map(Vec::as_slice).unwrap_or(&[]);
+            memory_json(m, eval_now, drifted)
+        })
+        .collect();
     let mut ep_fact = 0usize;
     let mut ep_unconfirmed = 0usize;
     let mut ep_hypothesis = 0usize;
@@ -1762,12 +1801,20 @@ fn handle_confirm(
     drop(shared);
 
     // Refresh in-memory snapshot so subsequent GETs reflect the confirmed fact.
-    let (epistemic_counts, brain_id) = {
+    let (epistemic_counts, brain_id, mem_json) = {
         let mut st = state.lock().unwrap_or_else(|p| p.into_inner());
         let entry = st.primary_mut();
         if let Ok(reloaded) = load(&entry.path, &entry.secret) {
             entry.loaded = reloaded;
         }
+        let id_str = updated.id.to_string();
+        let mem = entry
+            .loaded
+            .memories
+            .iter()
+            .find(|m| m.get("id").and_then(Value::as_str) == Some(id_str.as_str()))
+            .cloned()
+            .unwrap_or_else(|| memory_json(&updated, now(), &[]));
         (
             entry
                 .loaded
@@ -1776,6 +1823,7 @@ fn handle_confirm(
                 .cloned()
                 .unwrap_or(Value::Null),
             entry.id.clone(),
+            mem,
         )
     };
 
@@ -1785,7 +1833,7 @@ fn handle_confirm(
         &json!({
             "confirmed": true,
             "brain": brain_id,
-            "memory": memory_json(&updated, now()),
+            "memory": mem_json,
             "epistemic": epistemic_counts,
         }),
     )

@@ -3,7 +3,7 @@
 //! `confirm_from_commit`), unconfirmed live-fact counting, and repo-aware
 //! epistemic classification.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::process::Command;
 
@@ -118,6 +118,57 @@ impl Mnemo {
         if self.read_only {
             return Err(MnemoError::ReadOnly);
         }
+        let (existing, merged_refs, refs_changed, actor, via) =
+            self.validate_confirm_target(id_or_key, &opts)?;
+
+        let already_confirmed = existing
+            .metadata
+            .get(MNEMO_META_EPISTEMIC)
+            .and_then(Value::as_str)
+            == Some("fact")
+            && existing.metadata.contains_key(MNEMO_META_CONFIRMED_AT);
+
+        // RB-026.1: strict idempotency — re-confirming an already-confirmed
+        // record with no new refs is a pure no-op (zero put(), zero HLC/clock
+        // advance, historical `_mnemo.confirmed_at` preserved verbatim).
+        if already_confirmed && !refs_changed {
+            return Ok(existing);
+        }
+
+        let now = now_secs();
+        let mut cand = existing.clone();
+        cand.metadata
+            .insert(MNEMO_META_EPISTEMIC.into(), Value::String("fact".into()));
+        if !already_confirmed {
+            cand.metadata
+                .insert(MNEMO_META_CONFIRMED_AT.into(), Value::Number(now.into()));
+            cand.metadata
+                .insert(MNEMO_META_CONFIRMED_BY.into(), Value::String(actor));
+            cand.metadata
+                .insert(MNEMO_META_CONFIRMED_VIA.into(), Value::String(via));
+        }
+        cand.metadata
+            .insert(MNEMO_META_UPDATED_AT.into(), Value::Number(now.into()));
+        if !merged_refs.is_empty() {
+            cand.metadata.insert(
+                MNEMO_META_REFS.into(),
+                Value::Array(merged_refs.into_iter().map(Value::String).collect()),
+            );
+        }
+        cand.id = existing.id;
+        cand.created_at = existing.created_at;
+
+        self.put(cand)?;
+        self.get(&existing.id)
+    }
+
+    /// Read-only validation of a single confirmation target (`RB-026.1`):
+    /// shared by `confirm_memory` and `confirm_from_commit`'s atomic pre-check.
+    fn validate_confirm_target(
+        &mut self,
+        id_or_key: &str,
+        opts: &ConfirmOpts,
+    ) -> Result<(Memory, Vec<String>, bool, String, String)> {
         let via = if opts.confirmed_via.trim().is_empty() {
             "cli"
         } else {
@@ -133,34 +184,10 @@ impl Mnemo {
         let idx = self.resolve_live_id_or_key(id_or_key)?;
         let entry = self.catalog[idx].clone();
         let existing = self.read_memory(&entry)?;
-
-        if is_tombstone(&existing) {
-            return Err(MnemoError::Invalid(format!(
-                "cannot confirm tombstone record {}",
-                existing.id
-            )));
-        }
-        if existing.metadata.contains_key(MNEMO_META_SUPERSEDED_BY)
-            || existing.metadata.contains_key(MNEMO_META_INVALID_AT)
-        {
-            return Err(MnemoError::Invalid(format!(
-                "cannot confirm superseded record {} (confirm the live version instead)",
-                existing.id
-            )));
-        }
-        if let Some(kind) = existing
-            .metadata
-            .get(MNEMO_META_KIND)
-            .and_then(Value::as_str)
-        {
-            return Err(MnemoError::Invalid(format!(
-                "cannot confirm non-fact system record {} (kind='{kind}')",
-                existing.id
-            )));
-        }
+        check_epistemic_target(&existing)?;
 
         // Merge existing refs + new refs (deduped, order-preserving).
-        let mut merged_refs: Vec<String> = existing
+        let existing_refs: Vec<String> = existing
             .metadata
             .get(MNEMO_META_REFS)
             .and_then(Value::as_array)
@@ -173,6 +200,7 @@ impl Mnemo {
                     .collect()
             })
             .unwrap_or_default();
+        let mut merged_refs = existing_refs.clone();
         for raw_ref in &opts.refs {
             let r = raw_ref.trim();
             if r.is_empty() || r.len() > 512 {
@@ -189,8 +217,8 @@ impl Mnemo {
                 "cannot attach more than 64 refs to one memory".into(),
             ));
         }
+        let refs_changed = merged_refs != existing_refs;
 
-        let now = now_secs();
         let actor = opts
             .confirmed_by
             .as_deref()
@@ -205,28 +233,7 @@ impl Mnemo {
             ));
         }
 
-        let mut cand = existing.clone();
-        cand.metadata
-            .insert(MNEMO_META_EPISTEMIC.into(), Value::String("fact".into()));
-        cand.metadata
-            .insert(MNEMO_META_CONFIRMED_AT.into(), Value::Number(now.into()));
-        cand.metadata
-            .insert(MNEMO_META_CONFIRMED_BY.into(), Value::String(actor));
-        cand.metadata
-            .insert(MNEMO_META_CONFIRMED_VIA.into(), Value::String(via.into()));
-        cand.metadata
-            .insert(MNEMO_META_UPDATED_AT.into(), Value::Number(now.into()));
-        if !merged_refs.is_empty() {
-            cand.metadata.insert(
-                MNEMO_META_REFS.into(),
-                Value::Array(merged_refs.into_iter().map(Value::String).collect()),
-            );
-        }
-        cand.id = existing.id;
-        cand.created_at = existing.created_at;
-
-        self.put(cand)?;
-        self.get(&existing.id)
+        Ok((existing, merged_refs, refs_changed, actor, via.to_string()))
     }
 
     /// Strictly opt-in trailer-based git-commit promotion (`REV-031.4`):
@@ -308,6 +315,16 @@ impl Mnemo {
         };
 
         let git_ref = format!("git:{short_sha}");
+        // RB-026.1: pre-validate ALL targets before mutating any record so a
+        // multi-trailer commit is atomic if any trailer is missing or invalid.
+        for target in &refs_in_commit {
+            let mut opts = ConfirmOpts::via("git-commit").refs(vec![git_ref.clone()]);
+            if let Some(ref a) = effective_actor {
+                opts = opts.by(a.clone());
+            }
+            self.validate_confirm_target(target, &opts)?;
+        }
+
         let mut promoted = Vec::with_capacity(refs_in_commit.len());
         for target in refs_in_commit {
             let mut opts = ConfirmOpts::via("git-commit").refs(vec![git_ref.clone()]);
@@ -450,7 +467,7 @@ impl Mnemo {
             .collect();
 
         let mut all_facts: BTreeMap<Ulid, Memory> = BTreeMap::new();
-        let mut by_key: BTreeMap<String, Vec<Ulid>> = BTreeMap::new();
+        let mut by_key: HashMap<KeySlot, Vec<Ulid>> = HashMap::new();
         for e in &fact_entries {
             let m = self.read_memory(e)?;
             if m.metadata.contains_key(MNEMO_META_KIND) || is_tombstone(&m) || !vis.shows(&m) {
@@ -464,7 +481,8 @@ impl Mnemo {
                 continue;
             }
             if let Some(k) = m.metadata.get(MNEMO_META_KEY).and_then(Value::as_str) {
-                by_key.entry(k.to_string()).or_default().push(m.id);
+                let slot = Self::key_slot_for(&m, k);
+                by_key.entry(slot).or_default().push(m.id);
             }
             all_facts.insert(m.id, m);
         }
@@ -513,6 +531,9 @@ impl Mnemo {
 
         // Stage 2: High-confidence hybrid/lexical recall (>= 0.55) when no exact
         // ref/id/key/sha256 matched (or to supplement query targets).
+        // RB-026.2: treat bare repo file paths (`src/auth/new_file.rs`, `Cargo.toml`)
+        // as explicit ref targets so unanchored files return `[Unknown]` instead of
+        // fuzzy sibling BM25 matches.
         let is_explicit_ref_target = target_ulid.is_some()
             || target.starts_with("file:")
             || target.starts_with("git:")
@@ -520,7 +541,8 @@ impl Mnemo {
             || target.starts_with("doc:")
             || target.starts_with("campaign:")
             || target.starts_with("url:")
-            || target.starts_with("ticket:");
+            || target.starts_with("ticket:")
+            || looks_like_bare_file_path(target);
         if matched.is_empty() && !is_explicit_ref_target && self.is_v9() {
             let (query_vec, used_embedder) = if let Some(emb) = self.embedder() {
                 match emb.embed_query(&[target]) {
@@ -538,9 +560,17 @@ impl Mnemo {
             if used_embedder {
                 req = req.text(target.to_string());
             }
-            if let Ok(hits) = self.recall(&req) {
+            // RB-026.2: in embedderless fallback, NEVER normalize BM25 with
+            // `PerBrainMax` (which maps the sole weak match to `1.0` and defeats
+            // `WHY_CONFIDENCE_THRESHOLD`); use `CalibratedFallback` (`<= 0.65`).
+            let kw_norm = if used_embedder {
+                super::recall::KwNormalization::PerBrainMax
+            } else {
+                super::recall::KwNormalization::CalibratedFallback
+            };
+            if let Ok(resp) = self.recall_budgeted_with_kw(&req, kw_norm) {
                 let query_tokens = significant_tokens(target);
-                for h in hits {
+                for h in resp.hits {
                     if h.score < WHY_CONFIDENCE_THRESHOLD {
                         continue;
                     }
@@ -550,8 +580,6 @@ impl Mnemo {
                     if !in_why_window(&h.memory, opts.as_of, opts.between) {
                         continue;
                     }
-                    // When no embedder is registered, guard against 1-word
-                    // coincidental BM25 matches getting normalized to 1.0.
                     if !used_embedder && !lexical_overlap_passes(&h.memory, target, &query_tokens) {
                         continue;
                     }
@@ -562,20 +590,23 @@ impl Mnemo {
             }
         }
 
-        // Stage 3: Walk keyed supersession lineage chains and `--link` edges
-        // (1 hop, strictly VisibilitySet::DEFAULT).
+        // Stage 3: Walk keyed supersession lineage chains (per KeySlot so distinct
+        // Scope::Private agent slots are never conflated — RB-026.2) and `--link`
+        // edges (1 hop, strictly VisibilitySet::DEFAULT).
         let seed_ids: Vec<Ulid> = matched.keys().copied().collect();
+        let mut matched_slots: HashSet<KeySlot> = HashSet::new();
         let mut matched_keys: BTreeSet<String> = BTreeSet::new();
         for id in &seed_ids {
             if let Some(m) = all_facts.get(id) {
                 if let Some(k) = m.metadata.get(MNEMO_META_KEY).and_then(Value::as_str) {
+                    matched_slots.insert(Self::key_slot_for(m, k));
                     matched_keys.insert(k.to_string());
                 }
             }
         }
-        // Include full keyed chains for every matched key (subject to window).
-        for k in &matched_keys {
-            if let Some(chain_ids) = by_key.get(k) {
+        // Include full keyed chains for every matched KeySlot (subject to window).
+        for slot in &matched_slots {
+            if let Some(chain_ids) = by_key.get(slot) {
                 for &cid in chain_ids {
                     if let Some(cm) = all_facts.get(&cid) {
                         if in_why_window(cm, opts.as_of, opts.between) {
@@ -588,7 +619,7 @@ impl Mnemo {
             }
         }
         // Walk `_mnemo.links` from seed records (outgoing links) and incoming links
-        // pointing at seed ULIDs/keys.
+        // pointing at seed ULIDs/keys (respecting KeySlot boundaries).
         let mut link_targets: HashSet<String> = HashSet::new();
         for id in &seed_ids {
             link_targets.insert(id.to_string());
@@ -603,11 +634,23 @@ impl Mnemo {
                                 matched.entry(lid).or_insert_with(|| ("link".into(), None));
                             }
                         }
-                    } else if let Some(chain_ids) = by_key.get(&lnk) {
-                        for &cid in chain_ids {
-                            if let Some(cm) = all_facts.get(&cid) {
-                                if in_why_window(cm, opts.as_of, opts.between) {
-                                    matched.entry(cid).or_insert_with(|| ("link".into(), None));
+                    } else {
+                        // Resolve key links within the seed's own slot or the shared slot.
+                        let same_slot = Self::key_slot_for(m, &lnk);
+                        let shared_slot = KeySlot {
+                            scope_owner: None,
+                            key: lnk.clone(),
+                        };
+                        for slot in [&same_slot, &shared_slot] {
+                            if let Some(chain_ids) = by_key.get(slot) {
+                                for &cid in chain_ids {
+                                    if let Some(cm) = all_facts.get(&cid) {
+                                        if in_why_window(cm, opts.as_of, opts.between) {
+                                            matched
+                                                .entry(cid)
+                                                .or_insert_with(|| ("link".into(), None));
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -674,10 +717,34 @@ impl Mnemo {
             anchor_tokens.insert(id.to_string());
         }
 
-        // Related tasks (VisibilitySet::DEFAULT).
+        // Gather all findings once so we can both filter related findings and
+        // build the held unverified SECURITY finding set for task redaction (RB-026.2).
+        let all_findings = self.findings(&FindingFilter::default()).unwrap_or_default();
+        let held_security: HashSet<(String, u64, u64)> = all_findings
+            .iter()
+            .filter(|f| f.category.eq_ignore_ascii_case("SECURITY") && f.status != "verified")
+            .filter_map(|f| parse_finding_id_key(&f.id))
+            .collect();
+
+        // Related tasks (VisibilitySet::DEFAULT, excluding private tasks and
+        // tasks referencing unverified SECURITY findings — RB-026.2).
         let mut related_tasks = Vec::new();
         if let Ok(tasks) = self.tasks(None, None) {
             for t in tasks {
+                let Ok(rec) = self.get(&t.id) else {
+                    continue;
+                };
+                if !vis.shows(&rec) {
+                    continue;
+                }
+                if !held_security.is_empty()
+                    && t.refs
+                        .iter()
+                        .filter_map(|r| parse_finding_id_key(r))
+                        .any(|k| held_security.contains(&k))
+                {
+                    continue;
+                }
                 let task_updated = t
                     .history
                     .last()
@@ -713,42 +780,40 @@ impl Mnemo {
 
         // Related findings: STRICTLY exclude Visibility::Private AND unverified SECURITY findings!
         let mut related_findings = Vec::new();
-        if let Ok(findings) = self.findings(&FindingFilter::default()) {
-            for f in findings {
-                if f.category.eq_ignore_ascii_case("SECURITY") && f.status != "verified" {
+        for f in all_findings {
+            if f.category.eq_ignore_ascii_case("SECURITY") && f.status != "verified" {
+                continue;
+            }
+            if let Ok(rec) = self.get(&f.record_id) {
+                if !vis.shows(&rec) {
                     continue;
                 }
-                if let Ok(rec) = self.get(&f.record_id) {
-                    if !vis.shows(&rec) {
-                        continue;
-                    }
-                } else {
+            } else {
+                continue;
+            }
+            if let Some(cutoff) = opts.as_of {
+                if f.created_at > cutoff {
                     continue;
                 }
-                if let Some(cutoff) = opts.as_of {
-                    if f.created_at > cutoff {
-                        continue;
-                    }
+            }
+            if let Some((start, end)) = opts.between {
+                if f.created_at < start || f.created_at > end {
+                    continue;
                 }
-                if let Some((start, end)) = opts.between {
-                    if f.created_at < start || f.created_at > end {
-                        continue;
-                    }
-                }
-                let hit = f.id.eq_ignore_ascii_case(target)
-                    || f.refs
-                        .iter()
-                        .any(|r| anchor_tokens.contains(r) || ref_matches_target(r, target));
-                if hit {
-                    related_findings.push(WhyRelatedFinding {
-                        id: f.id,
-                        category: f.category,
-                        priority: f.priority,
-                        status: f.status,
-                        title: f.title,
-                        refs: f.refs,
-                    });
-                }
+            }
+            let hit = f.id.eq_ignore_ascii_case(target)
+                || f.refs
+                    .iter()
+                    .any(|r| anchor_tokens.contains(r) || ref_matches_target(r, target));
+            if hit {
+                related_findings.push(WhyRelatedFinding {
+                    id: f.id,
+                    category: f.category,
+                    priority: f.priority,
+                    status: f.status,
+                    title: f.title,
+                    refs: f.refs,
+                });
             }
         }
 
@@ -806,6 +871,8 @@ impl Mnemo {
             related_tasks,
             related_findings,
             open_questions,
+            federated: false,
+            degraded: Vec::new(),
             truncated: false,
         };
         report.refresh_status();
@@ -1161,17 +1228,43 @@ impl Mnemo {
             }
         }
 
+        // RB-026.4: pre-filter turn entries using in-memory RowV9 metadata
+        // (`kind`, `created_at`, `expires_at`, and `e.id`) BEFORE decrypting,
+        // and decode with `read_memory_meta` (skipping fp16 vector pages) so
+        // historical turns are never decrypted or dequantized.
         let turn_entries: Vec<_> = self
             .catalog
             .iter()
             .filter(|e| !e.deleted)
-            .filter(|e| e.v9.is_none_or(|r| r.kind == ROW_KIND_TURN))
+            .filter(|e| {
+                e.v9.is_none_or(|r| {
+                    if r.kind != ROW_KIND_TURN {
+                        return false;
+                    }
+                    if (r.flags & ROW_HAS_TTL != 0) && now >= r.expires_at {
+                        return false;
+                    }
+                    match since_ts {
+                        Some(since) => {
+                            r.created_at > since
+                                || (r.created_at == since
+                                    && since_id.is_none_or(|sid| e.id > sid.0))
+                        }
+                        None => {
+                            last_fact_ts == 0
+                                || r.created_at > last_fact_ts
+                                || (r.created_at == last_fact_ts
+                                    && last_fact_id.is_none_or(|fid| e.id > fid.0))
+                        }
+                    }
+                })
+            })
             .cloned()
             .collect();
 
         let mut non_marker_turns_since = 0usize;
         for e in turn_entries {
-            let m = self.read_memory(&e)?;
+            let m = self.read_memory_meta(&e)?;
             if m.is_expired(now) {
                 continue;
             }
@@ -1209,6 +1302,36 @@ impl Mnemo {
     }
 }
 
+/// Validate that `existing` is a live, non-tombstone, non-superseded, non-system
+/// fact record eligible for epistemic confirmation or demotion (`RB-026.1`).
+pub(super) fn check_epistemic_target(existing: &Memory) -> Result<()> {
+    if is_tombstone(existing) {
+        return Err(MnemoError::Invalid(format!(
+            "cannot set epistemic state on tombstone record {}",
+            existing.id
+        )));
+    }
+    if existing.metadata.contains_key(MNEMO_META_SUPERSEDED_BY)
+        || existing.metadata.contains_key(MNEMO_META_INVALID_AT)
+    {
+        return Err(MnemoError::Invalid(format!(
+            "cannot set epistemic state on superseded record {} (use the live version instead)",
+            existing.id
+        )));
+    }
+    if let Some(kind) = existing
+        .metadata
+        .get(MNEMO_META_KIND)
+        .and_then(Value::as_str)
+    {
+        return Err(MnemoError::Invalid(format!(
+            "cannot set epistemic state on non-fact system record {} (kind='{kind}')",
+            existing.id
+        )));
+    }
+    Ok(())
+}
+
 fn extract_string_array(m: &Memory, key: &str) -> Vec<String> {
     m.metadata
         .get(key)
@@ -1224,17 +1347,77 @@ fn extract_string_array(m: &Memory, key: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Whether `target` looks like a bare repo file path (`src/auth/new_file.rs`,
+/// `Cargo.toml`) so `Mnemo::why` treats it as an explicit ref target (`RB-026.2`).
+fn looks_like_bare_file_path(target: &str) -> bool {
+    let t = target.trim();
+    if t.is_empty() || t.contains(char::is_whitespace) || t.contains("://") {
+        return false;
+    }
+    if t.contains('/') || t.contains('\\') {
+        return true;
+    }
+    const EXTS: &[&str] = &[
+        ".rs", ".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".md", ".toml", ".json", ".yaml",
+        ".yml", ".sql", ".sh", ".swift", ".kt", ".kts", ".java", ".c", ".h", ".cpp", ".hpp",
+        ".html", ".css", ".scss", ".txt", ".cfg", ".ini", ".lock", ".xml", ".gradle",
+    ];
+    EXTS.iter()
+        .any(|ext| t.len() > ext.len() && t.to_ascii_lowercase().ends_with(ext))
+}
+
+/// Canonical `(PREFIX, batch, item)` key for finding IDs like `RB-026.1`
+/// (matching `export.rs` so `RB-026.1` and `RB-0026.1` match identically).
+fn parse_finding_id_key(id: &str) -> Option<(String, u64, u64)> {
+    let (prefix, rest) = id.trim().split_once('-')?;
+    let (a, b) = rest.split_once('.')?;
+    if prefix.is_empty()
+        || !prefix.bytes().all(|c| c.is_ascii_alphabetic())
+        || a.is_empty()
+        || b.is_empty()
+        || !a.bytes().all(|c| c.is_ascii_digit())
+        || !b.bytes().all(|c| c.is_ascii_digit())
+    {
+        return None;
+    }
+    Some((
+        prefix.to_ascii_uppercase(),
+        a.parse().ok()?,
+        b.parse().ok()?,
+    ))
+}
+
 fn in_why_window(m: &Memory, as_of: Option<i64>, between: Option<(i64, i64)>) -> bool {
     if let Some(cutoff) = as_of {
         return m.created_at <= cutoff;
     }
     if let Some((start, end)) = between {
-        let updated = m
+        // RB-026.2: validity overlap — include facts active across [start, end]
+        // (created <= end and not invalidated before start), as well as records
+        // confirmed or updated inside [start, end].
+        let invalid_at = m
             .metadata
+            .get(MNEMO_META_INVALID_AT)
+            .and_then(Value::as_i64)
+            .unwrap_or(i64::MAX);
+        if m.created_at <= end && invalid_at >= start {
+            return true;
+        }
+        if m.metadata
+            .get(MNEMO_META_CONFIRMED_AT)
+            .and_then(Value::as_i64)
+            .is_some_and(|c| c >= start && c <= end)
+        {
+            return true;
+        }
+        if m.metadata
             .get(MNEMO_META_UPDATED_AT)
             .and_then(Value::as_i64)
-            .unwrap_or(m.created_at);
-        return m.created_at <= end && updated.max(m.created_at) >= start;
+            .is_some_and(|u| u >= start && u <= end)
+        {
+            return true;
+        }
+        return false;
     }
     true
 }

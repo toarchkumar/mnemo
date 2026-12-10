@@ -356,6 +356,9 @@ pub struct WhyOptions {
     /// Optional repository working directory for local file SHA-256 matching
     /// and git-ref drift detection.
     pub workdir: Option<PathBuf>,
+    /// Optional source brain filter (`"primary"`, `"all"`, or an attached alias)
+    /// for federated [`crate::BrainSet::why`] / MCP `why` (`RB-026.3`).
+    pub brain: Option<String>,
 }
 
 impl WhyOptions {
@@ -367,6 +370,7 @@ impl WhyOptions {
             between: None,
             budget_bytes: DEFAULT_WHY_BUDGET_BYTES,
             workdir: None,
+            brain: None,
         }
     }
 
@@ -391,6 +395,13 @@ impl WhyOptions {
     /// Set the repository working directory for local SHA-256 and ref-drift checks.
     pub fn workdir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.workdir = Some(dir.into());
+        self
+    }
+
+    /// Filter federated `why` queries to a specific brain (`"primary"`, `"all"`,
+    /// or an attached brain alias).
+    pub fn brain(mut self, alias: impl Into<String>) -> Self {
+        self.brain = Some(alias.into());
         self
     }
 }
@@ -512,6 +523,14 @@ pub struct WhyReport {
     pub related_findings: Vec<WhyRelatedFinding>,
     /// Matching open project essence questions.
     pub open_questions: Vec<WhyOpenQuestion>,
+    /// Whether this report was produced by a federated query (attached brains
+    /// present or primary unbound), requiring [`guide::FEDERATED_FRAMING`]
+    /// (`RB-026.3`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub federated: bool,
+    /// Degraded brain notices surfaced during federated `why` (`RB-026.3`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub degraded: Vec<String>,
     /// Whether rendered output was truncated to fit `budget_bytes`.
     pub truncated: bool,
 }
@@ -521,8 +540,19 @@ impl WhyReport {
     /// `unconfirmed`, and `hypotheses` buckets.
     pub fn refresh_status(&mut self) {
         if !self.facts.is_empty() {
-            self.status = "known".to_string();
-            self.status_badge = "[Fact]".to_string();
+            let has_primary_fact = self
+                .facts
+                .iter()
+                .any(|e| e.brain.as_deref().is_none_or(|b| b == crate::PRIMARY_ALIAS));
+            if self.federated && !has_primary_fact {
+                // RB-026.3: never claim primary is "known" when primary had 0
+                // confirmed facts and only external attached brains matched.
+                self.status = "unknown_primary_attached_only".to_string();
+                self.status_badge = "[Unknown on primary · attached Fact only]".to_string();
+            } else {
+                self.status = "known".to_string();
+                self.status_badge = "[Fact]".to_string();
+            }
         } else if !self.unconfirmed.is_empty() || !self.hypotheses.is_empty() {
             self.status = "unknown_unconfirmed_only".to_string();
             self.status_badge = "[Unknown · no confirmed Fact yet]".to_string();
@@ -555,8 +585,25 @@ impl WhyReport {
             }
         };
 
+        let is_federated = self.federated
+            || self
+                .facts
+                .iter()
+                .chain(self.unconfirmed.iter())
+                .chain(self.hypotheses.iter())
+                .chain(self.history.iter())
+                .any(|e| {
+                    e.brain
+                        .as_deref()
+                        .is_some_and(|b| b != crate::PRIMARY_ALIAS)
+                });
+
         if mcp_safe {
-            out.push_str(guide::FRAMING);
+            out.push_str(if is_federated {
+                guide::FEDERATED_FRAMING
+            } else {
+                guide::FRAMING
+            });
             out.push('\n');
         }
         let mut header = format!("Why: {}  {}", esc(&self.target), self.status_badge);
@@ -585,10 +632,23 @@ impl WhyReport {
                 .as_deref()
                 .map(|k| format!(" ({})", esc(k)))
                 .unwrap_or_default();
-            let brain_part = match (e.brain.as_deref(), e.brain_mode.as_deref()) {
-                (Some(b), Some(m)) if b != "primary" => format!(" [brain={b} ({m})]"),
-                (Some("primary"), _) => String::new(),
-                (Some(b), None) => format!(" [brain={b}]"),
+            let brain_part = match e.brain.as_deref() {
+                Some(b) if b != crate::PRIMARY_ALIAS => {
+                    let mode = match e.brain_mode.as_deref() {
+                        Some("rw") => crate::AttachMode::ReadWrite,
+                        _ => crate::AttachMode::ReadOnly,
+                    };
+                    format!(" {}", guide::brain_provenance_tag(&esc(b), mode))
+                }
+                Some(crate::PRIMARY_ALIAS) if is_federated => {
+                    format!(
+                        " {}",
+                        guide::brain_provenance_tag(
+                            crate::PRIMARY_ALIAS,
+                            crate::AttachMode::ReadWrite
+                        )
+                    )
+                }
                 _ => String::new(),
             };
             let date_part = if let Some(inv) = e.invalid_at {
@@ -608,6 +668,16 @@ impl WhyReport {
             )
         };
 
+        if !self.degraded.is_empty() && push_line(&mut out, "\nDegraded brains:\n", &mut truncated)
+        {
+            for notice in &self.degraded {
+                let line = format!("- {}\n", esc(notice));
+                if !push_line(&mut out, &line, &mut truncated) {
+                    break;
+                }
+            }
+        }
+
         if self.facts.is_empty() && self.unconfirmed.is_empty() && self.hypotheses.is_empty() {
             let _ = push_line(
                 &mut out,
@@ -617,6 +687,13 @@ impl WhyReport {
         }
 
         if !self.facts.is_empty() {
+            if self.status == "unknown_primary_attached_only" {
+                let _ = push_line(
+                    &mut out,
+                    "\n[Unknown on primary · attached Fact only]\n",
+                    &mut truncated,
+                );
+            }
             if push_line(&mut out, "\nConfirmed Facts:\n", &mut truncated) {
                 for e in &self.facts {
                     if !push_line(&mut out, &fmt_entry(e), &mut truncated) {

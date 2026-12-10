@@ -1,6 +1,10 @@
 //! Phase 12.1: keyed upserts, edit in place (update), and supersession history.
 
 use super::*;
+use crate::memory::{
+    MNEMO_META_CONFIRMED_AT, MNEMO_META_CONFIRMED_BY, MNEMO_META_CONFIRMED_VIA,
+    MNEMO_META_EPISTEMIC,
+};
 
 impl Mnemo {
     /// Stage-identical check for a 12.1 keyed no-op. The incoming write
@@ -522,6 +526,19 @@ impl Mnemo {
         if super::findings::is_finding(&existing) {
             return Err(super::findings::finding_write_refused("updated"));
         }
+        // RB-026.1: refuse writing epistemic metadata onto tombstones,
+        // superseded records, or non-fact system records (tasks, turns, essence).
+        let touches_epistemic = patch
+            .caller_keys
+            .as_ref()
+            .is_some_and(|m| m.contains_key(MNEMO_META_EPISTEMIC))
+            || patch
+                .metadata
+                .as_ref()
+                .is_some_and(|m| m.contains_key(MNEMO_META_EPISTEMIC));
+        if touches_epistemic {
+            super::provenance::check_epistemic_target(&existing)?;
+        }
 
         // Apply patch into a candidate, detect no-op after the fact.
         let mut cand = existing.clone();
@@ -567,6 +584,17 @@ impl Mnemo {
                     cand.metadata.insert(k, v);
                 }
             }
+        }
+        // RB-026.1: demoting back to hypothesis clears engine confirmation provenance.
+        if cand
+            .metadata
+            .get(MNEMO_META_EPISTEMIC)
+            .and_then(Value::as_str)
+            == Some("hypothesis")
+        {
+            cand.metadata.remove(MNEMO_META_CONFIRMED_AT);
+            cand.metadata.remove(MNEMO_META_CONFIRMED_BY);
+            cand.metadata.remove(MNEMO_META_CONFIRMED_VIA);
         }
         if let Some(ttl) = patch.ttl_secs {
             cand.ttl_secs = ttl;

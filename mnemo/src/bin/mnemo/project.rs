@@ -367,6 +367,109 @@ pub fn exclude_line(root: &Path, file: &Path) -> Option<String> {
     Some(format!("/{}", parts.join("/")))
 }
 
+/// In-process work-tree root discovery (`RB-026.4`): walks parent directories
+/// looking for `.git` (dir or worktree file) with zero git subprocesses when no
+/// `GIT_*` discovery env overrides are set. Returns `None` for bare repos or
+/// custom git env setups so callers can fall back to [`toplevel`].
+pub fn toplevel_fast(start: &Path) -> Option<PathBuf> {
+    for v in [
+        "GIT_DIR",
+        "GIT_COMMON_DIR",
+        "GIT_WORK_TREE",
+        "GIT_CEILING_DIRECTORIES",
+        "GIT_DISCOVERY_ACROSS_FILESYSTEM",
+    ] {
+        if std::env::var_os(v).is_some() {
+            return None;
+        }
+    }
+    let mut d = Some(start);
+    while let Some(dir) = d {
+        if dir.join("HEAD").is_file() && dir.join("objects").is_dir() && dir.join("refs").is_dir() {
+            return None;
+        }
+        let dot = dir.join(".git");
+        match std::fs::symlink_metadata(&dot) {
+            Ok(m) if m.is_dir() || m.is_file() => {
+                return Some(
+                    std::fs::canonicalize(dir)
+                        .map(plain)
+                        .unwrap_or_else(|_| dir.to_path_buf()),
+                );
+            }
+            Ok(_) => return None,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => d = dir.parent(),
+            Err(_) => return None,
+        }
+    }
+    None
+}
+
+/// In-process `.git/HEAD` SHA resolver (`RB-026.4`): resolves the current HEAD
+/// commit SHA without spawning `git`, handling normal repos, linked worktrees,
+/// detached HEADs, loose refs, and `packed-refs`. Returns `None` if unresolved
+/// so callers can fall back to `git show`.
+pub fn head_sha_fast(repo_root: &Path) -> Option<String> {
+    for v in ["GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE"] {
+        if std::env::var_os(v).is_some() {
+            return None;
+        }
+    }
+    let dot = repo_root.join(".git");
+    let meta = std::fs::symlink_metadata(&dot).ok()?;
+    let (gitdir, commondir) = if meta.is_dir() {
+        (dot.clone(), dot)
+    } else if meta.is_file() {
+        let text = std::fs::read_to_string(&dot).ok()?;
+        let raw = text.trim_end().strip_prefix("gitdir: ")?;
+        let gd = repo_root.join(raw);
+        let cd = match std::fs::read_to_string(gd.join("commondir")) {
+            Ok(c) => gd.join(c.trim_end()),
+            Err(_) => gd.clone(),
+        };
+        (gd, cd)
+    } else {
+        return None;
+    };
+    let head_raw = std::fs::read_to_string(gitdir.join("HEAD")).ok()?;
+    let head = head_raw.trim();
+    if let Some(refname) = head.strip_prefix("ref: ") {
+        let refname = refname.trim();
+        for base in [&gitdir, &commondir] {
+            if let Ok(s) = std::fs::read_to_string(base.join(refname)) {
+                let sha = s.trim();
+                if (sha.len() == 40 || sha.len() == 64)
+                    && sha.bytes().all(|b| b.is_ascii_hexdigit())
+                {
+                    return Some(sha.to_string());
+                }
+            }
+        }
+        if let Ok(packed) = std::fs::read_to_string(commondir.join("packed-refs")) {
+            for line in packed.lines() {
+                let l = line.trim();
+                if l.is_empty() || l.starts_with('#') || l.starts_with('^') {
+                    continue;
+                }
+                if let Some((sha, name)) = l.split_once(' ') {
+                    if name.trim() == refname
+                        && (sha.len() == 40 || sha.len() == 64)
+                        && sha.bytes().all(|b| b.is_ascii_hexdigit())
+                    {
+                        return Some(sha.to_string());
+                    }
+                }
+            }
+        }
+        None
+    } else if (head.len() == 40 || head.len() == 64) && head.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        Some(head.to_string())
+    } else {
+        None
+    }
+}
+
 /// The work tree's root from `start` (`git rev-parse --show-toplevel`).
 pub fn toplevel(start: &Path) -> Result<PathBuf, String> {
     let out = Command::new("git")

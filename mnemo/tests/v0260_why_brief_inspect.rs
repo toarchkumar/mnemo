@@ -364,7 +364,9 @@ fn why_lineage_strict_unknown_windowing_privacy_and_federated_attach() {
     assert_eq!(jas["unconfirmed"][0]["id"], v1_id.to_string());
     assert_eq!(jas["status_badge"], "[Unknown · no confirmed Fact yet]");
 
-    // 3. `--between 2026-03-01..2026-03-31`: includes v2 and linked, excludes v1 (2026-01-10)
+    // 3. `--between 2026-03-01..2026-03-31`: RB-026.2 validity overlap includes v2, linked,
+    //    and v1 (created 2026-01-10, still valid into March before supersession), while
+    //    `--between 2025-12-01..2025-12-31` excludes all of them.
     let out_btw = mnemo_cmd(
         &repo,
         &home,
@@ -380,8 +382,26 @@ fn why_lineage_strict_unknown_windowing_privacy_and_federated_attach() {
     );
     assert!(out_btw.status.success());
     let jb: Value = serde_json::from_slice(&out_btw.stdout).unwrap();
-    assert!(jb["history"].as_array().unwrap().is_empty());
+    assert!(!jb["history"].as_array().unwrap().is_empty());
     assert!(!jb["facts"].as_array().unwrap().is_empty());
+
+    let out_before = mnemo_cmd(
+        &repo,
+        &home,
+        &[
+            "why",
+            brain.to_str().unwrap(),
+            "src/auth.rs",
+            "--between",
+            "2025-12-01..2025-12-31",
+            "--format",
+            "json",
+        ],
+    );
+    assert!(out_before.status.success());
+    let jpre: Value = serde_json::from_slice(&out_before.stdout).unwrap();
+    assert!(jpre["history"].as_array().unwrap().is_empty());
+    assert!(jpre["facts"].as_array().unwrap().is_empty());
 
     // 4. Strict `[Unknown]` on unconfirmed/hypothesis-only target (`src/cache.rs`)
     let out_hyp = mnemo_cmd(
@@ -471,9 +491,9 @@ fn why_lineage_strict_unknown_windowing_privacy_and_federated_attach() {
         ],
     );
     let mcp_ok = resps[1]["result"]["content"][0]["text"].as_str().unwrap();
-    assert!(mcp_ok.contains(guide::FRAMING));
+    assert!(mcp_ok.contains(guide::FEDERATED_FRAMING));
     assert!(mcp_ok.contains("[Fact | file:src/auth.rs]"));
-    assert!(mcp_ok.contains("[brain=personal (ro)]"));
+    assert!(mcp_ok.contains("[brain=personal mode=ro]"));
     assert!(!mcp_ok.contains("SECRET_PRIVATE_AUTH_NOTE_DO_NOT_LEAK"));
     assert!(!mcp_ok.contains("UNVERIFIED_ZERO_DAY_AUTH_BYPASS_SECRET"));
 

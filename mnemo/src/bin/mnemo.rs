@@ -3955,58 +3955,40 @@ impl FreshArgs {
             m.insert(mnemo_engine::MNEMO_META_SOURCE_TURNS.into(), val);
         }
         if self.confirm {
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs() as i64)
-                .unwrap_or(0);
-            let by = actor
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(String::from)
-                .or_else(|| {
-                    std::env::var("MNEMO_AGENT")
-                        .ok()
-                        .map(|s| s.trim().to_string())
-                        .filter(|s| !s.is_empty())
-                })
-                .unwrap_or_else(|| "user".to_string());
-            let by_val = serde_json::Value::String(by);
-            mnemo_engine::check_caller_key(mnemo_engine::MNEMO_META_CONFIRMED_BY, &by_val)
-                .map_err(|e| format!("--confirm: {e}"))?;
+            // RB-026.1: only set `_mnemo.epistemic = "fact"` on the incoming
+            // Memory; `_mnemo.confirmed_at/by/via` are stamped exclusively by
+            // `Mnemo::confirm_memory` after the write so keyed `--confirm`
+            // re-runs stay idempotent and preserve historical `confirmed_at`.
             m.insert(
                 mnemo_engine::MNEMO_META_EPISTEMIC.into(),
                 serde_json::Value::String("fact".into()),
-            );
-            m.insert(
-                mnemo_engine::MNEMO_META_CONFIRMED_AT.into(),
-                serde_json::Value::Number(now.into()),
-            );
-            m.insert(mnemo_engine::MNEMO_META_CONFIRMED_BY.into(), by_val);
-            m.insert(
-                mnemo_engine::MNEMO_META_CONFIRMED_VIA.into(),
-                serde_json::Value::String("cli".into()),
             );
         } else if let Some(ep) = &self.epistemic {
             let val = serde_json::Value::String(ep.clone());
             mnemo_engine::check_caller_key(mnemo_engine::MNEMO_META_EPISTEMIC, &val)
                 .map_err(|e| format!("--epistemic: {e}"))?;
             m.insert(mnemo_engine::MNEMO_META_EPISTEMIC.into(), val);
-            if is_update && ep == "hypothesis" {
-                m.insert(
-                    mnemo_engine::MNEMO_META_CONFIRMED_AT.into(),
-                    serde_json::Value::Null,
-                );
-                m.insert(
-                    mnemo_engine::MNEMO_META_CONFIRMED_BY.into(),
-                    serde_json::Value::Null,
-                );
-                m.insert(
-                    mnemo_engine::MNEMO_META_CONFIRMED_VIA.into(),
-                    serde_json::Value::Null,
-                );
-            }
         }
+        let _ = (actor, is_update);
         Ok(m)
+    }
+
+    fn confirm_opts(&self, actor: Option<&str>, via: &str) -> Option<mnemo_engine::ConfirmOpts> {
+        if !self.confirm {
+            return None;
+        }
+        let by = actor
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .or_else(|| {
+                std::env::var("MNEMO_AGENT")
+                    .ok()
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+            })
+            .unwrap_or_else(|| "user".to_string());
+        Some(mnemo_engine::ConfirmOpts::via(via).by(by))
     }
 }
 
@@ -6038,11 +6020,14 @@ fn run() -> std::result::Result<(), String> {
             match key {
                 None => {
                     let id = db.remember(memory).map_err(fmt)?;
+                    if let Some(opts) = fresh.confirm_opts(None, "cli") {
+                        db.confirm_memory(&id.to_string(), opts).map_err(fmt)?;
+                    }
                     db.flush_noting()?;
                     println!("{id}");
                 }
                 Some(k) => {
-                    let (id, outcome) = match &supersedes {
+                    let (id, mut outcome) = match &supersedes {
                         Some(old) => {
                             let old = parse_ulid(old)?;
                             db.remember_keyed_superseding(memory, &k, &old)
@@ -6050,6 +6035,16 @@ fn run() -> std::result::Result<(), String> {
                         None => db.remember_keyed(memory, &k),
                     }
                     .map_err(fmt)?;
+                    if let Some(opts) = fresh.confirm_opts(None, "cli") {
+                        let was_confirmed = db.get(&id).ok().is_some_and(|m| {
+                            m.metadata
+                                .contains_key(mnemo_engine::MNEMO_META_CONFIRMED_AT)
+                        });
+                        db.confirm_memory(&id.to_string(), opts).map_err(fmt)?;
+                        if !was_confirmed && outcome == mnemo_engine::WriteOutcome::Unchanged {
+                            outcome = mnemo_engine::WriteOutcome::Updated;
+                        }
+                    }
                     db.flush_noting()?;
                     let outcome_str = match outcome {
                         mnemo_engine::WriteOutcome::Added => "added",
@@ -8417,7 +8412,7 @@ fn run() -> std::result::Result<(), String> {
                 patch.ttl_secs = Some(Some(ttl));
             }
 
-            let (mut db, outcome) = match text {
+            let (mut db, mut outcome) = match text {
                 Some(t) => {
                     // 12.4: embed first, then take the write lock. 12.3 step
                     // 5: with no `--embed-cmd`, the built-in embedder.
@@ -8470,6 +8465,16 @@ fn run() -> std::result::Result<(), String> {
                     (db, outcome)
                 }
             };
+            if let Some(opts) = fresh.confirm_opts(None, "cli") {
+                let was_confirmed = db.get(&ulid).ok().is_some_and(|m| {
+                    m.metadata
+                        .contains_key(mnemo_engine::MNEMO_META_CONFIRMED_AT)
+                });
+                db.confirm_memory(&ulid.to_string(), opts).map_err(fmt)?;
+                if !was_confirmed && outcome == WriteOutcome::Unchanged {
+                    outcome = WriteOutcome::Updated;
+                }
+            }
             db.flush_noting()?;
             let outcome_str = match outcome {
                 WriteOutcome::Updated => "updated",
@@ -8643,10 +8648,36 @@ fn run() -> std::result::Result<(), String> {
                     )
                     .map_err(fmt)?;
                 }
+                // RB-026.2: attach compatible built-in embedder when ready so
+                // Stage 2 natural-language `why` queries use hybrid scoring.
+                if builtin_ready() {
+                    if let Ok(emb) = builtin_embedder() {
+                        let recorded = set
+                            .primary_mut()
+                            .and_then(|p| p.read(|db| db.embedder_identity()).ok().flatten())
+                            .or_else(|| {
+                                set.attached_mut().iter_mut().find_map(|a| {
+                                    a.handle_mut().and_then(|h| {
+                                        h.read(|db| db.embedder_identity()).ok().flatten()
+                                    })
+                                })
+                            });
+                        if recorded.as_ref() == Some(&emb.identity()) {
+                            set.set_embedder(std::sync::Arc::from(emb));
+                        }
+                    }
+                }
                 set.why(&opts).map_err(fmt)?
             } else {
                 let secret = secret_for(&path, &pp, &key_file)?;
                 let mut db = open_ro(&path, &secret).map_err(fmt)?;
+                if builtin_ready() {
+                    if let Ok(emb) = builtin_embedder() {
+                        if db.embedder_identity().ok().flatten().as_ref() == Some(&emb.identity()) {
+                            let _ = db.set_embedder(emb);
+                        }
+                    }
+                }
                 db.why(&opts).map_err(fmt)?
             };
 
