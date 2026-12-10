@@ -1735,10 +1735,19 @@ fn rb025_4_and_5_tracked_mcp_refusal_doctor_hygiene_and_case_insensitive_cli() {
         "case-insensitive alias replacement in onboard failed: {}",
         String::from_utf8_lossy(&o_w2.stderr)
     );
-    let vscode_cfg = std::fs::read_to_string(repo.join(".vscode/mcp.json")).unwrap();
+    let vscode_cfg: Value =
+        serde_json::from_str(&std::fs::read_to_string(repo.join(".vscode/mcp.json")).unwrap())
+            .unwrap();
+    let vscode_args: Vec<&str> = vscode_cfg["servers"]["mnemo"]["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    let expected_work_rw = format!("work:{}:rw", ops.display());
     assert!(
-        vscode_cfg.contains(&format!("work:{}:rw", ops.display())),
-        "{vscode_cfg}"
+        vscode_args.contains(&expected_work_rw.as_str()),
+        "expected {expected_work_rw} in {vscode_args:?}"
     );
 
     // CLI `--brain PRIMARY` targets primary cleanly on both `remember` and `recall`.
