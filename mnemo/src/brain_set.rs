@@ -1554,4 +1554,137 @@ impl BrainSet {
             truncated,
         })
     }
+
+    /// v0.26.0 (`spec.v0260` rev 2): strictly read-only federated `why` across
+    /// primary + healthy attached brains, tagging every entry with its source
+    /// brain alias and attach mode. Never mutates any brain.
+    pub fn why(
+        &mut self,
+        opts: &crate::provenance::WhyOptions,
+    ) -> Result<crate::provenance::WhyReport> {
+        self.why_inner(PrimarySource::Owned, opts)
+    }
+
+    /// Run [`Self::why`] using a borrowed [`SharedMnemo`] handle as primary
+    /// (for shared MCP servers without moving the primary handle).
+    pub fn why_with_primary_shared(
+        &mut self,
+        primary: &mut SharedMnemo,
+        opts: &crate::provenance::WhyOptions,
+    ) -> Result<crate::provenance::WhyReport> {
+        self.why_inner(PrimarySource::BorrowedShared(primary), opts)
+    }
+
+    /// Run [`Self::why`] using a borrowed exclusive [`Mnemo`] handle as primary.
+    pub fn why_with_primary_mut(
+        &mut self,
+        primary: &mut Mnemo,
+        opts: &crate::provenance::WhyOptions,
+    ) -> Result<crate::provenance::WhyReport> {
+        self.why_inner(PrimarySource::BorrowedPlain(primary), opts)
+    }
+
+    fn why_inner(
+        &mut self,
+        primary_src: PrimarySource<'_>,
+        opts: &crate::provenance::WhyOptions,
+    ) -> Result<crate::provenance::WhyReport> {
+        let mut merged = match primary_src {
+            PrimarySource::Owned => {
+                if let Some(p) = self.primary.as_mut() {
+                    let mut rep = p.why(opts)?;
+                    tag_why_report(&mut rep, PRIMARY_ALIAS, "primary");
+                    rep
+                } else {
+                    empty_why_report(opts)
+                }
+            }
+            PrimarySource::BorrowedShared(p) => {
+                let mut rep = p.why(opts)?;
+                tag_why_report(&mut rep, PRIMARY_ALIAS, "primary");
+                rep
+            }
+            PrimarySource::BorrowedPlain(p) => {
+                let mut rep = p.why(opts)?;
+                tag_why_report(&mut rep, PRIMARY_ALIAS, "primary");
+                rep
+            }
+        };
+
+        // Query each healthy attached brain read-only (never using primary's workdir
+        // for attached brains' local repo drift unless same repo).
+        let mut att_opts = opts.clone();
+        att_opts.workdir = None;
+        for att in &mut self.attached {
+            if !att.is_healthy() {
+                continue;
+            }
+            let alias = att.spec.alias.clone();
+            let mode = att.spec.mode.as_str().to_string();
+            let Some(handle) = att.handle.as_mut() else {
+                continue;
+            };
+            if let Ok(mut sub) = handle.why(&att_opts) {
+                tag_why_report(&mut sub, &alias, &mode);
+                merged.facts.extend(sub.facts);
+                merged.unconfirmed.extend(sub.unconfirmed);
+                merged.hypotheses.extend(sub.hypotheses);
+                merged.history.extend(sub.history);
+                merged.related_tasks.extend(sub.related_tasks);
+                merged.related_findings.extend(sub.related_findings);
+                merged.open_questions.extend(sub.open_questions);
+            }
+        }
+
+        merged
+            .facts
+            .sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
+        merged
+            .unconfirmed
+            .sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
+        merged
+            .hypotheses
+            .sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
+        merged
+            .history
+            .sort_by(|a, b| a.created_at.cmp(&b.created_at).then(a.id.cmp(&b.id)));
+        merged.refresh_status();
+        let (_, truncated) = merged.render_text(opts.budget_bytes);
+        merged.truncated = truncated;
+        Ok(merged)
+    }
+}
+
+fn tag_why_report(rep: &mut crate::provenance::WhyReport, alias: &str, mode: &str) {
+    for bucket in [
+        &mut rep.facts,
+        &mut rep.unconfirmed,
+        &mut rep.hypotheses,
+        &mut rep.history,
+    ] {
+        for e in bucket.iter_mut() {
+            e.brain = Some(alias.to_string());
+            e.brain_mode = Some(mode.to_string());
+        }
+    }
+}
+
+fn empty_why_report(opts: &crate::provenance::WhyOptions) -> crate::provenance::WhyReport {
+    let mut rep = crate::provenance::WhyReport {
+        target: opts.target.trim().to_string(),
+        as_of: opts.as_of,
+        between: opts.between,
+        status: String::new(),
+        status_badge: String::new(),
+        facts: Vec::new(),
+        unconfirmed: Vec::new(),
+        hypotheses: Vec::new(),
+        history: Vec::new(),
+        related_tasks: Vec::new(),
+        related_findings: Vec::new(),
+        open_questions: Vec::new(),
+        truncated: false,
+    };
+    rep.refresh_status();
+    rep
 }

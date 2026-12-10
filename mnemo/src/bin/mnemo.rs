@@ -90,6 +90,8 @@ fn brain_arg(cmd: &mut Command) -> Option<&mut String> {
         | Command::Get { path, .. }
         | Command::Update { path, .. }
         | Command::Confirm { path, .. }
+        | Command::Why { path, .. }
+        | Command::Brief { path, .. }
         | Command::DefaultAgent { path, .. }
         | Command::Inbox { path, .. }
         | Command::Stale { path, .. }
@@ -237,6 +239,22 @@ fn shift_get_args(cmd: &mut Command) -> std::result::Result<(), String> {
         }
         return Ok(());
     }
+    if let Command::Why { path, target, .. } = cmd {
+        if target.is_some() {
+            return Ok(());
+        }
+        if path.is_empty() {
+            return Err("`why` needs `<REF_OR_QUERY>`: `mnemo why [PATH] <REF_OR_QUERY>`".into());
+        }
+        if path.ends_with(".mnemo") || std::path::Path::new(path.as_str()).is_file() {
+            return Err(format!(
+                "`why` takes `[PATH] <REF_OR_QUERY>`: {path:?} looks like a brain's path; \
+                 give the ref or query too"
+            ));
+        }
+        *target = Some(std::mem::take(path));
+        return Ok(());
+    }
     if let Command::Confirm {
         path,
         id_or_key,
@@ -341,6 +359,7 @@ fn resolve_brain_arg(cmd: &mut Command, moved: bool) -> std::result::Result<bool
     let allow_unbound = match cmd {
         Command::Serve { mcp: true, .. } => !moved,
         Command::Recall { attach, .. }
+        | Command::Why { attach, .. }
         | Command::About { attach, .. }
         | Command::Boot { attach, .. }
         | Command::Doctor { attach, .. } => attach.has_any(),
@@ -1522,11 +1541,13 @@ enum Command {
         passphrase: Option<String>,
     },
     /// Browse the file in a local, read-only web view.
+    /// Local browser inspector with 1-click decision confirmation; pass
+    /// `--read-only` (or set `MNEMO_INSPECT_READ_ONLY=1`) to disable writes.
     ///
-    /// Reads the file once (read-only) and closes it, so a writer is never
-    /// blocked; "Reload" in the page reads it again. Serves on 127.0.0.1
-    /// only, at a URL carrying a random token, and only GET: nothing in the
-    /// view can change the file. Press Ctrl-C to stop.
+    /// Page load and "Reload" read the file read-only and close it, so a writer
+    /// is never blocked; clicking Confirm acquires a single-record write lock
+    /// (`confirmed_via=inspect`) behind 5-layer CSRF defense. Serves on
+    /// 127.0.0.1 only at a one-time link URL. Press Ctrl-C to stop.
     Inspect {
         /// Path to the `.mnemo` file. Leave it out for this project's brain,
         /// `<git-common-dir>/mnemo/project.mnemo` (12.2), found from `-C`,
@@ -1544,6 +1565,11 @@ enum Command {
         /// instead.
         #[arg(long)]
         open: bool,
+        /// Disable 1-click `POST /api/confirm` (strictly read-only inspector;
+        /// also enabled automatically when the file is read-only or
+        /// `MNEMO_INSPECT_READ_ONLY=1`).
+        #[arg(long)]
+        read_only: bool,
         /// Stop after this long without a request from the page: `30m`,
         /// `90s`, `1h`, or `0` for never. The server then wipes the secret
         /// and exits.
@@ -1801,6 +1827,76 @@ enum Command {
         format: String,
         #[command(flatten)]
         who: AsArgs,
+        #[arg(long)]
+        passphrase: Option<String>,
+    },
+    /// Strictly read-only decision-lineage query (v0.26.0, `spec.v0260` rev 2):
+    /// answers why a file, commit, PR, doc, ticket, key, or topic is the way it
+    /// is by walking exact `--ref` matches, local SHA-256, high-confidence
+    /// recall (`>= 0.55`), keyed supersession chains, `--link` edges, related
+    /// tasks/findings, and open questions. Emits explicit `[Unknown]` when no
+    /// confirmed `[Fact]` matches.
+    Why {
+        /// Path to the `.mnemo` file, or the target ref/query when omitting PATH
+        /// (project brain auto-discovered).
+        #[arg(
+            default_value = "",
+            hide_default_value = true,
+            value_name = "PATH_OR_TARGET"
+        )]
+        path: String,
+        /// Artifact ref (`src/auth.rs`, `file:src/auth.rs`, `pr:42`,
+        /// `decision.auth`) or natural-language query (when PATH is given).
+        #[arg(value_name = "REF_OR_QUERY")]
+        target: Option<String>,
+        /// Point-in-time cutoff (`YYYY-MM-DD`, inclusive).
+        #[arg(long, value_name = "YYYY-MM-DD", conflicts_with = "between")]
+        as_of: Option<String>,
+        /// Inclusive date window (`YYYY-MM-DD..YYYY-MM-DD`).
+        #[arg(long, value_name = "D1..D2", conflicts_with = "as_of")]
+        between: Option<String>,
+        /// Byte budget for rendered text output (default: 6144).
+        #[arg(long, default_value_t = mnemo_engine::DEFAULT_WHY_BUDGET_BYTES, value_name = "BYTES")]
+        budget: usize,
+        /// Output format (`text` or `json`).
+        #[arg(long, default_value = "text", value_parser = ["text", "json"])]
+        format: String,
+        #[command(flatten)]
+        attach: AttachArgs,
+        /// Unlock with a raw key (32 bytes, or 64 hex digits) instead of a
+        /// passphrase.
+        #[arg(long, value_name = "PATH", conflicts_with = "passphrase")]
+        key_file: Option<String>,
+        #[arg(long)]
+        passphrase: Option<String>,
+    },
+    /// Strictly read-only, privacy-safe decision brief (v0.26.0, `spec.v0260`
+    /// rev 2) suitable for PR descriptions or stakeholder updates. Excludes
+    /// private records, unverified SECURITY findings, and raw prompts; redacts
+    /// secrets and local home paths.
+    Brief {
+        /// Path to the `.mnemo` file. Leave it out for this project's brain.
+        #[arg(default_value = "", hide_default_value = true)]
+        path: String,
+        /// Lower bound as `YYYY-MM-DD` or a git revision (`HEAD~5`, `v0.25.0`).
+        #[arg(long, value_name = "GIT_REF|YYYY-MM-DD")]
+        since: Option<String>,
+        /// Filter decisions by `--ref` prefix (e.g. `src/auth` or `file:src/auth`).
+        #[arg(long = "ref", value_name = "PREFIX")]
+        ref_prefix: Option<String>,
+        /// Emit `Mnemo-Ref: <key|id>` commit trailer pointers for PRs.
+        #[arg(long)]
+        pr: bool,
+        /// Byte budget for rendered Markdown output (default: 8192).
+        #[arg(long, default_value_t = mnemo_engine::DEFAULT_BRIEF_BUDGET_BYTES, value_name = "BYTES")]
+        budget: usize,
+        /// Output format (`markdown` or `json`).
+        #[arg(long, default_value = "markdown", value_parser = ["markdown", "json"])]
+        format: String,
+        /// Unlock with a raw key (32 bytes, or 64 hex digits) instead of a
+        /// passphrase.
+        #[arg(long, value_name = "PATH", conflicts_with = "passphrase")]
+        key_file: Option<String>,
         #[arg(long)]
         passphrase: Option<String>,
     },
@@ -6644,12 +6740,14 @@ fn run() -> std::result::Result<(), String> {
             path,
             port,
             open,
+            read_only,
             idle_timeout,
             key_file,
             passphrase: pp,
         } => {
             let idle = inspect::parse_idle(&idle_timeout)?;
             let secret = secret_for(&path, &pp, &key_file)?;
+            let confirm_enabled = inspect::can_enable_confirm(&path, read_only);
             let loaded = inspect::load(&path, &secret)?;
             let listener = inspect::bind(port).map_err(|e| format!("binding 127.0.0.1: {e}"))?;
             let port = listener
@@ -6661,7 +6759,13 @@ fn run() -> std::result::Result<(), String> {
             // the token on its first load.
             let code = inspect::new_token();
             let url = format!("http://127.0.0.1:{port}/?c={code}");
-            println!("inspecting {path} (read-only; the file is read once and closed)");
+            if confirm_enabled {
+                println!(
+                    "inspecting {path} (1-click decision confirmation enabled; pass --read-only to disable)"
+                );
+            } else {
+                println!("inspecting {path} (read-only; 1-click confirmation disabled)");
+            }
             println!("{url}");
             println!("the link opens one tab (it works once); press Ctrl-C to stop");
             {
@@ -6682,7 +6786,10 @@ fn run() -> std::result::Result<(), String> {
                 }
             }
             let state = std::sync::Arc::new(std::sync::Mutex::new(inspect::State::new(
-                path, secret, loaded,
+                path,
+                secret,
+                loaded,
+                confirm_enabled,
             )));
             inspect::serve(listener, token, code, state, watch, idle)
                 .map_err(|e| format!("serving: {e}"))?;
@@ -8442,6 +8549,126 @@ fn run() -> std::result::Result<(), String> {
                         .unwrap_or_default();
                     println!("{}{key_suffix}\t{}", mem.id, state.badge());
                 }
+            }
+        }
+        Command::Why {
+            path,
+            target,
+            as_of,
+            between,
+            budget,
+            format,
+            attach,
+            key_file,
+            passphrase: pp,
+        } => {
+            let target = target.ok_or_else(|| {
+                "`why` needs `<REF_OR_QUERY>`: `mnemo why [PATH] <REF_OR_QUERY>`".to_string()
+            })?;
+            let mut opts = mnemo_engine::WhyOptions::new(target).budget(budget);
+            if let Some(d) = as_of {
+                let ts = mnemo_engine::parse_date_ymd(&d).map_err(fmt)?;
+                opts = opts.as_of(ts + 86_399);
+            }
+            if let Some(b) = between {
+                let (a, z) = mnemo_engine::parse_between(&b).map_err(fmt)?;
+                opts = opts.between(a, z);
+            }
+            if let Ok(cwd) = std::env::current_dir() {
+                opts = opts.workdir(cwd);
+            }
+
+            let primary_opt = (!path.is_empty()).then(|| std::path::Path::new(&path));
+            let specs = attach.resolve_specs(primary_opt)?;
+            let report = if !specs.is_empty() {
+                let wopts = wait_opts();
+                let primary_shared = if path.is_empty() {
+                    None
+                } else {
+                    let secret = secret_for(&path, &pp, &key_file)?;
+                    Some(
+                        open_shared_with_secret(
+                            std::path::Path::new(&path),
+                            &secret,
+                            wopts.clone(),
+                        )
+                        .map_err(fmt)?,
+                    )
+                };
+                let mut set = mnemo_engine::BrainSet::new(primary_shared).map_err(fmt)?;
+                for spec in &specs {
+                    set.attach_with_resolver(
+                        spec.clone(),
+                        |p| resolve_attached_secret(p, &pp, &key_file),
+                        wopts.clone(),
+                    )
+                    .map_err(fmt)?;
+                }
+                set.why(&opts).map_err(fmt)?
+            } else {
+                let secret = secret_for(&path, &pp, &key_file)?;
+                let mut db = open_ro(&path, &secret).map_err(fmt)?;
+                db.why(&opts).map_err(fmt)?
+            };
+
+            if format == "json" {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&report).unwrap_or_else(|_| "{}".into())
+                );
+            } else {
+                let (rendered, _) = report.render_text(budget);
+                let pen = term::Pen::for_stdout(term::stdout_is_tty(), None);
+                let styled = rendered
+                    .replace("[Fact", &pen.paint(term::Tone::Teal, "[Fact"))
+                    .replace("[Unknown", &pen.paint(term::Tone::Amber, "[Unknown"))
+                    .replace(
+                        "[Hypothesis]",
+                        &pen.paint(term::Tone::Amber, "[Hypothesis]"),
+                    )
+                    .replace(
+                        "[Unconfirmed]",
+                        &pen.paint(term::Tone::Dim, "[Unconfirmed]"),
+                    )
+                    .replace(
+                        "[Stale | drifted]",
+                        &pen.paint(term::Tone::Amber, "[Stale | drifted]"),
+                    )
+                    .replace("[Superseded]", &pen.paint(term::Tone::Dim, "[Superseded]"));
+                print!("{styled}");
+            }
+        }
+        Command::Brief {
+            path,
+            since,
+            ref_prefix,
+            pr,
+            budget,
+            format,
+            key_file,
+            passphrase: pp,
+        } => {
+            let secret = secret_for(&path, &pp, &key_file)?;
+            let mut db = open_ro(&path, &secret).map_err(fmt)?;
+            let mut opts = mnemo_engine::BriefOptions::default().pr(pr).budget(budget);
+            if let Some(s) = since {
+                opts = opts.since(s);
+            }
+            if let Some(r) = ref_prefix {
+                opts = opts.ref_prefix(r);
+            }
+            if let Ok(cwd) = std::env::current_dir() {
+                opts = opts.workdir(cwd);
+            }
+            let report = db.brief(&opts).map_err(fmt)?;
+            if format == "json" {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&report).unwrap_or_else(|_| "{}".into())
+                );
+            } else {
+                let (rendered, _) = report.render_markdown(budget);
+                print!("{rendered}");
             }
         }
         Command::History {

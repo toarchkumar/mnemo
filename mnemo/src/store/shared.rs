@@ -1072,6 +1072,22 @@ impl SharedMnemo {
     ) -> Result<usize> {
         self.read(|db| db.count_unconfirmed_live_facts(visibility))
     }
+
+    /// v0.26.0 (`spec.v0260` rev 2): strictly read-only [`Mnemo::why`] on a shared handle.
+    pub fn why(
+        &mut self,
+        opts: &crate::provenance::WhyOptions,
+    ) -> Result<crate::provenance::WhyReport> {
+        self.read(|db| db.why(opts))
+    }
+
+    /// v0.26.0 (`spec.v0260` rev 2): strictly read-only [`Mnemo::brief`] on a shared handle.
+    pub fn brief(
+        &mut self,
+        opts: &crate::provenance::BriefOptions,
+    ) -> Result<crate::provenance::BriefReport> {
+        self.read(|db| db.brief(opts))
+    }
 }
 
 /// A commit's pre-write identity check (`Mnemo::ensure_not_replaced`) inside

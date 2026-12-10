@@ -1,21 +1,26 @@
-//! `mnemo inspect`: the read-only inspector (PLAN.md 14.2, the read-only
-//! half).
+//! `mnemo inspect`: local browser inspector with 1-click decision confirmation
+//! (pass `--read-only` or set `MNEMO_INSPECT_READ_ONLY=1` to disable writes).
 //!
-//! **How it reads.** It opens the file read-only once, reads everything the
-//! views show into memory, and closes the handle, so it holds no lock
-//! between reads and never blocks a writer. "Reload" repeats that (one KDF
-//! per reload). Keyword search runs over what was read
-//! ([`mnemo_engine::KeywordIndex`], the same tokenizer and BM25 as v9's
-//! keyword recall), so it needs no embedder and works on v8 files too.
+//! **How it reads.** Page load and "Reload" open the file read-only once, read
+//! everything the views show into memory, and close the handle, so it holds no
+//! lock between reads and never blocks a writer. Keyword search runs over what
+//! was read ([`mnemo_engine::KeywordIndex`], the same tokenizer and BM25 as
+//! v9's keyword recall), so it needs no embedder and works on v8 files too.
 //!
 //! **How it serves.** A small HTTP/1.1 server on `std::net::TcpListener`,
 //! bound to `127.0.0.1` only. The printed URL carries a one-time code,
 //! which the page exchanges once (`/api/session`) for the random session
-//! token; every data request must carry that token, and every request a
+//! token; every data request must carry that token, and every request a single
 //! `Host` header naming the loopback address and this port (against DNS
-//! rebinding and other sites' pages). Only `GET` is
-//! served, with no CORS headers, and no endpoint changes the file. The page
-//! is one static HTML file compiled in (`inspect.html`).
+//! rebinding and other sites' pages). Only `GET` is served on read routes, and
+//! `POST /api/confirm` (enabled by default when the file is writable; disabled
+//! with `--read-only`, `MNEMO_INSPECT_READ_ONLY=1`, or read-only file perms)
+//! acquires a `SharedMnemo` write window solely for a single-record confirm
+//! click behind 5-layer CSRF defense (exact loopback `Host`, strict
+//! `Content-Type: application/json` with zero CORS headers, exact `Origin` +
+//! `Sec-Fetch-Site: same-origin`, constant-time `X-Mnemo-Token` header rejecting
+//! `?t=` on POST, and a bounded <=4 KiB `{"id":"<ulid>"}` body). The page is
+//! one static HTML file compiled in (`inspect.html`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
@@ -28,9 +33,11 @@ use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
 
 use mnemo_engine::{
-    AgentSnapshot, Alive, CoordinationSnapshot, EssenceScope, KeywordIndex, Memory, Mnemo,
-    MnemoError, Scope, MNEMO_META_INVALID_AT, MNEMO_META_KEY, MNEMO_META_KIND,
-    MNEMO_META_KIND_TURN, MNEMO_META_MARKERS_ONLY, MNEMO_META_SUPERSEDED_BY, MNEMO_META_THREAD,
+    classify_memory, AgentSnapshot, Alive, ConfirmOpts, CoordinationSnapshot, EpistemicState,
+    EssenceScope, KeywordIndex, Memory, Mnemo, MnemoError, Scope, Ulid, MNEMO_META_CONFIRMED_AT,
+    MNEMO_META_CONFIRMED_BY, MNEMO_META_CONFIRMED_VIA, MNEMO_META_INVALID_AT, MNEMO_META_KEY,
+    MNEMO_META_KIND, MNEMO_META_KIND_TURN, MNEMO_META_MARKERS_ONLY, MNEMO_META_SUPERSEDED_BY,
+    MNEMO_META_THREAD,
 };
 use serde_json::{json, Map, Value};
 
@@ -45,6 +52,33 @@ const MAX_PAGE: usize = 1000;
 
 /// The longest request head read, in bytes.
 const MAX_HEAD: usize = 16 * 1024;
+
+/// Maximum POST `/api/confirm` body size (4 KiB; `REV-031.1` layer 5).
+const MAX_CONFIRM_BODY: usize = 4 * 1024;
+
+/// Determine whether 1-click `POST /api/confirm` should be enabled (`REV-031.1`):
+/// disabled when `--read-only` is passed, `MNEMO_INSPECT_READ_ONLY` is set to a
+/// truthy value (`1`, `true`, `yes`, `on`), or the target `.mnemo` file is not
+/// writable by this process.
+pub fn can_enable_confirm(path: &str, cli_read_only: bool) -> bool {
+    if cli_read_only {
+        return false;
+    }
+    if let Ok(v) = std::env::var("MNEMO_INSPECT_READ_ONLY") {
+        let t = v.trim().to_ascii_lowercase();
+        if !t.is_empty() && !matches!(t.as_str(), "0" | "false" | "off" | "no") {
+            return false;
+        }
+    }
+    if path.ends_with(":ro") {
+        return false;
+    }
+    std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)
+        .is_ok()
+}
 
 /// What unlocks the file (12.3: the engine's, from `mnemo_engine::keys`).
 /// Both are wiped from memory when dropped.
@@ -66,6 +100,12 @@ struct Version {
     invalid_at: Option<i64>,
     /// The next version (`_mnemo.superseded_by`).
     superseded_by: Option<String>,
+    /// Epistemic state label (`fact`, `unconfirmed`, `hypothesis`, `stale`, `superseded`).
+    epistemic: String,
+    /// Pre-formatted epistemic badge (`[Fact | ...]`, `[Unconfirmed]`, etc.).
+    epistemic_badge: String,
+    /// Whether 1-click confirm is eligible on this version.
+    can_confirm: bool,
 }
 
 /// Put a key's versions in supersession order, oldest first, by following
@@ -262,7 +302,7 @@ fn meta_str<'a>(m: &'a Memory, k: &str) -> Option<&'a str> {
     m.metadata.get(k).and_then(Value::as_str)
 }
 
-fn memory_json(m: &Memory) -> Value {
+fn memory_json(m: &Memory, eval_now: i64) -> Value {
     let mut r = Map::new();
     r.insert("id".into(), json!(m.id.to_string()));
     r.insert("type".into(), json!(m.memory_type.as_str()));
@@ -279,6 +319,8 @@ fn memory_json(m: &Memory) -> Value {
         ("thread", MNEMO_META_THREAD),
         ("kind", MNEMO_META_KIND),
         ("superseded_by", MNEMO_META_SUPERSEDED_BY),
+        ("confirmed_by", MNEMO_META_CONFIRMED_BY),
+        ("confirmed_via", MNEMO_META_CONFIRMED_VIA),
     ] {
         if let Some(v) = meta_str(m, k) {
             r.insert(field.into(), json!(v));
@@ -286,6 +328,25 @@ fn memory_json(m: &Memory) -> Value {
     }
     if let Some(t) = m.metadata.get(MNEMO_META_INVALID_AT) {
         r.insert("invalid_at".into(), t.clone());
+    }
+    if let Some(t) = m.metadata.get(MNEMO_META_CONFIRMED_AT) {
+        r.insert("confirmed_at".into(), t.clone());
+    }
+    // v0.26.0 (`REV-031.1`, `REV-031.3`): epistemic provenance classification
+    // and 1-click confirm eligibility (live non-system Unconfirmed/Hypothesis).
+    let is_system = m.metadata.contains_key(MNEMO_META_KIND)
+        || m.metadata
+            .get("scaffold")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+    if !is_system {
+        let ep = classify_memory(m, eval_now, &[]);
+        let can_confirm = matches!(ep, EpistemicState::Unconfirmed | EpistemicState::Hypothesis);
+        r.insert("epistemic".into(), json!(ep.label()));
+        r.insert("epistemic_badge".into(), json!(ep.badge()));
+        r.insert("can_confirm".into(), json!(can_confirm));
+    } else {
+        r.insert("can_confirm".into(), json!(false));
     }
     // 13a (13.5): the inspector shows every level, private ones badged.
     if mnemo_engine::visibility_of(m) == "private" {
@@ -493,6 +554,9 @@ pub fn load(path: &str, secret: &Secret) -> Result<Loaded, String> {
                 Scope::Private => m.agent_id.clone(),
                 Scope::Shared => String::new(),
             };
+            let ep = classify_memory(m, now(), &[]);
+            let can_confirm = !m.metadata.contains_key(MNEMO_META_KIND)
+                && matches!(ep, EpistemicState::Unconfirmed | EpistemicState::Hypothesis);
             keys.entry((k.to_string(), owner))
                 .or_default()
                 .push(Version {
@@ -504,6 +568,9 @@ pub fn load(path: &str, secret: &Secret) -> Result<Loaded, String> {
                         .get(MNEMO_META_INVALID_AT)
                         .and_then(Value::as_i64),
                     superseded_by: meta_str(m, MNEMO_META_SUPERSEDED_BY).map(str::to_string),
+                    epistemic: ep.label().to_string(),
+                    epistemic_badge: ep.badge(),
+                    can_confirm,
                 });
         }
         shown.push(m);
@@ -656,8 +723,24 @@ pub fn load(path: &str, secret: &Secret) -> Result<Loaded, String> {
     drop(raw_messages);
     drop(raw_tasks);
 
+    let eval_now = now();
     let contents = KeywordIndex::new(shown.iter().map(|m| m.content.as_str()));
-    let memories: Vec<Value> = shown.iter().map(|m| memory_json(m)).collect();
+    let memories: Vec<Value> = shown.iter().map(|m| memory_json(m, eval_now)).collect();
+    let mut ep_fact = 0usize;
+    let mut ep_unconfirmed = 0usize;
+    let mut ep_hypothesis = 0usize;
+    let mut ep_stale = 0usize;
+    let mut ep_superseded = 0usize;
+    for m in &memories {
+        match m.get("epistemic").and_then(Value::as_str) {
+            Some("fact") => ep_fact += 1,
+            Some("unconfirmed") => ep_unconfirmed += 1,
+            Some("hypothesis") => ep_hypothesis += 1,
+            Some("stale") => ep_stale += 1,
+            Some("superseded") => ep_superseded += 1,
+            _ => {}
+        }
+    }
     // v0.21.0 (13.7): every record a merge flagged (a merge never flags a
     // turn, so the shown records hold them all).
     let conflict_items: Vec<Value> = memories
@@ -822,6 +905,13 @@ pub fn load(path: &str, secret: &Secret) -> Result<Loaded, String> {
         "encrypted": true,
         "snapshots": summary.snapshots_retained,
         "recall_mode": summary.recall_mode.as_str(),
+        "epistemic": {
+            "fact": ep_fact,
+            "unconfirmed": ep_unconfirmed,
+            "hypothesis": ep_hypothesis,
+            "stale": ep_stale,
+            "superseded": ep_superseded,
+        },
         "tiles": {
             "facts": {
                 "count": coordination.brain.facts,
@@ -968,14 +1058,15 @@ struct BrainEntry {
 }
 
 /// The server's state: a list of loaded brains (currently 1: `project`) and
-/// what each needs to reload.
+/// what each needs to reload, plus whether 1-click `POST /api/confirm` is enabled.
 pub struct State {
     brains: Vec<BrainEntry>,
+    confirm_enabled: bool,
 }
 
 impl State {
     /// Wrap a first load as the single `project` brain.
-    pub fn new(path: String, secret: Secret, loaded: Loaded) -> Self {
+    pub fn new(path: String, secret: Secret, loaded: Loaded, confirm_enabled: bool) -> Self {
         let display_path = display_path(&path);
         Self {
             brains: vec![BrainEntry {
@@ -986,6 +1077,7 @@ impl State {
                 secret,
                 loaded,
             }],
+            confirm_enabled,
         }
     }
 
@@ -1129,6 +1221,13 @@ struct Request {
     host: Option<String>,
     /// How many `Host` headers the request carried (only one is served).
     hosts: usize,
+    content_type: Option<String>,
+    content_length: Option<usize>,
+    content_lengths: usize,
+    origin: Option<String>,
+    origins: usize,
+    sec_fetch_site: Option<String>,
+    x_mnemo_token: Option<String>,
 }
 
 fn percent_decode(s: &str) -> String {
@@ -1169,11 +1268,32 @@ fn parse(head: &str) -> Option<Request> {
     }
     let mut host = None;
     let mut hosts = 0;
+    let mut content_type = None;
+    let mut content_length = None;
+    let mut content_lengths = 0;
+    let mut origin = None;
+    let mut origins = 0;
+    let mut sec_fetch_site = None;
+    let mut x_mnemo_token = None;
     for line in lines {
         if let Some((k, v)) = line.split_once(':') {
-            if k.trim().eq_ignore_ascii_case("host") {
+            let key = k.trim();
+            let val = v.trim();
+            if key.eq_ignore_ascii_case("host") {
                 hosts += 1;
-                host = Some(v.trim().to_ascii_lowercase());
+                host = Some(val.to_ascii_lowercase());
+            } else if key.eq_ignore_ascii_case("content-type") {
+                content_type = Some(val.to_string());
+            } else if key.eq_ignore_ascii_case("content-length") {
+                content_lengths += 1;
+                content_length = val.parse::<usize>().ok();
+            } else if key.eq_ignore_ascii_case("origin") {
+                origins += 1;
+                origin = Some(val.to_ascii_lowercase());
+            } else if key.eq_ignore_ascii_case("sec-fetch-site") {
+                sec_fetch_site = Some(val.to_ascii_lowercase());
+            } else if key.eq_ignore_ascii_case("x-mnemo-token") {
+                x_mnemo_token = Some(val.to_string());
             }
         }
     }
@@ -1183,6 +1303,13 @@ fn parse(head: &str) -> Option<Request> {
         query,
         host,
         hosts,
+        content_type,
+        content_length,
+        content_lengths,
+        origin,
+        origins,
+        sec_fetch_site,
+        x_mnemo_token,
     })
 }
 
@@ -1279,12 +1406,20 @@ fn handle(
     if !ok_host {
         return respond(&mut s, "403 Forbidden", "text/plain", b"wrong Host", "");
     }
+    if req.method == "POST" && req.path == "/api/confirm" {
+        let initial_body = if end + 4 <= buf.len() {
+            &buf[end + 4..]
+        } else {
+            &[]
+        };
+        return handle_confirm(&mut s, &req, initial_body, token, port, state, watch);
+    }
     if req.method != "GET" {
         return respond(
             &mut s,
             "405 Method Not Allowed",
             "text/plain",
-            b"only GET is served",
+            b"only GET is served (and POST /api/confirm)",
             "Allow: GET\r\n",
         );
     }
@@ -1343,6 +1478,7 @@ fn handle(
     // requests.
     let (status, body) = {
         let mut st = state.lock().unwrap_or_else(|p| p.into_inner());
+        let confirm_enabled = st.confirm_enabled;
         let brains_meta = st.brains_meta();
         let entry = st.primary_mut();
         if req.path == "/api/reload" {
@@ -1354,7 +1490,7 @@ fn handle(
                     .loaded
                     .coordination
                     .refresh_waiters(Path::new(&entry.path), now());
-                let mut v = about(&entry.loaded, &entry.id, &brains_meta);
+                let mut v = about(&entry.loaded, &entry.id, &brains_meta, confirm_enabled);
                 v["reloaded"] = json!(false);
                 v["waiters_refreshed"] = json!(true);
                 ("200 OK", v)
@@ -1362,7 +1498,7 @@ fn handle(
                 match load(&entry.path, &entry.secret) {
                     Ok(l) => {
                         entry.loaded = l;
-                        let mut v = about(&entry.loaded, &entry.id, &brains_meta);
+                        let mut v = about(&entry.loaded, &entry.id, &brains_meta, confirm_enabled);
                         v["reloaded"] = json!(true);
                         ("200 OK", v)
                     }
@@ -1381,7 +1517,13 @@ fn handle(
                     .coordination
                     .refresh_waiters(Path::new(&entry.path), now());
             }
-            match route(&entry.loaded, &entry.id, &brains_meta, &req) {
+            match route(
+                &entry.loaded,
+                &entry.id,
+                &brains_meta,
+                confirm_enabled,
+                &req,
+            ) {
                 Ok(Some(v)) => ("200 OK", v),
                 Ok(None) => (
                     "404 Not Found",
@@ -1393,6 +1535,260 @@ fn handle(
         }
     };
     respond_json(&mut s, status, &body)
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ConfirmBody {
+    id: String,
+}
+
+fn is_valid_json_content_type(ct: Option<&str>) -> bool {
+    let Some(raw) = ct else { return false };
+    let mut parts = raw.split(';').map(str::trim);
+    let Some(media) = parts.next() else {
+        return false;
+    };
+    if !media.eq_ignore_ascii_case("application/json") {
+        return false;
+    }
+    for param in parts {
+        if param.is_empty() {
+            continue;
+        }
+        let Some((k, v)) = param.split_once('=') else {
+            return false;
+        };
+        let v_clean = v.trim().trim_matches('"');
+        if !k.trim().eq_ignore_ascii_case("charset") || !v_clean.eq_ignore_ascii_case("utf-8") {
+            return false;
+        }
+    }
+    true
+}
+
+/// v0.26.0 (`REV-031.1`): 5-layer CSRF-defended 1-click confirmation endpoint.
+///
+/// Layer 1 (Host) is already verified by `handle()`.
+/// Layer 2: strict `Content-Type: application/json` (zero CORS headers).
+/// Layer 3: exact `Origin` matching loopback `http://<host>` AND
+///          `Sec-Fetch-Site: same-origin`.
+/// Layer 4: constant-time `X-Mnemo-Token` header (NEVER accepts `?t=` on POST).
+/// Layer 5: bounded <= 4 KiB body accepting ONLY `{"id": "<ulid>"}`, refusing
+///          tombstones, superseded records, and non-fact system kinds (409/403).
+fn handle_confirm(
+    s: &mut TcpStream,
+    req: &Request,
+    initial_body: &[u8],
+    token: &str,
+    port: u16,
+    state: &Mutex<State>,
+    watch: &Watch,
+) -> std::io::Result<()> {
+    // Layer 2: strict Content-Type: application/json (zero CORS headers).
+    if !is_valid_json_content_type(req.content_type.as_deref()) {
+        return respond_json(
+            s,
+            "415 Unsupported Media Type",
+            &json!({ "error": "Content-Type must be application/json" }),
+        );
+    }
+
+    // Layer 3: exact Origin match AND Sec-Fetch-Site: same-origin.
+    let expected_origin = req
+        .host
+        .as_deref()
+        .map(|h| format!("http://{h}"))
+        .unwrap_or_default();
+    let ok_origin = req.origins == 1
+        && req.origin.as_deref().is_some_and(|o| {
+            o == expected_origin
+                && (o == format!("http://127.0.0.1:{port}")
+                    || o == format!("http://localhost:{port}"))
+        });
+    if !ok_origin {
+        return respond_json(
+            s,
+            "403 Forbidden",
+            &json!({ "error": "Origin header missing or not matching loopback host" }),
+        );
+    }
+    if req.sec_fetch_site.as_deref() != Some("same-origin") {
+        return respond_json(
+            s,
+            "403 Forbidden",
+            &json!({ "error": "Sec-Fetch-Site must be same-origin" }),
+        );
+    }
+
+    // Layer 4: constant-time X-Mnemo-Token header; NEVER accept ?t= on POST.
+    if req.query.contains_key("t") {
+        return respond_json(
+            s,
+            "403 Forbidden",
+            &json!({ "error": "query token ?t= is not accepted on POST; send X-Mnemo-Token header" }),
+        );
+    }
+    if !req.x_mnemo_token.as_deref().is_some_and(|t| same(t, token)) {
+        return respond_json(
+            s,
+            "403 Forbidden",
+            &json!({ "error": "missing or wrong X-Mnemo-Token header" }),
+        );
+    }
+
+    // Layer 5: bounded <= 4 KiB body accepting ONLY {"id": "<ulid>"}.
+    if req.content_lengths != 1 {
+        return respond_json(
+            s,
+            "411 Length Required",
+            &json!({ "error": "POST /api/confirm requires a single Content-Length header" }),
+        );
+    }
+    let Some(cl) = req.content_length else {
+        return respond_json(
+            s,
+            "400 Bad Request",
+            &json!({ "error": "invalid Content-Length header" }),
+        );
+    };
+    if cl == 0 {
+        return respond_json(
+            s,
+            "400 Bad Request",
+            &json!({ "error": "empty body; expected {\"id\": \"<ulid>\"}" }),
+        );
+    }
+    if cl > MAX_CONFIRM_BODY || initial_body.len() > MAX_CONFIRM_BODY {
+        return respond_json(
+            s,
+            "413 Payload Too Large",
+            &json!({ "error": "body exceeds 4 KiB limit" }),
+        );
+    }
+    let mut body = Vec::with_capacity(cl);
+    let take_init = initial_body.len().min(cl);
+    body.extend_from_slice(&initial_body[..take_init]);
+    while body.len() < cl {
+        let mut chunk = [0u8; 1024];
+        let want = (cl - body.len()).min(chunk.len());
+        let n = s.read(&mut chunk[..want])?;
+        if n == 0 {
+            return respond_json(
+                s,
+                "400 Bad Request",
+                &json!({ "error": "truncated request body" }),
+            );
+        }
+        body.extend_from_slice(&chunk[..n]);
+    }
+
+    let parsed: ConfirmBody = match serde_json::from_slice(&body) {
+        Ok(p) => p,
+        Err(e) => {
+            return respond_json(
+                s,
+                "400 Bad Request",
+                &json!({ "error": format!("invalid JSON body (only {{\"id\": \"<ulid>\"}} allowed): {e}") }),
+            );
+        }
+    };
+    let ulid_str = parsed.id.trim();
+    if Ulid::from_string(ulid_str).is_err() {
+        return respond_json(
+            s,
+            "400 Bad Request",
+            &json!({ "error": format!("invalid ULID '{ulid_str}'") }),
+        );
+    }
+
+    watch.touch();
+
+    // Check read-only mode and clone target path + secret outside the write window
+    // so concurrent read routes are never blocked on SharedMnemo I/O.
+    let (path, secret_copy) = {
+        let st = state.lock().unwrap_or_else(|p| p.into_inner());
+        if !st.confirm_enabled {
+            return respond_json(
+                s,
+                "403 Forbidden",
+                &json!({ "error": "confirm disabled: inspector is in read-only mode" }),
+            );
+        }
+        let entry = &st.brains[0];
+        let sec = match &entry.secret {
+            Secret::Passphrase(p) => Secret::Passphrase(p.clone()),
+            Secret::Key(k) => Secret::Key(k.clone()),
+        };
+        (entry.path.clone(), sec)
+    };
+
+    // Acquire SharedMnemo::write ONLY for this single-record confirm click.
+    let shared_opts = crate::wait_opts();
+    let opened = match &secret_copy {
+        Secret::Passphrase(p) => Mnemo::open_shared(&path, p, shared_opts),
+        Secret::Key(k) => Mnemo::open_shared_with_key(&path, k, shared_opts),
+    };
+    let mut shared = match opened {
+        Ok(h) => h,
+        Err(MnemoError::ReadOnly) => {
+            return respond_json(
+                s,
+                "403 Forbidden",
+                &json!({ "error": "brain file is read-only" }),
+            );
+        }
+        Err(e) => {
+            return respond_json(s, "409 Conflict", &json!({ "error": open_error(e) }));
+        }
+    };
+
+    let updated = match shared.confirm_memory(ulid_str, ConfirmOpts::via("inspect").by("inspect")) {
+        Ok(m) => m,
+        Err(MnemoError::ReadOnly) => {
+            return respond_json(
+                s,
+                "403 Forbidden",
+                &json!({ "error": "brain file is read-only" }),
+            );
+        }
+        Err(MnemoError::Invalid(msg) | MnemoError::NotFound(msg)) => {
+            return respond_json(s, "409 Conflict", &json!({ "error": msg }));
+        }
+        Err(e) => {
+            return respond_json(s, "409 Conflict", &json!({ "error": e.to_string() }));
+        }
+    };
+    drop(shared);
+
+    // Refresh in-memory snapshot so subsequent GETs reflect the confirmed fact.
+    let (epistemic_counts, brain_id) = {
+        let mut st = state.lock().unwrap_or_else(|p| p.into_inner());
+        let entry = st.primary_mut();
+        if let Ok(reloaded) = load(&entry.path, &entry.secret) {
+            entry.loaded = reloaded;
+        }
+        (
+            entry
+                .loaded
+                .overview
+                .get("epistemic")
+                .cloned()
+                .unwrap_or(Value::Null),
+            entry.id.clone(),
+        )
+    };
+
+    respond_json(
+        s,
+        "200 OK",
+        &json!({
+            "confirmed": true,
+            "brain": brain_id,
+            "memory": memory_json(&updated, now()),
+            "epistemic": epistemic_counts,
+        }),
+    )
 }
 
 fn with_brain(mut v: Value, brain_id: &str) -> Value {
@@ -1412,12 +1808,14 @@ fn with_brain(mut v: Value, brain_id: &str) -> Value {
     v
 }
 
-fn about(l: &Loaded, brain_id: &str, brains_meta: &Value) -> Value {
+fn about(l: &Loaded, brain_id: &str, brains_meta: &Value, confirm_enabled: bool) -> Value {
     let mut a = l.about.clone();
     a["brain"] = json!(brain_id);
     a["brains"] = brains_meta.clone();
     a["loaded_at"] = json!(l.loaded_at);
     a["load_ms"] = json!(l.load_ms);
+    a["confirm_enabled"] = json!(confirm_enabled);
+    a["read_only"] = json!(!confirm_enabled);
     a
 }
 
@@ -1504,6 +1902,7 @@ fn route(
     l: &Loaded,
     brain_id: &str,
     brains_meta: &Value,
+    confirm_enabled: bool,
     req: &Request,
 ) -> Result<Option<Value>, String> {
     let range = date_range(req)?;
@@ -1511,13 +1910,17 @@ fn route(
         None | Some("") | Some("created") | Some("updated") => {}
         Some(v) => return Err(format!("date: {v:?} isn't created or updated")),
     }
-    Ok(route_in(l, brain_id, brains_meta, req, range).map(|v| with_brain(v, brain_id)))
+    Ok(
+        route_in(l, brain_id, brains_meta, confirm_enabled, req, range)
+            .map(|v| with_brain(v, brain_id)),
+    )
 }
 
 fn route_in(
     l: &Loaded,
     brain_id: &str,
     brains_meta: &Value,
+    confirm_enabled: bool,
     req: &Request,
     range: (Option<i64>, Option<i64>),
 ) -> Option<Value> {
@@ -1528,7 +1931,7 @@ fn route_in(
             .filter(|v| !v.is_empty())
     };
     match req.path.as_str() {
-        "/api/about" => Some(about(l, brain_id, brains_meta)),
+        "/api/about" => Some(about(l, brain_id, brains_meta, confirm_enabled)),
         "/api/overview" => Some(l.overview.clone()),
         "/api/size" => Some(l.size.clone()),
         "/api/presence" => Some(presence_json(l, brain_id)),
@@ -1584,6 +1987,14 @@ fn route_in(
                         _ => true,
                     }
                     && (q("conflict") != Some("yes") || m.get("conflict").is_some())
+                    && match q("epistemic") {
+                        Some("needs_confirm") => matches!(
+                            m.get("epistemic").and_then(Value::as_str),
+                            Some("unconfirmed" | "hypothesis")
+                        ),
+                        Some(want) => m.get("epistemic").and_then(Value::as_str) == Some(want),
+                        None => true,
+                    }
             };
             // RB-003.7: count the matches, then clone only the page.
             let matches: Vec<(usize, Option<f32>)> = order
@@ -1638,6 +2049,9 @@ fn route_in(
                     "created_at": v.created_at,
                     "invalid_at": v.invalid_at,
                     "current": v.invalid_at.is_none(),
+                    "epistemic": v.epistemic,
+                    "epistemic_badge": v.epistemic_badge,
+                    "can_confirm": v.can_confirm,
                 })).collect::<Vec<_>>(),
             }))
         }
@@ -1835,6 +2249,9 @@ mod tests {
             created_at: at,
             invalid_at: next.map(|_| at),
             superseded_by: next.map(str::to_string),
+            epistemic: "unconfirmed".into(),
+            epistemic_badge: "[Unconfirmed]".into(),
+            can_confirm: next.is_none(),
         };
         // Same second, ids in the wrong order: z -> a -> m.
         let order: Vec<String> = chain_order(vec![
