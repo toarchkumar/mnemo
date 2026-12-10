@@ -297,8 +297,10 @@ fn resolve_brain_arg(cmd: &mut Command, moved: bool) -> std::result::Result<bool
                     .into(),
             );
         }
-        let (personal, _) = project::personal_path()?;
-        project::refuse_link(&personal)?;
+        let (personal, is_default) = project::personal_path()?;
+        if is_default {
+            project::refuse_link(&personal)?;
+        }
         project::create_personal_dir(&personal)?;
         *path = personal
             .to_str()
@@ -316,7 +318,10 @@ fn resolve_brain_arg(cmd: &mut Command, moved: bool) -> std::result::Result<bool
         Command::Remember { attach, brain, .. }
         | Command::Update { attach, brain, .. }
         | Command::Forget { attach, brain, .. } => {
-            attach.has_any() && brain.as_deref().is_some_and(|b| b != "primary")
+            attach.has_any()
+                && brain
+                    .as_deref()
+                    .is_some_and(|b| !b.trim().eq_ignore_ascii_case("primary"))
         }
         _ => false,
     };
@@ -4344,7 +4349,8 @@ fn resolve_write_target_path(
 ) -> std::result::Result<String, String> {
     let primary_opt = (!primary_path.is_empty()).then(|| std::path::Path::new(primary_path));
     let specs = attach.resolve_specs(primary_opt)?;
-    match brain {
+    let normalized = brain.map(|b| b.trim().to_ascii_lowercase());
+    match normalized.as_deref() {
         None | Some("primary") => {
             if primary_path.is_empty() {
                 Err(
@@ -4357,7 +4363,7 @@ fn resolve_write_target_path(
             }
         }
         Some(alias) => {
-            let Some(spec) = specs.iter().find(|s| s.alias == alias) else {
+            let Some(spec) = specs.iter().find(|s| s.alias.eq_ignore_ascii_case(alias)) else {
                 return Err(format!(
                     "attached brain '{alias}' is not attached (pass --attach {alias}:<path>:rw \
                      or set MNEMO_ATTACH)"

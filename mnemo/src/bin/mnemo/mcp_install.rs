@@ -480,6 +480,21 @@ fn plan(o: &Install) -> Result<Plan, String> {
             ConfigFormat::Json("mcpServers"),
         ),
     };
+    // RB-025.4: refuse writing machine-local `--attach` paths into an already
+    // git-tracked MCP config file (even under `--scope local`).
+    if !parsed_attaches.is_empty() {
+        if let (Some(ref r), Some(ref f)) = (&root, &file) {
+            if f.starts_with(r) && super::project::tracked(r, f) {
+                return Err(format!(
+                    "{} is git-tracked: refusing to write machine-local `--attach` paths into a \
+                     committed MCP config; set `MNEMO_ATTACH` in your environment or use a \
+                     local-only config (such as Claude Code `--scope local` / `--scope user` or \
+                     `.devin/mcp_config.local.json`)",
+                    f.display()
+                ));
+            }
+        }
+    }
     Ok(Plan {
         scope,
         entry,

@@ -167,10 +167,73 @@ def test_degraded_missing_attachment_and_unbound_primary() -> None:
                 pass
 
 
+def test_rb025_3_tilde_same_dim_fallback_and_embedder_mismatch() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        old_home = os.environ.get("HOME")
+        old_userprofile = os.environ.get("USERPROFILE")
+        os.environ["HOME"] = td
+        os.environ["USERPROFILE"] = td
+        try:
+            mnemo_dir = os.path.join(td, ".mnemo")
+            os.makedirs(mnemo_dir, exist_ok=True)
+            primary_abs = os.path.join(td, "primary.mnemo")
+            personal_abs = os.path.join(mnemo_dir, "personal.mnemo")
+
+            # Primary uses model-a (4d); personal uses model-b (SAME 4d dims, DIFFERENT name!).
+            with mnemo_engine.open(primary_abs, PW, dimensions=4) as db:
+                db.set_embedder(_embed_4d, name="model-a", dimensions=4)
+                db.remember_text("Primary project deployment note", "semantic")
+                db.flush()
+
+            with mnemo_engine.open(personal_abs, PW, dimensions=4) as db:
+                db.set_embedder(_embed_4d, name="model-b", dimensions=4)
+                db.remember_text("Personal deployment formatting preference", "semantic")
+                db.flush()
+
+            # 1. `~/` expansion in BrainSet(primary_path) and .attach("personal", "~/...")
+            with mnemo_engine.BrainSet("~/primary.mnemo", PW) as bs:
+                bs.set_embedder(_embed_4d, "model-a", 4)
+                bs.attach("personal", "~/.mnemo/personal.mnemo", mode="rw", passphrase=PW)
+
+                res = bs.recall_text("deployment", top_k=10, max_bytes=8192)
+                by_brain = {h["brain"]: h for h in res["hits"]}
+                assert "primary" in by_brain and "personal" in by_brain, res
+                assert by_brain["primary"]["lexical_fallback"] is False, res
+                assert by_brain["personal"]["lexical_fallback"] is True, res
+                assert by_brain["personal"]["score"] <= 0.65 + 1e-6, res
+
+                # 2. `remember_text` against personal (model-b) using model-a MUST raise EmbedderMismatchError!
+                try:
+                    bs.remember_text("must fail mismatch", brain="personal")
+                    raise AssertionError("expected EmbedderMismatchError on same-dim model mismatch")
+                except mnemo_engine.EmbedderMismatchError:
+                    pass
+
+            # 3. Same-dim different-model fallback with UNBOUND primary (`BrainSet(None)`):
+            with mnemo_engine.BrainSet(None) as bs_unbound:
+                bs_unbound.set_embedder(_embed_4d, "model-a", 4)
+                bs_unbound.attach("personal", "~/.mnemo/personal.mnemo", mode="ro", passphrase=PW)
+                res_u = bs_unbound.recall_text("formatting preference", top_k=5, max_bytes=8192)
+                assert len(res_u["hits"]) == 1, res_u
+                assert res_u["hits"][0]["brain"] == "personal"
+                assert res_u["hits"][0]["lexical_fallback"] is True, res_u
+                assert res_u["hits"][0]["score"] <= 0.65 + 1e-6, res_u
+        finally:
+            if old_home is None:
+                os.environ.pop("HOME", None)
+            else:
+                os.environ["HOME"] = old_home
+            if old_userprofile is None:
+                os.environ.pop("USERPROFILE", None)
+            else:
+                os.environ["USERPROFILE"] = old_userprofile
+
+
 def run_all() -> None:
     test_federated_recall_embed_once_and_brain_filter()
     test_ro_refusal_and_rw_strict_single_brain_write()
     test_degraded_missing_attachment_and_unbound_primary()
+    test_rb025_3_tilde_same_dim_fallback_and_embedder_mismatch()
 
 
 if __name__ == "__main__":

@@ -566,15 +566,27 @@ fn resolve_hook_attaches(
 
 /// v0.25.0 (`REV-029.2`, `REV-029.3`): read attached brains strictly read-only
 /// inside a hard `<= 500ms` budget slice, enforcing `VisibilitySet::DEFAULT`
-/// (NEVER injecting `private` attached records!), refusing symlinks, and
-/// framing every line with `guide::format_federated_hit`.
+/// (NEVER injecting `private` attached records!), refusing symlinks on
+/// auto-discovered paths (`RB-011.2`, `RB-025.4`), excluding superseded and
+/// expired records (`RB-025.1`), and framing every line with
+/// `guide::brain_provenance_tag`.
+///
+/// `allow_fallback`: when `true` (`SessionStart`), fills up to 3 live
+/// semantic/procedural facts via catalog-filtered `recent_in` if keyword search
+/// returns fewer than 3 hits. When `false` (`UserPromptSubmit` / `PreInvocation`),
+/// emits ONLY prompt-matched keyword hits so non-matching turns never repeat
+/// the SessionStart top-3 fallback.
 fn read_attached_facts(
     specs: &[mnemo_engine::AttachSpec],
     query: &str,
     max_bytes: usize,
     budget: Duration,
+    allow_fallback: bool,
 ) -> Vec<String> {
     if specs.is_empty() || max_bytes < 32 {
+        return Vec::new();
+    }
+    if !allow_fallback && query.trim().is_empty() {
         return Vec::new();
     }
     let cap = budget.min(ATTACH_TIME_BUDGET);
@@ -590,6 +602,7 @@ fn read_attached_facts(
             &query_owned,
             max_bytes,
             cap,
+            allow_fallback,
         ));
     });
     rx.recv_timeout(cap).unwrap_or_default()
@@ -600,9 +613,11 @@ fn read_attached_facts_inner(
     query: &str,
     max_bytes: usize,
     budget: Duration,
+    allow_fallback: bool,
 ) -> Vec<String> {
     use mnemo_engine::{MemoryType, VisibilitySet};
     let deadline = Instant::now() + budget;
+    let now = now_secs();
     let vis = VisibilitySet::DEFAULT;
     let mut lines: Vec<String> = Vec::new();
     let mut used = 0usize;
@@ -612,8 +627,9 @@ fn read_attached_facts_inner(
         if rem.is_zero() {
             break;
         }
-        // Refuse symlinks on attached paths in hooks (`RB-011.2`).
-        if mnemo_engine::check_auto_discovered_path(&spec.path).is_err() {
+        // Refuse symlinks on auto-discovered paths (`RB-011.2`, `RB-025.4`);
+        // explicit user-specified symlinked playbooks are allowed.
+        if spec.auto_discovered && mnemo_engine::check_auto_discovered_path(&spec.path).is_err() {
             continue;
         }
         if !spec.path.is_file() {
@@ -631,6 +647,14 @@ fn read_attached_facts_inner(
 
         let is_eligible = |m: &mnemo_engine::Memory| -> bool {
             if !vis.shows(m) {
+                return false;
+            }
+            if m.is_expired(now) {
+                return false;
+            }
+            if m.metadata.contains_key("_mnemo.superseded_by")
+                || m.metadata.contains_key("_mnemo.invalid_at")
+            {
                 return false;
             }
             if m.metadata
@@ -664,9 +688,11 @@ fn read_attached_facts_inner(
                 }
             }
         }
-        if chosen.len() < 3 {
-            if let Ok(all) = db.memories() {
-                let mut extras: Vec<mnemo_engine::Memory> = all
+        if allow_fallback && chosen.len() < 3 {
+            // Catalog-filtered fact scan (`recent_in`): never decrypts archived
+            // turns and already skips superseded/expired/private rows (`RB-025.1`).
+            if let Ok(recent) = db.recent_in(32, vis) {
+                let mut extras: Vec<mnemo_engine::Memory> = recent
                     .into_iter()
                     .filter(|m| {
                         matches!(m.memory_type, MemoryType::Semantic | MemoryType::Procedural)
@@ -784,7 +810,8 @@ pub fn session_start(o: &Opts, input: &Value) -> String {
                 let attach_budget = TIME_BUDGET
                     .saturating_sub(started.elapsed())
                     .min(ATTACH_TIME_BUDGET);
-                let attached_lines = read_attached_facts(&attached_specs, "", 1_600, attach_budget);
+                let attached_lines =
+                    read_attached_facts(&attached_specs, "", 1_600, attach_budget, true);
                 if !attached_lines.is_empty() {
                     let card = guide::card();
                     let out = format!(
@@ -889,7 +916,7 @@ pub fn session_start(o: &Opts, input: &Value) -> String {
         let attach_budget = TIME_BUDGET
             .saturating_sub(started.elapsed())
             .min(ATTACH_TIME_BUDGET);
-        read_attached_facts(&attached_specs, &query, 1_200, attach_budget)
+        read_attached_facts(&attached_specs, &query, 1_200, attach_budget, true)
     } else {
         Vec::new()
     };
@@ -1484,11 +1511,6 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
         .or_else(|| input.get("message"))
         .and_then(Value::as_str)
         .unwrap_or("");
-    let attached_lines = if !attached_specs.is_empty() {
-        read_attached_facts(&attached_specs, prompt_text, 1_200, ATTACH_TIME_BUDGET)
-    } else {
-        Vec::new()
-    };
 
     let emit_turn_context = |text: &str| {
         let v = match o.client {
@@ -1512,17 +1534,36 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
         let _ = std::io::stdout().flush();
     };
 
-    let attached_block = if attached_lines.is_empty() {
-        String::new()
-    } else {
-        format!(
-            "{}\n\n## Attached brains\n\n{}",
-            guide::FEDERATED_FRAMING,
-            attached_lines.join("\n")
-        )
+    // RB-025.1: Cursor wires user-prompt to `postToolUse` (fires after every
+    // tool call with no user prompt); skip attached reads there so tool loops
+    // never thrash Keychain or re-inject `## Attached brains`. On real prompt
+    // hooks, emit ONLY prompt-matched keyword hits (`allow_fallback = false`),
+    // reserving the top-3 unconditional fallback strictly for `SessionStart`.
+    let load_attached_block = || -> String {
+        if o.client == Client::Cursor || attached_specs.is_empty() || prompt_text.trim().is_empty()
+        {
+            return String::new();
+        }
+        let attached_lines = read_attached_facts(
+            &attached_specs,
+            prompt_text,
+            1_200,
+            ATTACH_TIME_BUDGET,
+            false,
+        );
+        if attached_lines.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "{}\n\n## Attached brains\n\n{}",
+                guide::FEDERATED_FRAMING,
+                attached_lines.join("\n")
+            )
+        }
     };
 
     if agent.is_none() && role.is_none() {
+        let attached_block = load_attached_block();
         if !attached_block.is_empty() {
             emit_turn_context(&attached_block);
             return true;
@@ -1530,6 +1571,7 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
         return false;
     }
     let Some(path) = primary_path else {
+        let attached_block = load_attached_block();
         if !attached_block.is_empty() {
             emit_turn_context(&attached_block);
             return true;
@@ -1551,6 +1593,7 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
             }
         }
     }
+    let attached_block = load_attached_block();
     let file_before = Mnemo::file_stamp(&path);
     if let (Some(st), Some(f)) = (&old, &file_before) {
         if &st.file == f && now < st.next_warn_at {

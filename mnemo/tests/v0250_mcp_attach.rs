@@ -864,3 +864,166 @@ fn mcp_attached_ro_refusal_rw_writes_and_lock_free_forget_toctou() {
     drop(c2s_w2);
     server2.join().unwrap();
 }
+
+#[test]
+fn rb025_2_transient_primary_lock_keeps_server_bound_and_primary_only_tools_reject_brain() {
+    let dir = tempfile::tempdir().unwrap();
+    let primary = dir.path().join("primary_lock.mnemo");
+    let personal = dir.path().join("personal_lock.mnemo");
+
+    make_brain(
+        &primary,
+        4,
+        &[(
+            "Primary release architecture note",
+            MemoryType::Semantic,
+            vec![1.0, 0.0, 0.0, 0.0],
+        )],
+    );
+    make_brain(
+        &personal,
+        4,
+        &[(
+            "Personal style note",
+            MemoryType::Semantic,
+            vec![1.0, 0.0, 0.0, 0.0],
+        )],
+    );
+
+    let (c2s_r, mut c2s_w) = mem_pipe();
+    let (s2c_r, s2c_w) = mem_pipe();
+    let primary_c = primary.clone();
+    let personal_c = personal.clone();
+    let server = std::thread::spawn(move || {
+        let mut opts = SharedOptions::default();
+        opts.deadline = std::time::Duration::from_millis(120);
+        let attaches =
+            vec![AttachSpec::new("personal", &personal_c, AttachMode::ReadOnly).unwrap()];
+        serve_with_streams_spec_attached(&primary_c, c2s_r, s2c_w, None, Some(opts), attaches)
+            .unwrap();
+    });
+
+    let mut s2c = BufReader::new(s2c_r);
+    let mut rpc = |req: Value| -> Value {
+        writeln!(c2s_w, "{req}").unwrap();
+        c2s_w.flush().unwrap();
+        let mut line = String::new();
+        s2c.read_line(&mut line).unwrap();
+        serde_json::from_str(line.trim()).unwrap()
+    };
+
+    let init = rpc(json!({
+        "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}
+    }));
+    assert_eq!(init["id"], 1);
+
+    // 1. Primary-only tools MUST reject `brain: "personal"` with INVALID_PARAMS (-32602)
+    //    instead of silently reading/mutating primary!
+    for (idx, (tool, args)) in [
+        ("about", json!({"brain": "personal"})),
+        ("list", json!({"brain": "personal"})),
+        ("thread_list", json!({"brain": "personal"})),
+        ("get", json!({"brain": "personal", "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV"})),
+        (
+            "essence",
+            json!({"brain": "personal", "scope": "project", "op": "add", "section": "state", "text": "must fail"}),
+        ),
+        (
+            "commit_deltas",
+            json!({"brain": "personal", "facts": []}),
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let resp = rpc(json!({
+            "jsonrpc": "2.0",
+            "id": 10 + idx,
+            "method": "tools/call",
+            "params": { "name": tool, "arguments": args }
+        }));
+        assert_eq!(
+            resp["error"]["code"], -32602,
+            "primary-only tool '{tool}' must reject brain:'personal' with INVALID_PARAMS: {resp}"
+        );
+        assert!(
+            resp["error"]["message"]
+                .as_str()
+                .unwrap_or("")
+                .contains("primary-only"),
+            "error message for '{tool}' should name primary-only boundary: {resp}"
+        );
+    }
+
+    // 2. Hold an exclusive lock on primary while invoking federated `recall` ->
+    //    recall fails transiently with a lock timeout, and MUST NOT permanently
+    //    unbind `ServerDb::Shared`!
+    {
+        let _holder = Mnemo::open(&primary, PW).unwrap();
+        let locked_resp = rpc(json!({
+            "jsonrpc": "2.0",
+            "id": 30,
+            "method": "tools/call",
+            "params": {
+                "name": "recall",
+                "arguments": { "keywords": "architecture", "top_k": 5 }
+            }
+        }));
+        assert!(
+            locked_resp.get("error").is_some(),
+            "expected transient lock error while exclusive handle holds primary: {locked_resp}"
+        );
+    }
+
+    // Release exclusive lock -> subsequent primary recall AND about MUST succeed!
+    let recovered_recall = rpc(json!({
+        "jsonrpc": "2.0",
+        "id": 31,
+        "method": "tools/call",
+        "params": {
+            "name": "recall",
+            "arguments": { "keywords": "architecture", "top_k": 5 }
+        }
+    }));
+    assert!(
+        recovered_recall.get("error").is_none(),
+        "server MUST remain bound after transient primary lock timeout: {recovered_recall}"
+    );
+    assert!(
+        tool_text(&recovered_recall).contains("Primary release architecture note"),
+        "{recovered_recall}"
+    );
+
+    let recovered_about = rpc(json!({
+        "jsonrpc": "2.0",
+        "id": 32,
+        "method": "tools/call",
+        "params": { "name": "about", "arguments": {} }
+    }));
+    assert!(
+        recovered_about.get("error").is_none(),
+        "about MUST stay bound after transient primary lock timeout: {recovered_about}"
+    );
+
+    // 3. Case-insensitive `"PRIMARY"` in `recall` targets primary cleanly (`RB-025.5`).
+    let primary_upper = rpc(json!({
+        "jsonrpc": "2.0",
+        "id": 33,
+        "method": "tools/call",
+        "params": {
+            "name": "recall",
+            "arguments": { "brain": "PRIMARY", "keywords": "architecture", "top_k": 5 }
+        }
+    }));
+    assert!(
+        primary_upper.get("error").is_none(),
+        "brain:'PRIMARY' should target primary: {primary_upper}"
+    );
+    assert!(
+        tool_text(&primary_upper).contains("Primary release architecture note"),
+        "{primary_upper}"
+    );
+
+    drop(c2s_w);
+    server.join().unwrap();
+}

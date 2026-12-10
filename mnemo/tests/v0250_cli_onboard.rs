@@ -1198,23 +1198,25 @@ fn hooks_enforce_visibility_default_trust_framing_500ms_cap_and_primary_only_sto
     );
     drop(_exclusive_holder);
 
-    // 4. Symlinked attached brain degrades cleanly in hooks (`RB-011.2`).
+    // 4. Auto-discovered default `~/.mnemo/personal.mnemo` swapped to a symlink
+    //    is refused in hooks (`RB-011.2`, `RB-025.4`), while an explicit
+    //    user-specified symlinked playbook IS allowed!
     #[cfg(unix)]
     {
-        let link = tmp.path().join("personal_link.mnemo");
-        std::os::unix::fs::symlink(&personal, &link).unwrap();
-        let mut c_sym = base_cmd(&repo, &home);
-        c_sym
+        let explicit_link = tmp.path().join("playbook_link.mnemo");
+        std::os::unix::fs::symlink(&personal, &explicit_link).unwrap();
+        let mut c_exp = base_cmd(&repo, &home);
+        c_exp
             .args([
                 "hook",
                 "pre-invocation",
                 "--client",
                 "antigravity",
                 "--attach",
-                &format!("personal:{}:ro", link.display()),
+                &format!("playbook:{}:ro", explicit_link.display()),
             ])
             .stdin(Stdio::piped());
-        let mut child = c_sym
+        let mut child = c_exp
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
@@ -1222,16 +1224,61 @@ fn hooks_enforce_visibility_default_trust_framing_500ms_cap_and_primary_only_sto
         {
             use std::io::Write;
             let stdin = child.stdin.as_mut().unwrap();
-            let payload = json!({ "invocationNum": 1, "sessionId": "agy-sym", "cwd": repo });
+            let payload = json!({
+                "invocationNum": 1,
+                "sessionId": "agy-exp-sym",
+                "cwd": repo,
+                "prompt": "commit messages"
+            });
             stdin.write_all(payload.to_string().as_bytes()).unwrap();
         }
-        let o_sym = child.wait_with_output().unwrap();
-        assert!(o_sym.status.success());
-        let sym_out = String::from_utf8_lossy(&o_sym.stdout);
+        let o_exp = child.wait_with_output().unwrap();
+        assert!(o_exp.status.success());
+        let exp_out = String::from_utf8_lossy(&o_exp.stdout);
         assert!(
-            !sym_out.contains("always use concise commit messages"),
-            "symlinked attached brain must be refused in hooks: {sym_out}"
+            exp_out.contains("always use concise commit messages"),
+            "explicit user-specified symlink playbook should be allowed in hooks: {exp_out}"
         );
+
+        // Now swap default `~/.mnemo/personal.mnemo` to a symlink -> MUST be refused!
+        let default_personal = home.join(".mnemo").join("personal.mnemo");
+        std::fs::create_dir_all(default_personal.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&personal, &default_personal).unwrap();
+        let mut c_auto = base_cmd(&repo, &home);
+        c_auto
+            .args([
+                "hook",
+                "pre-invocation",
+                "--client",
+                "antigravity",
+                "--attach",
+                &format!("personal:{}:ro", default_personal.display()),
+            ])
+            .stdin(Stdio::piped());
+        let mut child = c_auto
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        {
+            use std::io::Write;
+            let stdin = child.stdin.as_mut().unwrap();
+            let payload = json!({
+                "invocationNum": 1,
+                "sessionId": "agy-auto-sym",
+                "cwd": repo,
+                "prompt": "commit messages"
+            });
+            stdin.write_all(payload.to_string().as_bytes()).unwrap();
+        }
+        let o_auto = child.wait_with_output().unwrap();
+        assert!(o_auto.status.success());
+        let auto_out = String::from_utf8_lossy(&o_auto.stdout);
+        assert!(
+            !auto_out.contains("always use concise commit messages"),
+            "auto-discovered default ~/.mnemo/personal.mnemo symlink MUST be refused in hooks: {auto_out}"
+        );
+        let _ = std::fs::remove_file(&default_personal);
     }
 
     // 5. Stop / SessionEnd NEVER write to personal or any attached brain even if `:rw`!
@@ -1279,5 +1326,478 @@ fn hooks_enforce_visibility_default_trust_framing_500ms_cap_and_primary_only_sto
         std::fs::read(&personal).unwrap(),
         personal_bytes_before,
         "SessionEnd/Stop hook MUST NEVER write to any attached brain"
+    );
+}
+
+#[test]
+fn rb025_1_hooks_exclude_superseded_expired_cursor_thrash_and_non_matching_turns() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    let repo = tmp.path().join("repo");
+    init_git_repo(&repo);
+
+    let primary = repo.join(".git").join("mnemo").join("project.mnemo");
+    let personal = tmp.path().join("personal_rb025_1.mnemo");
+    make_brain(
+        &primary,
+        4,
+        &[(
+            "Project rule alpha",
+            MemoryType::Semantic,
+            vec![1.0, 0.0, 0.0, 0.0],
+            None,
+        )],
+    );
+    {
+        let mut db = Mnemo::create(&personal, PW, fast_cfg(4)).unwrap();
+        // Superseded keyed fact: v1 replaced by v2.
+        db.remember_keyed(
+            Memory::new(
+                "OLD_SUPERSEDED_PREF use tabs everywhere",
+                MemoryType::Semantic,
+                vec![1.0, 0.0, 0.0, 0.0],
+            ),
+            "pref.indent",
+        )
+        .unwrap();
+        db.remember_keyed(
+            Memory::new(
+                "CURRENT_PREF use four spaces for rustfmt",
+                MemoryType::Semantic,
+                vec![1.0, 0.0, 0.0, 0.0],
+            ),
+            "pref.indent",
+        )
+        .unwrap();
+        // Expired TTL fact (expired 10 seconds ago via ttl_secs = 0 + past created_at or ttl = -60).
+        let mut exp = Memory::new(
+            "EXPIRED_STALE_PREF old temporary override",
+            MemoryType::Semantic,
+            vec![1.0, 0.0, 0.0, 0.0],
+        );
+        exp.created_at = 1_000;
+        exp.ttl_secs = Some(60);
+        db.remember(exp).unwrap();
+        db.flush().unwrap();
+    }
+
+    // 1. SessionStart MUST show CURRENT_PREF and MUST exclude OLD_SUPERSEDED_PREF and EXPIRED_STALE_PREF.
+    let mut c_ss = base_cmd(&repo, &home);
+    c_ss.args([
+        "hook",
+        "session-start",
+        "--client",
+        "claude-code",
+        "--attach",
+        &format!("personal:{}:ro", personal.display()),
+    ])
+    .stdin(Stdio::piped());
+    let mut child = c_ss
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    {
+        use std::io::Write;
+        child
+            .stdin
+            .as_mut()
+            .unwrap()
+            .write_all(
+                json!({ "session_id": "rb025-ss", "cwd": repo })
+                    .to_string()
+                    .as_bytes(),
+            )
+            .unwrap();
+    }
+    let o_ss = child.wait_with_output().unwrap();
+    assert!(o_ss.status.success());
+    let ss_out = String::from_utf8_lossy(&o_ss.stdout);
+    assert!(ss_out.contains("CURRENT_PREF"), "{ss_out}");
+    assert!(
+        !ss_out.contains("OLD_SUPERSEDED_PREF"),
+        "superseded attached fact MUST NOT leak into SessionStart: {ss_out}"
+    );
+    assert!(
+        !ss_out.contains("EXPIRED_STALE_PREF"),
+        "expired attached fact MUST NOT leak into SessionStart: {ss_out}"
+    );
+
+    // 2. Non-matching per-turn prompt ("yes" / "continue") on Claude Code MUST NOT
+    //    re-inject the top-3 SessionStart fallback!
+    for reply in ["yes", "continue"] {
+        let mut c_turn = base_cmd(&repo, &home);
+        c_turn
+            .args([
+                "hook",
+                "user-prompt",
+                "--client",
+                "claude-code",
+                "--attach",
+                &format!("personal:{}:ro", personal.display()),
+            ])
+            .stdin(Stdio::piped());
+        let mut child = c_turn
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        {
+            use std::io::Write;
+            child
+                .stdin
+                .as_mut()
+                .unwrap()
+                .write_all(
+                    json!({ "session_id": "rb025-turn", "cwd": repo, "prompt": reply })
+                        .to_string()
+                        .as_bytes(),
+                )
+                .unwrap();
+        }
+        let o_turn = child.wait_with_output().unwrap();
+        assert!(o_turn.status.success());
+        let turn_out = String::from_utf8_lossy(&o_turn.stdout);
+        assert!(
+            !turn_out.contains("CURRENT_PREF") && !turn_out.contains("## Attached brains"),
+            "non-matching prompt '{reply}' must not re-inject top-3 SessionStart fallback: {turn_out}"
+        );
+    }
+
+    // 3. Matching per-turn prompt ("rustfmt") DOES inject CURRENT_PREF (and never superseded/expired).
+    let mut c_match = base_cmd(&repo, &home);
+    c_match
+        .args([
+            "hook",
+            "user-prompt",
+            "--client",
+            "claude-code",
+            "--attach",
+            &format!("personal:{}:ro", personal.display()),
+        ])
+        .stdin(Stdio::piped());
+    let mut child = c_match
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    {
+        use std::io::Write;
+        child
+            .stdin
+            .as_mut()
+            .unwrap()
+            .write_all(
+                json!({ "session_id": "rb025-match", "cwd": repo, "prompt": "rustfmt spaces" })
+                    .to_string()
+                    .as_bytes(),
+            )
+            .unwrap();
+    }
+    let o_match = child.wait_with_output().unwrap();
+    assert!(o_match.status.success());
+    let match_out = String::from_utf8_lossy(&o_match.stdout);
+    assert!(match_out.contains("CURRENT_PREF"), "{match_out}");
+    assert!(!match_out.contains("OLD_SUPERSEDED_PREF"), "{match_out}");
+    assert!(!match_out.contains("EXPIRED_STALE_PREF"), "{match_out}");
+
+    // 4. Cursor `postToolUse` (`hook user-prompt --client cursor`, even with
+    //    MNEMO_AGENT/MNEMO_ROLE unset and matching text) MUST NOT read/inject
+    //    `## Attached brains` on every tool call!
+    let mut c_cur = base_cmd(&repo, &home);
+    c_cur
+        .args([
+            "hook",
+            "user-prompt",
+            "--client",
+            "cursor",
+            "--attach",
+            &format!("personal:{}:ro", personal.display()),
+        ])
+        .stdin(Stdio::piped());
+    let mut child = c_cur
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    {
+        use std::io::Write;
+        child
+            .stdin
+            .as_mut()
+            .unwrap()
+            .write_all(
+                json!({ "conversation_id": "cur-1", "workspace_roots": [repo], "prompt": "rustfmt" })
+                    .to_string()
+                    .as_bytes(),
+            )
+            .unwrap();
+    }
+    let o_cur = child.wait_with_output().unwrap();
+    assert!(o_cur.status.success());
+    let cur_out = String::from_utf8_lossy(&o_cur.stdout);
+    assert!(
+        !cur_out.contains("CURRENT_PREF") && !cur_out.contains("## Attached brains"),
+        "Cursor postToolUse must not thrash or inject attached brains: {cur_out}"
+    );
+}
+
+#[test]
+fn rb025_4_and_5_tracked_mcp_refusal_doctor_hygiene_and_case_insensitive_cli() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    let repo = tmp.path().join("repo");
+    init_git_repo(&repo);
+    let primary = repo.join(".git").join("mnemo").join("project.mnemo");
+    make_brain(
+        &primary,
+        4,
+        &[(
+            "Primary project brain note",
+            MemoryType::Semantic,
+            vec![1.0, 0.0, 0.0, 0.0],
+            None,
+        )],
+    );
+
+    // Pre-commit a shared team `.cursor/mcp.json` into git.
+    std::fs::create_dir_all(repo.join(".cursor")).unwrap();
+    let team_cursor = "{\n  \"mcpServers\": {\n    \"team\": { \"command\": \"echo\" }\n  }\n}\n";
+    std::fs::write(repo.join(".cursor/mcp.json"), team_cursor).unwrap();
+    let git_add = Command::new("git")
+        .current_dir(&repo)
+        .env("GIT_AUTHOR_NAME", "test")
+        .env("GIT_AUTHOR_EMAIL", "test@example.com")
+        .env("GIT_COMMITTER_NAME", "test")
+        .env("GIT_COMMITTER_EMAIL", "test@example.com")
+        .args(["add", ".cursor/mcp.json"])
+        .status()
+        .unwrap();
+    assert!(git_add.success());
+    let git_commit = Command::new("git")
+        .current_dir(&repo)
+        .env("GIT_AUTHOR_NAME", "test")
+        .env("GIT_AUTHOR_EMAIL", "test@example.com")
+        .env("GIT_COMMITTER_NAME", "test")
+        .env("GIT_COMMITTER_EMAIL", "test@example.com")
+        .args(["commit", "-q", "-m", "track team cursor mcp"])
+        .status()
+        .unwrap();
+    assert!(git_commit.success());
+
+    let ops = tmp.path().join("ops.mnemo");
+    make_brain(
+        &ops,
+        4,
+        &[(
+            "Ops note",
+            MemoryType::Semantic,
+            vec![1.0, 0.0, 0.0, 0.0],
+            None,
+        )],
+    );
+
+    // 1. `mnemo onboard --client cursor --with-personal --yes` MUST NOT mutate git-tracked `.cursor/mcp.json`!
+    let mut c_onb = base_cmd(&repo, &home);
+    c_onb.args([
+        "onboard",
+        "--client",
+        "cursor",
+        "--with-personal",
+        "--no-model",
+        "--yes",
+    ]);
+    let o_onb = run_out(c_onb);
+    assert!(
+        o_onb.status.success(),
+        "{}",
+        String::from_utf8_lossy(&o_onb.stderr)
+    );
+    let onb_stdout = String::from_utf8_lossy(&o_onb.stdout);
+    assert!(
+        onb_stdout.contains("git-tracked") && onb_stdout.contains("MNEMO_ATTACH"),
+        "expected git-tracked warning naming MNEMO_ATTACH: {onb_stdout}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo.join(".cursor/mcp.json")).unwrap(),
+        team_cursor,
+        "git-tracked .cursor/mcp.json MUST NOT be mutated with --attach"
+    );
+
+    // 2. `mnemo mcp install --client codex --scope local --attach ...` MUST refuse git-tracked `.codex/config.toml`!
+    std::fs::create_dir_all(repo.join(".codex")).unwrap();
+    let team_codex = "[mcp_servers.team]\ncommand = \"echo\"\n";
+    std::fs::write(repo.join(".codex/config.toml"), team_codex).unwrap();
+    assert!(Command::new("git")
+        .current_dir(&repo)
+        .env("GIT_AUTHOR_NAME", "test")
+        .env("GIT_AUTHOR_EMAIL", "test@example.com")
+        .env("GIT_COMMITTER_NAME", "test")
+        .env("GIT_COMMITTER_EMAIL", "test@example.com")
+        .args(["add", ".codex/config.toml"])
+        .status()
+        .unwrap()
+        .success());
+    assert!(Command::new("git")
+        .current_dir(&repo)
+        .env("GIT_AUTHOR_NAME", "test")
+        .env("GIT_AUTHOR_EMAIL", "test@example.com")
+        .env("GIT_COMMITTER_NAME", "test")
+        .env("GIT_COMMITTER_EMAIL", "test@example.com")
+        .args(["commit", "-q", "-m", "track team codex config"])
+        .status()
+        .unwrap()
+        .success());
+    let mut c_mi = base_cmd(&repo, &home);
+    c_mi.args([
+        "mcp",
+        "install",
+        "--client",
+        "codex",
+        "--scope",
+        "local",
+        "--attach",
+        &format!("ops:{}:ro", ops.display()),
+        "--yes",
+    ]);
+    let o_mi = run_out(c_mi);
+    assert!(
+        !o_mi.status.success(),
+        "mcp install --attach must refuse writing to git-tracked .codex/config.toml"
+    );
+    let mi_err = String::from_utf8_lossy(&o_mi.stderr);
+    assert!(
+        mi_err.contains("git-tracked") && mi_err.contains("MNEMO_ATTACH"),
+        "{mi_err}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo.join(".codex/config.toml")).unwrap(),
+        team_codex
+    );
+
+    // 3. If a git-tracked MCP config manually contains `--attach`, `mnemo doctor`
+    //    `git_hygiene` MUST flag it as an Issue!
+    std::fs::write(
+        repo.join(".cursor/mcp.json"),
+        "{\"mcpServers\":{\"mnemo\":{\"command\":\"mnemo\",\"args\":[\"serve\",\"--mcp\",\"--shared\",\"--attach\",\"personal:/tmp/p.mnemo:ro\"]}}}\n",
+    )
+    .unwrap();
+    let mut c_doc = base_cmd(&repo, &home);
+    c_doc.args(["doctor", "--format", "json"]);
+    let o_doc = run_out(c_doc);
+    assert!(
+        o_doc.status.success(),
+        "{}",
+        String::from_utf8_lossy(&o_doc.stderr)
+    );
+    let doc_json: Value = serde_json::from_slice(&o_doc.stdout).unwrap();
+    let gh = doc_json["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == "git_hygiene")
+        .unwrap();
+    assert_eq!(gh["status"], "issue", "{gh}");
+    assert!(
+        gh["summary"].as_str().unwrap().contains(".cursor/mcp.json"),
+        "{gh}"
+    );
+
+    // 4. Case-insensitive alias normalization (`RB-025.5`): `--attach Work:...`
+    //    updated by `--attach work:...` in onboard without duplicate-alias error,
+    //    and CLI `--brain PRIMARY` writes to primary!
+    let mut c_w1 = base_cmd(&repo, &home);
+    c_w1.args([
+        "onboard",
+        "--client",
+        "vscode",
+        "--attach",
+        &format!("Work:{}:ro", ops.display()),
+        "--no-model",
+        "--yes",
+    ]);
+    assert!(run_out(c_w1).status.success());
+    let mut c_w2 = base_cmd(&repo, &home);
+    c_w2.args([
+        "onboard",
+        "--client",
+        "vscode",
+        "--attach",
+        &format!("work:{}:rw", ops.display()),
+        "--no-model",
+        "--yes",
+    ]);
+    let o_w2 = run_out(c_w2);
+    assert!(
+        o_w2.status.success(),
+        "case-insensitive alias replacement in onboard failed: {}",
+        String::from_utf8_lossy(&o_w2.stderr)
+    );
+    let vscode_cfg: Value =
+        serde_json::from_str(&std::fs::read_to_string(repo.join(".vscode/mcp.json")).unwrap())
+            .unwrap();
+    let vscode_args: Vec<&str> = vscode_cfg["servers"]["mnemo"]["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    let expected_work_rw = format!("work:{}:rw", ops.display());
+    assert!(
+        vscode_args.contains(&expected_work_rw.as_str()),
+        "expected {expected_work_rw} in {vscode_args:?}"
+    );
+
+    // CLI `--brain PRIMARY` targets primary cleanly on both `remember` and `recall`.
+    let embed_py = tmp.path().join("embed_rb025.py");
+    std::fs::write(
+        &embed_py,
+        "import sys, json\nfor line in sys.stdin:\n    _ = json.loads(line)\n    print(json.dumps([1.0, 0.0, 0.0, 0.0]), flush=True)\n",
+    )
+    .unwrap();
+    let py = if cfg!(windows) { "python" } else { "python3" };
+    let embed_cmd = format!("{py} {}", embed_py.display().to_string().replace('\\', "/"));
+    let mut c_rem = base_cmd(&repo, &home);
+    c_rem.args([
+        "remember",
+        "--brain",
+        "PRIMARY",
+        "--attach",
+        &format!("Work:{}:ro", ops.display()),
+        "--text",
+        "Case insensitive primary write test",
+        "--embed-cmd",
+        &embed_cmd,
+        "--embed-name",
+        "test-4d",
+    ]);
+    let o_rem = run_out(c_rem);
+    assert!(
+        o_rem.status.success(),
+        "--brain PRIMARY should target primary: {}",
+        String::from_utf8_lossy(&o_rem.stderr)
+    );
+    let mut c_rec = base_cmd(&repo, &home);
+    c_rec.args([
+        "recall",
+        "--brain",
+        "PRIMARY",
+        "--attach",
+        &format!("Work:{}:ro", ops.display()),
+        "--keywords",
+        "Case insensitive primary write test",
+    ]);
+    let o_rec = run_out(c_rec);
+    assert!(
+        o_rec.status.success(),
+        "--brain PRIMARY recall failed: {}",
+        String::from_utf8_lossy(&o_rec.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&o_rec.stdout).contains("Case insensitive primary write test"),
+        "{}",
+        String::from_utf8_lossy(&o_rec.stdout)
     );
 }

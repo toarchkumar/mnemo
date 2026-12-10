@@ -4458,7 +4458,8 @@ impl PyBrainSet {
         opts.allow_network_fs = allow_network_fs;
         let primary = match primary_path {
             Some(p) => {
-                let path = std::path::Path::new(&p);
+                let expanded = mnemo_core::brain_set::expand_tilde(&p).map_err(to_py)?;
+                let path = expanded.as_path();
                 let secret = resolve_py_secret(path, passphrase.as_deref(), key.as_deref())
                     .map_err(to_py)?;
                 let sh = match &secret {
@@ -4595,29 +4596,25 @@ impl PyBrainSet {
         keywords: Option<String>,
         visibility: Option<Vec<String>>,
     ) -> PyResult<PyObject> {
-        let emb_opt = {
+        let has_embedder = {
             let s = slf.borrow(py);
             let _ = s.set()?;
-            s.embedder.clone()
-        };
-        let vector = match emb_opt {
-            Some(emb) => {
-                let mut vs = emb.embed_query(&[query]).map_err(to_py)?;
-                vs.pop().ok_or_else(|| {
-                    PyRuntimeError::new_err("embedder returned no vector for query text")
-                })?
-            }
-            None => Vec::new(),
+            s.embedder.is_some()
         };
         let vis = vis_arg(visibility)?;
-        let mut req = RecallRequest::new(vector)
+        // RB-025.3: pass empty vector + `.text(query)` into `BrainSet::recall`
+        // so `BrainSet::recall` embeds once via `PyFnEmbedder` (which cleanly
+        // re-acquires the GIL inside `allow_threads`) and stamps
+        // `query_embedder_id = Some(emb.identity())` for same-dim cross-embedder
+        // calibrated BM25 fallback.
+        let mut req = RecallRequest::new(Vec::new())
             .visibility(vis)
             .text(query)
             .top_k(top_k)
             .track_access(false);
         if let Some(k) = keywords {
             req = req.keywords(k);
-        } else if req.query.is_empty() {
+        } else if !has_embedder {
             req = req.keywords(query);
         }
         if let Some(types) = memory_types {
@@ -4722,8 +4719,8 @@ impl PyBrainSet {
     ) -> PyResult<PyObject> {
         let mt = parse_type(kind)?;
         let fresh = fresh_keys(visibility, None, None)?;
-        let vec = match vector {
-            Some(v) => v,
+        let (vec, emb_identity) = match vector {
+            Some(v) => (v, None),
             None => {
                 let emb = {
                     let s = slf.borrow(py);
@@ -4734,10 +4731,12 @@ impl PyBrainSet {
                         )
                     })?
                 };
+                let eid = emb.identity();
                 let mut vs = emb.embed(&[text.as_str()]).map_err(to_py)?;
-                vs.pop().ok_or_else(|| {
+                let v = vs.pop().ok_or_else(|| {
                     PyRuntimeError::new_err("embedder returned no vector for input text")
-                })?
+                })?;
+                (v, Some(eid))
             }
         };
         let mut memory = Memory::new(text, mt, vec);
@@ -4768,12 +4767,24 @@ impl PyBrainSet {
         let target = s.set_mut()?.write_target(brain.as_deref()).map_err(to_py)?;
         match key {
             None => {
-                let id = target.write(|db| db.remember(memory)).map_err(to_py)?;
+                let id = target
+                    .write(|db| {
+                        if let Some(ref eid) = emb_identity {
+                            db.ensure_embedder_identity(eid)?;
+                        }
+                        db.remember(memory)
+                    })
+                    .map_err(to_py)?;
                 Ok(id.to_string().into_py(py))
             }
             Some(k) => {
                 let (id, outcome) = target
-                    .write(|db| db.remember_keyed(memory, &k))
+                    .write(|db| {
+                        if let Some(ref eid) = emb_identity {
+                            db.ensure_embedder_identity(eid)?;
+                        }
+                        db.remember_keyed(memory, &k)
+                    })
                     .map_err(to_py)?;
                 let out = PyDict::new_bound(py);
                 out.set_item("id", id.to_string())?;
