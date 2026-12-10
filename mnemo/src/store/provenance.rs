@@ -12,22 +12,22 @@ use sha2::{Digest, Sha256};
 use ulid::Ulid;
 
 use super::findings::FindingFilter;
-use super::records::{ROW_HAS_TTL, ROW_KIND_ESSENCE, ROW_KIND_FACT, ROW_SUPERSEDED};
+use super::records::{ROW_HAS_TTL, ROW_KIND_ESSENCE, ROW_KIND_FACT, ROW_KIND_TURN, ROW_SUPERSEDED};
 use super::{KeySlot, Mnemo, RecallRequest};
 use crate::error::{MnemoError, Result};
 use crate::memory::{
-    is_tombstone, now_secs, visibility_of, Memory, VisibilitySet, CONFIRMED_VIA_VALUES,
-    MNEMO_META_CONFIRMED_AT, MNEMO_META_CONFIRMED_BY, MNEMO_META_CONFIRMED_VIA,
-    MNEMO_META_EPISTEMIC, MNEMO_META_INVALID_AT, MNEMO_META_KEY, MNEMO_META_KIND,
-    MNEMO_META_KIND_ESSENCE, MNEMO_META_LINKS, MNEMO_META_REFS, MNEMO_META_SECTION,
-    MNEMO_META_SHA256, MNEMO_META_STATUS, MNEMO_META_SUPERSEDED_BY, MNEMO_META_THREAD,
-    MNEMO_META_UPDATED_AT,
+    is_tombstone, local_repo_file_ref, now_secs, visibility_of, Memory, VisibilitySet,
+    CONFIRMED_VIA_VALUES, MNEMO_META_CONFIRMED_AT, MNEMO_META_CONFIRMED_BY,
+    MNEMO_META_CONFIRMED_VIA, MNEMO_META_EPISTEMIC, MNEMO_META_INVALID_AT, MNEMO_META_KEY,
+    MNEMO_META_KIND, MNEMO_META_KIND_ESSENCE, MNEMO_META_KIND_TURN, MNEMO_META_LINKS,
+    MNEMO_META_MARKERS_ONLY, MNEMO_META_REFS, MNEMO_META_SECTION, MNEMO_META_SHA256,
+    MNEMO_META_STATUS, MNEMO_META_SUPERSEDED_BY, MNEMO_META_THREAD, MNEMO_META_UPDATED_AT,
 };
 use crate::provenance::{
     classify_memory, is_confirmed_active, normalize_ref, parse_commit_trailers, parse_date_ymd,
-    ref_matches_prefix, ref_matches_target, BriefOptions, BriefReport, ConfirmOpts, EpistemicState,
-    WhyEntry, WhyOpenQuestion, WhyOptions, WhyRelatedFinding, WhyRelatedTask, WhyReport,
-    WHY_CONFIDENCE_THRESHOLD,
+    ref_matches_prefix, ref_matches_target, BriefOptions, BriefReport, ConfirmOpts,
+    ConsolidationActivity, EpistemicState, WhyEntry, WhyOpenQuestion, WhyOptions,
+    WhyRelatedFinding, WhyRelatedTask, WhyReport, WHY_CONFIDENCE_THRESHOLD,
 };
 use crate::redact;
 
@@ -997,6 +997,215 @@ impl Mnemo {
         let (_, truncated) = report.render_markdown(opts.budget_bytes);
         report.truncated = truncated;
         Ok(report)
+    }
+
+    /// v0.26.0 (`REV-030.3`, `REV-031.2`): strictly read-only lookup of live
+    /// `VisibilitySet::DEFAULT` non-system fact records that carry at least one
+    /// local repository path ref (`local_repo_file_ref`). Used by `mnemo hook
+    /// pre-tool-use` and Antigravity `PreInvocation` edit guardrails (zero
+    /// embedder; never exposes private records or unverified SECURITY findings).
+    pub fn guardrail_candidates(
+        &mut self,
+        workdir: Option<&Path>,
+    ) -> Result<Vec<(Memory, EpistemicState, Vec<String>)>> {
+        let now = now_secs();
+        let vis = VisibilitySet::DEFAULT;
+        let drifted_map: BTreeMap<Ulid, Vec<String>> = match workdir {
+            Some(dir) => self.stale_refs(dir).unwrap_or_default().into_iter().fold(
+                BTreeMap::new(),
+                |mut acc, s| {
+                    acc.entry(s.id).or_default().push(s.what);
+                    acc
+                },
+            ),
+            None => BTreeMap::new(),
+        };
+
+        let entries: Vec<_> = self
+            .catalog
+            .iter()
+            .filter(|e| !e.deleted)
+            .filter(|e| {
+                e.v9.is_none_or(|r| {
+                    r.kind == ROW_KIND_FACT
+                        && (r.flags & ROW_SUPERSEDED == 0)
+                        && (r.flags & ROW_HAS_TTL == 0 || now < r.expires_at)
+                })
+            })
+            .cloned()
+            .collect();
+
+        let mut out = Vec::new();
+        for e in entries {
+            if self.superseded.as_ref().is_some_and(|s| s.contains(&e.id)) {
+                continue;
+            }
+            let m = self.read_memory(&e)?;
+            if m.metadata.contains_key(MNEMO_META_KIND)
+                || m.metadata.contains_key(MNEMO_META_SUPERSEDED_BY)
+                || m.metadata.contains_key(MNEMO_META_INVALID_AT)
+                || is_tombstone(&m)
+                || m.is_expired(now)
+                || !vis.shows(&m)
+                || visibility_of(&m) == "private"
+            {
+                continue;
+            }
+            if m.metadata
+                .get("scaffold")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            {
+                continue;
+            }
+            let refs = extract_string_array(&m, MNEMO_META_REFS);
+            let mut local_paths = Vec::new();
+            for r in &refs {
+                if let Some(p) = local_repo_file_ref(r) {
+                    let norm = p.replace('\\', "/");
+                    let norm = norm
+                        .trim_start_matches("./")
+                        .trim_end_matches('/')
+                        .to_string();
+                    if !norm.is_empty() && !local_paths.contains(&norm) {
+                        local_paths.push(norm);
+                    }
+                }
+            }
+            if local_paths.is_empty() {
+                continue;
+            }
+            let drifted = drifted_map.get(&m.id).map(Vec::as_slice).unwrap_or(&[]);
+            let state = classify_memory(&m, now, drifted);
+            out.push((m, state, local_paths));
+        }
+        out.sort_by(|a, b| {
+            b.0.created_at
+                .cmp(&a.0.created_at)
+                .then(a.0.id.cmp(&b.0.id))
+        });
+        Ok(out)
+    }
+
+    /// v0.26.0 (`REV-030.1`, `REV-031.4`): strictly read-only activity check
+    /// for capture-on-finish consolidation nudges (`task update ready|done`,
+    /// `UserPromptSubmit`/`PreInvocation`, and opt-in `MNEMO_STOP_CONSOLIDATE=1`).
+    pub fn consolidation_activity(
+        &mut self,
+        since_ts: Option<i64>,
+        since_id: Option<Ulid>,
+        task_slug: Option<&str>,
+    ) -> Result<ConsolidationActivity> {
+        let now = now_secs();
+        let fact_entries: Vec<_> = self
+            .catalog
+            .iter()
+            .filter(|e| !e.deleted)
+            .filter(|e| {
+                e.v9.is_none_or(|r| r.kind == ROW_KIND_FACT && (r.flags & ROW_SUPERSEDED == 0))
+            })
+            .cloned()
+            .collect();
+
+        let report_key = task_slug.map(|s| format!("report.{s}"));
+        let mut last_fact_ts = 0i64;
+        let mut last_fact_id: Option<Ulid> = None;
+        let mut has_decision_since = false;
+
+        for e in fact_entries {
+            if self.superseded.as_ref().is_some_and(|s| s.contains(&e.id)) {
+                continue;
+            }
+            let m = self.read_memory_meta(&e)?;
+            if m.metadata.contains_key(MNEMO_META_KIND)
+                || m.metadata.contains_key(MNEMO_META_SUPERSEDED_BY)
+                || m.metadata.contains_key(MNEMO_META_INVALID_AT)
+                || is_tombstone(&m)
+                || m.is_expired(now)
+            {
+                continue;
+            }
+            if m.metadata
+                .get("scaffold")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            {
+                continue;
+            }
+            let ts = m
+                .metadata
+                .get(MNEMO_META_UPDATED_AT)
+                .and_then(Value::as_i64)
+                .unwrap_or(m.created_at)
+                .max(m.created_at);
+            if ts > last_fact_ts || (ts == last_fact_ts && last_fact_id.is_none_or(|id| m.id > id))
+            {
+                last_fact_ts = ts;
+                last_fact_id = Some(m.id);
+            }
+            let key = m.metadata.get(MNEMO_META_KEY).and_then(Value::as_str);
+            let is_task_report = report_key.as_deref().is_some_and(|rk| key == Some(rk));
+            if let Some(since) = since_ts {
+                let is_after = ts > since || (ts == since && since_id.is_none_or(|sid| m.id > sid));
+                if is_after && !is_task_report {
+                    has_decision_since = true;
+                }
+            }
+            if let Some(slug) = task_slug {
+                if !is_task_report {
+                    let refs = extract_string_array(&m, MNEMO_META_REFS);
+                    if refs.iter().any(|r| r == slug) || key.is_some_and(|k| k.contains(slug)) {
+                        has_decision_since = true;
+                    }
+                }
+            }
+        }
+
+        let turn_entries: Vec<_> = self
+            .catalog
+            .iter()
+            .filter(|e| !e.deleted)
+            .filter(|e| e.v9.is_none_or(|r| r.kind == ROW_KIND_TURN))
+            .cloned()
+            .collect();
+
+        let mut non_marker_turns_since = 0usize;
+        for e in turn_entries {
+            let m = self.read_memory(&e)?;
+            if m.is_expired(now) {
+                continue;
+            }
+            if m.metadata.get(MNEMO_META_KIND).and_then(Value::as_str) != Some(MNEMO_META_KIND_TURN)
+            {
+                continue;
+            }
+            let after_cutoff = match since_ts {
+                Some(since) => {
+                    m.created_at > since
+                        || (m.created_at == since && since_id.is_none_or(|sid| m.id > sid))
+                }
+                None => {
+                    last_fact_ts == 0
+                        || m.created_at > last_fact_ts
+                        || (m.created_at == last_fact_ts
+                            && last_fact_id.is_none_or(|fid| m.id > fid))
+                }
+            };
+            if !after_cutoff {
+                continue;
+            }
+            let marker = m.metadata.get(MNEMO_META_MARKERS_ONLY) == Some(&Value::Bool(true))
+                || crate::transcript::is_marker_only(&m.content);
+            if !marker {
+                non_marker_turns_since += 1;
+            }
+        }
+
+        Ok(ConsolidationActivity {
+            last_fact_ts,
+            non_marker_turns_since,
+            has_decision_since,
+        })
     }
 }
 

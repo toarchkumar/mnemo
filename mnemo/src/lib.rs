@@ -182,9 +182,9 @@ pub use memory::{
 pub use provenance::{
     classify_memory, confirmed_empty_hint, extract_sources, is_confirmed_active, normalize_ref,
     parse_between, parse_commit_trailers, parse_date_ymd, ref_matches_prefix, ref_matches_target,
-    BriefOptions, BriefReport, ConfirmOpts, EpistemicState, WhyEntry, WhyOpenQuestion, WhyOptions,
-    WhyRelatedFinding, WhyRelatedTask, WhyReport, DEFAULT_BRIEF_BUDGET_BYTES,
-    DEFAULT_WHY_BUDGET_BYTES, WHY_CONFIDENCE_THRESHOLD,
+    BriefOptions, BriefReport, ConfirmOpts, ConsolidationActivity, EpistemicState, WhyEntry,
+    WhyOpenQuestion, WhyOptions, WhyRelatedFinding, WhyRelatedTask, WhyReport,
+    DEFAULT_BRIEF_BUDGET_BYTES, DEFAULT_WHY_BUDGET_BYTES, WHY_CONFIDENCE_THRESHOLD,
 };
 pub use result_cache::{
     CacheBudget, CacheFlushPolicy, CachePutOpts, CacheStats, CachedValue, SemanticCachePutOpts,

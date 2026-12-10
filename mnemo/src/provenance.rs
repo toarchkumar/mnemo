@@ -301,6 +301,22 @@ pub fn confirmed_empty_hint(unconfirmed_count: usize) -> Option<String> {
     }
 }
 
+/// Activity summary used by capture-on-finish nudges (`REV-030.1`, `REV-031.4`):
+/// counts non-marker turns and checks whether any fact/decision was recorded
+/// since a baseline timestamp or referencing a task slug.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct ConsolidationActivity {
+    /// Latest `created_at` / `_mnemo.updated_at` across live non-system facts (0 if none).
+    pub last_fact_ts: i64,
+    /// Number of live non-marker turns written strictly after the baseline timestamp
+    /// (`since_ts`, or `last_fact_ts` when `since_ts` is `None`).
+    pub non_marker_turns_since: usize,
+    /// `true` if any live non-system fact was written at/after `since_ts` or
+    /// references `task_slug` (via `_mnemo.refs` or key `report.<slug>`).
+    pub has_decision_since: bool,
+}
+
 /// Parse explicit `Mnemo-Ref: <key|id>` trailers from a git commit message
 /// (`REV-031.4`: strictly opt-in; never infers records from diff paths).
 pub fn parse_commit_trailers(commit_message: &str) -> Vec<String> {

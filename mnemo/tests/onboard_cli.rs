@@ -1324,7 +1324,7 @@ fn at_a_terminal_lines_are_tagged_like_a_boot_log() {
     assert!(!tagged_lines(&t).is_empty(), "{t}");
     for want in [
         "[ ADDED ] Brain: .git/mnemo/project.mnemo (a generated key, kept in the keychain)",
-        "[ ADDED ] Claude Code: the SessionStart, PreCompact, SessionEnd and UserPromptSubmit hooks (.claude/settings.local.json)",
+        "[ ADDED ] Claude Code: the SessionStart, PreCompact, SessionEnd, UserPromptSubmit and PreToolUse hooks (.claude/settings.local.json)",
         "[ ADDED ] Claude Code: the skill (.claude/skills/mnemo/SKILL.md)",
         "[ ADDED ] Claude Code: allow rules for mnemo wait, inbox, ack and its MCP tools (.claude/settings.local.json)",
         "[ ADDED ] Cursor: the rule (.cursor/rules/mnemo.mdc)",
@@ -1378,7 +1378,7 @@ fn at_a_terminal_lines_are_tagged_like_a_boot_log() {
         for want in [
             "\nClaude Code\n  Will add: the UserPromptSubmit hook (.claude/settings.local.json)\n",
             "\n  Will update: the skill (.claude/skills/mnemo/SKILL.md, +0 -1 lines)\n",
-            "\n  Already right: the MCP server (.mcp.json), 3 hooks and 7 allow rules\n",
+            "\n  Already right: the MCP server (.mcp.json), 4 hooks and 7 allow rules\n",
             "\nNothing was written; run mnemo onboard --yes to write it.\n",
         ] {
             assert!(t.contains(want), "{want:?} in {t}");
@@ -1392,8 +1392,8 @@ fn at_a_terminal_lines_are_tagged_like_a_boot_log() {
     for want in [
         "[ ADDED ] Claude Code: the UserPromptSubmit hook (.claude/settings.local.json)",
         "[UPDATED] Claude Code: the skill (.claude/skills/mnemo/SKILL.md, +0 -1 lines)",
-        "[  OK   ] Claude Code: the MCP server (.mcp.json), 3 hooks and 7 allow rules already right",
-        "[  OK   ] Cursor: the MCP server (.cursor/mcp.json), 4 hooks and the rule already right",
+        "[  OK   ] Claude Code: the MCP server (.mcp.json), 4 hooks and 7 allow rules already right",
+        "[  OK   ] Cursor: the MCP server (.cursor/mcp.json), 5 hooks and the rule already right",
         "Done: 2 files changed.",
         "1. Restart Claude Code (or start a new session) so it loads the changes.",
     ] {
@@ -2219,10 +2219,18 @@ fn devin_windsurf_onboard_top_level_hooks_and_undo() {
         assert_eq!(rule, guide::devin_rule());
         assert!(rule.starts_with("---\ntrigger: always_on\n---\n"), "{rule}");
 
-        // Top-level events (NOT nested under `"hooks"`), preserving user's PreToolUse.
+        // Top-level events (NOT nested under `"hooks"`), preserving user's PreToolUse
+        // alongside mnemo's default-on PreToolUse edit guardrail.
         let hooks: Value = serde_json::from_str(&e.read("repo/.devin/hooks.v1.json")).unwrap();
         assert!(hooks.get("hooks").is_none(), "{hooks}");
-        assert_eq!(hooks["PreToolUse"], user_hooks["PreToolUse"]);
+        let ptu = hooks["PreToolUse"].as_array().unwrap();
+        assert_eq!(ptu.len(), 2, "{hooks}");
+        assert_eq!(ptu[0], user_hooks["PreToolUse"][0]);
+        assert_eq!(ptu[1]["matcher"], "edit|write|Edit|Write|str_replace.*");
+        assert!(ptu[1]["hooks"][0]["command"]
+            .as_str()
+            .unwrap()
+            .ends_with(" hook pre-tool-use --client devin"));
         for (ev, sub) in [
             ("SessionStart", "session-start"),
             ("UserPromptSubmit", "user-prompt"),
