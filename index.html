@@ -493,7 +493,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
   <div class="wrap hero-grid">
     <div>
       <div class="pills">
-        <a class="pill" href="https://github.com/toarchkumar/mnemo/blob/main/CHANGELOG.md"><span class="dot"></span>v0.25.0</a>
+        <a class="pill" href="https://github.com/toarchkumar/mnemo/blob/main/CHANGELOG.md"><span class="dot"></span>v0.26.0</a>
         <span class="pill">Free and open source · Apache-2.0</span>
         <span class="pill">Claude Code · Cursor · Antigravity · Codex · VS Code · Devin · Gemini CLI</span>
       </div>
@@ -556,7 +556,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
 <span class="a">[brain=personal mode=ro]</span> pref.rust-tests
   Prefer table-driven integration tests with zero network mocks.</pre>
       </div>
-      <p class="term-note">Multi-editor federated recall &amp; decision history in v0.25.0.</p>
+      <p class="term-note">Multi-editor federated recall &amp; decision provenance in v0.26.0.</p>
     </div>
   </div>
 </section>
@@ -787,7 +787,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
       <div class="card stat"><div class="v">~1.5<span> KB</span></div><div class="l">Disk per memory</div><div class="d">About 6 times smaller than before v0.11's format. Memories share pages, vectors are stored at half precision, and week-old session turns are compressed. Our own brain: about 26,000 memories in 45 MB.</div></div>
     </div>
     <div class="proof" aria-label="Project facts">
-      <span><b>47</b> tagged releases</span>
+      <span><b>48</b> tagged releases</span>
       <span>Memory-safe core, <b>no unsafe code</b></span>
       <span>On <b>PyPI</b>, <b>crates.io</b>, <b>Swift PM</b> and <b>Maven Central</b></span>
       <span>Built using its own memory</span>
@@ -801,7 +801,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
     <div class="head">
       <p class="eyebrow">Also a library</p>
       <h2 class="title">Memory and a cache for your own agents</h2>
-      <p class="lead">The same engine runs inside your app, in Python, Rust, Swift and Kotlin, with a result cache for LLM and tool calls. These examples use v0.25.0. Phone guides: <a href="https://github.com/toarchkumar/mnemo/blob/main/mnemo/bindings/swift/README.md">Swift</a> and <a href="https://github.com/toarchkumar/mnemo/blob/main/mnemo/bindings/kotlin/README.md">Android</a>.</p>
+      <p class="lead">The same engine runs inside your app, in Python, Rust, Swift and Kotlin, with a result cache for LLM and tool calls. These examples use v0.26.0. Phone guides: <a href="https://github.com/toarchkumar/mnemo/blob/main/mnemo/bindings/swift/README.md">Swift</a> and <a href="https://github.com/toarchkumar/mnemo/blob/main/mnemo/bindings/kotlin/README.md">Android</a>.</p>
       <div class="chips" aria-label="Packages">
         <span class="chip on">pip install mnemo-engine</span><span class="chip on">cargo add mnemo-engine</span>
         <span class="chip">io.github.toarchkumar:mnemo-android</span><span class="chip">toarchkumar/mnemo-swift</span>
@@ -826,7 +826,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
         print(round(hit[<span class="s">"score"</span>], <span class="n">3</span>), hit[<span class="s">"content"</span>])
 
     <span class="c"># A fact that changes: the key replaces the old version, history is kept</span>
-    db.remember_text(<span class="s">"the current release is v0.25.0"</span>, <span class="s">"semantic"</span>, key=<span class="s">"current-release"</span>)
+    db.remember_text(<span class="s">"the current release is v0.26.0"</span>, <span class="s">"semantic"</span>, key=<span class="s">"current-release"</span>)
 
     <span class="c"># Cache an expensive call</span>
     prompt = <span class="s">"Summarize the release notes"</span>
@@ -887,8 +887,9 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
     </div>
     <div class="grid grid-3 road">
       <div class="card done-col">
-        <h3>Shipped recently <span class="status done">v0.13 – v0.25</span></h3>
+        <h3>Shipped recently <span class="status done">v0.13 – v0.26</span></h3>
         <ul>
+          <li>Decision provenance: <code>mnemo why</code>, <code>mnemo brief</code>, <code>mnemo confirm</code>, 4-state epistemic tiers (<code>Fact</code> / <code>Unconfirmed</code> / <code>Hypothesis</code> / <code>Stale</code> / <code>Unknown</code>), 1-click <code>mnemo inspect</code> confirmation with 5-layer CSRF defense, zero-extra-turn consolidation nudges, and default-on two-tier <code>PreToolUse</code> edit guardrails</li>
           <li>Attached brains (<code>--attach</code>, <code>mnemo init --personal</code>, <code>mnemo onboard --with-personal</code> across 7 editors, calibrated federated recall, per-brain trust framing, MCP &amp; Python <code>BrainSet</code>) — keeping one file = one trust boundary</li>
           <li>Smarter memory: <code>mnemo doctor</code> health checks, safe <code>mnemo dedupe</code>, marker-only turn folding, L1/L2 thread foraging, zero-API-key <code>mnemo consolidate --candidates</code>, git-anchored <code>mnemo stale</code>, <code>mnemo snapshots diff</code>, and a lock-free MCP destructive confirmation gate</li>
           <li>One-command setup for seven editors (Claude Code, Cursor, Antigravity with full hooks, Codex, VS Code Copilot, Devin/Windsurf, and Gemini CLI) plus <code>mnemo import --from claude-memory|markdown</code></li>
@@ -912,14 +913,13 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
       <div class="card next-col">
         <h3>Next <span class="status next">in progress</span></h3>
         <ul>
-          <li>Decision provenance: <code>mnemo why</code> &amp; <code>mnemo brief</code>, 4-state epistemic tiers (<code>Fact</code> / <code>Hypothesis</code> / <code>Stale</code> / <code>Unknown</code>), finish-line consolidation nudges, and default-on two-tier edit guardrails</li>
           <li>Public, repeatable benchmarks against other ways to give agents memory</li>
+          <li>A Node.js package and framework integrations</li>
         </ul>
       </div>
       <div class="card">
         <h3>After that <span class="status later">planned</span></h3>
         <ul>
-          <li>A Node.js package and framework integrations</li>
           <li>Ready-made iOS and Android screens that let an app's users see and delete what it remembers about them</li>
           <li>Encrypted sync across your devices and your team; the server never sees your data. <a href="https://forms.gle/zBrWaECk4L7By4Bc6">Join the waitlist</a></li>
         </ul>

@@ -90,7 +90,7 @@ import mnemo_engine
 with mnemo_engine.open("agent.mnemo") as db:  # key comes from OS keychain
     db.use_builtin_embedder()
     db.remember_text("the user prefers dark mode", "semantic", importance=0.8)
-    db.remember_text("the current release is v0.25.0", "semantic", key="current-release")
+    db.remember_text("the current release is v0.26.0", "semantic", key="current-release")
     for hit in db.recall_text("which theme does the user like?", top_k=5):
         print(round(hit["score"], 3), hit["content"])
 ```
@@ -99,32 +99,33 @@ Full API, CLI, cache, format, and security docs live in
 [`mnemo/README.md`](mnemo/README.md) and
 [`mnemo-python/README.md`](mnemo-python/README.md).
 
-## What's new in v0.25.0: attached brains
+## What's new in v0.26.0: decision provenance
 
-- **Multi-brain attach (`--attach <alias>:<path>[:ro|:rw]`, `MNEMO_ATTACH`, `BrainSet`).**
-  Attach a personal brain or read-only playbook beside a project brain with zero
-  file-format changes (stays v9; attach config is strictly session-side so one
-  file remains one trust boundary). Independent Keychain keys and locks,
-  graceful degradation if an attached brain is unavailable, and airtight `:ro`
-  write refusal.
-- **Calibrated federated recall & trust framing.** Embeds once across matching
-  brains, falls back to bounded raw-BM25 saturation (`<= 0.65`) on embedder
-  mismatch so weak lexical hits never hijack vector results, applies mild
-  primary preference (`1.0x` vs `0.90x`) with a `65%` primary budget floor, and
-  tags every hit with explicit `[brain=… mode=…]` provenance framing against
-  indirect prompt injection.
-- **Personal brain & 7-editor wiring.** `mnemo init --personal` creates
-  `~/.mnemo/personal.mnemo` with symlink refusal; `mnemo onboard --with-personal`
-  wires it read-only by default across all 7 editors (opt-in `--personal-rw`,
-  repeatable local-only `--attach`, `--scope project` and git-tracked config
-  guardrails, bare re-run preservation, and `--undo` parity). Hooks enforce
-  `VisibilitySet::DEFAULT` within a `<= 500 ms` read slice and write `Stop`
-  turns strictly to the primary project brain.
-- **MCP & Python `BrainSet` + dogfood hygiene.** `mnemo serve --mcp` serves
-  healthy attached brains even when primary is unbound under lazy `roots/list`
-  and preserves lock-free TOCTOU confirmation on `:rw` attached `forget`;
-  Python ships `mnemo_engine.BrainSet`; `mnemo doctor` exempts
-  `tests/fixtures/**`; `mnemo export --git` auto-redacts local home paths.
+- **4-state epistemic provenance & `mnemo confirm`.** Separates confirmed
+  `[Fact | source]` (or `[Fact · confirmed by <actor>]` for policy decisions)
+  from neutral legacy `[Unconfirmed]`, explicit `[Hypothesis]`, `[Stale | drifted]`
+  / `[Superseded]`, and explicit `[Unknown]` evidence gaps with zero file-format
+  change (stays v9). Promotes records via `mnemo confirm` (including opt-in
+  `--from-commit <sha>` `Mnemo-Ref` trailers), MCP `confirm`, or 1-click confirm
+  in `mnemo inspect` (default-on with 5-layer loopback CSRF defense; `--read-only`
+  opt-out), and filters strictly with `mnemo recall --confirmed`.
+- **Chronological lineage & redacted briefs (`mnemo why` & `mnemo brief`).**
+  Trace why any file, commit, PR, doc, or query holds across dates (`--as-of`,
+  `--between`) and read-only attached brains (`BrainSet`) with a strict `>= 0.55`
+  `[Unknown]` gate, or generate privacy-safe PR/status briefs (`--since`, `--pr`,
+  `Mnemo-Ref` trailers) with automatic secret and home-path redaction — zero
+  shadow Git branches and zero committed raw transcripts.
+- **Zero-extra-turn capture-on-finish & default-on edit guardrails.**
+  1-line consolidation nudges on `mnemo task update --status ready|done` and
+  next-turn prompts (with strictly opt-in `MNEMO_STOP_CONSOLIDATE=1`), plus
+  advisory two-tier `PreToolUse` edit guardrails (`[GUARDRAIL]` confirmed facts
+  before `[HEADS-UP]` hypotheses, `<= 600 B`, zero permission-allow bypasses,
+  fast subprocess-free `< 5 ms` no-op, `MNEMO_GUARDRAILS=off`) wired across
+  Claude Code, Cursor, Codex (`apply_patch`), Devin/Windsurf, and Antigravity
+  (`PreInvocation`).
+- **Polish:** added `essence_freshness` check to `mnemo doctor` and allowed
+  explicit `MNEMO_PERSONAL_BRAIN` overrides under symlinked parent directories
+  while preserving symlink refusal on default `~/.mnemo/personal.mnemo`.
 
 See **[CHANGELOG.md](CHANGELOG.md)** for the complete release history back to v0.1.
 

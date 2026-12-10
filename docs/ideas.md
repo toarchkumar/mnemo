@@ -66,8 +66,8 @@ access. `docs/design/sync.md` has the cryptographic and protocol design.
 user-aligned 2026-12-09):
 - **Pre-P1 Distribution Gate (free open core first):** ship `v0.24.0` Smarter
   Memory (done), `v0.25.0` Attached Brains (done), `v0.26.0` Decision Provenance
-  (`mnemo why`, `mnemo brief`, 4-state epistemic provenance, edit guardrails),
-  and Public Repeatable Benchmarks; launch with a 3-choice waitlist on
+  (done: `mnemo why`, `mnemo brief`, 4-state epistemic provenance, edit
+  guardrails), and Public Repeatable Benchmarks; launch with a 3-choice waitlist on
   `emnemo.com` (Personal Auto-Sync vs Encrypted Team Brain + Intent Claims vs
   Encrypted PR/Decision Provenance) to validate demand before cloud ops spend.
 - **P1 Personal Pro:** stateless Rust `mnemo-relay` over S3/R2 storing padded
