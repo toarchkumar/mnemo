@@ -518,6 +518,7 @@ fn check_git_hygiene(workdir: Option<&Path>) -> DoctorCheck {
     };
 
     let mut flagged: Vec<String> = Vec::new();
+    let mut tracked_attach_configs: Vec<String> = Vec::new();
     for raw in output.split(|&b| b == 0) {
         if raw.is_empty() {
             continue;
@@ -536,6 +537,37 @@ fn check_git_hygiene(workdir: Option<&Path>) -> DoctorCheck {
             || (path.ends_with(".mnemo") && !is_test_fixture_mnemo);
         if is_sensitive {
             flagged.push(path);
+            continue;
+        }
+        // v0.25.0 (`RB-025.4`): flag git-tracked MCP config files containing
+        // machine-local `--attach` flags.
+        let is_mcp_config = matches!(
+            path.as_str(),
+            ".mcp.json"
+                | ".cursor/mcp.json"
+                | ".vscode/mcp.json"
+                | ".codex/config.toml"
+                | ".gemini/settings.json"
+                | ".devin/mcp_config.local.json"
+                | ".devin/mcp.json"
+                | ".agents/plugins/mnemo/mcp_config.json"
+        ) || path.ends_with("/.mcp.json")
+            || path.ends_with("/.cursor/mcp.json")
+            || path.ends_with("/.vscode/mcp.json")
+            || path.ends_with("/.codex/config.toml")
+            || path.ends_with("/.gemini/settings.json")
+            || path.ends_with("/.devin/mcp_config.local.json")
+            || path.ends_with("/.devin/mcp.json")
+            || path.ends_with("/.agents/plugins/mnemo/mcp_config.json");
+        if is_mcp_config {
+            let full = toplevel.join(&path);
+            if let Ok(bytes) = std::fs::read(&full) {
+                let capped = &bytes[..bytes.len().min(256 * 1024)];
+                if String::from_utf8_lossy(capped).contains("--attach") {
+                    tracked_attach_configs.push(path.clone());
+                    flagged.push(path);
+                }
+            }
         }
     }
 
@@ -544,7 +576,7 @@ fn check_git_hygiene(workdir: Option<&Path>) -> DoctorCheck {
             id: "git_hygiene".into(),
             status: DoctorStatus::Ok,
             count: 0,
-            summary: "no sensitive local files (.claude/settings.local.json, MEMORY.md, *.mnemo) tracked in git".into(),
+            summary: "no sensitive local files (.claude/settings.local.json, MEMORY.md, *.mnemo, or tracked MCP configs with --attach) tracked in git".into(),
             action: None,
         }
     } else {
@@ -559,6 +591,14 @@ fn check_git_hygiene(workdir: Option<&Path>) -> DoctorCheck {
         } else {
             String::new()
         };
+        let action = if tracked_attach_configs.contains(&flagged[0]) {
+            format!(
+                "remove --attach from tracked MCP config {} (use MNEMO_ATTACH or a local-only config)",
+                flagged[0]
+            )
+        } else {
+            format!("git rm --cached {} && add to .gitignore", flagged[0])
+        };
         DoctorCheck {
             id: "git_hygiene".into(),
             status: DoctorStatus::Issue,
@@ -567,10 +607,7 @@ fn check_git_hygiene(workdir: Option<&Path>) -> DoctorCheck {
                 "{} sensitive local file(s) tracked in git: {preview}{extra}",
                 flagged.len()
             ),
-            action: Some(format!(
-                "git rm --cached {} && add to .gitignore",
-                flagged[0]
-            )),
+            action: Some(action),
         }
     }
 }

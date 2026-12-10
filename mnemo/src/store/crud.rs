@@ -177,8 +177,11 @@ impl Mnemo {
     /// this handle. The slot is per-handle and not persisted — a
     /// fresh open must re-register (same identity, so the check
     /// round-trips cleanly).
-    pub fn set_embedder<E: Embedder + 'static>(&mut self, embedder: E) -> Result<()> {
-        let identity = embedder.identity();
+    /// Validate `identity` against the file's dimensions and any recorded
+    /// embedder identity, and record it on the manifest and reserved metadata
+    /// record if missing (on read-write handles). Shared by
+    /// [`Mnemo::set_embedder`] and [`crate::BrainSet`] writers (`RB-025.3`).
+    pub fn ensure_embedder_identity(&mut self, identity: &embed::EmbedderIdentity) -> Result<()> {
         if identity.dimensions != self.dimensions {
             return Err(MnemoError::DimensionMismatch {
                 expected: self.dimensions,
@@ -194,8 +197,8 @@ impl Mnemo {
             }
         }
         if let Some(stored) = on_record.as_ref().or(on_manifest.as_ref()) {
-            if *stored != identity {
-                return Err(embed::identity_mismatch_err(stored, &identity));
+            if stored != identity {
+                return Err(embed::identity_mismatch_err(stored, identity));
             }
         }
 
@@ -206,7 +209,7 @@ impl Mnemo {
             if on_manifest.is_none() {
                 if let Some(idx) = upsert_target {
                     let mut m = onboarding[idx].clone();
-                    embed::write_identity_into_metadata(&mut m.metadata, &identity);
+                    embed::write_identity_into_metadata(&mut m.metadata, identity);
                     // Reuse the memory's existing id so this is an in-place
                     // update of the scaffold manifest, not a new entry.
                     self.put(m)?;
@@ -214,14 +217,21 @@ impl Mnemo {
                 }
             }
             if on_record.is_none() {
-                self.record_identity(&identity)?;
+                self.record_identity(identity)?;
                 wrote = true;
             }
             if wrote {
                 self.flush()?;
             }
         }
+        Ok(())
+    }
 
+    /// Attach an embedder to this handle, validating and recording its
+    /// [`embed::EmbedderIdentity`] on read-write handles.
+    pub fn set_embedder<E: Embedder + 'static>(&mut self, embedder: E) -> Result<()> {
+        let identity = embedder.identity();
+        self.ensure_embedder_identity(&identity)?;
         self.embedder = Some(std::sync::Arc::new(embedder));
         Ok(())
     }

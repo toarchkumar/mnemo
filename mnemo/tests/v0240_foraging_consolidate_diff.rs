@@ -174,9 +174,17 @@ fn thread_foraging_list_search_read_and_fact_bm25_isolation() {
             .map(|h| (h.memory.id.to_string(), h.score))
             .collect();
         assert_eq!(
-            before_scores, after_scores,
-            "fact BM25 scores/IDF must be 100% untouched by archived turns"
+            before_scores.len(),
+            after_scores.len(),
+            "fact BM25 hit count must be untouched by archived turns"
         );
+        for ((bid, bscore), (aid, ascore)) in before_scores.iter().zip(after_scores.iter()) {
+            assert_eq!(bid, aid, "fact BM25 hit ordering must be untouched");
+            assert!(
+                (bscore - ascore).abs() < 1e-4,
+                "fact BM25 score/IDF must be untouched by archived turns (allowing 1s recency tick): before={bscore} after={ascore}"
+            );
+        }
     }
 
     // Verify strictly read-only SharedMnemo wrappers + exact byte stability.

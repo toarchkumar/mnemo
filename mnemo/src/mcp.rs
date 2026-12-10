@@ -1839,6 +1839,8 @@ fn preview_destructive_call(
                     .map_err(mnemo_err)?;
             }
         }
+    } else {
+        reject_primary_only_brain(tool, args)?;
     }
     // Brief READ lock ONLY — released as soon as `read_with_db` returns!
     context::read_with_db(db, |m| preview_destructive_on_mnemo(m, tool, None, args))
@@ -2062,7 +2064,6 @@ struct AttachedMcpSummary {
 struct ServerAttached {
     specs: Vec<crate::AttachSpec>,
     set: crate::BrainSet,
-    deduped_against_primary: Vec<String>,
 }
 
 fn resolve_attached_secret_mcp(path: &Path) -> Result<crate::keys::Secret> {
@@ -2097,7 +2098,6 @@ impl ServerAttached {
         let mut this = Self {
             specs,
             set: crate::BrainSet::new(None).expect("empty BrainSet"),
-            deduped_against_primary: Vec::new(),
         };
         this.rebuild(primary_path, db, cfg);
         this
@@ -2112,7 +2112,6 @@ impl ServerAttached {
         let primary_canon =
             primary_path.map(|p| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()));
         let opts = cfg.shared.clone().unwrap_or_default();
-        self.deduped_against_primary.clear();
 
         for spec in &self.specs {
             let spec_canon =
@@ -2124,7 +2123,6 @@ impl ServerAttached {
                     spec.alias,
                     spec.path.display()
                 );
-                self.deduped_against_primary.push(spec.alias.clone());
                 continue;
             }
             if let Err(e) =
@@ -2348,13 +2346,31 @@ fn parse_brain_arg(tool: &str, args: &Value) -> std::result::Result<Option<Strin
                     format!("{tool}: 'brain' must not be empty"),
                 ));
             }
-            Ok(Some(trimmed.to_string()))
+            Ok(Some(trimmed.to_ascii_lowercase()))
         }
         Some(_) => Err(RpcError::new(
             INVALID_PARAMS,
             format!("{tool}: 'brain' must be a string"),
         )),
     }
+}
+
+/// RB-025.2: primary-only MCP tools (everything outside `recall`, `remember`,
+/// `update`, `forget`) must reject any non-primary `brain` parameter with
+/// `INVALID_PARAMS` instead of silently ignoring it and operating on primary.
+fn reject_primary_only_brain(tool: &str, args: &Value) -> std::result::Result<(), RpcError> {
+    if let Some(alias) = parse_brain_arg(tool, args)? {
+        if alias != crate::PRIMARY_ALIAS {
+            return Err(RpcError::new(
+                INVALID_PARAMS,
+                format!(
+                    "{tool}: primary-only tool cannot target attached brain '{alias}' \
+                     (only recall, remember, update, and forget accept an attached 'brain')"
+                ),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Whether a JSON-RPC request can be served against attached brains while the
@@ -2373,7 +2389,7 @@ fn can_serve_unbound_with_attached(req: &Request, attached: &ServerAttached) -> 
             .get("brain")
             .and_then(Value::as_str)
             .map(str::trim)
-            .is_some_and(|b| !b.is_empty() && b != crate::PRIMARY_ALIAS),
+            .is_some_and(|b| !b.is_empty() && !b.eq_ignore_ascii_case(crate::PRIMARY_ALIAS)),
         _ => false,
     }
 }
@@ -2593,35 +2609,19 @@ fn tool_federated_recall(
         fed_req = fed_req.brain(b);
     }
 
-    // Run `BrainSet::recall` using the primary handle without holding two brain
-    // locks simultaneously.
-    let res = match std::mem::replace(db, ServerDb::Unbound) {
-        ServerDb::Shared(s) => {
-            if let Err(e) = attached.set.set_primary(Some(s)) {
-                return Err(mnemo_err(e));
-            }
-            let r = attached.set.recall(&fed_req);
-            if let Some(p) = attached.set.take_primary() {
-                *db = ServerDb::Shared(p);
-            }
-            r.map_err(|e| match e {
-                MnemoError::Invalid(msg) => RpcError::new(INVALID_PARAMS, msg),
-                other => mnemo_err(other),
-            })?
-        }
-        ServerDb::Plain(mut m) => {
-            let r = attached.set.recall_with_primary_mut(&mut m, &fed_req);
-            *db = ServerDb::Plain(m);
-            r.map_err(|e| match e {
-                MnemoError::Invalid(msg) => RpcError::new(INVALID_PARAMS, msg),
-                other => mnemo_err(other),
-            })?
-        }
-        ServerDb::Unbound => attached.set.recall(&fed_req).map_err(|e| match e {
-            MnemoError::Invalid(msg) => RpcError::new(INVALID_PARAMS, msg),
-            other => mnemo_err(other),
-        })?,
-    };
+    // Run `BrainSet::recall` borrowing the primary handle in place without
+    // holding two brain locks simultaneously and without moving `ServerDb::Shared`
+    // out of `*db` (`RB-025.2`: transient primary lock timeouts never unbind
+    // the server).
+    let res = match db {
+        ServerDb::Shared(s) => attached.set.recall_with_primary_shared(s, &fed_req),
+        ServerDb::Plain(m) => attached.set.recall_with_primary_mut(m, &fed_req),
+        ServerDb::Unbound => attached.set.recall(&fed_req),
+    }
+    .map_err(|e| match e {
+        MnemoError::Invalid(msg) => RpcError::new(INVALID_PARAMS, msg),
+        other => mnemo_err(other),
+    })?;
 
     let with_vector = include_vector_arg(args);
     let hits_json: Vec<Value> = res
@@ -3191,6 +3191,12 @@ fn dispatch_tools_call(
 ) -> std::result::Result<Value, RpcError> {
     let name = params.get("name").and_then(Value::as_str).unwrap_or("");
     let args = params.get("arguments").unwrap_or(&Value::Null);
+
+    // RB-025.2: primary-only tools must never silently ignore a non-primary
+    // `brain` argument and mutate or read primary instead.
+    if !matches!(name, "recall" | "remember" | "update" | "forget") {
+        reject_primary_only_brain(name, args)?;
+    }
 
     // 1. Federated / attached-aware read tools when attached brains exist.
     if attached.has_any() {

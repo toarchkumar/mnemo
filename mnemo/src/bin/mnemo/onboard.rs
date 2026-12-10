@@ -943,10 +943,9 @@ fn extract_attaches_from_entry(entry: &Value) -> Vec<mnemo_engine::AttachSpec> {
         if let Some(r) = raw {
             if let Ok(mut spec) = mnemo_engine::AttachSpec::parse(r) {
                 spec.path = project::plain(spec.path);
-                if !out
-                    .iter()
-                    .any(|existing: &mnemo_engine::AttachSpec| existing.alias == spec.alias)
-                {
+                if !out.iter().any(|existing: &mnemo_engine::AttachSpec| {
+                    existing.alias.eq_ignore_ascii_case(&spec.alias)
+                }) {
                     out.push(spec);
                 }
             }
@@ -1025,10 +1024,9 @@ fn existing_client_attaches(ctx: &Ctx, targets: &[Target]) -> Vec<mnemo_engine::
     let mut out = Vec::new();
     for entry in &entries {
         for spec in extract_attaches_from_entry(entry) {
-            if !out
-                .iter()
-                .any(|existing: &mnemo_engine::AttachSpec| existing.alias == spec.alias)
-            {
+            if !out.iter().any(|existing: &mnemo_engine::AttachSpec| {
+                existing.alias.eq_ignore_ascii_case(&spec.alias)
+            }) {
                 out.push(spec);
             }
         }
@@ -1049,12 +1047,14 @@ fn resolve_onboard_attaches(
     }
     let mut merged = existing_client_attaches(ctx, targets);
     if o.without_personal {
-        merged.retain(|s| s.alias != "personal");
+        merged.retain(|s| !s.alias.eq_ignore_ascii_case("personal"));
     }
     let mut personal_to_create = None;
     if o.with_personal || o.personal_rw {
-        let (personal_path, _) = project::personal_path()?;
-        project::refuse_link(&personal_path)?;
+        let (personal_path, is_default) = project::personal_path()?;
+        if is_default {
+            project::refuse_link(&personal_path)?;
+        }
         if !personal_path.is_file() {
             personal_to_create = Some(personal_path.clone());
         }
@@ -1064,8 +1064,12 @@ fn resolve_onboard_attaches(
             mnemo_engine::AttachMode::ReadOnly
         };
         let spec = mnemo_engine::AttachSpec::new("personal", project::plain(personal_path), mode)
-            .map_err(|e| e.to_string())?;
-        if let Some(existing) = merged.iter_mut().find(|s| s.alias == "personal") {
+            .map_err(|e| e.to_string())?
+            .with_auto_discovered(is_default);
+        if let Some(existing) = merged
+            .iter_mut()
+            .find(|s| s.alias.eq_ignore_ascii_case("personal"))
+        {
             *existing = spec;
         } else {
             merged.push(spec);
@@ -1074,7 +1078,10 @@ fn resolve_onboard_attaches(
     for raw in &o.attach {
         let mut spec = mnemo_engine::AttachSpec::parse(raw).map_err(|e| e.to_string())?;
         spec.path = project::plain(spec.path);
-        if let Some(existing) = merged.iter_mut().find(|s| s.alias == spec.alias) {
+        if let Some(existing) = merged
+            .iter_mut()
+            .find(|s| s.alias.eq_ignore_ascii_case(&spec.alias))
+        {
             *existing = spec;
         } else {
             merged.push(spec);
@@ -3422,6 +3429,34 @@ pub fn run(o: Opts) -> Result<(), String> {
             Target::GeminiCli => {
                 sections.push((Section::GeminiCli, items.len()));
                 plan_gemini_cli(&ctx, o.undo, &mut items)
+            }
+        }
+    }
+    // RB-025.4: never mutate an already git-tracked repo file with
+    // machine-local `--attach` paths (e.g. `.cursor/mcp.json`, `.vscode/mcp.json`,
+    // `.codex/config.toml`, `.gemini/settings.json`, `.mcp.json` tracked from
+    // an earlier `--scope project` run or shared team config).
+    if !o.undo && !ctx.attaches.is_empty() {
+        for it in &mut items {
+            let skip_msg = match it {
+                Item::Write { path, new, .. }
+                    if path.starts_with(&ctx.root)
+                        && !path.starts_with(&ctx.common)
+                        && project::tracked(&ctx.root, path)
+                        && new.contains("--attach") =>
+                {
+                    let label = rel(&ctx, path);
+                    Some(format!(
+                        "{label} is git-tracked: refusing to write machine-local --attach paths \
+                         into a committed file (set MNEMO_ATTACH in your environment or use a \
+                         local-only config such as Claude Code local scope or \
+                         .devin/mcp_config.local.json)"
+                    ))
+                }
+                _ => None,
+            };
+            if let Some(msg) = skip_msg {
+                *it = Item::Skip(msg);
             }
         }
     }

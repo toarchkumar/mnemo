@@ -51,6 +51,7 @@ fn bin() -> &'static str {
 }
 
 /// Deterministic counting mock embedder to prove embed-once federated recall.
+#[derive(Debug)]
 struct CountingEmbedder {
     name: String,
     dims: usize,
@@ -767,7 +768,9 @@ fn dogfood_hygiene_doctor_fixtures_carveout_and_export_git_home_redaction() {
         let mut db = Mnemo::create(&brain, PW, fast_cfg(4)).unwrap();
         let mut m = Memory::new(
             "Install to /Users/alice/.local/bin/mnemo, Linux /home/bob/work/app, \
-             Windows C:\\Users\\carol\\mnemo, and ~/.claude/projects/-Users-alice-proj/memory/",
+             Windows C:\\Users\\carol\\mnemo, ~/.claude/projects/-Users-alice-proj/memory/, \
+             ~/.claude/projects/-home-dave-repo/memory/, HOME=/Users/erin, \
+             END_HOME=/home/frank and WIN=C:\\Users\\grace",
             MemoryType::Semantic,
             vec![1.0, 0.0, 0.0, 0.0],
         );
@@ -826,9 +829,16 @@ fn dogfood_hygiene_doctor_fixtures_carveout_and_export_git_home_redaction() {
         assert!(!text.contains("alice"), "{fmt} leaked alice: {text}");
         assert!(!text.contains("bob"), "{fmt} leaked bob: {text}");
         assert!(!text.contains("carol"), "{fmt} leaked carol: {text}");
+        assert!(!text.contains("dave"), "{fmt} leaked dave: {text}");
+        assert!(!text.contains("erin"), "{fmt} leaked erin: {text}");
+        assert!(!text.contains("frank"), "{fmt} leaked frank: {text}");
+        assert!(!text.contains("grace"), "{fmt} leaked grace: {text}");
         assert!(text.contains("/Users/<user>/"), "{fmt}: {text}");
         assert!(text.contains("/home/<user>/"), "{fmt}: {text}");
         assert!(text.contains("-Users-<user>-"), "{fmt}: {text}");
+        assert!(text.contains("-home-<user>-"), "{fmt}: {text}");
+        assert!(text.contains("HOME=/Users/<user>"), "{fmt}: {text}");
+        assert!(text.contains("END_HOME=/home/<user>"), "{fmt}: {text}");
         assert!(text.contains("<user>"), "{fmt}: {text}");
     }
 
@@ -842,4 +852,134 @@ fn dogfood_hygiene_doctor_fixtures_carveout_and_export_git_home_redaction() {
     assert!(plain.status.success());
     let plain_text = String::from_utf8_lossy(&plain.stdout);
     assert!(plain_text.contains("/Users/alice/"), "{plain_text}");
+}
+
+#[test]
+fn rb025_3_and_5_tilde_same_dim_cross_embedder_degraded_recovery_and_case_aliases() {
+    let dir = tempfile::tempdir().unwrap();
+
+    // 1. `AttachSpec::new` expands `~/` and normalizes aliases to ASCII lowercase.
+    let spec_tilde = AttachSpec::new("Work", "~/brains/work.mnemo", AttachMode::ReadOnly).unwrap();
+    assert_eq!(spec_tilde.alias, "work");
+    assert!(
+        !spec_tilde.path.to_string_lossy().starts_with('~'),
+        "AttachSpec::new must expand ~/: {:?}",
+        spec_tilde.path
+    );
+    assert!(
+        spec_tilde.path.ends_with("brains/work.mnemo")
+            || spec_tilde.path.ends_with("brains\\work.mnemo")
+    );
+
+    // 2. Same-dim different-model attached brain with UNBOUND primary MUST
+    //    trigger calibrated BM25 fallback when `set_embedder` is registered
+    //    (even if caller passes a precomputed query vector matching dims!).
+    let att_p = dir.path().join("att_model_b.mnemo");
+    let (emb_a, _) = CountingEmbedder::new("model-a", vec![1.0, 0.0, 0.0, 0.0]);
+    {
+        let mut db = Mnemo::create(&att_p, PW, fast_cfg(4)).unwrap();
+        let (emb_b_owned, _) = CountingEmbedder::new("model-b", vec![1.0, 0.0, 0.0, 0.0]);
+        db.set_embedder(Arc::try_unwrap(emb_b_owned).unwrap())
+            .unwrap();
+        db.remember(Memory::new(
+            "Model B personal workflow checklist",
+            MemoryType::Semantic,
+            vec![1.0, 0.0, 0.0, 0.0],
+        ))
+        .unwrap();
+        db.flush().unwrap();
+    }
+
+    let mut set_unbound = BrainSet::new(None).unwrap();
+    set_unbound.set_embedder(emb_a.clone());
+    let mut short_opts = SharedOptions::default();
+    short_opts.deadline = std::time::Duration::from_millis(80);
+    set_unbound
+        .attach_open(
+            AttachSpec::new("Personal", &att_p, AttachMode::ReadOnly).unwrap(),
+            &pass(PW),
+            short_opts.clone(),
+        )
+        .unwrap();
+    assert_eq!(set_unbound.attached()[0].alias(), "personal");
+
+    // Precomputed vector matching dims=4 + text query -> MUST detect model-a != model-b!
+    let req_pre = RecallRequest::new(vec![1.0, 0.0, 0.0, 0.0])
+        .text("workflow checklist")
+        .top_k(5);
+    let res_pre = set_unbound
+        .recall(&FederatedRecallRequest::new(req_pre).brain("PERSONAL"))
+        .unwrap();
+    assert_eq!(res_pre.hits.len(), 1);
+    assert!(
+        res_pre.hits[0].lexical_fallback,
+        "same-dim different-model attached brain MUST use calibrated BM25 fallback: {:?}",
+        res_pre.hits
+    );
+    assert!(res_pre.hits[0].hit.score <= FEDERATED_BM25_CAP + 1e-6);
+
+    // 3. Sticky `AttachedStatus::Degraded` recovers to `Healthy` after a transient lock clears (`RB-025.5`).
+    {
+        let _lock_holder = Mnemo::open(&att_p, PW).unwrap();
+        let req_locked = RecallRequest::new(Vec::new())
+            .text("workflow checklist")
+            .top_k(5);
+        let res_locked = set_unbound
+            .recall(&FederatedRecallRequest::new(req_locked))
+            .unwrap();
+        assert!(
+            !res_locked
+                .brains
+                .iter()
+                .find(|b| b.alias == "personal")
+                .unwrap()
+                .healthy
+        );
+        assert!(
+            !set_unbound.attached()[0].is_healthy(),
+            "expected Degraded while exclusively locked"
+        );
+    }
+    let req_ok = RecallRequest::new(Vec::new())
+        .text("workflow checklist")
+        .top_k(5);
+    let res_ok = set_unbound
+        .recall(&FederatedRecallRequest::new(req_ok))
+        .unwrap();
+    assert!(
+        res_ok
+            .brains
+            .iter()
+            .find(|b| b.alias == "personal")
+            .unwrap()
+            .healthy
+    );
+    assert!(
+        set_unbound.attached()[0].is_healthy(),
+        "AttachedStatus::Degraded MUST recover to Healthy once subsequent recall succeeds"
+    );
+
+    // 4. `set_primary` refreshes `embedder_compatible` on already-attached brains (`RB-025.5`).
+    let primary_a = dir.path().join("primary_model_a.mnemo");
+    {
+        let mut db = Mnemo::create(&primary_a, PW, fast_cfg(4)).unwrap();
+        let (emb_a_owned, _) = CountingEmbedder::new("model-a", vec![1.0, 0.0, 0.0, 0.0]);
+        db.set_embedder(Arc::try_unwrap(emb_a_owned).unwrap())
+            .unwrap();
+        db.flush().unwrap();
+    }
+    let ph = Mnemo::open_shared(&primary_a, PW, SharedOptions::default()).unwrap();
+    set_unbound.set_primary(Some(ph)).unwrap();
+    match set_unbound.attached()[0].status() {
+        AttachedStatus::Healthy {
+            embedder_compatible,
+            ..
+        } => {
+            assert!(
+                !*embedder_compatible,
+                "set_primary(model-a) must refresh attached model-b embedder_compatible to false"
+            );
+        }
+        other => panic!("expected Healthy status, got {other:?}"),
+    }
 }

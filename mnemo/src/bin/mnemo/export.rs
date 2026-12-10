@@ -486,10 +486,11 @@ fn markdown(memories: &[Memory], o: &ExportOptions, facts: &FileFacts) -> String
     out
 }
 
-/// v0.25.0 (`fact.export-git-redact-home-paths`): auto-redact literal local
-/// home directory paths (`/Users/<name>/`, `/home/<name>/`,
-/// `C:\Users\<name>\`, `C:/Users/<name>/`, and Claude Code's encoded project
-/// slug `-Users-<name>-`) to the `<user>` placeholder during `export --git`.
+/// v0.25.0 (`fact.export-git-redact-home-paths`, `RB-025.4`): auto-redact
+/// literal local home directory paths (`/Users/<name>` with or without trailing
+/// `/`, `/home/<name>` with or without trailing `/`, `C:\Users\<name>`,
+/// `C:/Users/<name>`, and Claude Code's encoded project slugs `-Users-<name>-`
+/// and `-home-<name>-`) to the `<user>` placeholder during `export --git`.
 pub fn redact_home_paths(input: &str) -> String {
     fn is_user_char(b: u8) -> bool {
         b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-')
@@ -500,13 +501,21 @@ pub fn redact_home_paths(input: &str) -> String {
     fn prev_is_path_boundary(bytes: &[u8], idx: usize) -> bool {
         idx == 0 || !is_user_char(bytes[idx - 1])
     }
+    fn is_end_of_token(bytes: &[u8], end: usize) -> bool {
+        end == bytes.len()
+            || bytes[end].is_ascii_whitespace()
+            || matches!(
+                bytes[end],
+                b'"' | b'\'' | b'`' | b')' | b']' | b'}' | b',' | b';' | b':' | b'>' | b'.'
+            )
+    }
 
     let bytes = input.as_bytes();
     let mut out = String::with_capacity(input.len());
     let mut i = 0usize;
 
     while i < bytes.len() {
-        // 1. `/Users/<name>/` or `/home/<name>/`
+        // 1. `/Users/<name>` or `/home/<name>` (with `/` or at token boundary)
         let unix_prefix: Option<&str> = if prev_is_path_boundary(bytes, i) {
             if input[i..].starts_with("/Users/") {
                 Some("/Users/")
@@ -530,9 +539,21 @@ pub fn redact_home_paths(input: &str) -> String {
                 i = end + 1;
                 continue;
             }
+            // Strip trailing sentence punctuation (e.g. `/Users/alice.`) when
+            // not followed by `/`.
+            let mut tok_end = end;
+            while tok_end > start && bytes[tok_end - 1] == b'.' && is_end_of_token(bytes, tok_end) {
+                tok_end -= 1;
+            }
+            if tok_end > start && is_end_of_token(bytes, tok_end) {
+                out.push_str(prefix);
+                out.push_str("<user>");
+                i = tok_end;
+                continue;
+            }
         }
 
-        // 2. `<Drive>:\Users\<name>\` or `<Drive>:/Users/<name>/`
+        // 2. `<Drive>:\Users\<name>` or `<Drive>:/Users/<name>` (with sep or at token boundary)
         if i + 9 < bytes.len()
             && prev_is_path_boundary(bytes, i)
             && bytes[i].is_ascii_alphabetic()
@@ -561,24 +582,50 @@ pub fn redact_home_paths(input: &str) -> String {
                     i = end + 1;
                     continue;
                 }
+                let mut tok_end = end;
+                while tok_end > start
+                    && bytes[tok_end - 1] == b'.'
+                    && is_end_of_token(bytes, tok_end)
+                {
+                    tok_end -= 1;
+                }
+                if tok_end > start && is_end_of_token(bytes, tok_end) {
+                    out.push(bytes[i] as char);
+                    out.push(':');
+                    out.push_str(prefix);
+                    out.push_str("<user>");
+                    i = tok_end;
+                    continue;
+                }
             }
         }
 
-        // 3. Claude Code encoded project dir slug: `-Users-<name>-`
-        if (i == 0
+        // 3. Claude Code encoded project dir slugs: `-Users-<name>-` and `-home-<name>-`
+        let slug_prefix: Option<&str> = if i == 0
             || bytes[i - 1] == b'/'
             || bytes[i - 1] == b'\\'
             || bytes[i - 1].is_ascii_whitespace()
-            || matches!(bytes[i - 1], b'"' | b'\'' | b'`' | b'('))
-            && input[i..].starts_with("-Users-")
+            || matches!(bytes[i - 1], b'"' | b'\'' | b'`' | b'(')
         {
-            let start = i + "-Users-".len();
+            if input[i..].starts_with("-Users-") {
+                Some("-Users-")
+            } else if input[i..].starts_with("-home-") {
+                Some("-home-")
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if let Some(slug) = slug_prefix {
+            let start = i + slug.len();
             let mut end = start;
             while end < bytes.len() && is_slug_user_char(bytes[end]) && end - start < 64 {
                 end += 1;
             }
             if end > start && end < bytes.len() && bytes[end] == b'-' {
-                out.push_str("-Users-<user>-");
+                out.push_str(slug);
+                out.push_str("<user>-");
                 i = end + 1;
                 continue;
             }
