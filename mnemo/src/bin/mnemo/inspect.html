@@ -538,9 +538,9 @@
       <option value="project">project brain</option>
     </select>
   </label>
-  <span class="ro-pill">
+  <span class="ro-pill" id="mode-pill" title="local browser inspector with 1-click decision confirmation; pass --read-only to disable">
     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
-    read-only view
+    <span id="mode-pill-text">read-only view</span>
   </span>
   <span class="spacer"></span>
   <div class="header-right">
@@ -681,6 +681,28 @@ const ranged = () => Boolean(state.dFrom || state.dTo);
 const STOPPED = "The inspector has stopped (after --idle-timeout without use, or Ctrl-C), " +
   "so this page can't read the file any more. Run `mnemo inspect <file>` again for a new link.";
 
+let CONFIRM_ENABLED = false;
+function confirmMemory(id, btn) {
+  btn.disabled = true;
+  btn.textContent = "Confirming…";
+  return fetch("/api/confirm", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Mnemo-Token": TOKEN
+    },
+    body: JSON.stringify({ id })
+  }).catch(() => { throw new Error(STOPPED); }).then(async r => {
+    const body = await r.json().catch(() => ({ error: r.statusText }));
+    if (!r.ok) throw new Error(body.error || r.statusText);
+    return body;
+  });
+}
+function epistemicTag(ep, badge) {
+  if (!ep) return null;
+  const cls = ep === "fact" ? "tag teal" : (ep === "hypothesis" || ep === "stale") ? "tag amber" : "tag";
+  return el("span", { class: cls }, badge || ("[" + ep + "]"));
+}
 function api(path, params) {
   const u = new URLSearchParams(params || {});
   u.set("t", TOKEN);
@@ -755,8 +777,10 @@ async function showOverview() {
   if (t.tasks.queued) taskParts.push(`${t.tasks.queued} queued`);
   const taskNote = (taskParts.length ? taskParts.join(", ") : "none open") + ` · ${t.tasks.done} done`;
 
+  const ep = ov.epistemic || {};
+  const epNote = `${num(ep.fact)} confirmed · ${num(ep.unconfirmed)} unconfirmed · ${num(ep.hypothesis)} hypothesis`;
   const tiles = el("section", { class: "tiles", "aria-label": "What the brain holds" },
-    tile("Facts", num(t.facts.count), `${num(t.facts.keyed)} keyed facts`),
+    tile("Facts", num(t.facts.count), `${num(t.facts.keyed)} keyed · ${epNote}`),
     tile("Saved turns", num(t.turns.total), `${num(t.turns.threads)} thread${t.turns.threads === 1 ? "" : "s"} · ${num(t.turns.real_text)} with real text`),
     tile("Tasks", `${num(t.tasks.open)} open`, taskNote),
     tile("Findings", `${num(t.findings.open_total)} open`, fNote),
@@ -924,6 +948,7 @@ async function showOverview() {
 
 function memoryCard(m) {
   const tags = [el("span", { class: "tag" }, m.type), el("span", {}, "agent " + m.agent)];
+  if (m.epistemic) tags.push(epistemicTag(m.epistemic, m.epistemic_badge));
   if (m.key) tags.push(el("span", { class: "tag mono" }, "key " + m.key));
   if (m.thread) tags.push(el("span", { class: "tag mono" }, "thread " + m.thread));
   if (m.kind) tags.push(el("span", { class: "tag" }, m.kind));
@@ -932,6 +957,20 @@ function memoryCard(m) {
   if (m.superseded_by) tags.push(el("span", {}, "superseded " + when(m.invalid_at)));
   if (m.score != null) tags.push(el("span", {}, "score " + m.score.toFixed(2)));
   tags.push(el("span", {}, when(m.created_at)), el("span", {}, "importance " + m.importance));
+  if (CONFIRM_ENABLED && m.can_confirm) {
+    const cbtn = el("button", { type: "button", class: "btn" }, "Confirm");
+    cbtn.addEventListener("click", async () => {
+      try {
+        await confirmMemory(m.id, cbtn);
+        render();
+      } catch (e) {
+        cbtn.disabled = false;
+        cbtn.textContent = "Confirm";
+        fail(e);
+      }
+    });
+    tags.push(cbtn);
+  }
   return el("div", { class: "card" + (m.superseded_by ? " old" : "") },
     el("div", { class: "meta" }, tags),
     el("pre", { class: "content" }, m.content),
@@ -941,7 +980,7 @@ function memoryCard(m) {
 
 async function showMemories() {
   const params = withRange({ limit: 200 });
-  for (const k of ["q", "type", "agent", "keyed", "thread", "conflict"]) if (state[k]) params[k] = state[k];
+  for (const k of ["q", "type", "agent", "keyed", "thread", "conflict", "epistemic"]) if (state[k]) params[k] = state[k];
   const [data, threads] = await Promise.all([api("/api/memories", params), api("/api/threads")]);
   const sel = (name, label, opts) => el("select", {
     "aria-label": label,
@@ -955,6 +994,15 @@ async function showMemories() {
   search.addEventListener("keydown", e => { if (e.key === "Enter") { state.q = search.value.trim(); render(); } });
   const filters = el("div", { class: "filters" },
     search,
+    sel("epistemic", "Filter by epistemic state", [
+      ["", "All epistemic states"],
+      ["needs_confirm", "Unconfirmed / Hypothesis"],
+      ["fact", "Confirmed Fact"],
+      ["unconfirmed", "Unconfirmed"],
+      ["hypothesis", "Hypothesis"],
+      ["stale", "Stale"],
+      ["superseded", "Superseded"]
+    ]),
     sel("type", "Filter by type", [["", "All types"], ["semantic", "semantic"], ["episodic", "episodic"], ["procedural", "procedural"], ["working", "working"]]),
     sel("agent", "Filter by agent", [["", "All agents"], ...data.agents.map(a => [a, a])]),
     sel("keyed", "Filter keyed", [["", "Keyed or not"], ["yes", "Keyed"], ["no", "Not keyed"]]),
@@ -979,13 +1027,32 @@ async function showKeys() {
     el("button", { type: "button", class: k === pick ? "on" : "", onclick: () => { state.key = { key: k.key, owner: k.owner }; render(); } },
       el("span", { class: "mono" }, k.key),
       el("small", {}, (k.owner ? "agent " + k.owner : "shared") + ` · ${k.versions} version${k.versions === 1 ? "" : "s"}`))));
-  const chain = hist.versions.map((v, i) => el("div", { class: "card" + (v.current ? "" : " old") },
-    el("div", { class: "meta" },
+  const chain = hist.versions.map((v, i) => {
+    const meta = [
       el("span", { class: v.current ? "tag teal" : "tag" }, v.current ? "current" : `version ${i + 1}`),
+      v.epistemic ? epistemicTag(v.epistemic, v.epistemic_badge) : null,
       el("span", {}, "written " + when(v.created_at)),
-      v.current ? null : el("span", {}, "stopped being current " + when(v.invalid_at))),
-    el("pre", { class: "content" }, v.content),
-    el("div", { class: "meta mono" }, v.id)));
+      v.current ? null : el("span", {}, "stopped being current " + when(v.invalid_at))
+    ];
+    if (CONFIRM_ENABLED && v.can_confirm) {
+      const cbtn = el("button", { type: "button", class: "btn" }, "Confirm");
+      cbtn.addEventListener("click", async () => {
+        try {
+          await confirmMemory(v.id, cbtn);
+          render();
+        } catch (e) {
+          cbtn.disabled = false;
+          cbtn.textContent = "Confirm";
+          fail(e);
+        }
+      });
+      meta.push(cbtn);
+    }
+    return el("div", { class: "card" + (v.current ? "" : " old") },
+      el("div", { class: "meta" }, meta),
+      el("pre", { class: "content" }, v.content),
+      el("div", { class: "meta mono" }, v.id));
+  });
   main.replaceChildren(el("div", { class: "layout" }, list,
     el("div", {}, el("p", { class: "count" }, "Oldest to newest. A new version supersedes the old one; nothing is erased."), chain)));
 }
@@ -1264,6 +1331,11 @@ function updateHeaderFromAbout(a) {
     if (b.id === (a.brain || "project")) o.selected = true;
     return o;
   }));
+  CONFIRM_ENABLED = Boolean(a.confirm_enabled);
+  const pillText = document.getElementById("mode-pill-text");
+  if (pillText) {
+    pillText.textContent = CONFIRM_ENABLED ? "1-click confirm" : "read-only view";
+  }
   const secs = a.load_ms != null ? `, ${(a.load_ms / 1000).toFixed(1)} s` : "";
   document.getElementById("loaded").textContent = "Read " + when(a.loaded_at) + secs;
 }

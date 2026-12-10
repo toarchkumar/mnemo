@@ -129,6 +129,158 @@ pub fn secrets(text: &str) -> Redacted<'_> {
     }
 }
 
+/// Auto-redact literal local home directory paths (`/Users/<name>`,
+/// `/home/<name>`, `C:\Users\<name>`, `C:/Users/<name>`, and Claude Code's
+/// encoded project slugs `-Users-<name>-` / `-home-<name>-`) to `<user>`.
+pub fn home_paths(input: &str) -> String {
+    fn is_user_char(b: u8) -> bool {
+        b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-')
+    }
+    fn is_slug_user_char(b: u8) -> bool {
+        b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_')
+    }
+    fn prev_is_path_boundary(bytes: &[u8], idx: usize) -> bool {
+        idx == 0 || !is_user_char(bytes[idx - 1])
+    }
+    fn is_end_of_token(bytes: &[u8], end: usize) -> bool {
+        end == bytes.len()
+            || bytes[end].is_ascii_whitespace()
+            || matches!(
+                bytes[end],
+                b'"' | b'\'' | b'`' | b')' | b']' | b'}' | b',' | b';' | b':' | b'>' | b'.'
+            )
+    }
+
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0usize;
+
+    while i < bytes.len() {
+        let unix_prefix: Option<&str> = if prev_is_path_boundary(bytes, i) {
+            if input[i..].starts_with("/Users/") {
+                Some("/Users/")
+            } else if input[i..].starts_with("/home/") {
+                Some("/home/")
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if let Some(prefix) = unix_prefix {
+            let start = i + prefix.len();
+            let mut end = start;
+            while end < bytes.len() && is_user_char(bytes[end]) && end - start < 64 {
+                end += 1;
+            }
+            if end > start && end < bytes.len() && bytes[end] == b'/' {
+                out.push_str(prefix);
+                out.push_str("<user>/");
+                i = end + 1;
+                continue;
+            }
+            let mut tok_end = end;
+            while tok_end > start && bytes[tok_end - 1] == b'.' && is_end_of_token(bytes, tok_end) {
+                tok_end -= 1;
+            }
+            if tok_end > start && is_end_of_token(bytes, tok_end) {
+                out.push_str(prefix);
+                out.push_str("<user>");
+                i = tok_end;
+                continue;
+            }
+        }
+
+        if i + 9 < bytes.len()
+            && prev_is_path_boundary(bytes, i)
+            && bytes[i].is_ascii_alphabetic()
+            && bytes[i + 1] == b':'
+        {
+            let rest = &input[i + 2..];
+            let win_prefix: Option<(&str, u8)> = if rest.starts_with("\\Users\\") {
+                Some(("\\Users\\", b'\\'))
+            } else if rest.starts_with("/Users/") {
+                Some(("/Users/", b'/'))
+            } else {
+                None
+            };
+            if let Some((prefix, sep)) = win_prefix {
+                let start = i + 2 + prefix.len();
+                let mut end = start;
+                while end < bytes.len() && is_user_char(bytes[end]) && end - start < 64 {
+                    end += 1;
+                }
+                if end > start && end < bytes.len() && bytes[end] == sep {
+                    out.push(bytes[i] as char);
+                    out.push(':');
+                    out.push_str(prefix);
+                    out.push_str("<user>");
+                    out.push(sep as char);
+                    i = end + 1;
+                    continue;
+                }
+                let mut tok_end = end;
+                while tok_end > start
+                    && bytes[tok_end - 1] == b'.'
+                    && is_end_of_token(bytes, tok_end)
+                {
+                    tok_end -= 1;
+                }
+                if tok_end > start && is_end_of_token(bytes, tok_end) {
+                    out.push(bytes[i] as char);
+                    out.push(':');
+                    out.push_str(prefix);
+                    out.push_str("<user>");
+                    i = tok_end;
+                    continue;
+                }
+            }
+        }
+
+        let slug_prefix: Option<&str> = if i == 0
+            || bytes[i - 1] == b'/'
+            || bytes[i - 1] == b'\\'
+            || bytes[i - 1].is_ascii_whitespace()
+            || matches!(bytes[i - 1], b'"' | b'\'' | b'`' | b'(')
+        {
+            if input[i..].starts_with("-Users-") {
+                Some("-Users-")
+            } else if input[i..].starts_with("-home-") {
+                Some("-home-")
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if let Some(slug) = slug_prefix {
+            let start = i + slug.len();
+            let mut end = start;
+            while end < bytes.len() && is_slug_user_char(bytes[end]) && end - start < 64 {
+                end += 1;
+            }
+            if end > start && end < bytes.len() && bytes[end] == b'-' {
+                out.push_str(slug);
+                out.push_str("<user>-");
+                i = end + 1;
+                continue;
+            }
+        }
+
+        let ch = input[i..].chars().next().expect("valid utf8");
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+/// Sanitize text for shareable outputs (`mnemo brief`): redacts secrets and
+/// literal local home paths.
+pub fn sanitize_for_share(input: &str) -> String {
+    let no_homes = home_paths(input);
+    secrets(&no_homes).text.into_owned()
+}
+
 /// Whether `text` has `p` at byte `i`, ignoring ASCII case. Compares bytes,
 /// so `i` may be anywhere.
 fn has_at(text: &str, i: usize, p: &str) -> bool {

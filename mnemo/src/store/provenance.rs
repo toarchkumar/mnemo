@@ -3,24 +3,33 @@
 //! `confirm_from_commit`), unconfirmed live-fact counting, and repo-aware
 //! epistemic classification.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 use std::process::Command;
 
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use ulid::Ulid;
 
-use super::records::{ROW_HAS_TTL, ROW_KIND_FACT, ROW_SUPERSEDED};
-use super::{KeySlot, Mnemo};
+use super::findings::FindingFilter;
+use super::records::{ROW_HAS_TTL, ROW_KIND_ESSENCE, ROW_KIND_FACT, ROW_SUPERSEDED};
+use super::{KeySlot, Mnemo, RecallRequest};
 use crate::error::{MnemoError, Result};
 use crate::memory::{
-    is_tombstone, now_secs, Memory, VisibilitySet, CONFIRMED_VIA_VALUES, MNEMO_META_CONFIRMED_AT,
-    MNEMO_META_CONFIRMED_BY, MNEMO_META_CONFIRMED_VIA, MNEMO_META_EPISTEMIC, MNEMO_META_INVALID_AT,
-    MNEMO_META_KIND, MNEMO_META_REFS, MNEMO_META_SUPERSEDED_BY, MNEMO_META_UPDATED_AT,
+    is_tombstone, now_secs, visibility_of, Memory, VisibilitySet, CONFIRMED_VIA_VALUES,
+    MNEMO_META_CONFIRMED_AT, MNEMO_META_CONFIRMED_BY, MNEMO_META_CONFIRMED_VIA,
+    MNEMO_META_EPISTEMIC, MNEMO_META_INVALID_AT, MNEMO_META_KEY, MNEMO_META_KIND,
+    MNEMO_META_KIND_ESSENCE, MNEMO_META_LINKS, MNEMO_META_REFS, MNEMO_META_SECTION,
+    MNEMO_META_SHA256, MNEMO_META_STATUS, MNEMO_META_SUPERSEDED_BY, MNEMO_META_THREAD,
+    MNEMO_META_UPDATED_AT,
 };
 use crate::provenance::{
-    classify_memory, is_confirmed_active, parse_commit_trailers, ConfirmOpts, EpistemicState,
+    classify_memory, is_confirmed_active, normalize_ref, parse_commit_trailers, parse_date_ymd,
+    ref_matches_prefix, ref_matches_target, BriefOptions, BriefReport, ConfirmOpts, EpistemicState,
+    WhyEntry, WhyOpenQuestion, WhyOptions, WhyRelatedFinding, WhyRelatedTask, WhyReport,
+    WHY_CONFIDENCE_THRESHOLD,
 };
+use crate::redact;
 
 impl Mnemo {
     /// Resolve `id_or_key` to a live (non-deleted) catalog index: first by
@@ -379,4 +388,867 @@ impl Mnemo {
         }
         Ok(classify_memory(m, now, &drifted))
     }
+
+    /// v0.26.0 (`spec.v0260` rev 2, `REV-028.1`, `REV-031.3`, `REV-031.4`):
+    /// strictly read-only decision-lineage query (`VisibilitySet::DEFAULT`,
+    /// never exposes `Visibility::Private` or unverified `SECURITY` findings).
+    ///
+    /// Resolves:
+    /// 1. Exact `--ref` match (bare path, `file:<path>[@sha]`, `git:<sha>`,
+    ///    `pr:<n>`, `doc:<name>[@ver]`, `campaign:<slug>`, `url:<url>`,
+    ///    `ticket:<id>`, or direct key/ULID);
+    /// 2. Optional local file SHA-256 match (when `opts.workdir` is set and
+    ///    `opts.target` points to an existing local file <= 4 MiB);
+    /// 3. High-confidence hybrid/lexical recall (`>= 0.55`) within the
+    ///    requested `--as-of` / `--between` date window.
+    ///
+    /// Walks keyed `_mnemo.superseded_by` / `_mnemo.invalid_at` chains,
+    /// `--link` edges, related tasks, non-private/non-unverified-SECURITY
+    /// findings, and matching open project essence questions. Enforces the
+    /// strict `[Unknown]` gate (never pads with `< 0.55` semantic neighbors).
+    pub fn why(&mut self, opts: &WhyOptions) -> Result<WhyReport> {
+        let target = opts.target.trim();
+        if target.is_empty() {
+            return Err(MnemoError::Invalid("why: target must not be empty".into()));
+        }
+        if opts.as_of.is_some() && opts.between.is_some() {
+            return Err(MnemoError::Invalid(
+                "why: pass EITHER --as-of or --between, not both".into(),
+            ));
+        }
+
+        let now = now_secs();
+        let eval_now = opts.as_of.unwrap_or(now);
+        let vis = VisibilitySet::DEFAULT;
+
+        // Precompute local repo ref-drift map when workdir is provided.
+        let drifted_map: BTreeMap<Ulid, Vec<String>> = match opts.workdir.as_deref() {
+            Some(dir) => self.stale_refs(dir).unwrap_or_default().into_iter().fold(
+                BTreeMap::new(),
+                |mut acc, s| {
+                    acc.entry(s.id).or_default().push(s.what);
+                    acc
+                },
+            ),
+            None => BTreeMap::new(),
+        };
+
+        // Optional local file SHA-256 digest when target names an existing file.
+        let local_sha256 = opts
+            .workdir
+            .as_deref()
+            .and_then(|dir| compute_local_file_sha256(dir, target));
+
+        // Load all live non-deleted fact records visible under DEFAULT (including
+        // superseded versions for lineage walking).
+        let fact_entries: Vec<_> = self
+            .catalog
+            .iter()
+            .filter(|e| !e.deleted)
+            .filter(|e| e.v9.is_none_or(|r| r.kind == ROW_KIND_FACT))
+            .cloned()
+            .collect();
+
+        let mut all_facts: BTreeMap<Ulid, Memory> = BTreeMap::new();
+        let mut by_key: BTreeMap<String, Vec<Ulid>> = BTreeMap::new();
+        for e in &fact_entries {
+            let m = self.read_memory(e)?;
+            if m.metadata.contains_key(MNEMO_META_KIND) || is_tombstone(&m) || !vis.shows(&m) {
+                continue;
+            }
+            if m.metadata
+                .get("scaffold")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            {
+                continue;
+            }
+            if let Some(k) = m.metadata.get(MNEMO_META_KEY).and_then(Value::as_str) {
+                by_key.entry(k.to_string()).or_default().push(m.id);
+            }
+            all_facts.insert(m.id, m);
+        }
+
+        let target_ulid = Ulid::from_string(target).ok();
+        let mut matched: BTreeMap<Ulid, (String, Option<f32>)> = BTreeMap::new();
+
+        // Stage 1: Exact --ref, key, ULID, or local SHA-256 matches.
+        for (&id, m) in &all_facts {
+            if !in_why_window(m, opts.as_of, opts.between) {
+                continue;
+            }
+            if target_ulid == Some(id) {
+                matched.insert(id, ("exact_id".into(), None));
+                continue;
+            }
+            if m.metadata
+                .get(MNEMO_META_KEY)
+                .and_then(Value::as_str)
+                .is_some_and(|k| k == target)
+            {
+                matched.insert(id, ("exact_key".into(), None));
+                continue;
+            }
+            let refs = extract_string_array(m, MNEMO_META_REFS);
+            if refs.iter().any(|r| ref_matches_target(r, target)) {
+                matched.insert(id, ("exact_ref".into(), None));
+                continue;
+            }
+            if let Some(ref digest) = local_sha256 {
+                let sha_match = m
+                    .metadata
+                    .get(MNEMO_META_SHA256)
+                    .and_then(Value::as_str)
+                    .is_some_and(|s| s.eq_ignore_ascii_case(digest))
+                    || refs.iter().any(|r| {
+                        r.split_once('@').is_some_and(|(_, sha)| {
+                            sha.len() >= 7 && digest.starts_with(&sha.to_ascii_lowercase())
+                        })
+                    });
+                if sha_match {
+                    matched.insert(id, ("sha256".into(), None));
+                }
+            }
+        }
+
+        // Stage 2: High-confidence hybrid/lexical recall (>= 0.55) when no exact
+        // ref/id/key/sha256 matched (or to supplement query targets).
+        let is_explicit_ref_target = target_ulid.is_some()
+            || target.starts_with("file:")
+            || target.starts_with("git:")
+            || target.starts_with("pr:")
+            || target.starts_with("doc:")
+            || target.starts_with("campaign:")
+            || target.starts_with("url:")
+            || target.starts_with("ticket:");
+        if matched.is_empty() && !is_explicit_ref_target && self.is_v9() {
+            let (query_vec, used_embedder) = if let Some(emb) = self.embedder() {
+                match emb.embed_query(&[target]) {
+                    Ok(mut vs) if !vs.is_empty() => (vs.pop().unwrap(), true),
+                    _ => (Vec::new(), false),
+                }
+            } else {
+                (Vec::new(), false)
+            };
+            let mut req = RecallRequest::new(query_vec)
+                .keywords(target.to_string())
+                .top_k(16)
+                .visibility(vis)
+                .track_access(false);
+            if used_embedder {
+                req = req.text(target.to_string());
+            }
+            if let Ok(hits) = self.recall(&req) {
+                let query_tokens = significant_tokens(target);
+                for h in hits {
+                    if h.score < WHY_CONFIDENCE_THRESHOLD {
+                        continue;
+                    }
+                    if !all_facts.contains_key(&h.memory.id) {
+                        continue;
+                    }
+                    if !in_why_window(&h.memory, opts.as_of, opts.between) {
+                        continue;
+                    }
+                    // When no embedder is registered, guard against 1-word
+                    // coincidental BM25 matches getting normalized to 1.0.
+                    if !used_embedder && !lexical_overlap_passes(&h.memory, target, &query_tokens) {
+                        continue;
+                    }
+                    matched
+                        .entry(h.memory.id)
+                        .or_insert_with(|| ("hybrid".into(), Some(h.score)));
+                }
+            }
+        }
+
+        // Stage 3: Walk keyed supersession lineage chains and `--link` edges
+        // (1 hop, strictly VisibilitySet::DEFAULT).
+        let seed_ids: Vec<Ulid> = matched.keys().copied().collect();
+        let mut matched_keys: BTreeSet<String> = BTreeSet::new();
+        for id in &seed_ids {
+            if let Some(m) = all_facts.get(id) {
+                if let Some(k) = m.metadata.get(MNEMO_META_KEY).and_then(Value::as_str) {
+                    matched_keys.insert(k.to_string());
+                }
+            }
+        }
+        // Include full keyed chains for every matched key (subject to window).
+        for k in &matched_keys {
+            if let Some(chain_ids) = by_key.get(k) {
+                for &cid in chain_ids {
+                    if let Some(cm) = all_facts.get(&cid) {
+                        if in_why_window(cm, opts.as_of, opts.between) {
+                            matched
+                                .entry(cid)
+                                .or_insert_with(|| ("lineage".into(), None));
+                        }
+                    }
+                }
+            }
+        }
+        // Walk `_mnemo.links` from seed records (outgoing links) and incoming links
+        // pointing at seed ULIDs/keys.
+        let mut link_targets: HashSet<String> = HashSet::new();
+        for id in &seed_ids {
+            link_targets.insert(id.to_string());
+            if let Some(m) = all_facts.get(id) {
+                if let Some(k) = m.metadata.get(MNEMO_META_KEY).and_then(Value::as_str) {
+                    link_targets.insert(k.to_string());
+                }
+                for lnk in extract_string_array(m, MNEMO_META_LINKS) {
+                    if let Ok(lid) = Ulid::from_string(&lnk) {
+                        if let Some(lm) = all_facts.get(&lid) {
+                            if in_why_window(lm, opts.as_of, opts.between) {
+                                matched.entry(lid).or_insert_with(|| ("link".into(), None));
+                            }
+                        }
+                    } else if let Some(chain_ids) = by_key.get(&lnk) {
+                        for &cid in chain_ids {
+                            if let Some(cm) = all_facts.get(&cid) {
+                                if in_why_window(cm, opts.as_of, opts.between) {
+                                    matched.entry(cid).or_insert_with(|| ("link".into(), None));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Incoming links: another visible fact linking to a seed record.
+        if !link_targets.is_empty() {
+            for (&id, m) in &all_facts {
+                if matched.contains_key(&id) || !in_why_window(m, opts.as_of, opts.between) {
+                    continue;
+                }
+                let links = extract_string_array(m, MNEMO_META_LINKS);
+                if links.iter().any(|l| link_targets.contains(l)) {
+                    matched.insert(id, ("link".into(), None));
+                }
+            }
+        }
+
+        // Partition matched records by deterministic EpistemicState.
+        let mut facts = Vec::new();
+        let mut unconfirmed = Vec::new();
+        let mut hypotheses = Vec::new();
+        let mut history = Vec::new();
+
+        for (id, (reason, score)) in &matched {
+            let Some(m) = all_facts.get(id) else {
+                continue;
+            };
+            let drifted = if opts.as_of.is_some() {
+                // Historical `--as-of` evaluates state as of that timestamp, not
+                // current working-tree drift.
+                &[][..]
+            } else {
+                drifted_map.get(id).map(Vec::as_slice).unwrap_or(&[])
+            };
+            let state = classify_at(m, eval_now, opts.as_of, drifted);
+            let entry = build_why_entry(m, state.clone(), reason, *score, false);
+            match state {
+                EpistemicState::Fact { .. } => facts.push(entry),
+                EpistemicState::Unconfirmed => unconfirmed.push(entry),
+                EpistemicState::Hypothesis => hypotheses.push(entry),
+                EpistemicState::Stale { .. } | EpistemicState::Superseded { .. } => {
+                    history.push(entry)
+                }
+                EpistemicState::Unknown => {}
+            }
+        }
+
+        // Deterministic chronological ordering: active newest-first; history oldest-first.
+        facts.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
+        unconfirmed.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
+        hypotheses.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
+        history.sort_by(|a, b| a.created_at.cmp(&b.created_at).then(a.id.cmp(&b.id)));
+
+        // Collect all ref/id/key anchors for matching tasks & findings.
+        let mut anchor_tokens: BTreeSet<String> = BTreeSet::new();
+        anchor_tokens.insert(target.to_string());
+        for k in &matched_keys {
+            anchor_tokens.insert(k.clone());
+        }
+        for id in matched.keys() {
+            anchor_tokens.insert(id.to_string());
+        }
+
+        // Related tasks (VisibilitySet::DEFAULT).
+        let mut related_tasks = Vec::new();
+        if let Ok(tasks) = self.tasks(None, None) {
+            for t in tasks {
+                let task_updated = t
+                    .history
+                    .last()
+                    .and_then(|h| h.get("at"))
+                    .and_then(Value::as_i64)
+                    .unwrap_or(t.created_at);
+                if let Some(cutoff) = opts.as_of {
+                    if t.created_at > cutoff {
+                        continue;
+                    }
+                }
+                if let Some((start, end)) = opts.between {
+                    if t.created_at > end || task_updated < start {
+                        continue;
+                    }
+                }
+                let hit = t.slug == target
+                    || t.refs
+                        .iter()
+                        .any(|r| anchor_tokens.contains(r) || ref_matches_target(r, target));
+                if hit {
+                    related_tasks.push(WhyRelatedTask {
+                        slug: t.slug,
+                        title: t.title,
+                        status: t.status,
+                        refs: t.refs,
+                        updated_at: task_updated,
+                    });
+                }
+            }
+        }
+        related_tasks.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then(a.slug.cmp(&b.slug)));
+
+        // Related findings: STRICTLY exclude Visibility::Private AND unverified SECURITY findings!
+        let mut related_findings = Vec::new();
+        if let Ok(findings) = self.findings(&FindingFilter::default()) {
+            for f in findings {
+                if f.category.eq_ignore_ascii_case("SECURITY") && f.status != "verified" {
+                    continue;
+                }
+                if let Ok(rec) = self.get(&f.record_id) {
+                    if !vis.shows(&rec) {
+                        continue;
+                    }
+                } else {
+                    continue;
+                }
+                if let Some(cutoff) = opts.as_of {
+                    if f.created_at > cutoff {
+                        continue;
+                    }
+                }
+                if let Some((start, end)) = opts.between {
+                    if f.created_at < start || f.created_at > end {
+                        continue;
+                    }
+                }
+                let hit = f.id.eq_ignore_ascii_case(target)
+                    || f.refs
+                        .iter()
+                        .any(|r| anchor_tokens.contains(r) || ref_matches_target(r, target));
+                if hit {
+                    related_findings.push(WhyRelatedFinding {
+                        id: f.id,
+                        category: f.category,
+                        priority: f.priority,
+                        status: f.status,
+                        title: f.title,
+                        refs: f.refs,
+                    });
+                }
+            }
+        }
+
+        // Matching open project essence questions (`section == "open"`, `status == "open"`).
+        let mut open_questions = Vec::new();
+        let ess_entries: Vec<_> = self
+            .catalog
+            .iter()
+            .filter(|e| !e.deleted)
+            .filter(|e| {
+                e.v9.is_none_or(|r| r.kind == ROW_KIND_ESSENCE && (r.flags & ROW_SUPERSEDED == 0))
+            })
+            .cloned()
+            .collect();
+        let q_tokens = significant_tokens(target);
+        for e in ess_entries {
+            let m = self.read_memory(&e)?;
+            if !vis.shows(&m)
+                || m.metadata.get(MNEMO_META_KIND).and_then(Value::as_str)
+                    != Some(MNEMO_META_KIND_ESSENCE)
+                || m.metadata.contains_key(MNEMO_META_THREAD)
+                || m.metadata.get(MNEMO_META_SECTION).and_then(Value::as_str) != Some("open")
+                || m.metadata.get(MNEMO_META_STATUS).and_then(Value::as_str) == Some("resolved")
+            {
+                continue;
+            }
+            if !in_why_window(&m, opts.as_of, opts.between) {
+                continue;
+            }
+            let refs = extract_string_array(&m, MNEMO_META_REFS);
+            let ref_hit = refs
+                .iter()
+                .any(|r| anchor_tokens.contains(r) || ref_matches_target(r, target));
+            let text_hit = !q_tokens.is_empty() && lexical_overlap_passes(&m, target, &q_tokens);
+            if ref_hit || text_hit {
+                open_questions.push(WhyOpenQuestion {
+                    id: m.id.to_string(),
+                    content: m.content,
+                    created_at: m.created_at,
+                });
+            }
+        }
+        open_questions.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
+
+        let mut report = WhyReport {
+            target: target.to_string(),
+            as_of: opts.as_of,
+            between: opts.between,
+            status: String::new(),
+            status_badge: String::new(),
+            facts,
+            unconfirmed,
+            hypotheses,
+            history,
+            related_tasks,
+            related_findings,
+            open_questions,
+            truncated: false,
+        };
+        report.refresh_status();
+        let (_, truncated) = report.render_text(opts.budget_bytes);
+        report.truncated = truncated;
+        Ok(report)
+    }
+
+    /// v0.26.0 (`spec.v0260` rev 2): strictly read-only, privacy-safe decision
+    /// brief (`VisibilitySet::DEFAULT`, excludes `Visibility::Private`,
+    /// unverified `SECURITY` findings, and raw prompts/turns; runs both
+    /// `redact::secrets` and `redact::home_paths` across all emitted text).
+    pub fn brief(&mut self, opts: &BriefOptions) -> Result<BriefReport> {
+        let now = now_secs();
+        let vis = VisibilitySet::DEFAULT;
+
+        // Resolve `--since`: YYYY-MM-DD calendar date OR git revision.
+        let mut since_ts: Option<i64> = None;
+        let mut touched_files: Vec<String> = Vec::new();
+        if let Some(raw_since) = opts
+            .since
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            if let Ok(ts) = parse_date_ymd(raw_since) {
+                since_ts = Some(ts);
+            } else if let Some(dir) = opts.workdir.as_deref() {
+                let (ts, files) = resolve_git_since(dir, raw_since)?;
+                since_ts = Some(ts);
+                touched_files = files;
+            } else {
+                return Err(MnemoError::Invalid(format!(
+                    "brief --since '{raw_since}': expected YYYY-MM-DD or a git ref inside a git repository"
+                )));
+            }
+        }
+
+        let drifted_map: BTreeMap<Ulid, Vec<String>> = match opts.workdir.as_deref() {
+            Some(dir) => self.stale_refs(dir).unwrap_or_default().into_iter().fold(
+                BTreeMap::new(),
+                |mut acc, s| {
+                    acc.entry(s.id).or_default().push(s.what);
+                    acc
+                },
+            ),
+            None => BTreeMap::new(),
+        };
+
+        let ref_prefix = opts
+            .ref_prefix
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from);
+
+        let fact_entries: Vec<_> = self
+            .catalog
+            .iter()
+            .filter(|e| !e.deleted)
+            .filter(|e| e.v9.is_none_or(|r| r.kind == ROW_KIND_FACT))
+            .cloned()
+            .collect();
+
+        let mut facts = Vec::new();
+        let mut unconfirmed = Vec::new();
+        let mut hypotheses = Vec::new();
+        let mut superseded_or_stale = Vec::new();
+
+        for e in &fact_entries {
+            let m = self.read_memory(e)?;
+            // Strictly exclude system kinds (turns/raw prompts, tasks, findings,
+            // messages, claims, essence, presence), tombstones, scaffolds, and
+            // private records!
+            if m.metadata.contains_key(MNEMO_META_KIND) || is_tombstone(&m) || !vis.shows(&m) {
+                continue;
+            }
+            if m.metadata
+                .get("scaffold")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            {
+                continue;
+            }
+            // Double-check explicit visibility string (belt-and-suspenders).
+            if visibility_of(&m) == "private" {
+                continue;
+            }
+
+            let record_ts = m
+                .metadata
+                .get(MNEMO_META_UPDATED_AT)
+                .and_then(Value::as_i64)
+                .unwrap_or(m.created_at)
+                .max(m.created_at);
+            if let Some(since) = since_ts {
+                let confirmed_ts = m
+                    .metadata
+                    .get(MNEMO_META_CONFIRMED_AT)
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0);
+                let refs = extract_string_array(&m, MNEMO_META_REFS);
+                let touches_git_diff = !touched_files.is_empty()
+                    && touched_files
+                        .iter()
+                        .any(|tf| refs.iter().any(|r| ref_matches_target(r, tf)));
+                if record_ts < since && confirmed_ts < since && !touches_git_diff {
+                    continue;
+                }
+            }
+
+            if let Some(ref pfx) = ref_prefix {
+                let refs = extract_string_array(&m, MNEMO_META_REFS);
+                if !refs.iter().any(|r| ref_matches_prefix(r, pfx)) {
+                    continue;
+                }
+            }
+
+            let drifted = drifted_map.get(&m.id).map(Vec::as_slice).unwrap_or(&[]);
+            let state = classify_memory(&m, now, drifted);
+            let entry = build_why_entry(&m, state.clone(), "brief", None, true);
+            match state {
+                EpistemicState::Fact { .. } => facts.push(entry),
+                EpistemicState::Unconfirmed => unconfirmed.push(entry),
+                EpistemicState::Hypothesis => hypotheses.push(entry),
+                EpistemicState::Stale { .. } | EpistemicState::Superseded { .. } => {
+                    superseded_or_stale.push(entry)
+                }
+                EpistemicState::Unknown => {}
+            }
+        }
+
+        facts.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
+        unconfirmed.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
+        hypotheses.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
+        superseded_or_stale.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
+
+        // Compute explicit `[Unknown]` gaps.
+        let mut unknowns = Vec::new();
+        for tf in &touched_files {
+            if let Some(ref pfx) = ref_prefix {
+                if !ref_matches_prefix(tf, pfx) {
+                    continue;
+                }
+            }
+            let covered = facts
+                .iter()
+                .any(|f| f.refs.iter().any(|r| ref_matches_target(r, tf)));
+            if !covered {
+                unknowns.push(redact::sanitize_for_share(&format!(
+                    "[Unknown] No confirmed [Fact] recorded for changed file {tf}"
+                )));
+            }
+        }
+        if facts.is_empty() && unknowns.is_empty() {
+            unknowns.push("[Unknown] No confirmed [Fact] records matched this brief scope".into());
+        }
+
+        // Optional PR commit trailer pointers (`Mnemo-Ref: <key|id>`).
+        let mut pr_trailers = Vec::new();
+        if opts.pr {
+            let mut seen = BTreeSet::new();
+            for f in &facts {
+                let target = f.key.as_deref().unwrap_or(&f.id);
+                let line = format!("Mnemo-Ref: {}", redact::sanitize_for_share(target));
+                if seen.insert(line.clone()) {
+                    pr_trailers.push(line);
+                }
+            }
+        }
+
+        let mut report = BriefReport {
+            since_label: opts
+                .since
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(redact::sanitize_for_share),
+            since_ts,
+            ref_prefix: ref_prefix.as_deref().map(redact::sanitize_for_share),
+            facts,
+            unconfirmed,
+            hypotheses,
+            superseded_or_stale,
+            unknowns,
+            pr_trailers,
+            truncated: false,
+        };
+        let (_, truncated) = report.render_markdown(opts.budget_bytes);
+        report.truncated = truncated;
+        Ok(report)
+    }
+}
+
+fn extract_string_array(m: &Memory, key: &str) -> Vec<String> {
+    m.metadata
+        .get(key)
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(String::from)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn in_why_window(m: &Memory, as_of: Option<i64>, between: Option<(i64, i64)>) -> bool {
+    if let Some(cutoff) = as_of {
+        return m.created_at <= cutoff;
+    }
+    if let Some((start, end)) = between {
+        let updated = m
+            .metadata
+            .get(MNEMO_META_UPDATED_AT)
+            .and_then(Value::as_i64)
+            .unwrap_or(m.created_at);
+        return m.created_at <= end && updated.max(m.created_at) >= start;
+    }
+    true
+}
+
+fn classify_at(
+    m: &Memory,
+    eval_now: i64,
+    as_of: Option<i64>,
+    drifted: &[String],
+) -> EpistemicState {
+    if let Some(cutoff) = as_of {
+        let mut view = m.clone();
+        // If superseded *after* `cutoff`, it was still live at `cutoff`.
+        if view
+            .metadata
+            .get(MNEMO_META_INVALID_AT)
+            .and_then(Value::as_i64)
+            .is_some_and(|inv| inv > cutoff)
+        {
+            view.metadata.remove(MNEMO_META_INVALID_AT);
+            view.metadata.remove(MNEMO_META_SUPERSEDED_BY);
+        }
+        // If confirmed *after* `cutoff`, it was not confirmed yet at `cutoff`.
+        if view
+            .metadata
+            .get(MNEMO_META_CONFIRMED_AT)
+            .and_then(Value::as_i64)
+            .is_some_and(|ca| ca > cutoff)
+        {
+            view.metadata.remove(MNEMO_META_CONFIRMED_AT);
+            view.metadata.remove(MNEMO_META_CONFIRMED_BY);
+            view.metadata.remove(MNEMO_META_CONFIRMED_VIA);
+        }
+        return classify_memory(&view, eval_now, drifted);
+    }
+    classify_memory(m, eval_now, drifted)
+}
+
+fn build_why_entry(
+    m: &Memory,
+    mut state: EpistemicState,
+    match_reason: &str,
+    score: Option<f32>,
+    sanitize: bool,
+) -> WhyEntry {
+    if sanitize {
+        if let EpistemicState::Fact {
+            ref mut sources,
+            ref mut confirmed_by,
+            ..
+        } = state
+        {
+            for s in sources.iter_mut() {
+                *s = redact::sanitize_for_share(s);
+            }
+            if let Some(actor) = confirmed_by.as_mut() {
+                *actor = redact::sanitize_for_share(actor);
+            }
+        }
+    }
+    let badge = state.badge();
+    let content = if sanitize {
+        redact::sanitize_for_share(&m.content)
+    } else {
+        m.content.clone()
+    };
+    let key = m
+        .metadata
+        .get(MNEMO_META_KEY)
+        .and_then(Value::as_str)
+        .map(|k| {
+            if sanitize {
+                redact::sanitize_for_share(k)
+            } else {
+                k.to_string()
+            }
+        });
+    let refs = extract_string_array(m, MNEMO_META_REFS)
+        .into_iter()
+        .map(|r| {
+            if sanitize {
+                redact::sanitize_for_share(&r)
+            } else {
+                r
+            }
+        })
+        .collect();
+    let links = extract_string_array(m, MNEMO_META_LINKS)
+        .into_iter()
+        .map(|l| {
+            if sanitize {
+                redact::sanitize_for_share(&l)
+            } else {
+                l
+            }
+        })
+        .collect();
+    WhyEntry {
+        id: m.id.to_string(),
+        key,
+        content,
+        epistemic: state,
+        badge,
+        created_at: m.created_at,
+        updated_at: m
+            .metadata
+            .get(MNEMO_META_UPDATED_AT)
+            .and_then(Value::as_i64),
+        invalid_at: m
+            .metadata
+            .get(MNEMO_META_INVALID_AT)
+            .and_then(Value::as_i64),
+        refs,
+        links,
+        match_reason: match_reason.to_string(),
+        score,
+        brain: None,
+        brain_mode: None,
+    }
+}
+
+fn compute_local_file_sha256(workdir: &Path, target: &str) -> Option<String> {
+    let norm = normalize_ref(target);
+    let bare = norm.strip_prefix("file:").unwrap_or(&norm);
+    if bare.contains(':') || bare.starts_with('/') || bare.contains("..") {
+        return None;
+    }
+    let full = workdir.join(bare);
+    let meta = std::fs::metadata(&full).ok()?;
+    if !meta.is_file() || meta.len() > 4 * 1024 * 1024 {
+        return None;
+    }
+    let bytes = std::fs::read(&full).ok()?;
+    let digest = Sha256::digest(&bytes);
+    Some(digest.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn significant_tokens(s: &str) -> Vec<String> {
+    const STOP: &[&str] = &[
+        "the", "and", "for", "with", "that", "this", "from", "into", "about", "what", "why",
+        "when", "where", "how", "did", "was", "were", "are", "have", "has", "not", "use", "using",
+    ];
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for raw in s.split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '-') {
+        let tok = raw.to_ascii_lowercase();
+        if tok.len() >= 3 && !STOP.contains(&tok.as_str()) && seen.insert(tok.clone()) {
+            out.push(tok);
+        }
+    }
+    out
+}
+
+fn lexical_overlap_passes(m: &Memory, target: &str, query_tokens: &[String]) -> bool {
+    let mut hay = m.content.to_ascii_lowercase();
+    if let Some(k) = m.metadata.get(MNEMO_META_KEY).and_then(Value::as_str) {
+        hay.push(' ');
+        hay.push_str(&k.to_ascii_lowercase());
+    }
+    for r in extract_string_array(m, MNEMO_META_REFS) {
+        hay.push(' ');
+        hay.push_str(&r.to_ascii_lowercase());
+    }
+    let target_lc = target.trim().to_ascii_lowercase();
+    if target_lc.len() >= 3 && hay.contains(&target_lc) {
+        return true;
+    }
+    if query_tokens.is_empty() {
+        return false;
+    }
+    let hits = query_tokens
+        .iter()
+        .filter(|t| hay.contains(t.as_str()))
+        .count();
+    hits * 2 >= query_tokens.len()
+}
+
+fn resolve_git_since(workdir: &Path, git_ref: &str) -> Result<(i64, Vec<String>)> {
+    if git_ref.starts_with('-') {
+        return Err(MnemoError::Invalid(format!(
+            "brief --since: invalid git revision '{git_ref}'"
+        )));
+    }
+    let ts_out = Command::new("git")
+        .arg("-C")
+        .arg(workdir)
+        .args([
+            "show",
+            "-s",
+            "--format=%ct",
+            &format!("{git_ref}^{{commit}}"),
+        ])
+        .output()
+        .map_err(|e| MnemoError::Invalid(format!("brief --since: failed to run git: {e}")))?;
+    if !ts_out.status.success() {
+        let err = String::from_utf8_lossy(&ts_out.stderr).trim().to_string();
+        return Err(MnemoError::Invalid(format!(
+            "brief --since '{git_ref}': not a YYYY-MM-DD date or valid git revision ({err})"
+        )));
+    }
+    let ts: i64 = String::from_utf8_lossy(&ts_out.stdout)
+        .trim()
+        .parse()
+        .map_err(|_| {
+            MnemoError::Invalid(format!(
+                "brief --since '{git_ref}': could not parse commit timestamp"
+            ))
+        })?;
+
+    let diff_out = Command::new("git")
+        .arg("-C")
+        .arg(workdir)
+        .args(["diff", "--name-only", &format!("{git_ref}..HEAD")])
+        .output()
+        .ok();
+    let files = match diff_out {
+        Some(o) if o.status.success() => String::from_utf8_lossy(&o.stdout)
+            .lines()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| s.replace('\\', "/"))
+            .collect(),
+        _ => Vec::new(),
+    };
+    Ok((ts, files))
 }

@@ -299,6 +299,8 @@ fn is_read_tool(name: &str) -> bool {
             | "thread_read"
             | "doctor"
             | "recall"
+            | "why"
+            | "brief"
             | "list"
             | "snapshot_list"
             | "stats"
@@ -2384,7 +2386,7 @@ fn can_serve_unbound_with_attached(req: &Request, attached: &ServerAttached) -> 
     };
     let args = req.params.get("arguments").unwrap_or(&Value::Null);
     match name {
-        "recall" | "about" | "boot" | "doctor" => true,
+        "recall" | "why" | "about" | "boot" | "doctor" => true,
         "remember" | "update" | "forget" => args
             .get("brain")
             .and_then(Value::as_str)
@@ -3259,6 +3261,13 @@ fn dispatch_tools_call(
                     "isError": false,
                 }));
             }
+            "why" => {
+                let text = tool_federated_why(db, attached, args)?;
+                return Ok(json!({
+                    "content": [{ "type": "text", "text": text }],
+                    "isError": false,
+                }));
+            }
             "about" => {
                 let text = tool_about_with_attached(db, attached, args)?;
                 return Ok(json!({
@@ -3450,6 +3459,39 @@ fn tools_list() -> Value {
                         "refs": { "type": "array", "items": { "type": "string" }, "description": "Optional artifact refs to attach (deduped against existing refs)." },
                         "by": { "type": "string", "description": "Actor confirming the record (_mnemo.confirmed_by; defaults to `as` / MNEMO_AGENT / 'user')." },
                         "as": { "type": "string", "description": "Caller author label (default MNEMO_AGENT). `as` is a label, like the CLI's --as, not a login." }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            {
+                "name": "why",
+                "description": "v0.26.0: strictly read-only decision-lineage query for an artifact ref (file path, git:<sha>, pr:<n>, doc:<name>, ticket:<id>, key, ULID) or topic. Walks keyed supersession chains, --link edges, related tasks, non-private non-unverified-SECURITY findings, and open questions. Emits explicit [Unknown] whenever zero confirmed [Fact] records match via exact ref, sha256, or high-confidence recall (>=0.55); never pads with weak neighbors. Supports read-only federated queries across attached brains.",
+                "inputSchema": {
+                    "type": "object",
+                    "required": ["target"],
+                    "properties": {
+                        "target": { "type": "string", "description": "Artifact ref (e.g. 'src/auth.rs', 'file:src/auth.rs', 'pr:42', 'decision.auth') or natural-language query." },
+                        "as_of": { "type": "string", "description": "Optional YYYY-MM-DD point-in-time cutoff (inclusive)." },
+                        "between": { "type": "string", "description": "Optional YYYY-MM-DD..YYYY-MM-DD inclusive date window." },
+                        "budget": { "type": "integer", "minimum": 256, "default": 6144, "description": "Byte budget for rendered lineage output." },
+                        "max_bytes": { "type": "integer", "minimum": 256, "description": "Alias for `budget`." },
+                        "format": { "type": "string", "enum": ["text", "json"], "default": "text", "description": "Output format ('text' or 'json')." }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            {
+                "name": "brief",
+                "description": "v0.26.0: strictly read-only, privacy-safe decision brief suitable for PR descriptions or stakeholder updates. Excludes private records, unverified SECURITY findings, and raw prompts; redacts secrets and local home paths. Groups into [Fact], [Unconfirmed]/[Hypothesis], [Superseded]/[Stale], and [Unknown] gaps, with optional Mnemo-Ref commit trailers.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "since": { "type": "string", "description": "Optional YYYY-MM-DD date or git revision (e.g. 'HEAD~5', 'v0.25.0')." },
+                        "ref_prefix": { "type": "string", "description": "Optional --ref prefix filter (e.g. 'src/auth' or 'file:src/auth')." },
+                        "pr": { "type": "boolean", "default": false, "description": "Include Mnemo-Ref commit trailer lines for confirmed decisions." },
+                        "budget": { "type": "integer", "minimum": 256, "default": 8192, "description": "Byte budget for rendered Markdown output." },
+                        "max_bytes": { "type": "integer", "minimum": 256, "description": "Alias for `budget`." },
+                        "format": { "type": "string", "enum": ["markdown", "json"], "default": "markdown", "description": "Output format ('markdown' or 'json')." }
                     },
                     "additionalProperties": false
                 }
@@ -4071,6 +4113,8 @@ fn tools_call(
         "commit_deltas" => tool_commit_deltas(guard.db, args)?,
         "essence" => tool_essence(guard.db, args)?,
         "recall" => tool_recall(guard.db, args)?,
+        "why" => tool_why(guard.db, args)?,
+        "brief" => tool_brief(guard.db, args)?,
         "forget" => tool_forget(guard.db, args)?,
         "doctor" => tool_doctor(guard.db, args)?,
         "list" => tool_list(guard.db, args)?,
@@ -4776,6 +4820,166 @@ fn tool_confirm(db: &mut Mnemo, args: &Value) -> std::result::Result<String, Rpc
         "refs": mem.metadata.get(crate::memory::MNEMO_META_REFS),
     });
     Ok(serde_json::to_string_pretty(&doc).unwrap_or_else(|_| "{}".into()))
+}
+
+fn parse_why_args(args: &Value) -> std::result::Result<(crate::WhyOptions, String), RpcError> {
+    let target = args
+        .get("target")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| RpcError::new(INVALID_PARAMS, "why: missing non-empty 'target'"))?;
+    let mut opts = crate::WhyOptions::new(target);
+    if let Some(v) = args.get("as_of").filter(|v| !v.is_null()) {
+        let s = v
+            .as_str()
+            .ok_or_else(|| RpcError::new(INVALID_PARAMS, "why: 'as_of' must be YYYY-MM-DD"))?;
+        let day = crate::parse_date_ymd(s)
+            .map_err(|e| RpcError::new(INVALID_PARAMS, format!("why: as_of: {e}")))?;
+        opts = opts.as_of(day + 86_399);
+    }
+    if let Some(v) = args.get("between").filter(|v| !v.is_null()) {
+        let s = v.as_str().ok_or_else(|| {
+            RpcError::new(
+                INVALID_PARAMS,
+                "why: 'between' must be YYYY-MM-DD..YYYY-MM-DD",
+            )
+        })?;
+        let (a, b) = crate::parse_between(s)
+            .map_err(|e| RpcError::new(INVALID_PARAMS, format!("why: between: {e}")))?;
+        opts = opts.between(a, b);
+    }
+    if opts.as_of.is_some() && opts.between.is_some() {
+        return Err(RpcError::new(
+            INVALID_PARAMS,
+            "why: pass EITHER 'as_of' or 'between', not both",
+        ));
+    }
+    if let Some(b) = args
+        .get("budget")
+        .or_else(|| args.get("max_bytes"))
+        .and_then(Value::as_u64)
+    {
+        opts = opts.budget(b as usize);
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        opts = opts.workdir(cwd);
+    }
+    let format = match args.get("format").filter(|v| !v.is_null()) {
+        None => "text".to_string(),
+        Some(v) => match v.as_str() {
+            Some("text") => "text".to_string(),
+            Some("json") => "json".to_string(),
+            _ => {
+                return Err(RpcError::new(
+                    INVALID_PARAMS,
+                    "why: 'format' must be 'text' or 'json'",
+                ))
+            }
+        },
+    };
+    Ok((opts, format))
+}
+
+fn format_why_mcp(report: &crate::WhyReport, budget: usize, format: &str) -> String {
+    let (rendered, _) = report.render_mcp(budget);
+    if format == "json" {
+        let doc = json!({
+            "framing": crate::guide::FRAMING,
+            "formatted": rendered,
+            "report": report,
+        });
+        serde_json::to_string_pretty(&doc).unwrap_or_else(|_| "{}".into())
+    } else {
+        rendered
+    }
+}
+
+fn tool_why(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcError> {
+    let (opts, format) = parse_why_args(args)?;
+    let report = db.why(&opts).map_err(|e| match e {
+        MnemoError::Invalid(msg) => RpcError::new(INVALID_PARAMS, msg),
+        other => mnemo_err(other),
+    })?;
+    Ok(format_why_mcp(&report, opts.budget_bytes, &format))
+}
+
+fn tool_federated_why(
+    db: &mut ServerDb,
+    attached: &mut ServerAttached,
+    args: &Value,
+) -> std::result::Result<String, RpcError> {
+    let (opts, format) = parse_why_args(args)?;
+    let report = match db {
+        ServerDb::Shared(s) => attached.set.why_with_primary_shared(s, &opts),
+        ServerDb::Plain(m) => attached.set.why_with_primary_mut(m, &opts),
+        ServerDb::Unbound => attached.set.why(&opts),
+    }
+    .map_err(|e| match e {
+        MnemoError::Invalid(msg) => RpcError::new(INVALID_PARAMS, msg),
+        other => mnemo_err(other),
+    })?;
+    Ok(format_why_mcp(&report, opts.budget_bytes, &format))
+}
+
+fn tool_brief(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcError> {
+    let mut opts = crate::BriefOptions::default();
+    if let Some(v) = args.get("since").filter(|v| !v.is_null()) {
+        let s = v
+            .as_str()
+            .ok_or_else(|| RpcError::new(INVALID_PARAMS, "brief: 'since' must be a string"))?;
+        opts = opts.since(s);
+    }
+    if let Some(v) = args.get("ref_prefix").filter(|v| !v.is_null()) {
+        let s = v
+            .as_str()
+            .ok_or_else(|| RpcError::new(INVALID_PARAMS, "brief: 'ref_prefix' must be a string"))?;
+        opts = opts.ref_prefix(s);
+    }
+    if let Some(v) = args.get("pr").filter(|v| !v.is_null()) {
+        let b = v
+            .as_bool()
+            .ok_or_else(|| RpcError::new(INVALID_PARAMS, "brief: 'pr' must be a boolean"))?;
+        opts = opts.pr(b);
+    }
+    if let Some(b) = args
+        .get("budget")
+        .or_else(|| args.get("max_bytes"))
+        .and_then(Value::as_u64)
+    {
+        opts = opts.budget(b as usize);
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        opts = opts.workdir(cwd);
+    }
+    let format = match args.get("format").filter(|v| !v.is_null()) {
+        None => "markdown",
+        Some(v) => match v.as_str() {
+            Some("markdown") => "markdown",
+            Some("json") => "json",
+            _ => {
+                return Err(RpcError::new(
+                    INVALID_PARAMS,
+                    "brief: 'format' must be 'markdown' or 'json'",
+                ))
+            }
+        },
+    };
+    let report = db.brief(&opts).map_err(|e| match e {
+        MnemoError::Invalid(msg) => RpcError::new(INVALID_PARAMS, msg),
+        other => mnemo_err(other),
+    })?;
+    let (rendered, _) = report.render_mcp(opts.budget_bytes);
+    if format == "json" {
+        let doc = json!({
+            "framing": crate::guide::FRAMING,
+            "formatted": rendered,
+            "report": report,
+        });
+        Ok(serde_json::to_string_pretty(&doc).unwrap_or_else(|_| "{}".into()))
+    } else {
+        Ok(rendered)
+    }
 }
 
 fn tool_update(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcError> {
