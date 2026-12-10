@@ -16,10 +16,11 @@ file holding several apps.
   same write lock, and lose the automatic `.git` discovery.
 - **The rule (user, 2026-11-21):** one file is one trust boundary. Files
   separate trust, sharing, sync and lifecycle.
-- **Reading across brains** is on the roadmap instead: **attached brains**
-  (`--attach`, step 4b, after smarter memory). A session attaches other
-  brains, read-only first, such as a personal brain or a playbook beside
-  the project's, and one recall searches them all.
+- **Reading across brains** shipped in **`v0.25.0`** as **attached brains**
+  (`--attach`, `BrainSet`, `mnemo onboard --with-personal`): a session attaches
+  other brains — read-only by default, such as `~/.mnemo/personal.mnemo` or a
+  local playbook beside the project brain — and one calibrated recall searches
+  them all while preserving one file = one trust boundary.
 - **Namespaces** (`_mnemo.namespace`, `--namespace`) could organize goals
   or areas inside one owner's brain, for a monorepo or an app.
 
@@ -54,16 +55,43 @@ read-only playbook file for the method, plus one file per client.
 **Status:** on hold (user, 2026-11-19). The change-set format (roadmap
 step 2) is being designed so it would fit object storage.
 
-## Encrypted sync: relay, Pro and Teams (2026-11-18)
+## Encrypted sync: relay, Pro and Teams (2026-11-18; updated 2026-12-09)
 
-**The idea:** a relay that only ever sees ciphertext, so one person's
-brain syncs across machines (Pro) and later a team's (Teams).
-`docs/design/sync.md` has the design.
+**The idea:** a zero-trust relay that only ever sees ciphertext, so one person's
+brain syncs across machines and cloud sandboxes (Pro), and teams share encrypted
+brains, intent claims, and decision provenance without giving a server plaintext
+access. `docs/design/sync.md` has the cryptographic and protocol design.
 
-**Status:** the free steps (`mnemo merge`, then change sets on disk) are on
-the roadmap. The relay, Pro, key slots (13.2), signatures (13.4) and Teams
-are on hold with all paid work. Pricing, hosting and the business setup
-are the user's to decide first.
+**4-phase private-repo commercial roadmap** (REVIEWER-A, `REV-028.2`,
+user-aligned 2026-12-09):
+- **Pre-P1 Distribution Gate (free open core first):** ship `v0.24.0` Smarter
+  Memory (done), `v0.25.0` Attached Brains (done), `v0.26.0` Decision Provenance
+  (`mnemo why`, `mnemo brief`, 4-state epistemic provenance, edit guardrails),
+  and Public Repeatable Benchmarks; launch with a 3-choice waitlist on
+  `emnemo.com` (Personal Auto-Sync vs Encrypted Team Brain + Intent Claims vs
+  Encrypted PR/Decision Provenance) to validate demand before cloud ops spend.
+- **P1 Personal Pro:** stateless Rust `mnemo-relay` over S3/R2 storing padded
+  `MNSYNC1` envelopes + checkpoint compaction + background MCP auto-sync +
+  1-step `mnemo sync pair` across laptops, SSH/Codespaces/cloud sandboxes, and
+  mobile + Merchant-of-Record billing.
+- **P2 Teams Core:** pair OSS 13.2 per-member key slots + 13.4 Ed25519 signed
+  authorship with hosted Team sync, instant member revocation/epoch rotation,
+  cross-machine file/module intent claims and wake relay across devs and cloud
+  workers, and client-side WebCrypto team inspect/watch.
+- **P3 Cross-Team Decision & PR Provenance Companion:** GitHub App / CI
+  redacted signed PR decision briefs + team-synced `why`/`brief` across both
+  engineering repos and non-code department brains (Product, Marketing, Legal,
+  Ops via MCP from Claude Desktop / Antigravity / Google Docs / Notion), keeping
+  personal raw prompts private.
+- **P4 Self-Hosted Enterprise Relay:** commercial/FSL single-binary
+  `mnemo-relay` in customer VPC over customer S3/GCS + Okta SSO/SCIM key-slot
+  lifecycle + tamper-evident signed audit export.
+
+**Status:** the free single-machine steps (`mnemo merge` in `v0.21.0`,
+encrypted folder change-set sync `mnemo sync` in `v0.22.0`) have shipped. All
+paid phases (P1–P4, relay, key slots 13.2, signatures 13.4) remain strictly on
+hold pending user go, pricing, and the prerequisites in
+`docs/design/sync.md` sections 12–13.
 
 ## Public benchmarks (2026-11-18)
 
