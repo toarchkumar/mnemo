@@ -120,6 +120,7 @@ mod load;
 mod maintenance;
 mod merge;
 mod open;
+mod provenance;
 mod recall;
 mod records;
 mod shared;
@@ -599,6 +600,10 @@ pub struct RecallRequest {
     pub bm25_k1: f32,
     /// FMT-9d: BM25 length normalisation `b` (default 0.75).
     pub bm25_b: f32,
+    /// v0.26.0 (`REV-031.3`): when `true`, strictly return live, active,
+    /// confirmed `[Fact]` records only (`_mnemo.confirmed_at` present, not
+    /// superseded, not expired/stale).
+    pub confirmed_only: bool,
 }
 
 impl RecallRequest {
@@ -623,7 +628,15 @@ impl RecallRequest {
             text_keyword_weight: DEFAULT_TEXT_KEYWORD_WEIGHT,
             bm25_k1: 1.2,
             bm25_b: 0.75,
+            confirmed_only: false,
         }
+    }
+
+    /// v0.26.0 (`REV-031.3`): restrict recall strictly to live confirmed
+    /// `[Fact]` records.
+    pub fn confirmed_only(mut self, yes: bool) -> Self {
+        self.confirmed_only = yes;
+        self
     }
 
     /// 13a (13.5): the visibility levels to return (private records only

@@ -382,7 +382,7 @@ impl Mnemo {
                 .collect();
             return self.score_entries(req, now, &entries);
         }
-        let force_exact = force_exact || filter_bypasses_ann(&req.filter);
+        let force_exact = force_exact || req.confirmed_only || filter_bypasses_ann(&req.filter);
         let mut entries: Vec<CatalogEntry> = match (&self.ann, force_exact) {
             (Some(ann), false) => {
                 let n_rerank = self.rerank_for(ann, req);
@@ -444,11 +444,24 @@ impl Mnemo {
         // FMT-9b: score v9 candidates from their rows and the fp16 column,
         // decrypting only what makes `top_k`. A metadata filter needs the
         // record body, so it takes the general path below.
-        if self.is_v9() && req.filter.is_empty() {
+        if self.is_v9() && req.filter.is_empty() && !req.confirmed_only {
             return self.score_rows(req, now, entries);
         }
         let mut scored: Vec<RecallResult> = Vec::with_capacity(entries.len());
         for e in entries {
+            // Fast pre-decrypt skip when `confirmed_only` is active on v9:
+            // never decrypt archived turns, coordination rows, superseded rows,
+            // or TTL-expired rows.
+            if req.confirmed_only {
+                if let Some(r) = e.v9 {
+                    if r.kind != ROW_KIND_FACT
+                        || (r.flags & ROW_SUPERSEDED != 0)
+                        || (r.flags & ROW_HAS_TTL != 0 && now >= r.expires_at)
+                    {
+                        continue;
+                    }
+                }
+            }
             // Phase 12.1: drop superseded records.
             //
             // Fast path: if the lazy `superseded` set has already been
@@ -462,10 +475,15 @@ impl Mnemo {
                 continue;
             }
             let m = self.read_memory(e)?;
-            if m.metadata.contains_key(MNEMO_META_SUPERSEDED_BY) {
+            if m.metadata.contains_key(MNEMO_META_SUPERSEDED_BY)
+                || m.metadata.contains_key(MNEMO_META_INVALID_AT)
+            {
                 continue;
             }
             if m.is_expired(now) {
+                continue;
+            }
+            if req.confirmed_only && !crate::provenance::is_confirmed_active(&m, now) {
                 continue;
             }
             if let Some(types) = &req.memory_types {

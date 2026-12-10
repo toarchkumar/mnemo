@@ -2600,12 +2600,23 @@ fn tool_federated_recall(
     if let Some(n) = args.get("max_bytes").and_then(|v| v.as_u64()) {
         req = req.max_bytes(n as usize);
     }
-    if args.get("visibility").is_some() {
-        req = req.visibility(visibility_arg(args)?);
-    }
+    let vis = if args.get("visibility").is_some() {
+        let v = visibility_arg(args)?;
+        req = req.visibility(v);
+        v
+    } else {
+        crate::VisibilitySet::DEFAULT
+    };
+    let confirmed = match args.get("confirmed") {
+        None | Some(Value::Null) => false,
+        Some(v) => v.as_bool().ok_or_else(|| {
+            RpcError::new(INVALID_PARAMS, "recall: 'confirmed' must be a boolean")
+        })?,
+    };
+    req = req.confirmed_only(confirmed);
 
     let mut fed_req = crate::FederatedRecallRequest::new(req);
-    if let Some(b) = brain_filter {
+    if let Some(b) = brain_filter.clone() {
         fed_req = fed_req.brain(b);
     }
 
@@ -2660,9 +2671,46 @@ fn tool_federated_recall(
             }
         }
     }
-    let formatted = crate::guide::frame_federated_recall(&res);
+    let hint = if confirmed && res.hits.is_empty() {
+        let mut unconfirmed = 0usize;
+        let include_primary = brain_filter
+            .as_deref()
+            .is_none_or(|b| b == crate::PRIMARY_ALIAS);
+        if include_primary {
+            match db {
+                ServerDb::Shared(s) => {
+                    unconfirmed += s.count_unconfirmed_live_facts(vis).unwrap_or(0);
+                }
+                ServerDb::Plain(m) => {
+                    unconfirmed += m.count_unconfirmed_live_facts(vis).unwrap_or(0);
+                }
+                ServerDb::Unbound => {}
+            }
+        }
+        for att in attached.set.attached_mut() {
+            if !att.is_healthy() {
+                continue;
+            }
+            if brain_filter.as_deref().is_some_and(|b| b != att.alias()) {
+                continue;
+            }
+            if let Some(handle) = att.handle_mut() {
+                unconfirmed += handle.count_unconfirmed_live_facts(vis).unwrap_or(0);
+            }
+        }
+        crate::provenance::confirmed_empty_hint(unconfirmed)
+    } else {
+        None
+    };
+    let mut formatted = crate::guide::frame_federated_recall(&res);
+    if let Some(ref h) = hint {
+        if !formatted.is_empty() {
+            formatted.push('\n');
+        }
+        formatted.push_str(h);
+    }
 
-    let doc = json!({
+    let mut doc = json!({
         "framing": crate::guide::FEDERATED_FRAMING,
         "formatted": formatted,
         "hits": hits_json,
@@ -2670,6 +2718,9 @@ fn tool_federated_recall(
         "degraded_notices": degraded_notices,
         "truncated": res.truncated,
     });
+    if let Some(h) = hint {
+        doc["hint"] = json!(h);
+    }
     Ok(serde_json::to_string_pretty(&doc).unwrap_or_else(|_| "{}".into()))
 }
 
@@ -3348,6 +3399,8 @@ fn tools_list() -> Value {
                         "links": { "type": "array", "items": { "type": "string" }, "description": "v0.24.0: linked memory ULIDs or keys." },
                         "source_thread": { "type": "string", "description": "v0.24.0: originating thread id (L0->L2 provenance)." },
                         "source_turns": { "type": "string", "description": "v0.24.0: originating turn range, e.g. '10..24' (L0->L2 provenance)." },
+                        "epistemic": { "type": "string", "enum": ["fact", "hypothesis"], "description": "v0.26.0: epistemic tag ('fact' or 'hypothesis'). Conflicts with confirm=true when 'hypothesis'." },
+                        "confirm": { "type": "boolean", "default": false, "description": "v0.26.0: explicitly confirm this record as a verified [Fact] at write time (confirmed_via='mcp')." },
                         "key": { "type": "string", "description": "Phase 12.1 upsert slot name. A later `remember` with the same `key` + agent scope supersedes the prior record; an identical re-write is a no-op. Use this for any fact that replaces an earlier one." },
                         "supersedes": { "type": "string", "description": "With `key` only (v0.15): the id of a memory written without a key, which this write adopts as the key's first version and supersedes. It stops showing in recall and stays in the key's history. Use it to put an old unkeyed fact under a key." },
                         "brain": { "type": "string", "description": "v0.25.0: target brain alias ('primary' by default, or an explicitly attached :rw brain such as 'personal'). Read-only (:ro) attachments are refused and never fall back to primary." }
@@ -3378,8 +3431,25 @@ fn tools_list() -> Value {
                         "links": { "type": "array", "items": { "type": "string" }, "description": "v0.24.0: linked memory ULIDs or keys." },
                         "source_thread": { "type": "string", "description": "v0.24.0: originating thread id (L0->L2 provenance)." },
                         "source_turns": { "type": "string", "description": "v0.24.0: originating turn range, e.g. '10..24' (L0->L2 provenance)." },
+                        "epistemic": { "type": "string", "enum": ["fact", "hypothesis"], "description": "v0.26.0: epistemic tag ('fact' or 'hypothesis'). Setting 'hypothesis' clears any prior confirmation." },
+                        "confirm": { "type": "boolean", "default": false, "description": "v0.26.0: explicitly confirm this record as a verified [Fact] (confirmed_via='mcp')." },
                         "as": { "type": "string", "description": "v0.21.2: caller author label (default MNEMO_AGENT), for the author stamp only. `as` is a label, like the CLI's --as, not a login." },
                         "brain": { "type": "string", "description": "v0.25.0: target brain alias ('primary' by default, or an explicitly attached :rw brain). Read-only (:ro) attachments are refused and never fall back to primary." }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            {
+                "name": "confirm",
+                "description": "v0.26.0: promote a live [Unconfirmed] or [Hypothesis] fact record (by ULID or live key) to a confirmed [Fact], optionally attaching extra artifact refs and recording confirmed_at / confirmed_by / confirmed_via='mcp'. Refuses tombstones, superseded records, and non-fact system kinds. Primary brain only.",
+                "inputSchema": {
+                    "type": "object",
+                    "required": ["id_or_key"],
+                    "properties": {
+                        "id_or_key": { "type": "string", "description": "ULID or live key of the fact record to confirm." },
+                        "refs": { "type": "array", "items": { "type": "string" }, "description": "Optional artifact refs to attach (deduped against existing refs)." },
+                        "by": { "type": "string", "description": "Actor confirming the record (_mnemo.confirmed_by; defaults to `as` / MNEMO_AGENT / 'user')." },
+                        "as": { "type": "string", "description": "Caller author label (default MNEMO_AGENT). `as` is a label, like the CLI's --as, not a login." }
                     },
                     "additionalProperties": false
                 }
@@ -3684,6 +3754,7 @@ fn tools_list() -> Value {
                         "thread": { "type": "string", "description": "v0.20.2: search one thread's saved turns (a past session, `claude-code:<session id>`), as `filter` `{\"metadata\": {\"_mnemo.thread\": id, \"_mnemo.kind\": \"turn\"}}` would." },
                         "max_bytes": { "type": "integer", "minimum": 1, "description": "Phase 12.8 budget: stop adding hits once the UTF-8 bytes of their `content` fields would exceed N. Always returns at least the top hit. When set, the response is `{hits, truncated}` instead of a bare array." },
                         "include_vector": { "type": "boolean", "default": false, "description": "v0.20.1: include each memory's `vector` (left out by default)." },
+                        "confirmed": { "type": "boolean", "default": false, "description": "v0.26.0: restrict recall to explicitly confirmed active [Fact] records only. When 0 confirmed hits match while unconfirmed records exist, returns an actionable hint." },
                         "brain": { "type": "string", "description": "v0.25.0: restrict federated recall to one brain alias ('primary' or an attached alias), allocating 100% of `max_bytes` to that brain." },
                         "filter": {
                             "type": "object",
@@ -3904,9 +3975,8 @@ fn tools_call(
     // clients (Antigravity). Absent, the server's MNEMO_AGENT/MNEMO_ROLE apply
     // unchanged.
     let call_as = match name {
-        "boot" | "task" | "inbox" | "claim" | "finding" | "remember" | "update" | "essence" => {
-            parse_ident_arg(name, args, "as")?
-        }
+        "boot" | "task" | "inbox" | "claim" | "finding" | "remember" | "update" | "confirm"
+        | "essence" => parse_ident_arg(name, args, "as")?,
         _ => None,
     };
     let call_role = match name {
@@ -3985,6 +4055,7 @@ fn tools_call(
         "boot" => tool_boot(guard.db, args, effective_role.as_deref())?,
         "remember" => tool_remember(guard.db, args)?,
         "update" => tool_update(guard.db, args)?,
+        "confirm" => tool_confirm(guard.db, args)?,
         "history" => tool_history(guard.db, args)?,
         "get" => tool_get(guard.db, args)?,
         "task" => tool_task(guard.db, args, effective_role.as_deref())?,
@@ -4456,6 +4527,8 @@ fn tool_remember(db: &mut Mnemo, args: &Value) -> std::result::Result<String, Rp
         mem = mem.with_agent(agent);
     }
     mem.metadata.extend(fresh_keys("remember", args)?);
+    mem.metadata
+        .extend(epistemic_write_keys("remember", args, db.author(), false)?);
     if let Some(sess) = args.get("session_id").and_then(|v| v.as_str()) {
         mem = mem.with_session(sess);
     }
@@ -4572,6 +4645,139 @@ fn fresh_keys(tool: &str, args: &Value) -> std::result::Result<Map<String, Value
     Ok(m)
 }
 
+/// v0.26.0 (`spec.v0260` rev 2): parse optional `epistemic` and `confirm`
+/// write arguments for MCP `remember` and `update`.
+fn epistemic_write_keys(
+    tool: &str,
+    args: &Value,
+    author: Option<&str>,
+    is_update: bool,
+) -> std::result::Result<Map<String, Value>, RpcError> {
+    let mut m = Map::new();
+    let epistemic = match args.get("epistemic") {
+        None | Some(Value::Null) => None,
+        Some(v) => {
+            let s = v.as_str().ok_or_else(|| {
+                RpcError::new(
+                    INVALID_PARAMS,
+                    format!("{tool}: 'epistemic' must be 'fact' or 'hypothesis'"),
+                )
+            })?;
+            crate::memory::check_caller_key(crate::memory::MNEMO_META_EPISTEMIC, v)
+                .map_err(|e| RpcError::new(INVALID_PARAMS, format!("{tool}: epistemic: {e}")))?;
+            Some(s.to_string())
+        }
+    };
+    let confirm = match args.get("confirm") {
+        None | Some(Value::Null) => false,
+        Some(v) => v.as_bool().ok_or_else(|| {
+            RpcError::new(
+                INVALID_PARAMS,
+                format!("{tool}: 'confirm' must be a boolean"),
+            )
+        })?,
+    };
+    if confirm && epistemic.as_deref() == Some("hypothesis") {
+        return Err(RpcError::new(
+            INVALID_PARAMS,
+            format!("{tool}: 'confirm: true' conflicts with 'epistemic: \"hypothesis\"'"),
+        ));
+    }
+    if confirm {
+        let now = crate::memory::now_secs();
+        let actor = author
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("user");
+        let by_val = Value::String(actor.to_string());
+        crate::memory::check_caller_key(crate::memory::MNEMO_META_CONFIRMED_BY, &by_val)
+            .map_err(|e| RpcError::new(INVALID_PARAMS, format!("{tool}: confirm: {e}")))?;
+        m.insert(
+            crate::memory::MNEMO_META_EPISTEMIC.into(),
+            Value::String("fact".into()),
+        );
+        m.insert(
+            crate::memory::MNEMO_META_CONFIRMED_AT.into(),
+            Value::Number(now.into()),
+        );
+        m.insert(crate::memory::MNEMO_META_CONFIRMED_BY.into(), by_val);
+        m.insert(
+            crate::memory::MNEMO_META_CONFIRMED_VIA.into(),
+            Value::String("mcp".into()),
+        );
+    } else if let Some(ep) = epistemic {
+        m.insert(
+            crate::memory::MNEMO_META_EPISTEMIC.into(),
+            Value::String(ep.clone()),
+        );
+        if is_update && ep == "hypothesis" {
+            m.insert(crate::memory::MNEMO_META_CONFIRMED_AT.into(), Value::Null);
+            m.insert(crate::memory::MNEMO_META_CONFIRMED_BY.into(), Value::Null);
+            m.insert(crate::memory::MNEMO_META_CONFIRMED_VIA.into(), Value::Null);
+        }
+    }
+    Ok(m)
+}
+
+fn tool_confirm(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcError> {
+    let id_or_key = args
+        .get("id_or_key")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| RpcError::new(INVALID_PARAMS, "confirm: missing non-empty 'id_or_key'"))?;
+    let refs = match args.get("refs") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(v) => v
+            .as_array()
+            .ok_or_else(|| {
+                RpcError::new(
+                    INVALID_PARAMS,
+                    "confirm: 'refs' must be an array of strings",
+                )
+            })?
+            .iter()
+            .map(|item| {
+                item.as_str().map(String::from).ok_or_else(|| {
+                    RpcError::new(
+                        INVALID_PARAMS,
+                        "confirm: every entry in 'refs' must be a string",
+                    )
+                })
+            })
+            .collect::<std::result::Result<Vec<_>, _>>()?,
+    };
+    let by = match args.get("by") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(
+            v.as_str()
+                .ok_or_else(|| RpcError::new(INVALID_PARAMS, "confirm: 'by' must be a string"))?
+                .to_string(),
+        ),
+    };
+    let mut opts = crate::ConfirmOpts::via("mcp").refs(refs);
+    if let Some(actor) = by {
+        opts = opts.by(actor);
+    }
+    let mem = db.confirm_memory(id_or_key, opts).map_err(|e| match e {
+        MnemoError::Invalid(msg) => RpcError::new(INVALID_PARAMS, msg),
+        other => mnemo_err(other),
+    })?;
+    db.flush().map_err(mnemo_err)?;
+    let state = crate::classify_memory(&mem, crate::memory::now_secs(), &[]);
+    let doc = json!({
+        "id": mem.id.to_string(),
+        "key": mem.metadata.get(crate::memory::MNEMO_META_KEY).and_then(Value::as_str),
+        "epistemic": state.label(),
+        "badge": state.badge(),
+        "confirmed_at": mem.metadata.get(crate::memory::MNEMO_META_CONFIRMED_AT).and_then(Value::as_i64),
+        "confirmed_by": mem.metadata.get(crate::memory::MNEMO_META_CONFIRMED_BY).and_then(Value::as_str),
+        "confirmed_via": mem.metadata.get(crate::memory::MNEMO_META_CONFIRMED_VIA).and_then(Value::as_str),
+        "refs": mem.metadata.get(crate::memory::MNEMO_META_REFS),
+    });
+    Ok(serde_json::to_string_pretty(&doc).unwrap_or_else(|_| "{}".into()))
+}
+
 fn tool_update(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcError> {
     use crate::Ulid;
     use crate::{MemoryPatch, WriteOutcome};
@@ -4623,7 +4829,8 @@ fn tool_update(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcE
     if let Some(meta) = args.get("metadata").and_then(|v| v.as_object()) {
         patch.metadata = Some(meta.clone());
     }
-    let keys = fresh_keys("update", args)?;
+    let mut keys = fresh_keys("update", args)?;
+    keys.extend(epistemic_write_keys("update", args, db.author(), true)?);
     if !keys.is_empty() {
         patch.caller_keys = Some(keys);
     }
@@ -5401,9 +5608,20 @@ fn tool_recall(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcE
     if let Some(n) = args.get("max_bytes").and_then(|v| v.as_u64()) {
         req = req.max_bytes(n as usize);
     }
-    if args.get("visibility").is_some() {
-        req = req.visibility(visibility_arg(args)?);
-    }
+    let vis = if args.get("visibility").is_some() {
+        let v = visibility_arg(args)?;
+        req = req.visibility(v);
+        v
+    } else {
+        crate::VisibilitySet::DEFAULT
+    };
+    let confirmed = match args.get("confirmed") {
+        None | Some(Value::Null) => false,
+        Some(v) => v.as_bool().ok_or_else(|| {
+            RpcError::new(INVALID_PARAMS, "recall: 'confirmed' must be a boolean")
+        })?,
+    };
+    req = req.confirmed_only(confirmed);
 
     let resp = db.recall_budgeted(&req).map_err(mnemo_err)?;
     let with_vector = include_vector_arg(args);
@@ -5419,13 +5637,21 @@ fn tool_recall(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcE
             obj
         })
         .collect();
-    if has_max_bytes {
-        // Phase 12.8 wrapped shape so callers can tell whether the
-        // budget cut anything.
-        let wrapped = json!({
+    let hint = if confirmed && out.is_empty() {
+        let unconfirmed = db.count_unconfirmed_live_facts(vis).map_err(mnemo_err)?;
+        crate::provenance::confirmed_empty_hint(unconfirmed)
+    } else {
+        None
+    };
+    if has_max_bytes || hint.is_some() {
+        // Phase 12.8 wrapped shape (and v0.26.0 confirmed empty hint).
+        let mut wrapped = json!({
             "hits": out,
             "truncated": resp.truncated,
         });
+        if let Some(h) = hint {
+            wrapped["hint"] = json!(h);
+        }
         Ok(serde_json::to_string_pretty(&wrapped).unwrap_or_else(|_| "{}".into()))
     } else {
         Ok(serde_json::to_string_pretty(&out).unwrap_or_else(|_| "[]".into()))
