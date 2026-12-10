@@ -94,6 +94,10 @@ pub struct Opts {
     pub moved: bool,
     /// `None`: keep what an earlier run chose.
     pub wake: Option<Wake>,
+    /// v0.26.0 (`REV-030.3`, `REV-031.2`): `Some(true)` wires PreToolUse edit
+    /// guardrails, `Some(false)` omits/removes them, `None` enables on fresh
+    /// onboard and preserves the prior choice on bare re-runs.
+    pub guardrails: Option<bool>,
     /// v0.25.0 (`REV-029.1`): attach personal brain as `:ro` (default).
     pub with_personal: bool,
     /// v0.25.0 (`REV-029.1`): implies `--with-personal` and attaches as `:rw`.
@@ -111,48 +115,69 @@ const PLUGIN: &str = "mnemo@mnemo-engine";
 const MARKETPLACE: &str = "toarchkumar/mnemo";
 /// The hook timeouts written into the configs, in seconds. 13a adds the
 /// per-turn hook (`user-prompt`), and `stop` when `--wake stop` asks for it.
-const TIMEOUTS: [(&str, &str, u64); 5] = [
+/// v0.26.0 (`REV-030.3`, `REV-031.2`) adds default-on `pre-tool-use` edit
+/// guardrails.
+const TIMEOUTS: [(&str, &str, u64); 6] = [
     ("session-start", "SessionStart", 15),
     ("pre-compact", "PreCompact", 30),
     ("session-end", "SessionEnd", 30),
     ("user-prompt", "UserPromptSubmit", 10),
+    ("pre-tool-use", "PreToolUse", 5),
     ("stop", "Stop", 10),
 ];
 /// Cursor's names for the same events (its per-turn hook is
-/// `postToolUse`, which the hook gates to once a minute).
-const CURSOR_EVENTS: [(&str, &str); 5] = [
+/// `postToolUse`, which the hook gates to once a minute; its edit guardrail
+/// event is camelCase `preToolUse`).
+const CURSOR_EVENTS: [(&str, &str); 6] = [
     ("session-start", "sessionStart"),
     ("pre-compact", "preCompact"),
     ("session-end", "sessionEnd"),
     ("user-prompt", "postToolUse"),
+    ("pre-tool-use", "preToolUse"),
     ("stop", "stop"),
 ];
 /// v0.23.0 (REV-026.1): Antigravity's hook events and timeouts in
 /// `.agents/plugins/mnemo/hooks.json`. `Stop` is always included because
 /// Antigravity has no `SessionEnd`/`PreCompact` and `Stop` runs fast
-/// incremental tail saves in addition to wake checks.
+/// incremental tail saves in addition to wake checks. Antigravity NEVER wires
+/// `PreToolUse` (v0.26.0 `REV-031.2`: edit guardrails run via `PreInvocation`).
 const ANTIGRAVITY_EVENTS: [(&str, &str, u64); 3] = [
     ("session-start", "SessionStart", 15),
     ("user-prompt", "PreInvocation", 10),
     ("stop", "Stop", 30),
 ];
 /// v0.23.0 (REV-026.2): OpenAI Codex `.codex/hooks.json` top-level events
-/// (grouped `matcher` + `hooks`).
-const CODEX_EVENTS: [(&str, &str, u64); 4] = [
+/// (grouped `matcher` + `hooks`). v0.26.0 adds default-on `PreToolUse`.
+const CODEX_EVENTS: [(&str, &str, u64); 5] = [
     ("session-start", "SessionStart", 15),
     ("user-prompt", "UserPromptSubmit", 10),
+    ("pre-tool-use", "PreToolUse", 5),
     ("pre-compact", "PreCompact", 30),
     ("stop", "Stop", 10),
 ];
 /// v0.23.0 (REV-026.3): Windsurf / Devin Desktop `.devin/hooks.v1.json`
 /// top-level events (grouped `matcher` + `hooks`, NOT nested under `"hooks"`).
-const DEVIN_EVENTS: [(&str, &str, u64); 5] = [
+/// v0.26.0 adds default-on `PreToolUse`.
+const DEVIN_EVENTS: [(&str, &str, u64); 6] = [
     ("session-start", "SessionStart", 15),
     ("user-prompt", "UserPromptSubmit", 10),
+    ("pre-tool-use", "PreToolUse", 5),
     ("post-compaction", "PostCompaction", 30),
     ("session-end", "SessionEnd", 30),
     ("stop", "Stop", 10),
 ];
+
+/// v0.26.0 (`REV-031.2`): exact editor-specific `PreToolUse` / `preToolUse`
+/// matchers. Antigravity has none (uses `PreInvocation`).
+fn guardrail_matcher(client: Client) -> Option<&'static str> {
+    match client {
+        Client::ClaudeCode => Some("Edit|Write|MultiEdit|NotebookEdit"),
+        Client::Cursor => Some("Write|Edit|StrReplace|MultiEdit"),
+        Client::Codex => Some("apply_patch|Edit|Write"),
+        Client::Devin => Some("edit|write|Edit|Write|str_replace.*"),
+        Client::Antigravity => None,
+    }
+}
 
 /// 13a: `onboard --wake`: whether the Stop continuation is written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
@@ -175,6 +200,7 @@ struct Ctx {
     budget: Option<usize>,
     plugin: bool,
     wake: Option<Wake>,
+    guardrails: Option<bool>,
     attaches: Vec<mnemo_engine::AttachSpec>,
 }
 
@@ -757,7 +783,14 @@ fn claude_hooks(hooks: Option<Value>, add: &[(String, String, u64)]) -> Value {
     }
     obj.retain(|_, v| v.as_array().is_none_or(|a| !a.is_empty()));
     for (event, cmd, timeout) in add {
-        let group = json!({"hooks": [{"type": "command", "command": cmd, "timeout": timeout}]});
+        let group = if event == "PreToolUse" {
+            json!({
+                "matcher": guardrail_matcher(Client::ClaudeCode).unwrap_or(""),
+                "hooks": [{"type": "command", "command": cmd, "timeout": timeout}]
+            })
+        } else {
+            json!({"hooks": [{"type": "command", "command": cmd, "timeout": timeout}]})
+        };
         if let Some(a) = obj
             .entry(event.clone())
             .or_insert_with(|| json!([]))
@@ -792,7 +825,16 @@ fn cursor_hooks(hooks: Option<Value>, add: &[(String, String, u64)]) -> Value {
             .or_insert_with(|| json!([]))
             .as_array_mut()
         {
-            a.push(json!({"command": cmd, "timeout": timeout}));
+            let entry = if event == "preToolUse" {
+                json!({
+                    "matcher": guardrail_matcher(Client::Cursor).unwrap_or(""),
+                    "command": cmd,
+                    "timeout": timeout
+                })
+            } else {
+                json!({"command": cmd, "timeout": timeout})
+            };
+            a.push(entry);
         }
     }
     Value::Object(obj)
@@ -1265,36 +1307,60 @@ fn plan_hooks_file(ctx: &Ctx, client: Client, path: &Path, undo: bool, items: &m
         Ok(h) => h,
         Err(e) => return items.push(Item::Failed(format!("{label}: {e}"))),
     };
-    // The Stop continuation: as `--wake` says, else as an earlier run left
-    // it (our `hook stop` already in the file).
-    let has_stop = hooks.as_ref().is_some_and(|h| {
-        let mut found = false;
-        let mut walk = vec![h];
-        while let Some(v) = walk.pop() {
-            match v {
-                Value::Object(o) => {
-                    if let Some(c) = o.get("command").and_then(Value::as_str) {
-                        found |= hook_subcmd(c).is_some_and(|s| s.starts_with("stop"));
+    // The Stop continuation and PreToolUse guardrails: as flags say, else as
+    // an earlier run left them (fresh onboard defaults Stop off and guardrails
+    // on; bare re-runs preserve the existing choice).
+    let (has_any_ours, has_stop, has_guardrails) =
+        hooks.as_ref().map_or((false, false, false), |h| {
+            let mut any = false;
+            let mut stop = false;
+            let mut guard = false;
+            let mut walk = vec![h];
+            while let Some(v) = walk.pop() {
+                match v {
+                    Value::Object(o) => {
+                        if let Some(c) = o.get("command").and_then(Value::as_str) {
+                            if is_our_hook(c) {
+                                any = true;
+                                if hook_subcmd(c).is_some_and(|s| s.starts_with("stop")) {
+                                    stop = true;
+                                }
+                                if hook_subcmd(c).is_some_and(|s| s.starts_with("pre-tool-use")) {
+                                    guard = true;
+                                }
+                            }
+                        }
+                        walk.extend(o.values());
                     }
-                    walk.extend(o.values());
+                    Value::Array(a) => walk.extend(a.iter()),
+                    _ => {}
                 }
-                Value::Array(a) => walk.extend(a.iter()),
-                _ => {}
             }
-        }
-        found
-    });
+            (any, stop, guard)
+        });
     let stop = match ctx.wake {
         Some(Wake::Stop) => true,
         Some(Wake::Off) => false,
         None => has_stop,
+    };
+    let include_guardrails = match ctx.guardrails {
+        Some(b) => b,
+        None => {
+            if has_any_ours {
+                has_guardrails
+            } else {
+                true
+            }
+        }
     };
     let ours: Vec<(String, String, u64)> = if undo {
         Vec::new()
     } else {
         TIMEOUTS
             .iter()
-            .filter(|(event, _, _)| *event != "stop" || stop)
+            .filter(|(event, _, _)| {
+                (*event != "stop" || stop) && (*event != "pre-tool-use" || include_guardrails)
+            })
             .map(|(event, claude_event, timeout)| {
                 let name = match client {
                     Client::ClaudeCode => claude_event.to_string(),
@@ -2070,29 +2136,34 @@ fn plan_top_level_grouped_hooks(
             }
         }
     };
-    let (has_any_ours, has_our_stop) = old_val.as_ref().map_or((false, false), |root| {
-        let mut any = false;
-        let mut stop = false;
-        let mut walk = vec![root];
-        while let Some(v) = walk.pop() {
-            match v {
-                Value::Object(o) => {
-                    if let Some(c) = o.get("command").and_then(Value::as_str) {
-                        if is_our_hook(c) {
-                            any = true;
-                            if hook_subcmd(c).is_some_and(|s| s.starts_with("stop")) {
-                                stop = true;
+    let (has_any_ours, has_our_stop, has_our_guardrails) =
+        old_val.as_ref().map_or((false, false, false), |root| {
+            let mut any = false;
+            let mut stop = false;
+            let mut guard = false;
+            let mut walk = vec![root];
+            while let Some(v) = walk.pop() {
+                match v {
+                    Value::Object(o) => {
+                        if let Some(c) = o.get("command").and_then(Value::as_str) {
+                            if is_our_hook(c) {
+                                any = true;
+                                if hook_subcmd(c).is_some_and(|s| s.starts_with("stop")) {
+                                    stop = true;
+                                }
+                                if hook_subcmd(c).is_some_and(|s| s.starts_with("pre-tool-use")) {
+                                    guard = true;
+                                }
                             }
                         }
+                        walk.extend(o.values());
                     }
-                    walk.extend(o.values());
+                    Value::Array(a) => walk.extend(a.iter()),
+                    _ => {}
                 }
-                Value::Array(a) => walk.extend(a.iter()),
-                _ => {}
             }
-        }
-        (any, stop)
-    });
+            (any, stop, guard)
+        });
     let include_stop = match ctx.wake {
         Some(Wake::Stop) => true,
         Some(Wake::Off) => false,
@@ -2104,12 +2175,24 @@ fn plan_top_level_grouped_hooks(
             }
         }
     };
+    let include_guardrails = match ctx.guardrails {
+        Some(b) => b,
+        None => {
+            if has_any_ours {
+                has_our_guardrails
+            } else {
+                true
+            }
+        }
+    };
     let ours: Vec<(String, String, u64)> = if undo {
         Vec::new()
     } else {
         events
             .iter()
-            .filter(|(ev, _, _)| *ev != "stop" || include_stop)
+            .filter(|(ev, _, _)| {
+                (*ev != "stop" || include_stop) && (*ev != "pre-tool-use" || include_guardrails)
+            })
             .map(|(ev, name, timeout)| {
                 ((*name).to_string(), hook_command(ctx, client, ev), *timeout)
             })
@@ -2141,8 +2224,13 @@ fn plan_top_level_grouped_hooks(
     }
     obj.retain(|_, v| v.as_array().is_none_or(|a| !a.is_empty()));
     for (event, cmd, timeout) in &ours {
+        let matcher = if event == "PreToolUse" {
+            guardrail_matcher(client).unwrap_or("")
+        } else {
+            ""
+        };
         let group = json!({
-            "matcher": "",
+            "matcher": matcher,
             "hooks": [{"type": "command", "command": cmd, "timeout": timeout}]
         });
         if let Some(a) = obj
@@ -2753,6 +2841,7 @@ fn context(o: &Opts) -> Result<Ctx, String> {
         budget: o.hook_budget.map(|b| b.min(super::hook::BUDGET_MAX)),
         plugin: o.plugin,
         wake: o.wake,
+        guardrails: o.guardrails,
         attaches: Vec::new(),
     })
 }

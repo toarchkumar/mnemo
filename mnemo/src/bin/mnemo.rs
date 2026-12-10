@@ -2053,6 +2053,15 @@ enum Command {
         /// Repeatable. Refused with `--scope project`.
         #[arg(long = "attach", value_name = "SPEC")]
         attach: Vec<String>,
+        /// v0.26.0 (`REV-030.3`, `REV-031.2`): wire default-on two-tier
+        /// PreToolUse edit guardrails (on by default on fresh onboard; bare
+        /// re-runs keep an earlier choice).
+        #[arg(long, conflicts_with = "no_guardrails")]
+        guardrails: bool,
+        /// v0.26.0 (`REV-030.3`, `REV-031.2`): do not wire PreToolUse edit
+        /// guardrails (or remove them on re-run).
+        #[arg(long, conflicts_with = "guardrails")]
+        no_guardrails: bool,
         /// The guide's format: `markdown`; `llms-txt`, the site's `llms.txt`
         /// (the card and links, in the llms.txt shape); or `llms-full`, the
         /// site's `llms-full.txt` (the whole guide).
@@ -7836,6 +7845,36 @@ fn run() -> std::result::Result<(), String> {
                                 }
                                 None => println!("{}\t{}", t.slug, t.status),
                             }
+                            if status
+                                .as_deref()
+                                .is_some_and(|s| matches!(s, "ready" | "done"))
+                            {
+                                let task_start_ts = t
+                                    .history
+                                    .iter()
+                                    .rev()
+                                    .find(|h| {
+                                        h.get("to").and_then(serde_json::Value::as_str)
+                                            == Some("active")
+                                    })
+                                    .and_then(|h| h.get("at").and_then(serde_json::Value::as_i64))
+                                    .unwrap_or(t.created_at);
+                                if let Ok(act) = db.consolidation_activity(
+                                    Some(task_start_ts),
+                                    Some(t.id),
+                                    Some(&t.slug),
+                                ) {
+                                    if !act.has_decision_since
+                                        && (act.non_marker_turns_since > 0
+                                            || git_has_changes_since(task_start_ts))
+                                    {
+                                        eprintln!(
+                                            "mnemo: task '{}' marked {} without a new decision/fact recorded — consider `mnemo remember --key decision.<topic> --ref {} --confirm ...`",
+                                            t.slug, t.status, t.slug
+                                        );
+                                    }
+                                }
+                            }
                             Ok(())
                         }
                         mnemo_engine::TaskOutcome::Lost(mnemo_engine::TaskLost::TakenBack) => {
@@ -8974,6 +9013,8 @@ fn run() -> std::result::Result<(), String> {
             personal_rw,
             without_personal,
             attach,
+            guardrails,
+            no_guardrails,
             wake,
         } => {
             if !guide {
@@ -8988,6 +9029,13 @@ fn run() -> std::result::Result<(), String> {
                     plugin,
                     moved,
                     wake,
+                    guardrails: if guardrails {
+                        Some(true)
+                    } else if no_guardrails {
+                        Some(false)
+                    } else {
+                        None
+                    },
                     with_personal,
                     personal_rw,
                     without_personal,
@@ -9838,6 +9886,35 @@ fn quiet_broken_pipe() {
         }
         default(info);
     }));
+}
+
+/// v0.26.0 (`REV-030.1`): best-effort read-only check for working-tree edits or
+/// commits landed since `since_ts` so `mnemo task update --status ready|done`
+/// can emit its 1-line stderr consolidation advisory without ever failing.
+fn git_has_changes_since(since_ts: i64) -> bool {
+    let status_out = std::process::Command::new("git")
+        .args(["status", "--porcelain"])
+        .output();
+    if let Ok(out) = status_out {
+        if out.status.success() && !String::from_utf8_lossy(&out.stdout).trim().is_empty() {
+            return true;
+        }
+    }
+    let log_out = std::process::Command::new("git")
+        .args([
+            "log",
+            &format!("--since={since_ts}"),
+            "--format=%H",
+            "-n",
+            "1",
+        ])
+        .output();
+    if let Ok(out) = log_out {
+        if out.status.success() && !String::from_utf8_lossy(&out.stdout).trim().is_empty() {
+            return true;
+        }
+    }
+    false
 }
 
 fn main() -> ExitCode {

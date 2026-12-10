@@ -55,6 +55,10 @@ pub enum Event {
     /// `onboard --wake stop` wrote it; for Antigravity, also runs fast
     /// incremental transcript tail saves).
     Stop,
+    /// v0.26.0 (`REV-030.3`, `REV-031.2`): strictly advisory two-tier edit
+    /// guardrails before file edits (`PreToolUse` / `preToolUse`).
+    #[value(alias = "preToolUse")]
+    PreToolUse,
 }
 
 /// The client that runs the hook.
@@ -90,6 +94,11 @@ pub const BUDGET_DEFAULT: usize = 8_000;
 pub const BUDGET_MAX: usize = 9_000;
 /// `pre-compact`'s compaction instructions, at most.
 pub const COMPACT_MAX: usize = 600;
+/// v0.26.0 (`REV-030.3`): `pre-tool-use` / `PreInvocation` edit guardrail cap.
+pub const GUARDRAIL_MAX: usize = 600;
+/// v0.26.0 (`REV-030.1`): default non-marker turns threshold for capture-on-finish
+/// consolidation advisories (`MNEMO_CONSOLIDATE_TURNS` overrides).
+const CONSOLIDATE_TURNS_DEFAULT: usize = 12;
 /// How long `session-start` waits for the brain's lock.
 const READ_WAIT: Duration = Duration::from_secs(2);
 /// `session-start`'s time budget for its own work, before the recall is
@@ -332,6 +341,7 @@ pub fn event(o: &Opts, input: &Value) {
         }
         Event::UserPrompt => user_prompt(o, input),
         Event::Stop => stop(o, input),
+        Event::PreToolUse => pre_tool_use(o, input),
         Event::PreCompact | Event::SessionEnd => {
             let id = session_id(o.client, input);
             // The instructions first, so a save that fails for any reason
@@ -832,6 +842,17 @@ pub fn session_start(o: &Opts, input: &Value) -> String {
     // RB-012.6 item 2: per-turn and save stamps a session left 30 days ago.
     mnemo_engine::sidecar_notes::prune(&path, "hook.turn.", Duration::from_secs(30 * 86_400));
     mnemo_engine::sidecar_notes::prune(&path, "hook.save.", Duration::from_secs(30 * 86_400));
+    mnemo_engine::sidecar_notes::prune(&path, "hook.guard.", Duration::from_secs(30 * 86_400));
+    mnemo_engine::sidecar_notes::prune(
+        &path,
+        "hook.consolidate.",
+        Duration::from_secs(30 * 86_400),
+    );
+    mnemo_engine::sidecar_notes::prune(
+        &path,
+        "hook.stop-consolidate.",
+        Duration::from_secs(30 * 86_400),
+    );
     let s = match secret(&path) {
         Ok(s) => s,
         Err(note) => return note,
@@ -1505,12 +1526,7 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
     let (agent, role) = super::env_identity();
     let primary_path = brain_fast(o, input).ok();
     let attached_specs = resolve_hook_attaches(&o.attach, primary_path.as_deref());
-    let prompt_text = input
-        .get("prompt")
-        .or_else(|| input.get("userPrompt"))
-        .or_else(|| input.get("message"))
-        .and_then(Value::as_str)
-        .unwrap_or("");
+    let prompt_text = extract_prompt_text(input);
 
     let emit_turn_context = |text: &str| {
         let v = match o.client {
@@ -1532,6 +1548,35 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
         println!("{v}");
         use std::io::Write;
         let _ = std::io::stdout().flush();
+    };
+
+    // v0.26.0 (`REV-031.2`): Antigravity delivers edit guardrails via
+    // `PreInvocation` (`injectSteps`), matching repo-relative paths named in
+    // `lastUserInput` / prompt, with zero `decision:allow` emission.
+    let agy_guardrail_block = if o.client == Client::Antigravity {
+        if let Some(path) = primary_path.as_deref() {
+            let prompt_paths = extract_paths_from_prompt(prompt_text);
+            if prompt_paths.is_empty() {
+                String::new()
+            } else {
+                build_guardrail_block(o, input, path, &prompt_paths).unwrap_or_default()
+            }
+        } else {
+            String::new()
+        }
+    } else {
+        String::new()
+    };
+
+    // v0.26.0 (`REV-030.1`): next-turn capture-on-finish consolidation nudge
+    // (zero extra LLM turns, max 1x per session/HEAD via `sidecar_notes`).
+    let consolidate_line = if o.client != Client::Cursor {
+        primary_path
+            .as_deref()
+            .and_then(|path| consolidate_nudge_line(o, input, path))
+            .unwrap_or_default()
+    } else {
+        String::new()
     };
 
     // RB-025.1: Cursor wires user-prompt to `postToolUse` (fires after every
@@ -1562,18 +1607,29 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
         }
     };
 
+    let join_blocks = |parts: &[&str]| -> String {
+        parts
+            .iter()
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    };
+
     if agent.is_none() && role.is_none() {
         let attached_block = load_attached_block();
-        if !attached_block.is_empty() {
-            emit_turn_context(&attached_block);
+        let combined = join_blocks(&[&agy_guardrail_block, &consolidate_line, &attached_block]);
+        if !combined.is_empty() {
+            emit_turn_context(&combined);
             return true;
         }
         return false;
     }
     let Some(path) = primary_path else {
         let attached_block = load_attached_block();
-        if !attached_block.is_empty() {
-            emit_turn_context(&attached_block);
+        let combined = join_blocks(&[&agy_guardrail_block, &consolidate_line, &attached_block]);
+        if !combined.is_empty() {
+            emit_turn_context(&combined);
             return true;
         }
         return false;
@@ -1589,6 +1645,11 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
     if rate_limited {
         if let Some(st) = &old {
             if now >= st.checked_at && now - st.checked_at < TURN_GATE_SECS {
+                let combined = join_blocks(&[&agy_guardrail_block, &consolidate_line]);
+                if !combined.is_empty() {
+                    emit_turn_context(&combined);
+                    return true;
+                }
                 return false;
             }
         }
@@ -1609,16 +1670,18 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
                     &st.line(),
                 );
             }
-            if !attached_block.is_empty() {
-                emit_turn_context(&attached_block);
+            let combined = join_blocks(&[&agy_guardrail_block, &consolidate_line, &attached_block]);
+            if !combined.is_empty() {
+                emit_turn_context(&combined);
                 return true;
             }
             return false;
         }
     }
     let Ok(s) = secret(&path) else {
-        if !attached_block.is_empty() {
-            emit_turn_context(&attached_block);
+        let combined = join_blocks(&[&agy_guardrail_block, &consolidate_line, &attached_block]);
+        if !combined.is_empty() {
+            emit_turn_context(&combined);
             return true;
         }
         return false;
@@ -1626,8 +1689,10 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
     let (work, cnow, next_warn_at) = match open_read(&path, &s) {
         Ok(mut db) => {
             let Ok(w) = db.new_work(agent.as_deref(), role.as_deref()) else {
-                if !attached_block.is_empty() {
-                    emit_turn_context(&attached_block);
+                let combined =
+                    join_blocks(&[&agy_guardrail_block, &consolidate_line, &attached_block]);
+                if !combined.is_empty() {
+                    emit_turn_context(&combined);
                     return true;
                 }
                 return false;
@@ -1650,8 +1715,9 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
             (w, cnow, next)
         }
         Err(_) => {
-            if !attached_block.is_empty() {
-                emit_turn_context(&attached_block);
+            let combined = join_blocks(&[&agy_guardrail_block, &consolidate_line, &attached_block]);
+            if !combined.is_empty() {
+                emit_turn_context(&combined);
                 return true;
             }
             return false;
@@ -1659,17 +1725,18 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
     };
     let mut file_after = file_before;
     let mut printed = false;
-    if !work.is_empty() || !attached_block.is_empty() {
-        let mut combined = String::new();
-        if !work.is_empty() {
-            combined.push_str(&turn_text(&work, cnow));
-        }
-        if !attached_block.is_empty() {
-            if !combined.is_empty() {
-                combined.push_str("\n\n");
-            }
-            combined.push_str(&attached_block);
-        }
+    let work_text = if work.is_empty() {
+        String::new()
+    } else {
+        turn_text(&work, cnow)
+    };
+    let combined = join_blocks(&[
+        &work_text,
+        &agy_guardrail_block,
+        &consolidate_line,
+        &attached_block,
+    ]);
+    if !combined.is_empty() {
         emit_turn_context(&combined);
         printed = true;
         if !work.is_empty() {
@@ -1723,20 +1790,31 @@ fn stop(o: &Opts, input: &Value) {
     if again {
         return;
     }
-    if std::env::var("MNEMO_WAKE").is_ok_and(|v| v.eq_ignore_ascii_case("off")) {
+    let wake_off = std::env::var("MNEMO_WAKE").is_ok_and(|v| v.eq_ignore_ascii_case("off"));
+    let stop_consolidate = stop_consolidate_enabled();
+    let (agent, role) = super::env_identity();
+    if (wake_off || agent.is_none()) && !stop_consolidate {
         return;
     }
-    let (agent, role) = super::env_identity();
-    let Some(agent) = agent else {
-        return;
-    };
     let Ok(path) = brain(o, input) else {
         return;
     };
     let Ok(s) = secret(&path) else {
         return;
     };
-    let Some(reason) = wake_reason(&path, &s, &agent, role.as_deref()) else {
+    let wake = if !wake_off {
+        agent
+            .as_deref()
+            .and_then(|a| wake_reason(&path, &s, a, role.as_deref()))
+    } else {
+        None
+    };
+    let reason = match wake {
+        Some(r) => Some(r),
+        None if stop_consolidate => stop_consolidate_reason(o, input, &path, &s),
+        None => None,
+    };
+    let Some(reason) = reason else {
         return;
     };
     let v = match o.client {
@@ -1811,15 +1889,13 @@ fn stop_antigravity(o: &Opts, input: &Value) {
         println!("{{}}");
         return;
     }
-    if std::env::var("MNEMO_WAKE").is_ok_and(|v| v.eq_ignore_ascii_case("off")) {
+    let wake_off = std::env::var("MNEMO_WAKE").is_ok_and(|v| v.eq_ignore_ascii_case("off"));
+    let stop_consolidate = stop_consolidate_enabled();
+    let (agent, role) = super::env_identity();
+    if (wake_off || agent.is_none()) && !stop_consolidate {
         println!("{{}}");
         return;
     }
-    let (agent, role) = super::env_identity();
-    let Some(agent) = agent else {
-        println!("{{}}");
-        return;
-    };
     let s = match cached_secret {
         Some(s) => s,
         None => match secret(&path) {
@@ -1830,7 +1906,19 @@ fn stop_antigravity(o: &Opts, input: &Value) {
             }
         },
     };
-    match wake_reason(&path, &s, &agent, role.as_deref()) {
+    let wake = if !wake_off {
+        agent
+            .as_deref()
+            .and_then(|a| wake_reason(&path, &s, a, role.as_deref()))
+    } else {
+        None
+    };
+    let reason = match wake {
+        Some(r) => Some(r),
+        None if stop_consolidate => stop_consolidate_reason(o, input, &path, &s),
+        None => None,
+    };
+    match reason {
         Some(reason) => println!("{}", json!({"decision": "continue", "reason": reason})),
         None => println!("{{}}"),
     }
@@ -2239,6 +2327,740 @@ pub fn redaction_note(counts: &[(&'static str, usize)]) -> Option<String> {
         if n == 1 { "" } else { "s" },
         kinds.join(", ")
     ))
+}
+
+// --- v0.26.0: PreToolUse guardrails & capture-on-finish consolidation -----------
+
+fn guardrails_disabled() -> bool {
+    std::env::var("MNEMO_GUARDRAILS").is_ok_and(|v| {
+        let t = v.trim();
+        t.eq_ignore_ascii_case("off")
+            || t == "0"
+            || t.eq_ignore_ascii_case("false")
+            || t.eq_ignore_ascii_case("no")
+    })
+}
+
+fn stop_consolidate_enabled() -> bool {
+    std::env::var("MNEMO_STOP_CONSOLIDATE").is_ok_and(|v| {
+        let t = v.trim();
+        t == "1"
+            || t.eq_ignore_ascii_case("true")
+            || t.eq_ignore_ascii_case("yes")
+            || t.eq_ignore_ascii_case("on")
+    })
+}
+
+fn consolidate_turns_threshold() -> usize {
+    std::env::var("MNEMO_CONSOLIDATE_TURNS")
+        .ok()
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .filter(|&n| n >= 1)
+        .unwrap_or(CONSOLIDATE_TURNS_DEFAULT)
+}
+
+fn extract_prompt_text(input: &Value) -> &str {
+    if let Some(lui) = input.get("lastUserInput") {
+        if let Some(s) = lui.as_str() {
+            return s;
+        }
+        if let Some(s) = lui
+            .get("userResponse")
+            .or_else(|| lui.get("text"))
+            .or_else(|| lui.get("content"))
+            .and_then(Value::as_str)
+        {
+            return s;
+        }
+    }
+    input
+        .get("prompt")
+        .or_else(|| input.get("userPrompt"))
+        .or_else(|| input.get("message"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+}
+
+/// Extract raw file paths from a PreToolUse hook payload across Claude Code,
+/// Cursor, Codex (including multi-file `apply_patch`), and Devin/Windsurf.
+fn extract_pre_tool_paths(client: Client, input: &Value) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut push = |p: &str| {
+        let trimmed = p.trim();
+        if !trimmed.is_empty() && !out.iter().any(|x: &String| x == trimmed) {
+            out.push(trimmed.to_string());
+        }
+    };
+
+    let check_obj = |obj: &serde_json::Map<String, Value>, push: &mut dyn FnMut(&str)| {
+        for key in [
+            "file_path",
+            "notebook_path",
+            "path",
+            "target_file",
+            "filePath",
+        ] {
+            if let Some(s) = obj.get(key).and_then(Value::as_str) {
+                push(s);
+            }
+        }
+        if let Some(arr) = obj.get("paths").and_then(Value::as_array) {
+            for v in arr {
+                if let Some(s) = v.as_str() {
+                    push(s);
+                }
+            }
+        }
+    };
+
+    if let Some(ti) = input.get("tool_input") {
+        if let Some(obj) = ti.as_object() {
+            check_obj(obj, &mut push);
+            if client == Client::Codex {
+                for key in ["patch", "input", "raw", "command", "diff", "content"] {
+                    if let Some(s) = obj.get(key).and_then(Value::as_str) {
+                        for p in parse_apply_patch_paths(s) {
+                            push(&p);
+                        }
+                    }
+                }
+            }
+        } else if let Some(s) = ti.as_str() {
+            if client == Client::Codex {
+                for p in parse_apply_patch_paths(s) {
+                    push(&p);
+                }
+            }
+        }
+    }
+    if let Some(obj) = input.as_object() {
+        check_obj(obj, &mut push);
+        if client == Client::Codex {
+            for key in ["patch", "input"] {
+                if let Some(s) = obj.get(key).and_then(Value::as_str) {
+                    for p in parse_apply_patch_paths(s) {
+                        push(&p);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Parse `*** (Update|Add|Delete) File: <path>` and `*** Move to: <path>` lines
+/// from Codex `apply_patch` payloads (multi-file supported).
+fn parse_apply_patch_paths(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let t = line.trim();
+        let rest = t
+            .strip_prefix("*** Update File:")
+            .or_else(|| t.strip_prefix("*** Add File:"))
+            .or_else(|| t.strip_prefix("*** Delete File:"))
+            .or_else(|| t.strip_prefix("*** Move to:"));
+        if let Some(p) = rest {
+            let p = p.trim().trim_matches('"').trim_matches('\'');
+            if !p.is_empty() && !out.iter().any(|x| x == p) {
+                out.push(p.to_string());
+            }
+        }
+    }
+    out
+}
+
+/// Extract candidate repo-relative paths mentioned in an Antigravity
+/// `PreInvocation` user prompt (`lastUserInput` / `prompt`).
+fn extract_paths_from_prompt(prompt: &str) -> Vec<String> {
+    const EXTS: &[&str] = &[
+        ".rs", ".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".md", ".toml", ".json", ".yaml",
+        ".yml", ".sql", ".sh", ".swift", ".kt", ".java", ".c", ".h", ".cpp", ".hpp", ".html",
+        ".css", ".scss", ".txt", ".cfg", ".ini", ".lock",
+    ];
+    let mut out = Vec::new();
+    for raw in prompt.split_whitespace() {
+        let mut tok = raw.trim_matches(|c: char| {
+            matches!(
+                c,
+                '`' | '"' | '\'' | '(' | ')' | '[' | ']' | '{' | '}' | ',' | ';' | '<' | '>'
+            )
+        });
+        // Strip trailing sentence punctuation (but keep extension dots).
+        tok = tok.trim_end_matches(['.', ':', '?', '!']);
+        // Strip optional `:line` or `:line:col` suffix.
+        if let Some((before, after)) = tok.rsplit_once(':') {
+            if !after.is_empty() && after.bytes().all(|b| b.is_ascii_digit()) {
+                tok = before;
+                if let Some((before2, after2)) = tok.rsplit_once(':') {
+                    if !after2.is_empty() && after2.bytes().all(|b| b.is_ascii_digit()) {
+                        tok = before2;
+                    }
+                }
+            }
+        }
+        if tok.is_empty() || tok.contains("://") || tok.contains("..") {
+            continue;
+        }
+        let norm = tok.replace('\\', "/");
+        let norm = norm.trim_start_matches("./").trim_end_matches('/');
+        if norm.is_empty() || norm.starts_with('-') {
+            continue;
+        }
+        let looks_like_path = norm.contains('/')
+            || EXTS
+                .iter()
+                .any(|ext| norm.len() > ext.len() && norm.ends_with(ext));
+        if looks_like_path && !out.iter().any(|x| x == norm) {
+            out.push(norm.to_string());
+        }
+    }
+    out
+}
+
+fn normalize_repo_rel(raw: &str, repo_root: Option<&Path>) -> Option<String> {
+    let trimmed = raw.trim().trim_matches('"').trim_matches('\'');
+    if trimmed.is_empty() {
+        return None;
+    }
+    let candidate = Path::new(trimmed);
+    let rel_str = if candidate.is_absolute() {
+        let root = repo_root?;
+        if let Ok(r) = candidate.strip_prefix(root) {
+            r.to_string_lossy().replace('\\', "/")
+        } else {
+            // Handle macOS `/var` <-> `/private/var` or symlinks cleanly.
+            let canon_root = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+            let canon_cand = std::fs::canonicalize(candidate).ok().or_else(|| {
+                let parent = candidate.parent()?;
+                let name = candidate.file_name()?;
+                Some(std::fs::canonicalize(parent).ok()?.join(name))
+            });
+            if let Some(cc) = canon_cand {
+                cc.strip_prefix(&canon_root)
+                    .ok()?
+                    .to_string_lossy()
+                    .replace('\\', "/")
+            } else {
+                let root_s = root.to_string_lossy().replace('\\', "/");
+                let cand_s = trimmed.replace('\\', "/");
+                let root_np = root_s.strip_prefix("/private").unwrap_or(&root_s);
+                let cand_np = cand_s.strip_prefix("/private").unwrap_or(&cand_s);
+                let prefix = format!("{}/", root_np.trim_end_matches('/'));
+                cand_np.strip_prefix(&prefix)?.to_string()
+            }
+        }
+    } else {
+        trimmed.replace('\\', "/")
+    };
+    let clean = rel_str
+        .trim_start_matches("./")
+        .trim_end_matches('/')
+        .to_string();
+    if clean.is_empty() || clean.split('/').any(|seg| seg == "..") {
+        return None;
+    }
+    Some(clean)
+}
+
+fn path_matches_ref(target_rel: &str, ref_path: &str) -> bool {
+    let t = target_rel.trim_start_matches("./").trim_end_matches('/');
+    let r = ref_path.trim_start_matches("./").trim_end_matches('/');
+    if t.is_empty() || r.is_empty() {
+        return false;
+    }
+    t == r || (t.starts_with(r) && t.as_bytes().get(r.len()) == Some(&b'/'))
+}
+
+fn guardrail_dedupe_key(client: Client, sid: &str, rel_path: &str) -> String {
+    use sha2::Digest;
+    let h = sha2::Sha256::digest(format!("{}:{sid}:{rel_path}", client.word()).as_bytes());
+    let hex: String = h[..8].iter().map(|b| format!("{b:02x}")).collect();
+    format!("hook.guard.{hex}")
+}
+
+const GUARDRAIL_REFS_NOTE: &str = "hook.guardrail-refs";
+
+fn bloom_bits(path: &str) -> [usize; 3] {
+    use sha2::Digest;
+    let h = sha2::Sha256::digest(path.as_bytes());
+    [h[0] as usize, h[1] as usize, h[2] as usize]
+}
+
+enum GuardrailRefsCache {
+    Exact(Vec<String>),
+    Bloom([u8; 32]),
+}
+
+impl GuardrailRefsCache {
+    fn matches_any(&self, targets: &[String]) -> bool {
+        match self {
+            GuardrailRefsCache::Exact(refs) => targets
+                .iter()
+                .any(|t| refs.iter().any(|r| path_matches_ref(t, r))),
+            GuardrailRefsCache::Bloom(bits) => {
+                let has = |p: &str| {
+                    bloom_bits(p)
+                        .iter()
+                        .all(|&b| (bits[b / 8] & (1u8 << (b % 8))) != 0)
+                };
+                targets.iter().any(|t| {
+                    let mut cur = t.as_str();
+                    loop {
+                        if has(cur) {
+                            return true;
+                        }
+                        match cur.rsplit_once('/') {
+                            Some((parent, _)) if !parent.is_empty() => cur = parent,
+                            _ => return false,
+                        }
+                    }
+                })
+            }
+        }
+    }
+}
+
+fn parse_guardrail_refs_cache(text: &str) -> Option<(String, GuardrailRefsCache)> {
+    let line = text.lines().next()?.trim();
+    if let Some(rest) = line.strip_prefix("v1 ") {
+        let mut parts = rest.splitn(2, ' ');
+        let stamp = parts.next()?.trim().to_string();
+        let refs = parts
+            .next()
+            .unwrap_or("")
+            .split('\t')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .collect();
+        return Some((stamp, GuardrailRefsCache::Exact(refs)));
+    }
+    if let Some(rest) = line.strip_prefix("v2 ") {
+        let mut parts = rest.split_whitespace();
+        let stamp = parts.next()?.to_string();
+        let hex = parts.next()?;
+        if hex.len() != 64 {
+            return None;
+        }
+        let mut bits = [0u8; 32];
+        for (i, chunk) in hex.as_bytes().chunks_exact(2).enumerate() {
+            let s = std::str::from_utf8(chunk).ok()?;
+            bits[i] = u8::from_str_radix(s, 16).ok()?;
+        }
+        return Some((stamp, GuardrailRefsCache::Bloom(bits)));
+    }
+    None
+}
+
+fn write_guardrail_refs_cache(brain_path: &Path, stamp: &str, refs: &[String]) {
+    let joined = refs.join("\t");
+    let exact = if joined.is_empty() {
+        format!("v1 {stamp}")
+    } else {
+        format!("v1 {stamp} {joined}")
+    };
+    let line = if exact.len() <= 500 && !exact.contains('\n') {
+        exact
+    } else {
+        let mut bits = [0u8; 32];
+        for r in refs {
+            for b in bloom_bits(r) {
+                bits[b / 8] |= 1u8 << (b % 8);
+            }
+        }
+        let hex: String = bits.iter().map(|b| format!("{b:02x}")).collect();
+        format!("v2 {stamp} {hex}")
+    };
+    let _ = mnemo_engine::sidecar_notes::write(brain_path, GUARDRAIL_REFS_NOTE, &line);
+}
+
+fn guardrail_label(m: &mnemo_engine::Memory) -> String {
+    m.metadata
+        .get(mnemo_engine::MNEMO_META_KEY)
+        .and_then(Value::as_str)
+        .map(String::from)
+        .unwrap_or_else(|| m.id.to_string())
+}
+
+/// Format matched Tier 1 (`[GUARDRAIL]`) and Tier 2 (`[HEADS-UP]`) memories
+/// within `GUARDRAIL_MAX` (600 bytes), prefixed by `guide::FRAMING` and
+/// escaped via `guide::escape_brain`.
+fn format_guardrail_block(
+    matched: &[(&mnemo_engine::Memory, &mnemo_engine::EpistemicState)],
+    primary_path: &str,
+) -> Option<String> {
+    use mnemo_engine::{EpistemicState, MNEMO_META_CONFIRMED_AT};
+    if matched.is_empty() {
+        return None;
+    }
+    let mut tier1: Vec<String> = Vec::new();
+    let mut tier2: Vec<String> = Vec::new();
+
+    for (m, state) in matched {
+        let label = guide::escape_brain(&one_line(&guardrail_label(m)));
+        let snippet = guide::escape_brain(&fit_plain(&one_line(&m.content), 160));
+        let is_confirmed = m.metadata.contains_key(MNEMO_META_CONFIRMED_AT);
+        match state {
+            EpistemicState::Fact { .. } => {
+                tier1.push(format!("- [GUARDRAIL] {label}: {snippet}"));
+            }
+            EpistemicState::Stale { .. } if is_confirmed => {
+                tier1.push(format!(
+                    "- [GUARDRAIL] [Stale | drifted] {label}: {snippet}"
+                ));
+            }
+            EpistemicState::Hypothesis
+            | EpistemicState::Unconfirmed
+            | EpistemicState::Stale { .. } => {
+                tier2.push(format!("- [HEADS-UP] {label}: {snippet}"));
+            }
+            EpistemicState::Superseded { .. } => {}
+            _ => {}
+        }
+    }
+
+    if tier1.is_empty() && tier2.is_empty() {
+        return None;
+    }
+
+    let mut out = String::from(guide::FRAMING);
+
+    // Tier 1 ALWAYS comes first and is never crowded out by Tier 2.
+    for (idx, line) in tier1.iter().enumerate() {
+        let needed = 1 + line.len();
+        if out.len() + needed <= GUARDRAIL_MAX {
+            out.push('\n');
+            out.push_str(line);
+        } else if idx == 0 {
+            let avail = GUARDRAIL_MAX.saturating_sub(out.len() + 1);
+            if avail > 16 {
+                out.push('\n');
+                out.push_str(&fit_plain(line, avail));
+            }
+            break;
+        } else {
+            break;
+        }
+    }
+
+    // Tier 2 fills remaining budget; overflow collapses to `+N hypotheses; run mnemo why <path>`.
+    if !tier2.is_empty() {
+        let safe_path = guide::escape_brain(&one_line(primary_path));
+        let mut shown_t2 = 0usize;
+        for (i, line) in tier2.iter().enumerate() {
+            let rem_after = tier2.len() - (i + 1);
+            let reserve = if rem_after > 0 {
+                1 + format!("+{rem_after} hypotheses; run mnemo why {safe_path}").len()
+            } else {
+                0
+            };
+            if out.len() + 1 + line.len() + reserve <= GUARDRAIL_MAX {
+                out.push('\n');
+                out.push_str(line);
+                shown_t2 += 1;
+            } else {
+                break;
+            }
+        }
+        let dropped = tier2.len() - shown_t2;
+        if dropped > 0 {
+            let collapse = format!("+{dropped} hypotheses; run mnemo why {safe_path}");
+            if out.len() + 1 + collapse.len() <= GUARDRAIL_MAX {
+                out.push('\n');
+                out.push_str(&collapse);
+            } else if shown_t2 == 0 && tier1.is_empty() {
+                let avail = GUARDRAIL_MAX.saturating_sub(out.len() + 1);
+                if avail > 16 {
+                    out.push('\n');
+                    out.push_str(&fit_plain(&collapse, avail));
+                }
+            }
+        }
+    }
+
+    if out.len() == guide::FRAMING.len() {
+        return None;
+    }
+    Some(fit_plain(&out, GUARDRAIL_MAX))
+}
+
+/// Shared read-only guardrail builder used by `pre-tool-use` (Claude Code,
+/// Cursor, Codex, Devin) and Antigravity `PreInvocation`.
+fn build_guardrail_block(
+    o: &Opts,
+    input: &Value,
+    brain_path: &Path,
+    raw_paths: &[String],
+) -> Option<String> {
+    if guardrails_disabled() || raw_paths.is_empty() {
+        return None;
+    }
+    let repo_root = start_dir(o, input).and_then(|d| project::toplevel(&d).ok().or(Some(d)));
+    let mut target_paths: Vec<String> = Vec::new();
+    for raw in raw_paths {
+        if let Some(norm) = normalize_repo_rel(raw, repo_root.as_deref()) {
+            if !target_paths.contains(&norm) {
+                target_paths.push(norm);
+            }
+        }
+    }
+    if target_paths.is_empty() {
+        return None;
+    }
+
+    // Per-(session_id, canonical_rel_path) dedupe check BEFORE opening the brain.
+    let sid = session_id(o.client, input);
+    let active_targets: Vec<String> = if let Some(ref sid) = sid {
+        target_paths
+            .into_iter()
+            .filter(|p| {
+                let k = guardrail_dedupe_key(o.client, sid, p);
+                mnemo_engine::sidecar_notes::read(brain_path, &k).is_none()
+            })
+            .collect()
+    } else {
+        target_paths
+    };
+    if active_targets.is_empty() {
+        return None;
+    }
+
+    // Fast <5ms ref-cache check via `sidecar_notes` keyed by `Mnemo::file_stamp`.
+    let stamp = Mnemo::file_stamp(brain_path);
+    if let (Some(ref cur_stamp), Some(cached_raw)) = (
+        &stamp,
+        mnemo_engine::sidecar_notes::read(brain_path, GUARDRAIL_REFS_NOTE),
+    ) {
+        if let Some((cached_stamp, cached_refs)) = parse_guardrail_refs_cache(&cached_raw) {
+            if &cached_stamp == cur_stamp && !cached_refs.matches_any(&active_targets) {
+                return None;
+            }
+        }
+    }
+
+    // Cache miss or ref hit: open read-only, collect guardrail candidates, refresh cache.
+    let s = secret(brain_path).ok()?;
+    let mut db = open_read_within(brain_path, &s, Duration::from_millis(500)).ok()?;
+    let candidates = db.guardrail_candidates(repo_root.as_deref()).ok()?;
+
+    let mut all_refs: Vec<String> = Vec::new();
+    for (_, _, paths) in &candidates {
+        for p in paths {
+            if !all_refs.contains(p) {
+                all_refs.push(p.clone());
+            }
+        }
+    }
+    if let Some(ref cur_stamp) = stamp {
+        write_guardrail_refs_cache(brain_path, cur_stamp, &all_refs);
+    }
+
+    let mut matched_targets: Vec<String> = Vec::new();
+    let mut matched_candidates: Vec<(&mnemo_engine::Memory, &mnemo_engine::EpistemicState)> =
+        Vec::new();
+    for (m, state, ref_paths) in &candidates {
+        let mut hit = false;
+        for t in &active_targets {
+            if ref_paths.iter().any(|r| path_matches_ref(t, r)) {
+                hit = true;
+                if !matched_targets.contains(t) {
+                    matched_targets.push(t.clone());
+                }
+            }
+        }
+        if hit {
+            matched_candidates.push((m, state));
+        }
+    }
+
+    let primary = matched_targets.first()?;
+    let block = format_guardrail_block(&matched_candidates, primary)?;
+
+    if let Some(ref sid) = sid {
+        for t in &matched_targets {
+            let k = guardrail_dedupe_key(o.client, sid, t);
+            let _ = mnemo_engine::sidecar_notes::write(brain_path, &k, "v1");
+        }
+    }
+    Some(block)
+}
+
+/// v0.26.0 (`REV-030.3`, `REV-031.2`): `mnemo hook pre-tool-use --client <c>`.
+/// Strictly advisory (exit 0, NEVER blocks edits, NEVER emits
+/// `permissionDecision`/`permission`/`decision`/`updatedInput`).
+fn pre_tool_use(o: &Opts, input: &Value) {
+    if o.client == Client::Antigravity {
+        // Antigravity edit guardrails run via `PreInvocation`, never `PreToolUse`.
+        println!("{{}}");
+        return;
+    }
+    if guardrails_disabled() {
+        return;
+    }
+    let raw_paths = extract_pre_tool_paths(o.client, input);
+    if raw_paths.is_empty() {
+        return;
+    }
+    let Ok(path) = brain_fast(o, input) else {
+        return;
+    };
+    let Some(block) = build_guardrail_block(o, input, &path, &raw_paths) else {
+        return;
+    };
+    let v = match o.client {
+        Client::ClaudeCode | Client::Codex | Client::Devin => json!({
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "additionalContext": block,
+            }
+        }),
+        Client::Cursor => json!({ "additional_context": block }),
+        Client::Antigravity => unreachable!(),
+    };
+    println!("{v}");
+    use std::io::Write;
+    let _ = std::io::stdout().flush();
+}
+
+/// Read current git HEAD `(full_sha, commit_unix_ts)` in `dir`.
+fn git_head_info(dir: &Path) -> Option<(String, i64)> {
+    let out = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["show", "-s", "--format=%H\n%ct", "HEAD"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut lines = text.lines();
+    let sha = lines.next()?.trim().to_string();
+    let ts = lines.next()?.trim().parse::<i64>().ok()?;
+    if sha.is_empty() {
+        return None;
+    }
+    Some((sha, ts))
+}
+
+fn consolidate_note_key(prefix: &str, client: Client, input: &Value) -> String {
+    use sha2::Digest;
+    let sid = session_id(client, input).unwrap_or_else(|| "default".to_string());
+    let h = sha2::Sha256::digest(format!("{}:{sid}", client.word()).as_bytes());
+    let hex: String = h[..8].iter().map(|b| format!("{b:02x}")).collect();
+    format!("{prefix}.{hex}")
+}
+
+/// v0.26.0 (`REV-030.1`): 1-line next-turn consolidation advisory for
+/// `UserPromptSubmit` / `PreInvocation`, deduped max 1x per `(session, HEAD)`
+/// via `sidecar_notes`.
+fn consolidate_nudge_line(o: &Opts, input: &Value, brain_path: &Path) -> Option<String> {
+    let repo_dir = start_dir(o, input).and_then(|d| project::toplevel(&d).ok().or(Some(d)));
+    let head = repo_dir.as_deref().and_then(git_head_info);
+    let head_sha = head.as_ref().map(|(s, _)| s.as_str()).unwrap_or("none");
+    let head_ts = head.as_ref().map(|(_, ts)| *ts);
+    let file_stamp = Mnemo::file_stamp(brain_path).unwrap_or_default();
+
+    let key = consolidate_note_key("hook.consolidate", o.client, input);
+    let existing = mnemo_engine::sidecar_notes::read(brain_path, &key);
+    let mut prev_head: Option<String> = None;
+    if let Some(ref line) = existing {
+        let mut parts = line.split_whitespace();
+        if parts.next() == Some("v1") {
+            match (parts.next(), parts.next(), parts.next()) {
+                (Some("nudged"), Some(sha), _) if sha == head_sha => {
+                    // Already nudged for this (session, HEAD): fast O(1) no-op.
+                    return None;
+                }
+                (Some("nudged"), Some(sha), _) => {
+                    prev_head = Some(sha.to_string());
+                }
+                (Some("seen"), Some(sha), Some(st)) if sha == head_sha && st == file_stamp => {
+                    // Neither HEAD nor brain changed since last check: fast O(1) no-op.
+                    return None;
+                }
+                (Some("seen"), Some(sha), _) => {
+                    prev_head = Some(sha.to_string());
+                }
+                _ => {}
+            }
+        }
+    }
+
+    let s = secret(brain_path).ok()?;
+    let mut db = open_read_within(brain_path, &s, Duration::from_millis(500)).ok()?;
+    let act = db.consolidation_activity(None, None, None).ok()?;
+    let threshold = consolidate_turns_threshold();
+
+    let turns_triggered = act.non_marker_turns_since >= threshold;
+    let commit_triggered = match head_ts {
+        Some(ht) if act.last_fact_ts > 0 => ht > act.last_fact_ts,
+        Some(ht)
+            if prev_head
+                .as_deref()
+                .is_some_and(|ph| ph != head_sha && ph != "none") =>
+        {
+            ht >= act.last_fact_ts
+        }
+        _ => false,
+    };
+
+    if turns_triggered || commit_triggered {
+        let _ =
+            mnemo_engine::sidecar_notes::write(brain_path, &key, &format!("v1 nudged {head_sha}"));
+        if turns_triggered {
+            Some(format!(
+                "mnemo: {} turns since last recorded decision — consider `mnemo remember --key decision.<topic> --confirm ...` if a durable decision was made.",
+                act.non_marker_turns_since
+            ))
+        } else {
+            let short_sha = &head_sha[..head_sha.len().min(7)];
+            Some(format!(
+                "mnemo: new git commit ({short_sha}) since last recorded decision — consider `mnemo remember --key decision.<topic> --ref <path> --confirm ...` if a durable decision was made."
+            ))
+        }
+    } else {
+        let _ = mnemo_engine::sidecar_notes::write(
+            brain_path,
+            &key,
+            &format!("v1 seen {head_sha} {file_stamp}"),
+        );
+        None
+    }
+}
+
+/// v0.26.0 (`REV-031.4`): strictly opt-in (`MNEMO_STOP_CONSOLIDATE=1`) Stop
+/// continuation check, capped at 1x per session via `sidecar_notes`.
+fn stop_consolidate_reason(
+    o: &Opts,
+    input: &Value,
+    brain_path: &Path,
+    s: &Secret,
+) -> Option<String> {
+    let key = consolidate_note_key("hook.stop-consolidate", o.client, input);
+    if mnemo_engine::sidecar_notes::read(brain_path, &key).is_some() {
+        return None;
+    }
+    let repo_dir = start_dir(o, input).and_then(|d| project::toplevel(&d).ok().or(Some(d)));
+    let head_ts = repo_dir
+        .as_deref()
+        .and_then(git_head_info)
+        .map(|(_, ts)| ts);
+    let mut db = open_read_within(brain_path, s, Duration::from_millis(500)).ok()?;
+    let act = db.consolidation_activity(None, None, None).ok()?;
+    let threshold = consolidate_turns_threshold();
+    let triggered = act.non_marker_turns_since >= threshold
+        || (act.last_fact_ts > 0 && head_ts.is_some_and(|ht| ht > act.last_fact_ts));
+    if !triggered {
+        return None;
+    }
+    let _ = mnemo_engine::sidecar_notes::write(brain_path, &key, "v1");
+    Some(
+        "mnemo: significant work landed since the last recorded decision. Before stopping, \
+         capture any durable decisions with `mnemo remember --key decision.<topic> --ref <path> \
+         --confirm ...` (or stop if none apply)."
+            .to_string(),
+    )
 }
 
 #[cfg(test)]

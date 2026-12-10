@@ -123,6 +123,35 @@ AES-256-GCM envelopes go in the shared folder. Every subcommand supports
 "Sync two copies through a folder" section for copy-guard (`new-replica` /
 `rebind`), sequence-gap handling, and cloud-folder notices.
 
+### Decision provenance & edit guardrails (v0.26)
+
+Separate confirmed engineering decisions from unconfirmed hypotheses, query
+why a file or subsystem exists, generate session handoff briefs, and surface
+strictly advisory edit guardrails before an agent modifies anchored files
+(zero format bump — stays v9; zero shadow Git branches):
+
+```sh
+mnemo remember --key decision.wal --ref src/wal.rs --confirm --text "Keep WAL commits single-fsync."
+mnemo confirm decision.wal                        # confirm an existing memory by ULID or key
+mnemo recall --text "WAL" --confirmed             # confirmed [Fact] records only
+mnemo why src/wal.rs                              # deterministic provenance timeline (--as-of, --between, --share)
+mnemo brief --since HEAD~5 --share                # sanitized handoff brief (--for <agent|role>)
+mnemo inspect                                     # localhost viewer with 1-click confirmation (--read-only disables writes)
+```
+
+`mnemo onboard` wires default-on, strictly advisory `PreToolUse` / `preToolUse`
+edit guardrails for Claude Code, Cursor, Codex (including multi-file
+`apply_patch`), and Devin/Windsurf — and delivers Antigravity edit guardrails
+via `PreInvocation` (`injectSteps`, never `PreToolUse` or `decision: "allow"`).
+Guardrails use a fast sidecar ref-cache, match exact `--ref` file and ancestor
+directory paths, never block edits or override permissions, and cap output at
+600 bytes (Tier 1 `[GUARDRAIL]` confirmed facts first, Tier 2 `[HEADS-UP]`
+hypotheses in remaining budget). Set `MNEMO_GUARDRAILS=off` to silence at
+runtime, `mnemo onboard --no-guardrails` / `--guardrails` to toggle wiring,
+and `MNEMO_STOP_CONSOLIDATE=1` to opt into a loop-guarded Stop consolidation
+turn (default off; default capture-on-finish nudges on `task update ready|done`
+and `UserPromptSubmit`/`PreInvocation` cost zero extra LLM turns).
+
 ### Serve as an MCP server
 
 `mnemo` can expose a `.mnemo` file as a Model Context Protocol server over

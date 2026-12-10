@@ -307,9 +307,10 @@ mnemo export --git
 - `mnemo watch` opens a read-only live terminal dashboard for active
   agents, milestone tasks, unread inbox, and sync status (`mnemo watch --once`
   renders one frame; `mnemo watch --format json` outputs JSON).
-- `mnemo inspect` opens a read-only view of the brain in your browser,
-  with the review findings and tasks in tabs of their own, and a date
-  range on each.
+- `mnemo inspect` opens a local browser view of the brain with epistemic
+  badges, review findings, tasks, date ranges, and 1-click confirmation
+  of unconfirmed memories (pass `mnemo inspect --read-only` to disable
+  browser confirmation writes).
 - `mnemo export` writes the brain as readable text (it isn't encrypted;
   keep it private).
 - `mnemo mcp install --client cursor` adds the MCP server to one client by
@@ -865,4 +866,80 @@ overlay a personal brain or read-only team playbook alongside it.
   `VisibilitySet::DEFAULT` (never injecting `private` attached records)
   inside a `<= 500ms` slice; `Stop` / transcript capture always writes
   only to the primary project brain.
+
+## Decision provenance and edit guardrails
+
+MNemo separates **confirmed decisions** from working hypotheses and
+surfaces governing decisions before an agent edits a file, without
+creating extra files, shadow Git branches, or committed raw transcripts.
+
+- **Epistemic tiers and confirmation:** every fact carries a derived
+  epistemic state (`[Fact]`, `[Hypothesis]`, `[Unconfirmed]`,
+  `[Stale]`, or `[Superseded]`). Mark a durable decision confirmed at
+  write time with `mnemo remember --key decision.cache --ref src/cache.rs --confirm --text "Use write-through cache."`
+  or confirm an existing memory later with `mnemo confirm <id-or-key>`.
+  Filter recall to confirmed facts only with `mnemo recall --text "cache" --confirmed`.
+  Confirmation records `_mnemo.confirmed_at`, `_mnemo.confirmed_by`, and
+  `_mnemo.confirmed_via` while keeping the single-file v9 format unchanged.
+- **Decision archaeology (`why`):** run `mnemo why src/cache.rs` (or pass
+  a key, ULID, `git:<sha>`, `pr:<n>`, or natural-language topic) to get a
+  deterministic timeline of governing confirmed facts, hypotheses,
+  superseded revisions, and 1-hop `--link` context. Use `--as-of 2026-12-01`
+  or `--between 2026-11-01..2026-12-01` for time-scoped views, `--all` to
+  include superseded revisions, and `--share` for a sanitized,
+  copy-pasteable Markdown or JSON brief. Also exposed as the read-only
+  MCP `why` tool.
+- **Session handoff briefs (`brief`):** run `mnemo brief --since HEAD~5`
+  or `mnemo brief --since 2026-12-01` (with optional `--for worker` and
+  `--share`) to summarize confirmed decisions, drifted refs, open tasks,
+  and unconfirmed hypotheses since a date or git revision. Also exposed as
+  the read-only MCP `brief` tool.
+- **Browser 1-click confirmation (`inspect`):** `mnemo inspect` displays
+  live epistemic badges and lets a human confirm `[Unconfirmed]` /
+  `[Hypothesis]` memories with one click over a localhost CSRF-guarded
+  POST. Pass `mnemo inspect --read-only` to disable confirmation writes.
+- **Capture-on-finish nudges (zero extra LLM turns):** when you mark a
+  task `ready` or `done` (`mnemo task update <slug> --status ready`), MNemo
+  prints a 1-line stderr advisory if non-marker turns or git changes landed
+  since task start without a recorded decision. On `UserPromptSubmit` /
+  `PreInvocation`, MNemo adds a 1-line next-turn advisory (at most once
+  per session and git `HEAD`) when `>= 12` non-marker turns
+  (`MNEMO_CONSOLIDATE_TURNS` overrides) or a new commit landed since the
+  last recorded fact. A forced `Stop`-hook consolidation turn is strictly
+  opt-in via `MNEMO_STOP_CONSOLIDATE=1` (off by default, capped at once
+  per session, and loop-guarded).
+- **Default-on two-tier `PreToolUse` edit guardrails:** `mnemo onboard`
+  wires strictly advisory `mnemo hook pre-tool-use` handlers for Claude
+  Code (`PreToolUse`), Cursor (`preToolUse`), Codex (`PreToolUse`,
+  including multi-file `apply_patch`), and Devin/Windsurf (`PreToolUse`).
+  Antigravity never wires `PreToolUse` and never emits `decision: "allow"`;
+  it delivers the same path-referenced edit guardrails through
+  `PreInvocation` (`injectSteps`). Guardrails match exact `--ref` file and
+  ancestor directory paths using a fast sidecar ref-cache (silent exit 0
+  on unanchored paths without opening the brain), enforce
+  `VisibilitySet::DEFAULT`, deduplicate once per `(session, path)`, never
+  block edits or override editor permissions, and stay within 600 bytes:
+  Tier 1 `[GUARDRAIL]` confirmed decisions always appear first, followed by
+  Tier 2 `[HEADS-UP]` hypotheses in any remaining budget. Disable at
+  runtime with `MNEMO_GUARDRAILS=off`, opt out during onboarding with
+  `mnemo onboard --no-guardrails`, re-enable with
+  `mnemo onboard --guardrails`, or remove cleanly with `mnemo onboard --undo`.
+
+```sh test model
+mnemo remember --text "Keep writes single-fsync in WAL." --type semantic --key decision.wal-fsync --ref src/wal.rs --confirm
+mnemo recall --text "WAL" --confirmed --format json
+```
+
+```sh test
+mnemo why src/wal.rs --format json
+mnemo brief --format json
+```
+
+```json mcp
+{"name": "why", "arguments": {"target": "src/wal.rs"}}
+```
+
+```json mcp
+{"name": "brief", "arguments": {}}
+```
 
