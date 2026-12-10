@@ -950,10 +950,17 @@ pub const MESSAGE_ACKED_KEEP_SECS: i64 = 30 * 86_400;
 /// The visibility levels (13.5).
 pub const VISIBILITY_LEVELS: [&str; 3] = ["public", "team", "private"];
 
-/// 13a + v0.24.0: the reserved keys a caller may set on a write (visibility,
-/// freshness, typed refs, links, and L0->L2 provenance), each checked by
-/// [`check_caller_key`]. Every other `_mnemo.*` key stays the engine's.
-pub const CALLER_KEYS: [&str; 7] = [
+/// v0.26.0 (`spec.v0260` rev 2, `REV-031.3`): allowed `_mnemo.epistemic` values.
+pub const EPISTEMIC_VALUES: [&str; 2] = ["fact", "hypothesis"];
+
+/// v0.26.0 (`spec.v0260` rev 2): allowed `_mnemo.confirmed_via` channels.
+pub const CONFIRMED_VIA_VALUES: [&str; 4] = ["cli", "mcp", "inspect", "git-commit"];
+
+/// 13a + v0.24.0 + v0.26.0: the reserved keys a caller may set on a write
+/// (visibility, freshness, typed refs, links, L0->L2 provenance, and epistemic
+/// confirmation metadata), each checked by [`check_caller_key`]. Every other
+/// `_mnemo.*` key stays the engine's.
+pub const CALLER_KEYS: [&str; 11] = [
     MNEMO_META_VISIBILITY,
     MNEMO_META_AS_OF,
     MNEMO_META_REVIEW_BY,
@@ -961,7 +968,20 @@ pub const CALLER_KEYS: [&str; 7] = [
     MNEMO_META_LINKS,
     MNEMO_META_SOURCE_THREAD,
     MNEMO_META_SOURCE_TURNS,
+    MNEMO_META_EPISTEMIC,
+    MNEMO_META_CONFIRMED_AT,
+    MNEMO_META_CONFIRMED_BY,
+    MNEMO_META_CONFIRMED_VIA,
 ];
+
+/// v0.26.0 (`spec.v0260` rev 2, `REV-031.3`): epistemic status (`"fact"` or `"hypothesis"`).
+pub const MNEMO_META_EPISTEMIC: &str = "_mnemo.epistemic";
+/// v0.26.0 (`spec.v0260` rev 2, `REV-031.3`): unix epoch seconds when confirmed as a `[Fact]`.
+pub const MNEMO_META_CONFIRMED_AT: &str = "_mnemo.confirmed_at";
+/// v0.26.0 (`spec.v0260` rev 2, `REV-031.3`): actor who confirmed this record.
+pub const MNEMO_META_CONFIRMED_BY: &str = "_mnemo.confirmed_by";
+/// v0.26.0 (`spec.v0260` rev 2): confirmation channel (`"cli"`, `"mcp"`, `"inspect"`, or `"git-commit"`).
+pub const MNEMO_META_CONFIRMED_VIA: &str = "_mnemo.confirmed_via";
 
 /// v0.24.0 (`REV-027.3`, `REV-018.2`): lightweight links from this memory to
 /// other memory ULIDs or keys (`--link <id|key>`).
@@ -1031,6 +1051,31 @@ pub fn check_caller_key(key: &str, value: &Value) -> std::result::Result<(), Str
             Some(s) if !s.trim().is_empty() && s.len() <= 128 => Ok(()),
             _ => Err(format!(
                 "{key} must be a non-empty turn range string (<=128 bytes, got {value})"
+            )),
+        },
+        MNEMO_META_EPISTEMIC => match value.as_str() {
+            Some(v) if EPISTEMIC_VALUES.contains(&v) => Ok(()),
+            _ => Err(format!(
+                "{key} must be one of fact or hypothesis (got {value})"
+            )),
+        },
+        MNEMO_META_CONFIRMED_AT => match value.as_i64() {
+            Some(t) if t >= 0 => Ok(()),
+            _ => Err(format!(
+                "{key} must be a time in unix seconds, 0 or more (got {value})"
+            )),
+        },
+        MNEMO_META_CONFIRMED_BY => match value.as_str() {
+            Some(s) if !s.trim().is_empty() && s.len() <= 128 => Ok(()),
+            _ => Err(format!(
+                "{key} must be a non-empty actor string (<=128 bytes, got {value})"
+            )),
+        },
+        MNEMO_META_CONFIRMED_VIA => match value.as_str() {
+            Some(v) if CONFIRMED_VIA_VALUES.contains(&v) => Ok(()),
+            _ => Err(format!(
+                "{key} must be one of {} (got {value})",
+                CONFIRMED_VIA_VALUES.join(", ")
             )),
         },
         _ => Err(format!("{key} isn't a key a caller may set")),

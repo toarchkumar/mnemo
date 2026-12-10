@@ -1045,6 +1045,33 @@ impl SharedMnemo {
             ))),
         }
     }
+
+    /// v0.26.0 (`spec.v0260` rev 2): [`Mnemo::confirm_memory`] on a shared handle.
+    pub fn confirm_memory(
+        &mut self,
+        id_or_key: &str,
+        opts: crate::provenance::ConfirmOpts,
+    ) -> Result<Memory> {
+        self.write(|db| db.confirm_memory(id_or_key, opts))
+    }
+
+    /// v0.26.0 (`spec.v0260` rev 2): [`Mnemo::confirm_from_commit`] on a shared handle.
+    pub fn confirm_from_commit(
+        &mut self,
+        repo_root: &Path,
+        commit_sha: &str,
+        actor: Option<&str>,
+    ) -> Result<Vec<Memory>> {
+        self.write(|db| db.confirm_from_commit(repo_root, commit_sha, actor))
+    }
+
+    /// v0.26.0 (`REV-031.3`): [`Mnemo::count_unconfirmed_live_facts`] on a shared handle.
+    pub fn count_unconfirmed_live_facts(
+        &mut self,
+        visibility: crate::VisibilitySet,
+    ) -> Result<usize> {
+        self.read(|db| db.count_unconfirmed_live_facts(visibility))
+    }
 }
 
 /// A commit's pre-write identity check (`Mnemo::ensure_not_replaced`) inside

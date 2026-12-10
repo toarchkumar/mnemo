@@ -185,7 +185,7 @@ enum Item {
     /// Create the user's personal brain (`~/.mnemo/personal.mnemo` or
     /// `$MNEMO_PERSONAL_BRAIN`) when `--with-personal` / `--personal-rw` is
     /// passed and it does not exist yet.
-    CreatePersonalBrain(PathBuf),
+    CreatePersonalBrain(PathBuf, bool),
     /// The brain is there, and its key opens it: where the key came from,
     /// in a few words (never a key, never a path but a file's name).
     BrainOk(String),
@@ -310,7 +310,7 @@ impl Item {
         match self {
             Item::Write { old, new, .. } => old.as_deref() != Some(new.as_str()),
             Item::CreateBrain
-            | Item::CreatePersonalBrain(_)
+            | Item::CreatePersonalBrain(_, _)
             | Item::InstallModel(_)
             | Item::Remove { .. }
             | Item::Claude { .. } => true,
@@ -1034,6 +1034,8 @@ fn existing_client_attaches(ctx: &Ctx, targets: &[Target]) -> Vec<mnemo_engine::
     out
 }
 
+type OnboardAttaches = (Vec<mnemo_engine::AttachSpec>, Option<(PathBuf, bool)>);
+
 /// Merge existing client attachments with explicit `--with-personal`,
 /// `--personal-rw`, `--without-personal`, and `--attach` flags (`REV-029.1`,
 /// `REV-029.3`).
@@ -1041,7 +1043,7 @@ fn resolve_onboard_attaches(
     ctx: &Ctx,
     targets: &[Target],
     o: &Opts,
-) -> Result<(Vec<mnemo_engine::AttachSpec>, Option<PathBuf>), String> {
+) -> Result<OnboardAttaches, String> {
     if o.undo || ctx.scope == Scope::Project {
         return Ok((Vec::new(), None));
     }
@@ -1056,7 +1058,7 @@ fn resolve_onboard_attaches(
             project::refuse_link(&personal_path)?;
         }
         if !personal_path.is_file() {
-            personal_to_create = Some(personal_path.clone());
+            personal_to_create = Some((personal_path.clone(), is_default));
         }
         let mode = if o.personal_rw {
             mnemo_engine::AttachMode::ReadWrite
@@ -2842,7 +2844,7 @@ fn show(ctx: &Ctx, items: &[Item], undo: bool) {
                 "- brain: create {} with a generated key, kept in the keychain",
                 rel(ctx, &ctx.brain)
             ),
-            Item::CreatePersonalBrain(p) => println!(
+            Item::CreatePersonalBrain(p, _) => println!(
                 "- personal brain: create {} (0700 dir, generated key in keychain)",
                 tilde(ctx, p)
             ),
@@ -2925,7 +2927,7 @@ fn tty_lines(ctx: &Ctx, it: &Item) -> Vec<(Mark, String)> {
                 rel(ctx, &ctx.brain)
             ),
         )],
-        Item::CreatePersonalBrain(p) => vec![(
+        Item::CreatePersonalBrain(p, _) => vec![(
             Mark::Add,
             format!(
                 "personal brain {} (generated key, kept in the keychain)",
@@ -3239,9 +3241,9 @@ fn apply_one(
             create_brain(&ctx.brain, say.as_deref(), human)?;
             done.push(Done::file(format!("created: {}", ctx.brain.display())));
         }
-        Item::CreatePersonalBrain(p) => {
+        Item::CreatePersonalBrain(p, is_default) => {
             let say = (!crate::term::onboard_is_tty()).then(|| p.display().to_string());
-            create_personal_brain(p, say.as_deref(), human)?;
+            create_personal_brain(p, *is_default, say.as_deref(), human)?;
             done.push(Done::file(format!("created personal: {}", p.display())));
         }
         Item::InstallModel(_) => return Ok(install_model(human, done)),
@@ -3320,14 +3322,17 @@ fn install_model(human: &mut Vec<String>, done: &mut Vec<Done>) -> Outcome {
 
 fn create_personal_brain(
     brain: &Path,
+    is_default: bool,
     say: Option<&str>,
     human: &mut Vec<String>,
 ) -> Result<(), String> {
-    project::refuse_link(brain)?;
+    if is_default {
+        project::refuse_link(brain)?;
+    }
     if brain.is_file() {
         return Ok(());
     }
-    project::create_personal_dir(brain)?;
+    project::create_personal_dir(brain, is_default)?;
     match create_brain(brain, say, human) {
         Ok(()) => Ok(()),
         Err(e) => {
@@ -3385,8 +3390,8 @@ pub fn run(o: Opts) -> Result<(), String> {
         } else {
             items.push(Item::CreateBrain);
         }
-        if let Some(p) = personal_to_create {
-            items.push(Item::CreatePersonalBrain(p));
+        if let Some((p, is_default)) = personal_to_create {
+            items.push(Item::CreatePersonalBrain(p, is_default));
         }
     }
     sections.push((Section::Model, items.len()));

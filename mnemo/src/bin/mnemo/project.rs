@@ -48,21 +48,43 @@ fn home_dir() -> Result<PathBuf, String> {
         .ok_or_else(|| "can't find the home directory (HOME isn't set)".to_string())
 }
 
-/// Create the personal brain's parent directory (mode 0700 on Unix), enforcing
-/// `refuse_link` on both the file and its immediate parent directory (`RB-011.2`).
-pub fn create_personal_dir(brain: &Path) -> Result<(), String> {
-    refuse_link(brain)?;
+/// Create the personal brain's parent directory (mode 0700 on Unix).
+///
+/// When `is_default` is `true` (auto-discovered `~/.mnemo/personal.mnemo`),
+/// `refuse_link` and `create_dir`'s symlink check are strictly enforced
+/// (`RB-011.2`). When `is_default` is `false` (explicit `MNEMO_PERSONAL_BRAIN`
+/// override, e.g. under `/tmp` which symlinks to `/private/tmp` on macOS),
+/// parent directories are created without rejecting symlinked ancestors
+/// (`fact.personal-brain-env-symlink`).
+pub fn create_personal_dir(brain: &Path, is_default: bool) -> Result<(), String> {
+    if is_default {
+        refuse_link(brain)?;
+        let dir = brain
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .ok_or_else(|| format!("{}: no parent directory", brain.display()))?;
+        if let Some(grandparent) = dir.parent().filter(|p| !p.as_os_str().is_empty()) {
+            if !grandparent.exists() {
+                std::fs::create_dir_all(grandparent)
+                    .map_err(|e| format!("can't create {}: {e}", grandparent.display()))?;
+            }
+        }
+        return create_dir(brain);
+    }
     let dir = brain
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .ok_or_else(|| format!("{}: no parent directory", brain.display()))?;
-    if let Some(grandparent) = dir.parent().filter(|p| !p.as_os_str().is_empty()) {
-        if !grandparent.exists() {
-            std::fs::create_dir_all(grandparent)
-                .map_err(|e| format!("can't create {}: {e}", grandparent.display()))?;
-        }
+    if dir.is_dir() {
+        return Ok(());
     }
-    create_dir(brain)
+    std::fs::create_dir_all(dir).map_err(|e| format!("can't create {}: {e}", dir.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+    }
+    Ok(())
 }
 
 /// Where the lookup starts: the working directory when `-C` moved the

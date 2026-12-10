@@ -89,6 +89,7 @@ fn brain_arg(cmd: &mut Command) -> Option<&mut String> {
         | Command::Recall { path, .. }
         | Command::Get { path, .. }
         | Command::Update { path, .. }
+        | Command::Confirm { path, .. }
         | Command::DefaultAgent { path, .. }
         | Command::Inbox { path, .. }
         | Command::Stale { path, .. }
@@ -236,6 +237,34 @@ fn shift_get_args(cmd: &mut Command) -> std::result::Result<(), String> {
         }
         return Ok(());
     }
+    if let Command::Confirm {
+        path,
+        id_or_key,
+        from_commit,
+        ..
+    } = cmd
+    {
+        if from_commit.is_some() {
+            if id_or_key.is_some() {
+                return Err("`confirm` takes an ID/key or `--from-commit`, not both".into());
+            }
+            return Ok(());
+        }
+        if id_or_key.is_some() {
+            return Ok(());
+        }
+        if path.is_empty() {
+            return Err("`confirm` needs `<ID_OR_KEY>` or `--from-commit <SHA>`".into());
+        }
+        if path.ends_with(".mnemo") || std::path::Path::new(path.as_str()).is_file() {
+            return Err(format!(
+                "`confirm` takes `[PATH] <ID_OR_KEY>`: {path:?} looks like a brain's path; \
+                 give the record ID or key too"
+            ));
+        }
+        *id_or_key = Some(std::mem::take(path));
+        return Ok(());
+    }
     if let Command::Get { path, id: None, .. } = cmd {
         if path.is_empty() {
             return Err("`get` needs a memory's id, or `--key <KEY>`".into());
@@ -301,7 +330,7 @@ fn resolve_brain_arg(cmd: &mut Command, moved: bool) -> std::result::Result<bool
         if is_default {
             project::refuse_link(&personal)?;
         }
-        project::create_personal_dir(&personal)?;
+        project::create_personal_dir(&personal, is_default)?;
         *path = personal
             .to_str()
             .ok_or_else(|| format!("{}: the path isn't UTF-8", personal.display()))?
@@ -1652,6 +1681,10 @@ enum Command {
         /// passphrase.
         #[arg(long, value_name = "PATH", conflicts_with = "passphrase")]
         key_file: Option<String>,
+        /// v0.26.0 (`spec.v0260` rev 2, `REV-031.3`): restrict recall to
+        /// explicitly confirmed active `[Fact]` records only.
+        #[arg(long)]
+        confirmed: bool,
         #[command(flatten)]
         attach: AttachArgs,
         /// v0.25.0: restrict federated recall to one brain alias (`primary` or
@@ -1732,6 +1765,42 @@ enum Command {
         /// to primary).
         #[arg(long, value_name = "ALIAS")]
         brain: Option<String>,
+        #[arg(long)]
+        passphrase: Option<String>,
+    },
+    /// Promote a live `[Unconfirmed]` or `[Hypothesis]` fact record (by ULID or
+    /// live key) to a confirmed `[Fact]` (v0.26.0, `spec.v0260` rev 2,
+    /// `REV-031.3`, `REV-031.4`), or promote records explicitly named in a git
+    /// commit's `Mnemo-Ref:` trailers (`--from-commit <SHA>`).
+    Confirm {
+        /// Path to the `.mnemo` file, or the target ID/key when omitting PATH
+        /// (project brain auto-discovered).
+        #[arg(
+            default_value = "",
+            hide_default_value = true,
+            value_name = "PATH_OR_ID"
+        )]
+        path: String,
+        /// ULID or live key of the memory to confirm (when PATH is given).
+        #[arg(value_name = "ID_OR_KEY")]
+        id_or_key: Option<String>,
+        /// Strictly opt-in trailer-based git-commit promotion (`REV-031.4`):
+        /// promote ONLY records named in `Mnemo-Ref: <key|id>` commit trailers.
+        #[arg(long, value_name = "SHA")]
+        from_commit: Option<String>,
+        /// Optional artifact ref(s) to attach (repeatable: `file:...`,
+        /// `git:...`, `pr:...`, `doc:...`, `url:...`, `ticket:...`).
+        #[arg(long = "ref", value_name = "REF")]
+        refs: Vec<String>,
+        /// Actor confirming the record (`_mnemo.confirmed_by`). Defaults to
+        /// `--as` / `MNEMO_AGENT` or `"user"`.
+        #[arg(long, value_name = "ACTOR")]
+        by: Option<String>,
+        /// Output format (`text` or `json`).
+        #[arg(long, default_value = "text", value_parser = ["text", "json"])]
+        format: String,
+        #[command(flatten)]
+        who: AsArgs,
         #[arg(long)]
         passphrase: Option<String>,
     },
@@ -3705,11 +3774,25 @@ struct FreshArgs {
     /// v0.24.0 (`REV-027.3`): originating turn range, e.g. `10..24`.
     #[arg(long, value_name = "FROM..TO")]
     source_turns: Option<String>,
+    /// v0.26.0 (`spec.v0260` rev 2): epistemic tag (`fact` or `hypothesis`).
+    #[arg(long, value_parser = ["fact", "hypothesis"])]
+    epistemic: Option<String>,
+    /// v0.26.0 (`spec.v0260` rev 2): explicitly confirm this memory as a
+    /// verified `[Fact]` at write time (`confirmed_via=cli`).
+    #[arg(long)]
+    confirm: bool,
 }
 
 impl FreshArgs {
     /// The caller keys these set, checked.
-    fn keys(&self) -> std::result::Result<serde_json::Map<String, serde_json::Value>, String> {
+    fn keys(
+        &self,
+        actor: Option<&str>,
+        is_update: bool,
+    ) -> std::result::Result<serde_json::Map<String, serde_json::Value>, String> {
+        if self.confirm && self.epistemic.as_deref() == Some("hypothesis") {
+            return Err("--confirm conflicts with --epistemic hypothesis".into());
+        }
         let mut m = serde_json::Map::new();
         if let Some(v) = &self.visibility {
             m.insert(mnemo_engine::MNEMO_META_VISIBILITY.into(), v.clone().into());
@@ -3765,6 +3848,58 @@ impl FreshArgs {
             mnemo_engine::check_caller_key(mnemo_engine::MNEMO_META_SOURCE_TURNS, &val)
                 .map_err(|e| format!("--source-turns: {e}"))?;
             m.insert(mnemo_engine::MNEMO_META_SOURCE_TURNS.into(), val);
+        }
+        if self.confirm {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            let by = actor
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(String::from)
+                .or_else(|| {
+                    std::env::var("MNEMO_AGENT")
+                        .ok()
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                })
+                .unwrap_or_else(|| "user".to_string());
+            let by_val = serde_json::Value::String(by);
+            mnemo_engine::check_caller_key(mnemo_engine::MNEMO_META_CONFIRMED_BY, &by_val)
+                .map_err(|e| format!("--confirm: {e}"))?;
+            m.insert(
+                mnemo_engine::MNEMO_META_EPISTEMIC.into(),
+                serde_json::Value::String("fact".into()),
+            );
+            m.insert(
+                mnemo_engine::MNEMO_META_CONFIRMED_AT.into(),
+                serde_json::Value::Number(now.into()),
+            );
+            m.insert(mnemo_engine::MNEMO_META_CONFIRMED_BY.into(), by_val);
+            m.insert(
+                mnemo_engine::MNEMO_META_CONFIRMED_VIA.into(),
+                serde_json::Value::String("cli".into()),
+            );
+        } else if let Some(ep) = &self.epistemic {
+            let val = serde_json::Value::String(ep.clone());
+            mnemo_engine::check_caller_key(mnemo_engine::MNEMO_META_EPISTEMIC, &val)
+                .map_err(|e| format!("--epistemic: {e}"))?;
+            m.insert(mnemo_engine::MNEMO_META_EPISTEMIC.into(), val);
+            if is_update && ep == "hypothesis" {
+                m.insert(
+                    mnemo_engine::MNEMO_META_CONFIRMED_AT.into(),
+                    serde_json::Value::Null,
+                );
+                m.insert(
+                    mnemo_engine::MNEMO_META_CONFIRMED_BY.into(),
+                    serde_json::Value::Null,
+                );
+                m.insert(
+                    mnemo_engine::MNEMO_META_CONFIRMED_VIA.into(),
+                    serde_json::Value::Null,
+                );
+            }
         }
         Ok(m)
     }
@@ -4250,11 +4385,15 @@ fn print_memories(items: &[Memory], total: usize, format: OutputFormat, include_
 }
 
 /// Print recall hits with the score/similarity columns up front.
-fn print_recall_hits(hits: &[RecallResult], format: OutputFormat) {
+fn print_recall_hits(hits: &[RecallResult], format: OutputFormat, hint: Option<&str>) {
     match format {
         OutputFormat::Table => {
             if hits.is_empty() {
-                println!("no results");
+                if let Some(h) = hint {
+                    println!("{h}");
+                } else {
+                    println!("no results");
+                }
                 return;
             }
             for h in hits {
@@ -4279,13 +4418,21 @@ fn print_recall_hits(hits: &[RecallResult], format: OutputFormat) {
                     })
                 })
                 .collect();
-            let doc = serde_json::json!({ "count": arr.len(), "hits": arr });
+            let mut doc = serde_json::json!({ "count": arr.len(), "hits": arr });
+            if let Some(h) = hint {
+                doc["hint"] = serde_json::Value::String(h.to_string());
+            }
             println!(
                 "{}",
                 serde_json::to_string_pretty(&doc).unwrap_or_else(|_| "{}".into())
             );
         }
         OutputFormat::Jsonl => {
+            if hits.is_empty() {
+                if let Some(h) = hint {
+                    eprintln!("{h}");
+                }
+            }
             for h in hits {
                 let line = serde_json::json!({
                     "score": h.score,
@@ -4652,11 +4799,19 @@ fn attached_doctor_check(attached: &[AttachedBrainSummary]) -> mnemo_engine::Doc
     }
 }
 
-fn print_federated_recall_hits(res: &mnemo_engine::FederatedRecallResult, format: OutputFormat) {
+fn print_federated_recall_hits(
+    res: &mnemo_engine::FederatedRecallResult,
+    format: OutputFormat,
+    hint: Option<&str>,
+) {
     match format {
         OutputFormat::Table => {
             if res.hits.is_empty() {
-                println!("no results");
+                if let Some(h) = hint {
+                    println!("{h}");
+                } else {
+                    println!("no results");
+                }
                 return;
             }
             let pen = term::Pen::for_stdout(term::stdout_is_tty(), None);
@@ -4699,19 +4854,27 @@ fn print_federated_recall_hits(res: &mnemo_engine::FederatedRecallResult, format
                     })
                 })
                 .collect();
-            let doc = serde_json::json!({
+            let mut doc = serde_json::json!({
                 "framing": mnemo_engine::guide::FEDERATED_FRAMING,
                 "count": arr.len(),
                 "truncated": res.truncated,
                 "brains": res.brains,
                 "hits": arr,
             });
+            if let Some(h) = hint {
+                doc["hint"] = serde_json::Value::String(h.to_string());
+            }
             println!(
                 "{}",
                 serde_json::to_string_pretty(&doc).unwrap_or_else(|_| "{}".into())
             );
         }
         OutputFormat::Jsonl => {
+            if res.hits.is_empty() {
+                if let Some(h) = hint {
+                    eprintln!("{h}");
+                }
+            }
             for h in &res.hits {
                 let line = serde_json::json!({
                     "brain": h.brain,
@@ -4757,6 +4920,7 @@ fn run_federated_recall(
     embed_normalize: bool,
     embed_query: Option<String>,
     embed_timeout: u64,
+    confirmed: bool,
     key_file: Option<String>,
     pp: Option<String>,
 ) -> std::result::Result<(), String> {
@@ -4858,10 +5022,12 @@ fn run_federated_recall(
     };
 
     let metric = parse_metric(&metric)?;
+    let vis = mnemo_engine::VisibilitySet::parse(&visibility).map_err(fmt)?;
     let mut req = RecallRequest::new(q)
         .top_k(top_k)
         .metric(metric)
-        .visibility(mnemo_engine::VisibilitySet::parse(&visibility).map_err(fmt)?)
+        .visibility(vis)
+        .confirmed_only(confirmed)
         .track_access(false);
     if let Some(k) = keyword {
         req = req.keywords(k);
@@ -4897,11 +5063,36 @@ fn run_federated_recall(
     }
 
     let mut fed_req = mnemo_engine::FederatedRecallRequest::new(req);
-    if let Some(b) = brain_filter {
+    if let Some(b) = brain_filter.clone() {
         fed_req = fed_req.brain(b);
     }
 
     let res = set.recall(&fed_req).map_err(fmt)?;
+    let hint = if confirmed && res.hits.is_empty() {
+        let mut unconfirmed = 0usize;
+        let include_primary = brain_filter
+            .as_deref()
+            .is_none_or(|b| b == mnemo_engine::PRIMARY_ALIAS);
+        if include_primary {
+            if let Some(primary) = set.primary_mut() {
+                unconfirmed += primary.count_unconfirmed_live_facts(vis).unwrap_or(0);
+            }
+        }
+        for att in set.attached_mut() {
+            if !att.is_healthy() {
+                continue;
+            }
+            if brain_filter.as_deref().is_some_and(|b| b != att.alias()) {
+                continue;
+            }
+            if let Some(handle) = att.handle_mut() {
+                unconfirmed += handle.count_unconfirmed_live_facts(vis).unwrap_or(0);
+            }
+        }
+        mnemo_engine::confirmed_empty_hint(unconfirmed)
+    } else {
+        None
+    };
     for b in &res.brains {
         if !b.healthy {
             if b.alias == "primary" && b.degraded_reason.as_deref() == Some("unbound") {
@@ -4918,7 +5109,7 @@ fn run_federated_recall(
             }
         }
     }
-    print_federated_recall_hits(&res, format);
+    print_federated_recall_hits(&res, format, hint.as_deref());
     if res.truncated {
         eprintln!(
             "(truncated: hits dropped by --max-bytes; rerun with a larger \
@@ -5725,7 +5916,7 @@ fn run() -> std::result::Result<(), String> {
                     memory.metadata.insert(k.clone(), v.clone());
                 }
             }
-            memory.metadata.extend(fresh.keys()?);
+            memory.metadata.extend(fresh.keys(None, false)?);
             if let Some(exp) = expires {
                 let secs = mnemo_engine::parse_duration_secs(&exp)
                     .map_err(|e| format!("--expires: {e}"))?;
@@ -6522,6 +6713,7 @@ fn run() -> std::result::Result<(), String> {
             embed_query,
             embed_timeout,
             key_file,
+            confirmed,
             attach,
             brain,
             passphrase: pp,
@@ -6555,6 +6747,7 @@ fn run() -> std::result::Result<(), String> {
                     embed_normalize,
                     embed_query,
                     embed_timeout,
+                    confirmed,
                     key_file,
                     pp,
                 )?;
@@ -6738,10 +6931,12 @@ fn run() -> std::result::Result<(), String> {
             };
 
             let metric = parse_metric(&metric)?;
+            let vis = mnemo_engine::VisibilitySet::parse(&visibility).map_err(fmt)?;
             let mut req = RecallRequest::new(q)
                 .top_k(top_k)
                 .metric(metric)
-                .visibility(mnemo_engine::VisibilitySet::parse(&visibility).map_err(fmt)?);
+                .visibility(vis)
+                .confirmed_only(confirmed);
             if let Some(k) = keyword {
                 req = req.keywords(k);
             }
@@ -6803,7 +6998,13 @@ fn run() -> std::result::Result<(), String> {
             if !effective_no_track {
                 db.flush_noting()?;
             }
-            print_recall_hits(&resp.hits, format);
+            let hint = if confirmed && resp.hits.is_empty() {
+                let unconfirmed = db.count_unconfirmed_live_facts(vis).map_err(fmt)?;
+                mnemo_engine::confirmed_empty_hint(unconfirmed)
+            } else {
+                None
+            };
+            print_recall_hits(&resp.hits, format, hint.as_deref());
             // Phase 12.8: if the max_bytes budget cut anything, say
             // so on stderr so pipelines / scripts know the result is
             // bounded. The stdout format stays unchanged so existing
@@ -8048,7 +8249,7 @@ fn run() -> std::result::Result<(), String> {
             if let Some(i) = importance {
                 patch.importance = Some(i);
             }
-            let keys = fresh.keys()?;
+            let keys = fresh.keys(None, true)?;
             if !keys.is_empty() {
                 patch.caller_keys = Some(keys);
             }
@@ -8132,6 +8333,116 @@ fn run() -> std::result::Result<(), String> {
                 WriteOutcome::Superseded => "updated",
             };
             println!("{id}\t{outcome_str}");
+        }
+        Command::Confirm {
+            path,
+            id_or_key,
+            from_commit,
+            refs,
+            by,
+            format,
+            who,
+            passphrase: pp,
+        } => {
+            let (who_agent, _) = who.resolve()?;
+            let effective_by = by
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(String::from)
+                .or(who_agent);
+            let pp = secret_for(&path, &pp, &None)?;
+            let mut db = open_w(&path, &pp, "confirm").map_err(fmt)?;
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            if let Some(sha) = from_commit {
+                if !refs.is_empty() {
+                    return Err("--ref cannot be combined with --from-commit".into());
+                }
+                let repo_root = std::env::current_dir()
+                    .map_err(|e| format!("failed to read working directory: {e}"))?;
+                let promoted = db
+                    .confirm_from_commit(&repo_root, &sha, effective_by.as_deref())
+                    .map_err(fmt)?;
+                db.flush_noting()?;
+                if format == "json" {
+                    let rows: Vec<_> = promoted
+                        .iter()
+                        .map(|m| {
+                            let state = mnemo_engine::classify_memory(m, now, &[]);
+                            serde_json::json!({
+                                "id": m.id.to_string(),
+                                "key": m.metadata.get(mnemo_engine::MNEMO_META_KEY).and_then(|v| v.as_str()),
+                                "epistemic": state.label(),
+                                "badge": state.badge(),
+                                "confirmed_at": m.metadata.get(mnemo_engine::MNEMO_META_CONFIRMED_AT).and_then(|v| v.as_i64()),
+                                "confirmed_by": m.metadata.get(mnemo_engine::MNEMO_META_CONFIRMED_BY).and_then(|v| v.as_str()),
+                                "confirmed_via": m.metadata.get(mnemo_engine::MNEMO_META_CONFIRMED_VIA).and_then(|v| v.as_str()),
+                                "refs": m.metadata.get(mnemo_engine::MNEMO_META_REFS),
+                            })
+                        })
+                        .collect();
+                    let doc = serde_json::json!({
+                        "commit": sha,
+                        "promoted": rows.len(),
+                        "records": rows,
+                    });
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&doc).unwrap_or_else(|_| "{}".into())
+                    );
+                } else if promoted.is_empty() {
+                    println!("0 records promoted (no Mnemo-Ref trailers in {sha})");
+                } else {
+                    for m in &promoted {
+                        let state = mnemo_engine::classify_memory(m, now, &[]);
+                        let key_suffix = m
+                            .metadata
+                            .get(mnemo_engine::MNEMO_META_KEY)
+                            .and_then(|v| v.as_str())
+                            .map(|k| format!("\t{k}"))
+                            .unwrap_or_default();
+                        println!("{}{key_suffix}\t{}", m.id, state.badge());
+                    }
+                }
+            } else {
+                let target = id_or_key.ok_or_else(|| {
+                    "`confirm` needs `<ID_OR_KEY>` or `--from-commit <SHA>`".to_string()
+                })?;
+                let mut opts = mnemo_engine::ConfirmOpts::via("cli").refs(refs);
+                if let Some(a) = effective_by {
+                    opts = opts.by(a);
+                }
+                let mem = db.confirm_memory(&target, opts).map_err(fmt)?;
+                db.flush_noting()?;
+                let state = mnemo_engine::classify_memory(&mem, now, &[]);
+                if format == "json" {
+                    let doc = serde_json::json!({
+                        "id": mem.id.to_string(),
+                        "key": mem.metadata.get(mnemo_engine::MNEMO_META_KEY).and_then(|v| v.as_str()),
+                        "epistemic": state.label(),
+                        "badge": state.badge(),
+                        "confirmed_at": mem.metadata.get(mnemo_engine::MNEMO_META_CONFIRMED_AT).and_then(|v| v.as_i64()),
+                        "confirmed_by": mem.metadata.get(mnemo_engine::MNEMO_META_CONFIRMED_BY).and_then(|v| v.as_str()),
+                        "confirmed_via": mem.metadata.get(mnemo_engine::MNEMO_META_CONFIRMED_VIA).and_then(|v| v.as_str()),
+                        "refs": mem.metadata.get(mnemo_engine::MNEMO_META_REFS),
+                    });
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&doc).unwrap_or_else(|_| "{}".into())
+                    );
+                } else {
+                    let key_suffix = mem
+                        .metadata
+                        .get(mnemo_engine::MNEMO_META_KEY)
+                        .and_then(|v| v.as_str())
+                        .map(|k| format!("\t{k}"))
+                        .unwrap_or_default();
+                    println!("{}{key_suffix}\t{}", mem.id, state.badge());
+                }
+            }
         }
         Command::History {
             path,

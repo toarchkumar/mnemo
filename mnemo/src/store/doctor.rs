@@ -7,9 +7,16 @@
 
 use std::path::{Path, PathBuf};
 
-use super::records::ROW_KIND_TURN;
+use super::records::{
+    ROW_KIND_COORDINATION, ROW_KIND_ESSENCE, ROW_KIND_FACT, ROW_KIND_TURN, ROW_SUPERSEDED,
+};
 use super::*;
 use crate::VisibilitySet;
+
+/// Age threshold (14 days) after which an untouched project essence
+/// `state`/`next` section warns in `mnemo doctor` when newer live facts or
+/// tasks exist (`REV-023.2`).
+const ESSENCE_FRESHNESS_WARN_SECS: i64 = 14 * 86_400;
 
 /// Severity of an individual check or overall [`DoctorReport`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
@@ -39,8 +46,8 @@ impl DoctorStatus {
 #[non_exhaustive]
 pub struct DoctorCheck {
     /// Machine-readable check identifier (`storage`, `stale`, `conflicts`,
-    /// `duplicates`, `findings`, `marker_turns`, `git_hygiene`,
-    /// `binary_freshness`).
+    /// `duplicates`, `findings`, `marker_turns`, `essence_freshness`,
+    /// `git_hygiene`, `binary_freshness`).
     pub id: String,
     /// Plain severity (`ok`, `warn`, `issue`).
     pub status: DoctorStatus,
@@ -187,7 +194,7 @@ impl Mnemo {
         let live_memories = summary.memories;
         let snapshots = self.snapshots().len();
 
-        let mut checks = Vec::with_capacity(8);
+        let mut checks = Vec::with_capacity(9);
 
         // (a) Brain header / format / snapshots (+ optional full page & index verify).
         let mut verified_records = None;
@@ -379,6 +386,10 @@ impl Mnemo {
             action: marker_warn.then(|| "mnemo compact".into()),
         });
 
+        // (f2) v0.26.0 (`REV-023.2`): warn when project essence state/next is
+        // >14 days old while newer live facts or tasks exist.
+        checks.push(self.check_essence_freshness()?);
+
         // (g) Git security hygiene: warn when sensitive local files are tracked.
         checks.push(check_git_hygiene(opts.workdir.as_deref()));
 
@@ -456,6 +467,147 @@ impl Mnemo {
             .saturating_mul(self.dimensions)
             .saturating_mul(bytes_per_dim);
         Ok((total_turns, marker_turns, est_vec_bytes))
+    }
+
+    /// Strictly read-only `essence_freshness` check (`REV-023.2`): warns when
+    /// project essence `state`/`next` items exist and have not been updated in
+    /// >14 days while newer live facts or tasks exist.
+    fn check_essence_freshness(&mut self) -> Result<DoctorCheck> {
+        let now = memory::now_secs();
+        let essence_entries: Vec<CatalogEntry> = self
+            .catalog
+            .iter()
+            .filter(|e| !e.deleted)
+            .filter(|e| {
+                e.v9.is_none_or(|r| r.kind == ROW_KIND_ESSENCE && (r.flags & ROW_SUPERSEDED == 0))
+            })
+            .cloned()
+            .collect();
+
+        let mut latest_essence_ts: Option<i64> = None;
+        for e in essence_entries {
+            let m = self.read_memory_meta(&e)?;
+            if m.is_expired(now)
+                || m.metadata.contains_key(MNEMO_META_SUPERSEDED_BY)
+                || m.metadata.contains_key(MNEMO_META_INVALID_AT)
+            {
+                continue;
+            }
+            if m.metadata.get(MNEMO_META_KIND).and_then(Value::as_str)
+                != Some(MNEMO_META_KIND_ESSENCE)
+            {
+                continue;
+            }
+            // Project-scoped essence records omit `_mnemo.thread`.
+            if m.metadata.contains_key(MNEMO_META_THREAD) {
+                continue;
+            }
+            let section = m.metadata.get(MNEMO_META_SECTION).and_then(Value::as_str);
+            if !matches!(section, Some("state" | "next")) {
+                continue;
+            }
+            let ts = m
+                .metadata
+                .get(MNEMO_META_UPDATED_AT)
+                .and_then(Value::as_i64)
+                .unwrap_or(m.created_at);
+            latest_essence_ts = Some(latest_essence_ts.map_or(ts, |prev| prev.max(ts)));
+        }
+
+        let Some(latest_ts) = latest_essence_ts else {
+            return Ok(DoctorCheck {
+                id: "essence_freshness".into(),
+                status: DoctorStatus::Ok,
+                count: 0,
+                summary: "no project essence state/next items".into(),
+                action: None,
+            });
+        };
+
+        let age_secs = now.saturating_sub(latest_ts);
+        let age_days = age_secs / 86_400;
+        if age_secs <= ESSENCE_FRESHNESS_WARN_SECS {
+            return Ok(DoctorCheck {
+                id: "essence_freshness".into(),
+                status: DoctorStatus::Ok,
+                count: 0,
+                summary: format!("project essence state/next updated {age_days}d ago"),
+                action: None,
+            });
+        }
+
+        // Check whether newer live facts or tasks exist since `latest_ts`.
+        let activity_entries: Vec<CatalogEntry> = self
+            .catalog
+            .iter()
+            .filter(|e| !e.deleted)
+            .filter(|e| {
+                e.v9.is_none_or(|r| {
+                    (r.kind == ROW_KIND_FACT || r.kind == ROW_KIND_COORDINATION)
+                        && (r.flags & ROW_SUPERSEDED == 0)
+                })
+            })
+            .cloned()
+            .collect();
+
+        let mut newer_count = 0usize;
+        for e in activity_entries {
+            if self.superseded.as_ref().is_some_and(|s| s.contains(&e.id)) {
+                continue;
+            }
+            let m = self.read_memory_meta(&e)?;
+            if m.is_expired(now)
+                || m.metadata.contains_key(MNEMO_META_SUPERSEDED_BY)
+                || m.metadata.contains_key(MNEMO_META_INVALID_AT)
+            {
+                continue;
+            }
+            if m.metadata
+                .get("scaffold")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            {
+                continue;
+            }
+            let is_fact_or_task = match m.metadata.get(MNEMO_META_KIND).and_then(Value::as_str) {
+                None => true,
+                Some("task") => true,
+                Some(_) => false,
+            };
+            if !is_fact_or_task {
+                continue;
+            }
+            let ts = m
+                .metadata
+                .get(MNEMO_META_UPDATED_AT)
+                .and_then(Value::as_i64)
+                .unwrap_or(m.created_at);
+            if ts > latest_ts {
+                newer_count += 1;
+            }
+        }
+
+        if newer_count > 0 {
+            Ok(DoctorCheck {
+                id: "essence_freshness".into(),
+                status: DoctorStatus::Warn,
+                count: newer_count,
+                summary: format!(
+                    "project essence state/next last updated {age_days}d ago while {newer_count} newer live fact(s)/task(s) exist"
+                ),
+                action: Some("mnemo essence render --project".into()),
+            })
+        } else {
+            Ok(DoctorCheck {
+                id: "essence_freshness".into(),
+                status: DoctorStatus::Ok,
+                count: 0,
+                summary: format!(
+                    "project essence state/next last updated {age_days}d ago (no newer live facts or tasks)"
+                ),
+                action: None,
+            })
+        }
     }
 }
 
@@ -688,5 +840,98 @@ fn check_binary_freshness(installed_hint: Option<&Path>) -> DoctorCheck {
             ),
             action: None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn essence_freshness_warns_only_when_stale_and_newer_facts_or_tasks_exist() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("doctor_essence.mnemo");
+        let cfg = MnemoConfig {
+            dimensions: 4,
+            kdf: KdfParams::fast(),
+            ..Default::default()
+        };
+        let mut db = Mnemo::create(&path, "pw", cfg).unwrap();
+
+        // Backdate a project-scoped `state` essence item to 20 days ago.
+        let twenty_days_ago = memory::now_secs() - 20 * 86_400;
+        let mut old_ess = Memory::new(
+            "v0.25.0 shipped",
+            MemoryType::Semantic,
+            vec![0.5, 0.5, 0.5, 0.5],
+        );
+        old_ess.created_at = twenty_days_ago;
+        old_ess.metadata.insert(
+            MNEMO_META_KIND.into(),
+            Value::String(MNEMO_META_KIND_ESSENCE.into()),
+        );
+        old_ess
+            .metadata
+            .insert(MNEMO_META_SECTION.into(), Value::String("state".into()));
+        old_ess.metadata.insert(
+            MNEMO_META_UPDATED_AT.into(),
+            Value::Number(twenty_days_ago.into()),
+        );
+        db.put(old_ess).unwrap();
+        db.flush().unwrap();
+
+        // Stale (>14d) with NO newer live facts/tasks -> Ok
+        let r_idle = db.doctor(&DoctorOptions::default()).unwrap();
+        let c_idle = r_idle
+            .checks
+            .iter()
+            .find(|c| c.id == "essence_freshness")
+            .unwrap();
+        assert_eq!(c_idle.status, DoctorStatus::Ok);
+        assert_eq!(c_idle.count, 0);
+
+        // Add a newer live fact -> Warn!
+        db.remember(Memory::new(
+            "new architectural decision",
+            MemoryType::Semantic,
+            vec![1.0, 0.0, 0.0, 0.0],
+        ))
+        .unwrap();
+        db.flush().unwrap();
+        db.close().unwrap();
+        let bytes_before = std::fs::read(&path).unwrap();
+        let mut db = Mnemo::open_read_only(&path, "pw").unwrap();
+        let r_warn = db.doctor(&DoctorOptions::default()).unwrap();
+        db.close().unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), bytes_before);
+        let c_warn = r_warn
+            .checks
+            .iter()
+            .find(|c| c.id == "essence_freshness")
+            .unwrap();
+        assert_eq!(c_warn.status, DoctorStatus::Warn);
+        assert_eq!(c_warn.count, 1);
+        assert_eq!(
+            c_warn.action.as_deref(),
+            Some("mnemo essence render --project")
+        );
+
+        // Refresh project essence `next` -> back to Ok!
+        let mut db = Mnemo::open(&path, "pw").unwrap();
+        db.essence_add(
+            EssenceScope::Project,
+            EssenceSection::Next,
+            "finish v0.26.0",
+            None,
+        )
+        .unwrap();
+        db.flush().unwrap();
+        let r_fresh = db.doctor(&DoctorOptions::default()).unwrap();
+        let c_fresh = r_fresh
+            .checks
+            .iter()
+            .find(|c| c.id == "essence_freshness")
+            .unwrap();
+        assert_eq!(c_fresh.status, DoctorStatus::Ok);
     }
 }

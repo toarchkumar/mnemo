@@ -83,6 +83,8 @@ mod keyslot;
 pub mod mcp;
 mod memory;
 mod pager;
+/// v0.26.0 (`spec.v0260` rev 2, `REV-031.3`): epistemic provenance core & confirmation.
+pub mod provenance;
 pub mod redact;
 mod result_cache;
 mod session;
@@ -111,9 +113,11 @@ pub use index::{IndexConfig, IndexInfo};
 /// 13a: the coordination kinds and the reserved keys a caller may set.
 pub use memory::{
     check_caller_key, is_caller_key, is_coordination, valid_agent_id, CALLER_KEYS,
-    COORDINATION_KINDS, MNEMO_META_AS_OF, MNEMO_META_AUTHOR, MNEMO_META_DEFAULT_AGENT,
-    MNEMO_META_KIND_CLAIM, MNEMO_META_KIND_MESSAGE, MNEMO_META_KIND_PRESENCE, MNEMO_META_KIND_TASK,
-    MNEMO_META_REVIEW_BY, MNEMO_META_VISIBILITY, VISIBILITY_LEVELS,
+    CONFIRMED_VIA_VALUES, COORDINATION_KINDS, EPISTEMIC_VALUES, MNEMO_META_AS_OF,
+    MNEMO_META_AUTHOR, MNEMO_META_CONFIRMED_AT, MNEMO_META_CONFIRMED_BY, MNEMO_META_CONFIRMED_VIA,
+    MNEMO_META_DEFAULT_AGENT, MNEMO_META_EPISTEMIC, MNEMO_META_KIND_CLAIM, MNEMO_META_KIND_MESSAGE,
+    MNEMO_META_KIND_PRESENCE, MNEMO_META_KIND_TASK, MNEMO_META_REVIEW_BY, MNEMO_META_VISIBILITY,
+    VISIBILITY_LEVELS,
 };
 /// 13a (13.5, 13.6): visibility and freshness.
 pub use memory::{
@@ -174,6 +178,10 @@ pub use memory::{
 pub use memory::{
     HOP_CAP, MNEMO_META_CREATOR_WAKE_LEN, MNEMO_META_WAKE_PAUSED, PAIR_BURST, PAIR_BURST_SECS,
     WAKE_COOLDOWN_SECS, WAKE_PER_HOUR,
+};
+pub use provenance::{
+    classify_memory, confirmed_empty_hint, extract_sources, is_confirmed_active,
+    parse_commit_trailers, ConfirmOpts, EpistemicState,
 };
 pub use result_cache::{
     CacheBudget, CacheFlushPolicy, CachePutOpts, CacheStats, CachedValue, SemanticCachePutOpts,
