@@ -134,8 +134,8 @@ strictly advisory edit guardrails before an agent modifies anchored files
 mnemo remember --key decision.wal --ref src/wal.rs --confirm --text "Keep WAL commits single-fsync."
 mnemo confirm decision.wal                        # confirm an existing memory by ULID or key
 mnemo recall --text "WAL" --confirmed             # confirmed [Fact] records only
-mnemo why src/wal.rs                              # deterministic provenance timeline (--as-of, --between, --share)
-mnemo brief --since HEAD~5 --share                # sanitized handoff brief (--for <agent|role>)
+mnemo why src/wal.rs                              # deterministic provenance timeline (--as-of, --between, --budget, --format)
+mnemo brief --since HEAD~5 --pr                   # privacy-safe handoff brief (--since, --ref, --pr, --budget, --format)
 mnemo inspect                                     # localhost viewer with 1-click confirmation (--read-only disables writes)
 ```
 

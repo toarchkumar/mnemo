@@ -49,14 +49,15 @@ published in this release: they stay at 0.20.0 (`.github/release-mobile` is
     key, ULID, local file SHA-256, keyed supersession chains, 1-hop `--link`
     context, and a strict `>= 0.55` hybrid confidence gate (emitting explicit
     `[Unknown]` / `[Unknown · no confirmed Fact yet]` gaps instead of low-score
-    padding), with `--as-of YYYY-MM-DD`, `--between D1..D2`, `--all`, and
-    sanitized `--share` output.
+    padding), with `--as-of YYYY-MM-DD`, `--between D1..D2`, `--budget`,
+    `--attach`, and `--format text|json`.
   - Added `mnemo brief` (CLI + MCP `brief`) with `--since <YYYY-MM-DD|git-ref>`
-    (including git-touched file `[Unknown]` gap detection), `--for <agent|role>`,
-    `--ref <prefix>`, `--pr` `Mnemo-Ref:` trailers (zero shadow Git branches or
-    committed raw transcripts), and `--share` redacting secrets, literal local
-    home paths, `Visibility::Private` records, unverified `SECURITY` findings,
-    and raw prompt turns.
+    (including git-touched file `[Unknown]` gap detection), `--ref <prefix>`,
+    `--pr` `Mnemo-Ref:` trailers (zero shadow Git branches or committed raw
+    transcripts), `--budget`, and `--format markdown|json` — unconditionally
+    redacting secrets and literal local home paths while excluding
+    `Visibility::Private` records, unverified `SECURITY` findings, and raw
+    prompt turns.
 - **`mnemo inspect` epistemic badges & 1-click confirmation** (`v0260-2`):
   - Added epistemic badges/counts and `?epistemic=needs_confirm` filter across
     `/api/overview`, `/api/memories`, and `/api/history`.
@@ -104,8 +105,10 @@ published in this release: they stay at 0.20.0 (`.github/release-mobile` is
 - **`mnemo doctor` essence freshness check** (`REV-023.2`, `v0260-1`): flags
   stale project essence snapshots alongside format, ref-drift, and hygiene
   checks.
-- **`MNEMO_PERSONAL_BRAIN` symlink gate** (`v0260-1`): refuses symlinked
-  personal brain paths consistently across CLI and onboarding paths.
+- **`MNEMO_PERSONAL_BRAIN` symlink gate** (`v0260-1`): allows explicit
+  `MNEMO_PERSONAL_BRAIN` overrides under symlinked ancestor directories (such
+  as macOS `/tmp` → `/private/tmp`) while keeping `refuse_link` enforced on the
+  default `~/.mnemo/personal.mnemo` path.
 
 ## [0.25.0] — 2026-12-09
 

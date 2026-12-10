@@ -797,7 +797,7 @@ impl Mnemo {
             .hits)
     }
 
-    fn recall_budgeted_with_kw(
+    pub(super) fn recall_budgeted_with_kw(
         &mut self,
         req: &RecallRequest,
         kw_norm: KwNormalization,

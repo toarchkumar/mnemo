@@ -958,9 +958,11 @@ pub const CONFIRMED_VIA_VALUES: [&str; 4] = ["cli", "mcp", "inspect", "git-commi
 
 /// 13a + v0.24.0 + v0.26.0: the reserved keys a caller may set on a write
 /// (visibility, freshness, typed refs, links, L0->L2 provenance, and epistemic
-/// confirmation metadata), each checked by [`check_caller_key`]. Every other
-/// `_mnemo.*` key stays the engine's.
-pub const CALLER_KEYS: [&str; 11] = [
+/// label), each checked by [`check_caller_key`]. Every other `_mnemo.*` key
+/// (including `_mnemo.confirmed_at`, `_mnemo.confirmed_by`, and
+/// `_mnemo.confirmed_via`) stays the engine's so raw `--metadata` can never
+/// forge confirmation provenance (`RB-026.1`).
+pub const CALLER_KEYS: [&str; 8] = [
     MNEMO_META_VISIBILITY,
     MNEMO_META_AS_OF,
     MNEMO_META_REVIEW_BY,
@@ -969,9 +971,6 @@ pub const CALLER_KEYS: [&str; 11] = [
     MNEMO_META_SOURCE_THREAD,
     MNEMO_META_SOURCE_TURNS,
     MNEMO_META_EPISTEMIC,
-    MNEMO_META_CONFIRMED_AT,
-    MNEMO_META_CONFIRMED_BY,
-    MNEMO_META_CONFIRMED_VIA,
 ];
 
 /// v0.26.0 (`spec.v0260` rev 2, `REV-031.3`): epistemic status (`"fact"` or `"hypothesis"`).

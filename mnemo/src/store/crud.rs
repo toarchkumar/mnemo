@@ -1,6 +1,7 @@
 //! Public CRUD (remember, get, delete, embedder), and the handle caches (key slots, superseded set, thread layers).
 
 use super::*;
+use crate::memory::MNEMO_META_EPISTEMIC;
 
 /// R-004.2: where the thread layers and the onboarding briefing live,
 /// built by the handle's one lazy scan (`ensure_key_caches`, together with
@@ -373,9 +374,6 @@ impl Mnemo {
             .iter()
             .filter(|(k, _)| k.starts_with(crate::memory::MNEMO_META_NS) && !is_caller_key(k))
             .collect();
-        if reserved.is_empty() {
-            return Ok(());
-        }
         let stored = if memory.id.is_nil() {
             None
         } else {
@@ -387,6 +385,20 @@ impl Mnemo {
                 _ => None,
             }
         };
+        // RB-026.1: refuse writing epistemic metadata onto tombstones,
+        // superseded records, or non-fact system records (`_mnemo.kind` present).
+        if memory.metadata.contains_key(MNEMO_META_EPISTEMIC) {
+            if let Some(old) = stored.as_ref() {
+                if old.metadata.get(MNEMO_META_EPISTEMIC)
+                    != memory.metadata.get(MNEMO_META_EPISTEMIC)
+                {
+                    super::provenance::check_epistemic_target(old)?;
+                }
+            }
+        }
+        if reserved.is_empty() {
+            return Ok(());
+        }
         if let Some(old) = stored {
             let old_reserved: Vec<(&String, &Value)> = old
                 .metadata

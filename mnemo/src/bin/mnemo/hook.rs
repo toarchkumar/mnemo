@@ -1568,15 +1568,17 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
         String::new()
     };
 
-    // v0.26.0 (`REV-030.1`): next-turn capture-on-finish consolidation nudge
-    // (zero extra LLM turns, max 1x per session/HEAD via `sidecar_notes`).
-    let consolidate_line = if o.client != Client::Cursor {
+    // v0.26.0 (`REV-030.1`, `RB-026.4`): lazy next-turn consolidation advisory
+    // (evaluated after `TURN_GATE_SECS` on rate-limited clients, with in-process
+    // `.git/HEAD` check before spawning git).
+    let load_consolidate_line = || -> String {
+        if o.client == Client::Cursor {
+            return String::new();
+        }
         primary_path
             .as_deref()
             .and_then(|path| consolidate_nudge_line(o, input, path))
             .unwrap_or_default()
-    } else {
-        String::new()
     };
 
     // RB-025.1: Cursor wires user-prompt to `postToolUse` (fires after every
@@ -1617,6 +1619,7 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
     };
 
     if agent.is_none() && role.is_none() {
+        let consolidate_line = load_consolidate_line();
         let attached_block = load_attached_block();
         let combined = join_blocks(&[&agy_guardrail_block, &consolidate_line, &attached_block]);
         if !combined.is_empty() {
@@ -1625,9 +1628,9 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
         }
         return false;
     }
-    let Some(path) = primary_path else {
+    let Some(ref path) = primary_path else {
         let attached_block = load_attached_block();
-        let combined = join_blocks(&[&agy_guardrail_block, &consolidate_line, &attached_block]);
+        let combined = join_blocks(&[&agy_guardrail_block, &attached_block]);
         if !combined.is_empty() {
             emit_turn_context(&combined);
             return true;
@@ -1639,23 +1642,23 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
         .map(|id| stamp_name(o.client, &id, agent.as_deref(), role.as_deref()));
     let old = name
         .as_ref()
-        .and_then(|n| mnemo_engine::sidecar_notes::read(&path, n))
+        .and_then(|n| mnemo_engine::sidecar_notes::read(path, n))
         .and_then(|l| TurnStamp::parse(&l));
     let rate_limited = matches!(o.client, Client::Cursor | Client::Antigravity);
     if rate_limited {
         if let Some(st) = &old {
             if now >= st.checked_at && now - st.checked_at < TURN_GATE_SECS {
-                let combined = join_blocks(&[&agy_guardrail_block, &consolidate_line]);
-                if !combined.is_empty() {
-                    emit_turn_context(&combined);
+                if !agy_guardrail_block.is_empty() {
+                    emit_turn_context(&agy_guardrail_block);
                     return true;
                 }
                 return false;
             }
         }
     }
+    let consolidate_line = load_consolidate_line();
     let attached_block = load_attached_block();
-    let file_before = Mnemo::file_stamp(&path);
+    let file_before = Mnemo::file_stamp(path);
     if let (Some(st), Some(f)) = (&old, &file_before) {
         if &st.file == f && now < st.next_warn_at {
             if rate_limited {
@@ -1665,7 +1668,7 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
                     file: st.file.clone(),
                 };
                 let _ = mnemo_engine::sidecar_notes::write(
-                    &path,
+                    path,
                     name.as_deref().unwrap_or(""),
                     &st.line(),
                 );
@@ -1678,7 +1681,7 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
             return false;
         }
     }
-    let Ok(s) = secret(&path) else {
+    let Ok(s) = secret(path) else {
         let combined = join_blocks(&[&agy_guardrail_block, &consolidate_line, &attached_block]);
         if !combined.is_empty() {
             emit_turn_context(&combined);
@@ -1686,7 +1689,7 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
         }
         return false;
     };
-    let (work, cnow, next_warn_at) = match open_read(&path, &s) {
+    let (work, cnow, next_warn_at) = match open_read(path, &s) {
         Ok(mut db) => {
             let Ok(w) = db.new_work(agent.as_deref(), role.as_deref()) else {
                 let combined =
@@ -1740,7 +1743,7 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
         emit_turn_context(&combined);
         printed = true;
         if !work.is_empty() {
-            let marked = open_shared(&path, &s).and_then(|mut sh| {
+            let marked = open_shared(path, &s).and_then(|mut sh| {
                 sh.set_author(agent.clone());
                 sh.write(|db| db.mark_shown(&work))
                     .map_err(|e| one_line(&e.to_string()))
@@ -1762,7 +1765,7 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
             next_warn_at,
             file: f,
         };
-        let _ = mnemo_engine::sidecar_notes::write(&path, n, &st.line());
+        let _ = mnemo_engine::sidecar_notes::write(path, n, &st.line());
     }
     printed
 }
@@ -2794,7 +2797,30 @@ fn build_guardrail_block(
     if guardrails_disabled() || raw_paths.is_empty() {
         return None;
     }
-    let repo_root = start_dir(o, input).and_then(|d| project::toplevel(&d).ok().or(Some(d)));
+
+    // RB-026.4: fast <1ms short-circuit BEFORE any path canonicalization or git
+    // lookup when the sidecar ref-cache matches `file_stamp` and is empty
+    // (`v1 <stamp>` with zero anchored refs).
+    let stamp = Mnemo::file_stamp(brain_path);
+    let cached_refs = stamp.as_deref().and_then(|cur_stamp| {
+        let raw = mnemo_engine::sidecar_notes::read(brain_path, GUARDRAIL_REFS_NOTE)?;
+        let (cached_stamp, refs) = parse_guardrail_refs_cache(&raw)?;
+        (cached_stamp == cur_stamp).then_some(refs)
+    });
+    if let Some(GuardrailRefsCache::Exact(ref refs)) = cached_refs {
+        if refs.is_empty() {
+            return None;
+        }
+    }
+
+    // RB-026.4: resolve repo root in-process (`project::toplevel_fast`) with
+    // zero git subprocesses on normal repos; fall back to `project::toplevel`
+    // only for custom `GIT_*` env overrides or bare repos.
+    let repo_root = start_dir(o, input).and_then(|d| {
+        project::toplevel_fast(&d)
+            .or_else(|| project::toplevel(&d).ok())
+            .or(Some(d))
+    });
     let mut target_paths: Vec<String> = Vec::new();
     for raw in raw_paths {
         if let Some(norm) = normalize_repo_rel(raw, repo_root.as_deref()) {
@@ -2825,15 +2851,9 @@ fn build_guardrail_block(
     }
 
     // Fast <5ms ref-cache check via `sidecar_notes` keyed by `Mnemo::file_stamp`.
-    let stamp = Mnemo::file_stamp(brain_path);
-    if let (Some(ref cur_stamp), Some(cached_raw)) = (
-        &stamp,
-        mnemo_engine::sidecar_notes::read(brain_path, GUARDRAIL_REFS_NOTE),
-    ) {
-        if let Some((cached_stamp, cached_refs)) = parse_guardrail_refs_cache(&cached_raw) {
-            if &cached_stamp == cur_stamp && !cached_refs.matches_any(&active_targets) {
-                return None;
-            }
+    if let Some(ref refs) = cached_refs {
+        if !refs.matches_any(&active_targets) {
+            return None;
         }
     }
 
@@ -2950,32 +2970,62 @@ fn consolidate_note_key(prefix: &str, client: Client, input: &Value) -> String {
     format!("{prefix}.{hex}")
 }
 
-/// v0.26.0 (`REV-030.1`): 1-line next-turn consolidation advisory for
-/// `UserPromptSubmit` / `PreInvocation`, deduped max 1x per `(session, HEAD)`
-/// via `sidecar_notes`.
+/// v0.26.0 (`REV-030.1`, `RB-026.4`): 1-line next-turn consolidation advisory
+/// for `UserPromptSubmit` / `PreInvocation`, deduped max 1x per `(session, HEAD)`
+/// via `sidecar_notes`. Resolves repo root and `.git/HEAD` in-process first so
+/// steady-state turns spawn zero git subprocesses.
 fn consolidate_nudge_line(o: &Opts, input: &Value, brain_path: &Path) -> Option<String> {
-    let repo_dir = start_dir(o, input).and_then(|d| project::toplevel(&d).ok().or(Some(d)));
-    let head = repo_dir.as_deref().and_then(git_head_info);
-    let head_sha = head.as_ref().map(|(s, _)| s.as_str()).unwrap_or("none");
-    let head_ts = head.as_ref().map(|(_, ts)| *ts);
+    let repo_dir = start_dir(o, input).and_then(|d| {
+        project::toplevel_fast(&d)
+            .or_else(|| project::toplevel(&d).ok())
+            .or(Some(d))
+    });
+    let fast_sha = repo_dir.as_deref().and_then(project::head_sha_fast);
     let file_stamp = Mnemo::file_stamp(brain_path).unwrap_or_default();
 
     let key = consolidate_note_key("hook.consolidate", o.client, input);
     let existing = mnemo_engine::sidecar_notes::read(brain_path, &key);
     let mut prev_head: Option<String> = None;
+
+    // Fast in-process sidecar check BEFORE spawning `git show` or opening the brain.
+    if let Some(ref sha_fast) = fast_sha {
+        if let Some(ref line) = existing {
+            let mut parts = line.split_whitespace();
+            if parts.next() == Some("v1") {
+                match (parts.next(), parts.next(), parts.next()) {
+                    (Some("nudged"), Some(sha), _) if sha == sha_fast.as_str() => {
+                        return None;
+                    }
+                    (Some("seen"), Some(sha), Some(st))
+                        if sha == sha_fast.as_str() && st == file_stamp =>
+                    {
+                        return None;
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    let head = repo_dir.as_deref().and_then(git_head_info);
+    let head_sha = head
+        .as_ref()
+        .map(|(s, _)| s.as_str())
+        .or(fast_sha.as_deref())
+        .unwrap_or("none");
+    let head_ts = head.as_ref().map(|(_, ts)| *ts);
+
     if let Some(ref line) = existing {
         let mut parts = line.split_whitespace();
         if parts.next() == Some("v1") {
             match (parts.next(), parts.next(), parts.next()) {
                 (Some("nudged"), Some(sha), _) if sha == head_sha => {
-                    // Already nudged for this (session, HEAD): fast O(1) no-op.
                     return None;
                 }
                 (Some("nudged"), Some(sha), _) => {
                     prev_head = Some(sha.to_string());
                 }
                 (Some("seen"), Some(sha), Some(st)) if sha == head_sha && st == file_stamp => {
-                    // Neither HEAD nor brain changed since last check: fast O(1) no-op.
                     return None;
                 }
                 (Some("seen"), Some(sha), _) => {
@@ -3040,7 +3090,11 @@ fn stop_consolidate_reason(
     if mnemo_engine::sidecar_notes::read(brain_path, &key).is_some() {
         return None;
     }
-    let repo_dir = start_dir(o, input).and_then(|d| project::toplevel(&d).ok().or(Some(d)));
+    let repo_dir = start_dir(o, input).and_then(|d| {
+        project::toplevel_fast(&d)
+            .or_else(|| project::toplevel(&d).ok())
+            .or(Some(d))
+    });
     let head_ts = repo_dir
         .as_deref()
         .and_then(git_head_info)
