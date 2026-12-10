@@ -8,6 +8,105 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ## [Unreleased]
 
+## [0.26.0] — 2026-12-10
+
+"Decision Provenance": 4-state epistemic provenance (`[Fact]`, neutral legacy
+`[Unconfirmed]`, explicit `[Hypothesis]`, `[Stale | drifted]` / `[Superseded]`,
+and strict `[Unknown]` gaps), `mnemo confirm` (`--from-commit` `Mnemo-Ref:`
+trailer support) & MCP `confirm`, `remember`/`update` `--epistemic`/`--confirm`,
+`recall --confirmed`, `mnemo why` and `mnemo brief` (CLI + MCP + read-only
+`BrainSet`, strict `>= 0.55` `[Unknown]` gate, privacy/secret/home-path
+redaction, `--pr` `Mnemo-Ref:` trailers, zero shadow Git branches or committed
+raw transcripts), `mnemo inspect` epistemic badges & default-on 1-click
+`POST /api/confirm` with 5-layer loopback CSRF defense (`--read-only` /
+`MNEMO_INSPECT_READ_ONLY=1` opt-out), zero-extra-turn capture-on-finish
+consolidation nudges (`task update ready|done` + `UserPromptSubmit`/`PreInvocation`;
+strictly opt-in `MNEMO_STOP_CONSOLIDATE=1`), default-on two-tier `PreToolUse`
+edit guardrails across all 5 hook-capable editors (including Antigravity
+`PreInvocation` and Codex multi-file `apply_patch`), and polish fixes (`doctor`
+`essence_freshness` check and `MNEMO_PERSONAL_BRAIN` symlink gate). No file
+format or encryption change — stays v9. The Swift and Android packages aren't
+published in this release: they stay at 0.20.0 (`.github/release-mobile` is
+`false`).
+
+### Added
+
+- **4-state epistemic provenance & confirmation** (`v0260-1`):
+  - Derived epistemic classification (`EpistemicState`: `[Fact | source]` /
+    `[Fact · confirmed by <actor>]`, neutral legacy `[Unconfirmed]`, explicit
+    `[Hypothesis]`, `[Stale | drifted]` / `[Superseded]`, and strict
+    `[Unknown]` gaps) over `_mnemo.epistemic`, `_mnemo.confirmed_at`,
+    `_mnemo.confirmed_by`, and `_mnemo.confirmed_via` metadata (zero format
+    bump, stays v9).
+  - Added `mnemo confirm <id|key>` (and `--from-commit <rev>` reading
+    `Mnemo-Ref:` git trailers) plus MCP `confirm` tool, `--epistemic` /
+    `--confirm` flags on `remember` and `update`, and `recall --confirmed`
+    (with an actionable empty hint when only unconfirmed facts match).
+- **Decision archaeology (`why`) & session handoff briefs (`brief`)**
+  (`v0260-2`):
+  - Added `mnemo why <target>` (CLI + MCP `why` + read-only `BrainSet`
+    federation) for deterministic provenance timelines across exact `--ref`,
+    key, ULID, local file SHA-256, keyed supersession chains, 1-hop `--link`
+    context, and a strict `>= 0.55` hybrid confidence gate (emitting explicit
+    `[Unknown]` / `[Unknown · no confirmed Fact yet]` gaps instead of low-score
+    padding), with `--as-of YYYY-MM-DD`, `--between D1..D2`, `--all`, and
+    sanitized `--share` output.
+  - Added `mnemo brief` (CLI + MCP `brief`) with `--since <YYYY-MM-DD|git-ref>`
+    (including git-touched file `[Unknown]` gap detection), `--for <agent|role>`,
+    `--ref <prefix>`, `--pr` `Mnemo-Ref:` trailers (zero shadow Git branches or
+    committed raw transcripts), and `--share` redacting secrets, literal local
+    home paths, `Visibility::Private` records, unverified `SECURITY` findings,
+    and raw prompt turns.
+- **`mnemo inspect` epistemic badges & 1-click confirmation** (`v0260-2`):
+  - Added epistemic badges/counts and `?epistemic=needs_confirm` filter across
+    `/api/overview`, `/api/memories`, and `/api/history`.
+  - Added default-on `POST /api/confirm` 1-click confirmation for
+    `[Unconfirmed]` and `[Hypothesis]` records protected by a 5-layer loopback
+    CSRF defense (strict `Host` check, exact `application/json` `Content-Type`
+    with zero CORS, `Origin` / `Sec-Fetch-Site: same-origin` validation,
+    `X-Mnemo-Token` header rejecting query-param `?t=` on POST, and `<= 4 KiB`
+    strict JSON schema), with 409 refusal on tombstoned/superseded/system
+    records and `--read-only` / `MNEMO_INSPECT_READ_ONLY=1` opt-out (`403`).
+- **Capture-on-finish consolidation nudges** (`v0260-3`):
+  - Default-on nudges cost zero extra LLM turns: `mnemo task update <slug>
+    --status ready|done` prints a 1-line stderr advisory when non-marker turns
+    or git changes occurred since task start without a recorded decision/fact
+    (never altering stdout or exit code); `UserPromptSubmit` / `PreInvocation`
+    adds a 1-line next-turn advisory (deduped max 1× per session and git `HEAD`
+    via `sidecar_notes`) when `>= MNEMO_CONSOLIDATE_TURNS` (default 12)
+    non-marker turns or a new commit landed since the last fact write.
+  - Strictly opt-in `MNEMO_STOP_CONSOLIDATE=1` Stop-hook consolidation
+    continuation (off by default, loop-guarded via `stop_hook_active`,
+    `loop_count > 0`, and Antigravity `continuationActive` / `terminationReason`,
+    capped at 1× per session via `sidecar_notes`).
+- **Default-on two-tier `PreToolUse` edit guardrails across 5 editors**
+  (`v0260-3`):
+  - Added `mnemo hook pre-tool-use --client <client>`: strictly advisory (exit
+    0, never blocks edits, never emits `permissionDecision`, `permission`,
+    `decision: "allow"`, or `updatedInput`), exact `--ref` file and ancestor
+    directory path matching with a fast single-line `sidecar_notes` ref-cache
+    (`hook.guardrail-refs` with 256-bit bloom fallback so unanchored paths exit
+    without opening the brain), per-`(session_id, canonical_rel_path)` dedupe,
+    `VisibilitySet::DEFAULT`, `<= 600` bytes (Tier 1 `[GUARDRAIL]` confirmed
+    `[Fact]` and drifted confirmed `[Stale]` always first; Tier 2 `[HEADS-UP]`
+    hypotheses in remaining budget collapsing overflow to
+    `+N hypotheses; run mnemo why <path>`), and `MNEMO_GUARDRAILS=off` runtime
+    escape hatch.
+  - Wired by `mnemo onboard` across Claude Code (`PreToolUse`), Cursor
+    (`preToolUse`), OpenAI Codex (`PreToolUse`, including multi-file
+    `apply_patch` header parsing), and Devin/Windsurf (`PreToolUse`) with
+    `--guardrails` / `--no-guardrails`, bare re-run preservation, and `--undo`
+    parity. Antigravity never wires `PreToolUse` or `decision: "allow"` and
+    delivers edit guardrails via `PreInvocation` (`injectSteps`).
+
+### Fixed
+
+- **`mnemo doctor` essence freshness check** (`REV-023.2`, `v0260-1`): flags
+  stale project essence snapshots alongside format, ref-drift, and hygiene
+  checks.
+- **`MNEMO_PERSONAL_BRAIN` symlink gate** (`v0260-1`): refuses symlinked
+  personal brain paths consistently across CLI and onboarding paths.
+
 ## [0.25.0] — 2026-12-09
 
 "Attached Brains": session-side multi-brain federation (`BrainSet`), calibrated
