@@ -246,7 +246,7 @@ fn shift_get_args(cmd: &mut Command) -> std::result::Result<(), String> {
         if path.is_empty() {
             return Err("`why` needs `<REF_OR_QUERY>`: `mnemo why [PATH] <REF_OR_QUERY>`".into());
         }
-        if path.ends_with(".mnemo") || std::path::Path::new(path.as_str()).is_file() {
+        if path.ends_with(".mnemo") {
             return Err(format!(
                 "`why` takes `[PATH] <REF_OR_QUERY>`: {path:?} looks like a brain's path; \
                  give the ref or query too"
@@ -274,7 +274,7 @@ fn shift_get_args(cmd: &mut Command) -> std::result::Result<(), String> {
         if path.is_empty() {
             return Err("`confirm` needs `<ID_OR_KEY>` or `--from-commit <SHA>`".into());
         }
-        if path.ends_with(".mnemo") || std::path::Path::new(path.as_str()).is_file() {
+        if path.ends_with(".mnemo") {
             return Err(format!(
                 "`confirm` takes `[PATH] <ID_OR_KEY>`: {path:?} looks like a brain's path; \
                  give the record ID or key too"
