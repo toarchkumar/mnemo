@@ -315,6 +315,15 @@ h2.title { font-size: clamp(1.6rem, 3.2vw, 2.25rem); line-height: 1.2; letter-sp
 .demo-steps > div { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: .75rem .9rem; }
 .demo-steps b { color: var(--ink); font-weight: 600; }
 
+.bench-wrap { margin-top: 1.8rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow-x: auto; box-shadow: var(--shadow); }
+.bench-tbl { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.bench-tbl th, .bench-tbl td { padding: .72rem .9rem; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.bench-tbl th { font-size: .76rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); background: var(--surface-2); }
+.bench-tbl tr:last-child td { border-bottom: none; }
+.bench-tbl tr.hl td { background: var(--accent-tint); font-weight: 600; color: var(--ink); }
+.bench-tbl td.num, .bench-tbl th.num { text-align: right; font-family: var(--mono); font-size: .83rem; }
+.bench-note { font-size: .84rem; color: var(--ink-3); margin-top: .85rem; }
+
 /* ---------- PROBLEM ---------- */
 .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
 .trio > div { border-left: 2px solid var(--line-2); padding: .2rem 0 .2rem 1.1rem; }
@@ -509,6 +518,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
     </a>
     <div class="nav-links">
       <a href="#how">How it works</a>
+      <a href="#performance">Benchmarks</a>
       <a href="#security">Security</a>
       <a href="#library">Library</a>
       <a href="#roadmap">Roadmap</a>
@@ -693,33 +703,8 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
   </div>
 </section>
 
-<!-- ================= LAYERS ================= -->
-<section id="layers">
-  <div class="wrap">
-    <div class="head">
-      <p class="eyebrow">Three layers</p>
-      <h2 class="title">Start with memory. The rest is there when you need it.</h2>
-      <p class="lead">One file, three things it does for you, each one built on the one before.</p>
-    </div>
-    <div class="trio">
-      <div class="yes">
-        <h3>1 · Memory you can search</h3>
-        <p>Every session is saved and searched by meaning and exact names, so "why did we decide that?" is one recall. Facts saved under a key replace their old version and keep their history.</p>
-      </div>
-      <div>
-        <h3>2 · Agents sharing work</h3>
-        <p>A planner, a worker and a reviewer in Claude Code, Cursor or a terminal share tasks, an inbox, claims and review findings through the same file. <code>mnemo watch</code> and <code>mnemo inspect</code> let you watch.</p>
-      </div>
-      <div>
-        <h3>3 · The engine underneath</h3>
-        <p>AES-256-GCM on every page, a write-ahead log, restorable snapshots, a built-in local model, about 1.5 KB per memory on disk. The same engine runs in your own apps, on desktops and phones.</p>
-      </div>
-    </div>
-  </div>
-</section>
-
 <!-- ================= FEATURES ================= -->
-<section id="features" class="alt">
+<section id="features">
   <div class="wrap">
     <div class="head">
       <p class="eyebrow">What you get</p>
@@ -729,8 +714,8 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
     <div class="grid grid-4">
       <div class="card">
         <div class="icon"><svg><use href="#i-file"/></svg></div>
-        <h3>One file per project</h3>
-        <p>Memories, past sessions, the search index and snapshot history in one <code>.mnemo</code> file. A plain copy is a complete backup.</p>
+        <h3>One file per trust boundary</h3>
+        <p>Memories, past sessions, the search index and snapshots live in one <code>.mnemo</code> file. Attach a personal or playbook brain via <code>--attach</code> without mixing trust.</p>
       </div>
       <div class="card">
         <div class="icon"><svg><use href="#i-key"/></svg></div>
@@ -744,35 +729,35 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
       </div>
       <div class="card">
         <div class="icon"><svg><use href="#i-rewind"/></svg></div>
-        <h3>Facts that change</h3>
-        <p>Save a fact under a key, like <code>decision.release-order</code>, and the new version replaces the old one in recall. Every version stays in its history.</p>
+        <h3>Decision provenance &amp; guardrails</h3>
+        <p>Keyed facts supersede old versions while keeping full lineage. Query <code>mnemo why</code>, generate redacted PR briefs, and get two-tier edit guardrails before overwriting decisions.</p>
       </div>
       <div class="card">
         <div class="icon"><svg><use href="#i-search"/></svg></div>
         <h3>Recall that finds names</h3>
-        <p>Meaning and keywords together, so exact identifiers like <code>snapshot_list</code> or <code>v0.10.0</code> are found, and past sessions can be searched by meaning.</p>
+        <p>Meaning and keywords together, so exact identifiers like <code>snapshot_list</code> or <code>v0.26.0</code> are found, and past sessions stay searchable without polluting fact search.</p>
       </div>
       <div class="card">
         <div class="icon"><svg><use href="#i-in"/></svg></div>
         <h3>Small context first</h3>
-        <p>Every read takes a byte budget, so small local models and long sessions get the most relevant memories, not all of them.</p>
+        <p>Every read takes a byte budget — injecting ~716 B per query at an 8 KB budget instead of dumping a 72 KB notes file into every turn.</p>
       </div>
       <div class="card">
         <div class="icon"><svg><use href="#i-out"/></svg></div>
         <h3>Agents coordinate through it</h3>
-        <p>Run a planner, a worker and a reviewer in Claude Code, Cursor or a terminal. They share a task queue, an inbox and claims through the same encrypted file. You run the agents; they coordinate through emnemo.</p>
+        <p>Run a planner, worker and reviewer across editors or terminals. They share tasks, an inbox, file claims and review findings through the same encrypted file.</p>
       </div>
       <div class="card">
         <div class="icon"><svg><use href="#i-eye"/></svg></div>
-        <h3>See what it remembers</h3>
-        <p><code>mnemo inspect</code> opens the file read-only in your browser, with search and each fact's history. <code>mnemo export --git</code> gives a diff-clean text copy.</p>
+        <h3>Watch &amp; inspect live</h3>
+        <p><code>mnemo watch</code> tracks progress in your terminal; <code>mnemo inspect</code> opens in your browser with search, lineage, and 1-click decision confirmation (<code>--read-only</code> to disable).</p>
       </div>
     </div>
   </div>
 </section>
 
 <!-- ================= AGENT ================= -->
-<section id="agent">
+<section id="agent" class="alt">
   <div class="wrap split">
     <div>
       <p class="eyebrow">For agents</p>
@@ -798,7 +783,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
 </section>
 
 <!-- ================= SECURITY ================= -->
-<section id="security" class="alt">
+<section id="security">
   <div class="wrap split">
     <div>
       <p class="eyebrow">Security</p>
@@ -833,19 +818,68 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
   </div>
 </section>
 
-<!-- ================= PERFORMANCE ================= -->
-<section id="performance">
+<!-- ================= PERFORMANCE & BENCHMARKS ================= -->
+<section id="performance" class="alt">
   <div class="wrap">
     <div class="head">
-      <p class="eyebrow">Performance</p>
-      <h2 class="title">Measured, not promised</h2>
-      <p class="lead">We only publish numbers we've measured. These are from v0.11.0 on an Apple M1 Pro (release build, 384-dimension vectors, about 300 bytes of text per memory). <a href="https://github.com/toarchkumar/mnemo#performance">See the full results</a>.</p>
+      <p class="eyebrow">Benchmarks &amp; performance</p>
+      <h2 class="title">Measured on v0.26.0, reproducible with one command</h2>
+      <p class="lead">Run <code>python3 benchmarks/run.py --full</code> locally with zero API keys. Measured on an Apple M1 Pro (384-dim local embeddings, AES-256-GCM). <a href="https://github.com/toarchkumar/mnemo/blob/main/docs/benchmarks.md">Read the full benchmark report &amp; caveats &rarr;</a></p>
     </div>
     <div class="grid grid-3">
-      <div class="card stat"><div class="v">~3<span> ms</span></div><div class="l">Open a 10K-memory file</div><div class="d">With a key from the OS keychain: 0.4 ms at 1K memories, 30 ms at 100K. A passphrase adds ~15 ms for Argon2id, slow on purpose so guessing is expensive.</div></div>
-      <div class="card stat"><div class="v">~2.5<span> ms</span></div><div class="l">Search, 100K memories</div><div class="d">Finds 98% of the true top 10 at the default settings. 2.2 ms at 10K and 0.2 ms at 1K, where every search is exact.</div></div>
-      <div class="card stat"><div class="v">~1.5<span> KB</span></div><div class="l">Disk per memory</div><div class="d">About 6 times smaller than before v0.11's format. Memories share pages, vectors are stored at half precision, and week-old session turns are compressed. Our own brain: about 26,000 memories in 45 MB.</div></div>
+      <div class="card stat"><div class="v">95.8<span>%</span></div><div class="l">Latest-Truth@1 · 0% stale leak</div><div class="d">Keyed supersession returns the current decision while keeping history. Plaintext <code>SQLite+RRF</code> scores 33.3% with 33.3% stale leaks; <code>ripgrep</code> leaks 32.5%.</div></div>
+      <div class="card stat"><div class="v">2.55<span> ms</span></div><div class="l">Warm search, 100K memories</div><div class="d">0.23 ms at 1K and 2.41 ms at 10K. Opening with an OS keychain key takes 0.36 ms at 1K, 2.83 ms at 10K, and 26.1 ms at 100K.</div></div>
+      <div class="card stat"><div class="v">1.5<span> KB</span></div><div class="l">Encrypted disk per memory</div><div class="d">31% smaller than unencrypted <code>SQLite+RRF</code> (2.55 KB/rec) with full AES-256-GCM. Our own dogfood brain holds 43,000+ memories in one file.</div></div>
     </div>
+    <div class="bench-wrap" aria-label="Track A SWE Memory and Decision Provenance benchmark comparison">
+      <table class="bench-tbl">
+        <thead>
+          <tr>
+            <th>System (identical 384-dim embeddings)</th>
+            <th class="num">Latest-Truth@1</th>
+            <th class="num">Stale-Leak</th>
+            <th class="num">[Unknown] / False-Abs</th>
+            <th class="num">Sem R@5</th>
+            <th class="num">Disk / rec</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="hl">
+            <td>mnemo v0.26.0 (AES-256-GCM)</td>
+            <td class="num">95.8%</td>
+            <td class="num">0.0%</td>
+            <td class="num">100% / 0.0%</td>
+            <td class="num">0.480</td>
+            <td class="num">1,757 B</td>
+          </tr>
+          <tr>
+            <td>SQLite FTS5 + cosine RRF (plaintext steelman)</td>
+            <td class="num">33.3%</td>
+            <td class="num">33.3%</td>
+            <td class="num">0% / 0.0%</td>
+            <td class="num">0.400</td>
+            <td class="num">2,551 B</td>
+          </tr>
+          <tr>
+            <td>markdown + ripgrep</td>
+            <td class="num">79.2%</td>
+            <td class="num">32.5%</td>
+            <td class="num">100% / 0.0%</td>
+            <td class="num">0.200</td>
+            <td class="num">188 B</td>
+          </tr>
+          <tr>
+            <td>CLAUDE.md (8 KB budget; 72 KB full)</td>
+            <td class="num">0.0%</td>
+            <td class="num">&mdash;</td>
+            <td class="num">0% / 0.0%</td>
+            <td class="num">0.000</td>
+            <td class="num">186 B</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="bench-note"><b>Where baselines win:</b> <code>CLAUDE.md</code> is simpler on tiny 1-session repos, <code>ripgrep</code>/<code>FTS5</code> hit 1.000 on unencrypted exact-ID scan, and plaintext float32 <code>SQLite+RRF</code> edges encrypted fp16 <code>mnemo</code> on unversioned <code>LongMemEval-S</code> R@5 (0.900 vs 0.886, while <code>mnemo</code> leads Abstention AUROC by +9.7 pp). <a href="https://github.com/toarchkumar/mnemo/blob/main/docs/benchmarks.md">Full 4-table report &rarr;</a></p>
     <div class="proof" aria-label="Project facts">
       <span><b>48</b> tagged releases</span>
       <span>Memory-safe core, <b>no unsafe code</b></span>
@@ -856,7 +890,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
 </section>
 
 <!-- ================= LIBRARY ================= -->
-<section id="library" class="alt">
+<section id="library">
   <div class="wrap">
     <div class="head">
       <p class="eyebrow">Also a library</p>
@@ -939,49 +973,35 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
 </section>
 
 <!-- ================= ROADMAP ================= -->
-<section id="roadmap">
+<section id="roadmap" class="alt">
   <div class="wrap">
     <div class="head">
       <p class="eyebrow">Roadmap</p>
-      <h2 class="title">Built in the open, one reviewed release at a time</h2>
+      <h2 class="title">Where we are and what's next</h2>
     </div>
     <div class="grid grid-3 road">
       <div class="card done-col">
-        <h3>Shipped recently <span class="status done">v0.13 – v0.26</span></h3>
+        <h3>Shipped <span class="status done">v0.26.0</span></h3>
         <ul>
-          <li>Decision provenance: <code>mnemo why</code>, <code>mnemo brief</code>, <code>mnemo confirm</code>, 4-state epistemic tiers (<code>Fact</code> / <code>Unconfirmed</code> / <code>Hypothesis</code> / <code>Stale</code> / <code>Unknown</code>), 1-click <code>mnemo inspect</code> confirmation with 5-layer CSRF defense, zero-extra-turn consolidation nudges, and default-on two-tier <code>PreToolUse</code> edit guardrails</li>
-          <li>Attached brains (<code>--attach</code>, <code>mnemo init --personal</code>, <code>mnemo onboard --with-personal</code> across 7 editors, calibrated federated recall, per-brain trust framing, MCP &amp; Python <code>BrainSet</code>) — keeping one file = one trust boundary</li>
-          <li>Smarter memory: <code>mnemo doctor</code> health checks, safe <code>mnemo dedupe</code>, marker-only turn folding, L1/L2 thread foraging, zero-API-key <code>mnemo consolidate --candidates</code>, git-anchored <code>mnemo stale</code>, <code>mnemo snapshots diff</code>, and a lock-free MCP destructive confirmation gate</li>
-          <li>One-command setup for seven editors (Claude Code, Cursor, Antigravity with full hooks, Codex, VS Code Copilot, Devin/Windsurf, and Gemini CLI) plus <code>mnemo import --from claude-memory|markdown</code></li>
-          <li>Live terminal monitor (<code>mnemo watch</code>), refreshed on-brand <code>mnemo inspect</code> with auto-refreshing Overview and Messages tabs, and faster multi-agent wake handoffs</li>
-          <li>End-to-end encrypted change-set sync over any shared folder (<code>mnemo sync</code>), backed by 53 Kani-proved merge laws in CI and in-place apply that keeps local snapshots</li>
-          <li>Single-call persona boot (<code>mnemo boot</code> and MCP <code>boot</code>), per-call <code>as</code>/<code>role</code> on shared MCP servers, lazy MCP <code>roots/list</code> binding, and one-command Antigravity setup</li>
-          <li>Merging two copies of a brain: <code>mnemo merge</code> keeps every change, flags edits made in both, and gives the same file in any order</li>
-          <li>Plugins for Claude Code, Gemini CLI, Codex and Antigravity, and <code>mnemo backup</code> for a checked, encrypted copy while agents keep working</li>
-          <li>Agents coordinating on one machine: a task queue with dependencies, an inbox and claims, in the same encrypted file</li>
-          <li>Review findings kept in the brain, and a backup of it you can commit to git</li>
-          <li>One-command setup for Claude Code, Cursor and Antigravity, with hooks that load and save memory, and an install script that checks what it downloads</li>
-          <li>Keys generated and kept in the OS keychain, with a recovery code; a built-in local embedding model</li>
-          <li>Recall by meaning and keywords together, with exact identifiers matched</li>
-          <li>A first search about ten times faster in large brains: 12 ms at 100,000 memories</li>
-          <li>A memory inspector in your browser, with your agents' findings and tasks, a date range, and a git-friendly export</li>
-          <li>Sessions sharing one brain keep up in under a millisecond, and sharing is the MCP server's default</li>
-          <li>iOS and Android packages</li>
+          <li><b>7-editor setup &amp; import:</b> <code>mnemo onboard</code> for Claude Code, Cursor, Antigravity, Codex, VS Code, Devin/Windsurf and Gemini CLI, plus <code>mnemo import</code></li>
+          <li><b>Decision provenance &amp; guardrails:</b> <code>mnemo why</code>, <code>mnemo brief</code>, <code>mnemo confirm</code>, 4-state epistemic tiers, and advisory two-tier <code>PreToolUse</code> edit guardrails</li>
+          <li><b>Attached brains &amp; smarter memory:</b> <code>--attach</code> personal/playbook brains, <code>mnemo doctor</code>, safe <code>mnemo dedupe</code>, marker folding, and zero-API-key consolidation</li>
+          <li><b>Multi-agent coordination &amp; folder sync:</b> tasks, inbox, claims, findings, live <code>mnemo watch</code> / <code>mnemo inspect</code>, and Kani-proved E2EE <code>mnemo sync</code></li>
+          <li><b>Public benchmarks &amp; SDKs:</b> reproducible zero-API-key benchmark suite plus Rust, Python, Swift and Android libraries</li>
         </ul>
-        <p class="more"><a href="https://github.com/toarchkumar/mnemo/blob/main/CHANGELOG.md">Everything since v0.1, in the changelog</a></p>
+        <p class="more"><a href="https://github.com/toarchkumar/mnemo/blob/main/CHANGELOG.md">Full release history in CHANGELOG.md</a></p>
       </div>
       <div class="card next-col">
-        <h3>Next <span class="status next">in progress</span></h3>
+        <h3>Next <span class="status next">up next</span></h3>
         <ul>
-          <li>Public, repeatable benchmarks against other ways to give agents memory</li>
-          <li>A Node.js package and framework integrations</li>
+          <li>Node.js package and agent framework integrations</li>
+          <li>Ready-made iOS and Android memory-management screens</li>
         </ul>
       </div>
       <div class="card">
-        <h3>After that <span class="status later">planned</span></h3>
+        <h3>Cloud &amp; teams <span class="status later">waitlist</span></h3>
         <ul>
-          <li>Ready-made iOS and Android screens that let an app's users see and delete what it remembers about them</li>
-          <li>Encrypted sync across your devices and your team; the server never sees your data. <a href="https://forms.gle/zBrWaECk4L7By4Bc6">Join the waitlist</a></li>
+          <li>Zero-trust encrypted relay for personal multi-device auto-sync, shared team brains with instant revocation, and cross-team PR &amp; decision provenance — the server never sees plaintext. <a href="https://forms.gle/zBrWaECk4L7By4Bc6">Join the waitlist</a></li>
         </ul>
       </div>
     </div>
@@ -989,7 +1009,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
 </section>
 
 <!-- ================= CTA ================= -->
-<section class="cta alt">
+<section class="cta">
   <div class="wrap">
     <h2>Give your coding agent a memory</h2>
     <p>Free and open source under Apache-2.0. Two commands, and the next session starts where the last one stopped.</p>

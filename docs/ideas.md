@@ -67,7 +67,9 @@ user-aligned 2026-12-09):
 - **Pre-P1 Distribution Gate (free open core first):** ship `v0.24.0` Smarter
   Memory (done), `v0.25.0` Attached Brains (done), `v0.26.0` Decision Provenance
   (done: `mnemo why`, `mnemo brief`, 4-state epistemic provenance, edit
-  guardrails), and Public Repeatable Benchmarks; launch with a 3-choice waitlist on
+  guardrails), and Public Repeatable Benchmarks (done: `docs/benchmarks.md`,
+  Track A + Track B `LongMemEval-S`, CI `--smoke`); launch with a 3-choice
+  waitlist on
   `emnemo.com` (Personal Auto-Sync vs Encrypted Team Brain + Intent Claims vs
   Encrypted PR/Decision Provenance) to validate demand before cloud ops spend.
 - **P1 Personal Pro:** stateless Rust `mnemo-relay` over S3/R2 storing padded
@@ -93,12 +95,14 @@ paid phases (P1–P4, relay, key slots 13.2, signatures 13.4) remain strictly on
 hold pending user go, pricing, and the prerequisites in
 `docs/design/sync.md` sections 12–13.
 
-## Public benchmarks (2026-11-18)
+## Public benchmarks (2026-11-18; shipped 2026-12-10)
 
-**The idea:** repeatable benchmarks against CLAUDE.md, a notes folder and
+**The idea:** repeatable benchmarks against `CLAUDE.md`, a notes folder and
 other memory tools, published with their scripts.
 
-**Status:** backlog.
+**Status:** shipped (`benchmarks/`, `docs/benchmarks.md`, CI `--smoke` gate,
+Track A SWE Memory & Decision Provenance + Track B MIT `LongMemEval-S`, and
+`test/scripts/perf_v0.26.0.json`).
 
 ## Demo and launch (2026-11-18)
 
