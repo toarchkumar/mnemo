@@ -129,25 +129,39 @@ Full API, CLI, cache, format, and security docs live in
 
 See **[CHANGELOG.md](CHANGELOG.md)** for the complete release history back to v0.1.
 
-## Performance
+## Performance & public benchmarks
 
-Measured on an Apple M1 Pro (format v9, release build, 384-dim vectors, ~300 B
-per memory; files >= 20K memories use the IVF+PQ index, finding 97–99% of true
-top-10 matches):
+Measured with **`v0.26.0`** (format v9, Apple M1 Pro, release build, 384-dim
+vectors, AES-256-GCM; full reproducible suite & methodology in
+[`docs/benchmarks.md`](docs/benchmarks.md), raw data in
+[`benchmarks/results/`](benchmarks/results/) and
+[`test/scripts/perf_v0.26.0.json`](test/scripts/perf_v0.26.0.json)):
 
 | Operation | 1K memories | 10K | 100K |
 |---|---:|---:|---:|
-| Open with OS keychain raw key | 0.4 ms | 2.9 ms | 30 ms |
-| Open with passphrase (Argon2id) | ~15 ms | ~17 ms | ~44 ms |
-| First search after open (v0.19.0) | 0.6 ms | 4.2 ms | 12 ms |
-| Warm search | 0.2 ms | 2.2 ms | 2.5 ms |
-| Durable write (single / batch of 100) | 16 ms / 0.23 ms | 15 ms / 0.20 ms | 16 ms / 0.32 ms |
-| Resident RAM (after 1,000 searches) | 3 MB | 17 MB | 112 MB |
-| Disk per memory | 1.4 KB | 1.3 KB | 1.5 KB |
+| Open with OS keychain raw key | 0.36 ms | 2.83 ms | 26.13 ms |
+| Open with passphrase (Argon2id) | 15.65 ms | 18.21 ms | 40.83 ms |
+| First search after open | 0.64 ms | 4.39 ms | 12.32 ms |
+| Warm search | 0.23 ms | 2.41 ms | 2.55 ms |
+| Durable write (single / batch of 100) | 14.2 ms / 0.20 ms | 12.0 ms / 0.16 ms | 14.5 ms / 0.34 ms |
+| Resident RAM (handle RSS) | 3.8 MB | 20.1 MB | 112.9 MB |
+| Disk per memory (AES-256-GCM) | 1.48 KB | 1.39 KB | 1.51 KB |
 
-Exact-key cache hit: ~1 µs; semantic cache hit over 500 entries: ~0.4 ms.
-iPhone (10K memories, v0.12.0): 2.1 ms open, 1.7 ms warm search, 1.3 KB/memory.
-Full benchmark data: [`test/scripts/perf_v0.5.0.json`](test/scripts/perf_v0.5.0.json).
+**Head-to-head against local baselines** (identical 384-dim local embeddings,
+zero API keys; run `python3 benchmarks/run.py --full`):
+- **Latest-Truth@1 / Stale-Leak Rate:** `mnemo v0.26.0` achieves **`95.8%` / `0.0%`**
+  vs `SQLite FTS5 + cosine RRF` (`33.3%` / `33.3%`) and `markdown + ripgrep` (`79.2%` / `32.5%`).
+- **`[Unknown]` Abstention / False-Abstention:** **`100.0%` / `0.0%`** vs `0.0%` on vector/RRF SQLite.
+- **Context & storage:** **`716 B`** avg injected at an 8 KB budget (**99.0% smaller** than
+  full `CLAUDE.md`); **`1,757 B/rec`** encrypted (**31% smaller** than unencrypted SQLite+RRF);
+  `compact` folds **80.0%** of marker-only turns.
+- **Public `LongMemEval-S` (100 stratified questions):** **`0.886` R@5** (`1.000` Temporal,
+  `0.917` Knowledge-Update) and **`0.692` Abstention AUROC** (+9.7 pp over SQLite+RRF;
+  plaintext float32 SQLite+RRF edges unversioned R@5 at `0.900`).
+
+Exact-key cache hit: `1.07 µs`; 384-dim semantic cache hit: `0.37 ms`. See
+[`docs/benchmarks.md`](docs/benchmarks.md) for all four tables and where simpler
+baselines win.
 
 ## For AI agents
 
