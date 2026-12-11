@@ -407,6 +407,85 @@ jobs:
           cargo build --locked --manifest-path mnemo/Cargo.toml --bin mnemo
           python3 benchmarks/run.py --smoke --mnemo-bin mnemo/target/debug/mnemo
 
+  # --- Node.js / TypeScript NAPI-RS v3 bindings (v0.27.0, REV-033.2, REV-033.4):
+  #     Builds the N-API >= 8 release addon once per OS (ubuntu-22.04 for
+  #     glibc <= 2.35 parity, macos-latest, windows-latest), runs clippy,
+  #     and verifies both Node 20 LTS and Node 22 LTS against the identical
+  #     native binary (node --test, ESM import + CJS require smoke, and
+  #     strict TypeScript checking via `tsc --noEmit --strict`).
+  node:
+    name: node bindings (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: mnemo
+          key: node-v3
+
+      - name: cargo clippy (mnemo-node)
+        run: |
+          cargo clippy --manifest-path mnemo/bindings/node/Cargo.toml --locked --all-targets -- -D warnings
+          cargo clippy --manifest-path mnemo/bindings/node/Cargo.toml --locked --no-default-features --all-targets -- -D warnings
+
+      - name: Build NAPI-RS v3 addon (release)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --manifest-path mnemo/bindings/node/Cargo.toml --locked --release
+          case "${RUNNER_OS}" in
+            Linux)   cp mnemo/target/release/libmnemo_node.so mnemo/bindings/node/mnemo_node.node ;;
+            macOS)   cp mnemo/target/release/libmnemo_node.dylib mnemo/bindings/node/mnemo_node.node ;;
+            Windows) cp mnemo/target/release/mnemo_node.dll mnemo/bindings/node/mnemo_node.node ;;
+            *) echo "::error::unsupported RUNNER_OS=${RUNNER_OS}"; exit 1 ;;
+          esac
+          ls -lh mnemo/bindings/node/mnemo_node.node
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+
+      - name: Run Node 20 test suite + ESM/CJS smoke
+        working-directory: mnemo/bindings/node
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --version
+          node --test test/*.test.mjs test/*.test.cjs
+          node --input-type=module -e "import { Mnemo, BrainSet, buildInfo } from './index.mjs'; console.log('ESM Node 20 ok:', buildInfo().version, typeof Mnemo, typeof BrainSet);"
+          node -e "const { Mnemo, BrainSet, buildInfo } = require('./index.js'); console.log('CJS Node 20 ok:', buildInfo().version, typeof Mnemo, typeof BrainSet);"
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Run Node 22 test suite + ESM/CJS smoke + strict tsc
+        working-directory: mnemo/bindings/node
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --version
+          node --test test/*.test.mjs test/*.test.cjs
+          node --input-type=module -e "import { Mnemo, BrainSet, buildInfo } from './index.mjs'; console.log('ESM Node 22 ok:', buildInfo().version, typeof Mnemo, typeof BrainSet);"
+          node -e "const { Mnemo, BrainSet, buildInfo } = require('./index.js'); console.log('CJS Node 22 ok:', buildInfo().version, typeof Mnemo, typeof BrainSet);"
+          mkdir -p "$RUNNER_TEMP/ts-tools"
+          npm --prefix "$RUNNER_TEMP/ts-tools" install --no-save --no-audit --no-fund typescript @types/node
+          node "$RUNNER_TEMP/ts-tools/node_modules/typescript/bin/tsc" --project tsconfig.json --noEmit --strict --typeRoots "$RUNNER_TEMP/ts-tools/node_modules/@types"
+
   # --- Format compatibility (FMT-9f): a v8 file built by the published
   #     v0.10.0 CLI opens read-only under this build (the v8 sunset),
   #     compacts to v9 and recalls the same; v0.10.0 refuses the v9 copy. See
