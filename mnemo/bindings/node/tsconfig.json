@@ -9,5 +9,15 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["index.d.ts", "index.d.mts", "test/types.ts"]
+  "include": [
+    "index.d.ts",
+    "index.d.mts",
+    "vercel-ai.d.ts",
+    "vercel-ai.d.mts",
+    "langgraph.d.ts",
+    "langgraph.d.mts",
+    "agents.d.ts",
+    "agents.d.mts",
+    "test/types.ts"
+  ]
 }

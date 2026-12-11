@@ -245,6 +245,7 @@ const MNEMO_METHODS = [
   'delete',
   'forget',
   'history',
+  'memories',
   'recall',
   'recallBudgeted',
   'recallText',

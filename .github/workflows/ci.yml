@@ -465,8 +465,8 @@ jobs:
           set -euo pipefail
           node --version
           node --test test/*.test.mjs test/*.test.cjs
-          node --input-type=module -e "import { Mnemo, BrainSet, buildInfo } from './index.mjs'; console.log('ESM Node 20 ok:', buildInfo().version, typeof Mnemo, typeof BrainSet);"
-          node -e "const { Mnemo, BrainSet, buildInfo } = require('./index.js'); console.log('CJS Node 20 ok:', buildInfo().version, typeof Mnemo, typeof BrainSet);"
+          node --input-type=module -e "import { Mnemo, BrainSet, buildInfo } from './index.mjs'; import { mnemoTools, mnemoMiddleware } from './vercel-ai.mjs'; import { MnemoStore } from './langgraph.mjs'; import { mnemoToolDefinitions, toOpenAIAgentsTools, toMastraTools } from './agents.mjs'; console.log('ESM Node 20 ok:', buildInfo().version, typeof Mnemo, typeof BrainSet, typeof mnemoTools, typeof mnemoMiddleware, typeof MnemoStore, typeof mnemoToolDefinitions, typeof toOpenAIAgentsTools, typeof toMastraTools);"
+          node -e "const { Mnemo, BrainSet, buildInfo } = require('./index.js'); const { mnemoTools, mnemoMiddleware } = require('./vercel-ai.js'); const { MnemoStore } = require('./langgraph.js'); const { mnemoToolDefinitions, toOpenAIAgentsTools, toMastraTools } = require('./agents.js'); console.log('CJS Node 20 ok:', buildInfo().version, typeof Mnemo, typeof BrainSet, typeof mnemoTools, typeof mnemoMiddleware, typeof MnemoStore, typeof mnemoToolDefinitions, typeof toOpenAIAgentsTools, typeof toMastraTools);"
 
       - name: Set up Node 22
         uses: actions/setup-node@v7
@@ -480,8 +480,8 @@ jobs:
           set -euo pipefail
           node --version
           node --test test/*.test.mjs test/*.test.cjs
-          node --input-type=module -e "import { Mnemo, BrainSet, buildInfo } from './index.mjs'; console.log('ESM Node 22 ok:', buildInfo().version, typeof Mnemo, typeof BrainSet);"
-          node -e "const { Mnemo, BrainSet, buildInfo } = require('./index.js'); console.log('CJS Node 22 ok:', buildInfo().version, typeof Mnemo, typeof BrainSet);"
+          node --input-type=module -e "import { Mnemo, BrainSet, buildInfo } from './index.mjs'; import { mnemoTools, mnemoMiddleware } from './vercel-ai.mjs'; import { MnemoStore } from './langgraph.mjs'; import { mnemoToolDefinitions, toOpenAIAgentsTools, toMastraTools } from './agents.mjs'; console.log('ESM Node 22 ok:', buildInfo().version, typeof Mnemo, typeof BrainSet, typeof mnemoTools, typeof mnemoMiddleware, typeof MnemoStore, typeof mnemoToolDefinitions, typeof toOpenAIAgentsTools, typeof toMastraTools);"
+          node -e "const { Mnemo, BrainSet, buildInfo } = require('./index.js'); const { mnemoTools, mnemoMiddleware } = require('./vercel-ai.js'); const { MnemoStore } = require('./langgraph.js'); const { mnemoToolDefinitions, toOpenAIAgentsTools, toMastraTools } = require('./agents.js'); console.log('CJS Node 22 ok:', buildInfo().version, typeof Mnemo, typeof BrainSet, typeof mnemoTools, typeof mnemoMiddleware, typeof MnemoStore, typeof mnemoToolDefinitions, typeof toOpenAIAgentsTools, typeof toMastraTools);"
           mkdir -p "$RUNNER_TEMP/ts-tools"
           npm --prefix "$RUNNER_TEMP/ts-tools" install --no-save --no-audit --no-fund typescript @types/node
           node "$RUNNER_TEMP/ts-tools/node_modules/typescript/bin/tsc" --project tsconfig.json --noEmit --strict --typeRoots "$RUNNER_TEMP/ts-tools/node_modules/@types" --types node
