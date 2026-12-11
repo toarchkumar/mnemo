@@ -365,7 +365,10 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: mnemo-python
+          workspaces: |
+            mnemo-python
+            mnemo
+          key: python-bench-smoke
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -396,6 +399,13 @@ jobs:
       - name: Run Python tests
         working-directory: mnemo-python
         run: python test_mnemo.py
+
+      # bench-1 (REV-032.4): offline deterministic benchmark smoke check (<15s,
+      # zero network / zero model download) so benchmarks/ never bitrot on PRs.
+      - name: Run benchmark smoke suite (offline)
+        run: |
+          cargo build --locked --manifest-path mnemo/Cargo.toml --bin mnemo
+          python3 benchmarks/run.py --smoke --mnemo-bin mnemo/target/debug/mnemo
 
   # --- Format compatibility (FMT-9f): a v8 file built by the published
   #     v0.10.0 CLI opens read-only under this build (the v8 sunset),

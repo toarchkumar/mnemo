@@ -1,0 +1,348 @@
+{
+  "schema": "mnemo-benchmarks/v1",
+  "environment": {
+    "timestamp_utc": "2026-12-11T03:29:54Z",
+    "git_sha": "d1bea16",
+    "mnemo_cli_version": "mnemo 0.26.0",
+    "mnemo_python_version": "0.26.0",
+    "os": "Darwin 25.6.0",
+    "arch": "arm64",
+    "cpu": "Apple M1 Pro",
+    "cpu_cores": 8,
+    "ram_gb": 16.0,
+    "python_version": "3.11.2",
+    "load_average_1m_5m_15m": [
+      18.3,
+      35.89,
+      29.72
+    ]
+  },
+  "track_a": {
+    "track": "A",
+    "name": "SWE Memory & Decision Provenance",
+    "mode": "full",
+    "seed": 20261210,
+    "embedder": {
+      "name": "Snowflake/snowflake-arctic-embed-xs",
+      "dimensions": 384,
+      "embed_corpus_and_queries_secs": 6.713
+    },
+    "corpus_stats": {
+      "total_records_written": 387,
+      "live_records": 346,
+      "superseded_records": 41,
+      "archived_turns_for_compact": 300,
+      "total_queries": 100,
+      "queries_by_slice": {
+        "decision_supersession": 24,
+        "semantic_paraphrase": 25,
+        "exact_identifier": 25,
+        "abstention": 26
+      }
+    },
+    "baselines": {
+      "claude_md": {
+        "encrypted": false,
+        "disk_bytes": 72135,
+        "bytes_per_record": 186.4,
+        "context_budgets": {
+          "full_bytes": 72135,
+          "full_est_tokens": 18034,
+          "budget_4kb": {
+            "injected_bytes": 4004,
+            "injected_est_tokens": 1001,
+            "records_fitting": 23,
+            "total_records": 387
+          },
+          "budget_8kb": {
+            "injected_bytes": 8082,
+            "injected_est_tokens": 2021,
+            "records_fitting": 45,
+            "total_records": 387
+          },
+          "budget_16kb": {
+            "injected_bytes": 16167,
+            "injected_est_tokens": 4042,
+            "records_fitting": 91,
+            "total_records": 387
+          }
+        },
+        "budget_quality": {
+          "budget_4kb_sem_r5": 0.0,
+          "budget_8kb_sem_r5": 0.0,
+          "budget_16kb_sem_r5": 0.04
+        },
+        "slices": {
+          "semantic_paraphrase": {
+            "r_at_1": 0.0,
+            "r_at_5": 0.0,
+            "mrr": 0.0,
+            "stale_leak_rate": 0.0,
+            "count": 25
+          },
+          "exact_identifier": {
+            "r_at_1": 0.2,
+            "r_at_5": 0.2,
+            "mrr": 0.2,
+            "stale_leak_rate": 0.0,
+            "count": 25
+          },
+          "decision_supersession": {
+            "r_at_1": 0.0,
+            "r_at_5": 0.0,
+            "mrr": 0.0,
+            "stale_leak_rate": 0.0,
+            "count": 24
+          },
+          "abstention": {
+            "unknown_abstention_rate": 0.0,
+            "false_abstention_rate": 0.0,
+            "unanchored_count": 13,
+            "anchored_count": 13
+          }
+        }
+      },
+      "markdown_ripgrep": {
+        "encrypted": false,
+        "used_rg_binary": false,
+        "disk_bytes": 72901,
+        "bytes_per_record": 188.4,
+        "avg_injected_bytes_at_8kb": 1004.1,
+        "avg_injected_est_tokens_at_8kb": 251.0,
+        "slices": {
+          "semantic_paraphrase": {
+            "r_at_1": 0.16,
+            "r_at_5": 0.2,
+            "mrr": 0.18,
+            "stale_leak_rate": 0.0,
+            "count": 25
+          },
+          "exact_identifier": {
+            "r_at_1": 0.8,
+            "r_at_5": 1.0,
+            "mrr": 0.888,
+            "stale_leak_rate": 0.0,
+            "count": 25
+          },
+          "decision_supersession": {
+            "r_at_1": 0.7917,
+            "r_at_5": 1.0,
+            "mrr": 0.8889,
+            "stale_leak_rate": 0.325,
+            "count": 24
+          },
+          "abstention": {
+            "unknown_abstention_rate": 1.0,
+            "false_abstention_rate": 0.0,
+            "unanchored_count": 13,
+            "anchored_count": 13
+          }
+        }
+      },
+      "sqlite_fts5": {
+        "encrypted": false,
+        "disk_bytes": 270336,
+        "bytes_per_record": 698.5,
+        "avg_injected_bytes_at_8kb": 593.6,
+        "avg_injected_est_tokens_at_8kb": 148.4,
+        "slices": {
+          "semantic_paraphrase": {
+            "r_at_1": 0.16,
+            "r_at_5": 0.28,
+            "mrr": 0.2,
+            "stale_leak_rate": 0.0,
+            "count": 25
+          },
+          "exact_identifier": {
+            "r_at_1": 0.84,
+            "r_at_5": 1.0,
+            "mrr": 0.91,
+            "stale_leak_rate": 0.0,
+            "count": 25
+          },
+          "decision_supersession": {
+            "r_at_1": 0.2917,
+            "r_at_5": 0.9583,
+            "mrr": 0.5625,
+            "stale_leak_rate": 0.3193,
+            "count": 24
+          },
+          "abstention": {
+            "unknown_abstention_rate": 1.0,
+            "false_abstention_rate": 0.0,
+            "unanchored_count": 13,
+            "anchored_count": 13
+          }
+        }
+      },
+      "sqlite_cosine": {
+        "encrypted": false,
+        "disk_bytes": 815104,
+        "bytes_per_record": 2106.2,
+        "avg_injected_bytes_at_8kb": 649.8,
+        "avg_injected_est_tokens_at_8kb": 162.4,
+        "slices": {
+          "semantic_paraphrase": {
+            "r_at_1": 0.16,
+            "r_at_5": 0.4,
+            "mrr": 0.238,
+            "stale_leak_rate": 0.0,
+            "count": 25
+          },
+          "exact_identifier": {
+            "r_at_1": 0.84,
+            "r_at_5": 0.88,
+            "mrr": 0.85,
+            "stale_leak_rate": 0.0,
+            "count": 25
+          },
+          "decision_supersession": {
+            "r_at_1": 0.5417,
+            "r_at_5": 1.0,
+            "mrr": 0.7639,
+            "stale_leak_rate": 0.3,
+            "count": 24
+          },
+          "abstention": {
+            "unknown_abstention_rate": 0.0,
+            "false_abstention_rate": 0.0,
+            "unanchored_count": 13,
+            "anchored_count": 13
+          }
+        }
+      },
+      "sqlite_fts5_cosine_rrf": {
+        "encrypted": false,
+        "disk_bytes": 987136,
+        "bytes_per_record": 2550.7,
+        "avg_injected_bytes_at_8kb": 630.8,
+        "avg_injected_est_tokens_at_8kb": 157.7,
+        "slices": {
+          "semantic_paraphrase": {
+            "r_at_1": 0.28,
+            "r_at_5": 0.4,
+            "mrr": 0.34,
+            "stale_leak_rate": 0.0,
+            "count": 25
+          },
+          "exact_identifier": {
+            "r_at_1": 0.8,
+            "r_at_5": 0.92,
+            "mrr": 0.848,
+            "stale_leak_rate": 0.0,
+            "count": 25
+          },
+          "decision_supersession": {
+            "r_at_1": 0.3333,
+            "r_at_5": 0.9583,
+            "mrr": 0.6181,
+            "stale_leak_rate": 0.3333,
+            "count": 24
+          },
+          "abstention": {
+            "unknown_abstention_rate": 0.0,
+            "false_abstention_rate": 0.0,
+            "unanchored_count": 13,
+            "anchored_count": 13
+          }
+        }
+      },
+      "mnemo": {
+        "encrypted": true,
+        "cipher": "AES-256-GCM",
+        "disk_bytes": 679936,
+        "bytes_per_record": 1756.9,
+        "bytes_per_live_record": 1965.1,
+        "context_budgets": {
+          "budget_4kb": {
+            "avg_injected_bytes": 716.3,
+            "avg_injected_est_tokens": 179.1
+          },
+          "budget_8kb": {
+            "avg_injected_bytes": 716.3,
+            "avg_injected_est_tokens": 179.1
+          },
+          "budget_16kb": {
+            "avg_injected_bytes": 716.3,
+            "avg_injected_est_tokens": 179.1
+          }
+        },
+        "avg_injected_bytes_at_8kb": 716.3,
+        "avg_injected_est_tokens_at_8kb": 179.1,
+        "compact_turn_folding": {
+          "total_turns": 300,
+          "marker_only_turns": 240,
+          "records_before_compact": 300,
+          "records_after_compact": 60,
+          "folded_marker_turns": 240,
+          "record_reduction_pct": 80.0,
+          "bytes_before_compact": 458752,
+          "bytes_after_compact": 475136,
+          "disk_savings_pct": -3.57,
+          "compact_report": {
+            "before": 300,
+            "after": 60,
+            "cache_before": 0,
+            "cache_after": 0,
+            "zero_vector_manifests": 0,
+            "zero_vector_memories": 0,
+            "folded_marker_turns": 240
+          }
+        },
+        "latency": {
+          "warm_handle": {
+            "warm_handle_preembedded_p50_ms": 0.162,
+            "warm_handle_preembedded_p95_ms": 0.213,
+            "warm_handle_with_embed_p50_ms": 13.895,
+            "warm_handle_with_embed_p95_ms": 15.282
+          },
+          "cold_cli": {
+            "cli_process_spawn_p50_ms": 10.88,
+            "cli_process_spawn_p95_ms": 12.31,
+            "cold_cli_recall_raw_key_p50_ms": 324.15,
+            "cold_cli_recall_raw_key_p95_ms": 327.87,
+            "cold_cli_recall_passphrase_kdf_p50_ms": 341.38,
+            "cold_cli_recall_passphrase_kdf_p95_ms": 343.95
+          },
+          "pre_tool_use": {
+            "unanchored_noop_p50_ms": 9.59,
+            "unanchored_noop_p95_ms": 10.57,
+            "anchored_hit_p50_ms": 1113.04,
+            "anchored_hit_p95_ms": 1141.45,
+            "guardrail_payload_bytes": 335,
+            "runs": 25
+          }
+        },
+        "slices": {
+          "semantic_paraphrase": {
+            "r_at_1": 0.24,
+            "r_at_5": 0.48,
+            "mrr": 0.318,
+            "stale_leak_rate": 0.0,
+            "count": 25
+          },
+          "exact_identifier": {
+            "r_at_1": 0.84,
+            "r_at_5": 0.88,
+            "mrr": 0.85,
+            "stale_leak_rate": 0.0,
+            "count": 25
+          },
+          "decision_supersession": {
+            "r_at_1": 0.9583,
+            "r_at_5": 0.9583,
+            "mrr": 0.9583,
+            "stale_leak_rate": 0.0,
+            "count": 24
+          },
+          "abstention": {
+            "unknown_abstention_rate": 1.0,
+            "false_abstention_rate": 0.0,
+            "unanchored_count": 13,
+            "anchored_count": 13
+          }
+        }
+      }
+    }
+  }
+}
