@@ -91,7 +91,7 @@ def main():
 
     # The headline, at the largest size up to 76 px whose longer line fits
     # inside the margins, then the line under it.
-    lines = ("Every agent you run,", "remembering and coordinating as one.")
+    lines = ("Memory & decision provenance,", "in one encrypted file.")
     size = 76
     while max(d.textlength(t, font=sans(size, bold=True)) for t in lines) > W - 2 * PAD:
         size -= 1
@@ -99,7 +99,12 @@ def main():
     pitch = round(size * 1.2)
     d.text((PAD, 206), lines[0], font=head, fill=INK)
     d.text((PAD, 206 + pitch), lines[1], font=head, fill=ACCENT_INK)
-    d.text((PAD, 206 + 2 * pitch + 44), "One encrypted file in your repo.", font=sans(40), fill=INK_2)
+    d.text(
+        (PAD, 206 + 2 * pitch + 44),
+        "Shared across 7 coding agents. Zero API keys.",
+        font=sans(36),
+        fill=INK_2,
+    )
 
     # The command, as a code pill, and the address.
     f = mono(28)
