@@ -31,9 +31,10 @@ AMBER = "#F0A35A"
 FONTS = Path("/System/Library/Fonts")
 
 
-def sans(size, bold=False):
-    # HelveticaNeue.ttc: index 0 regular, 1 bold.
-    return ImageFont.truetype(str(FONTS / "HelveticaNeue.ttc"), size, index=1 if bold else 0)
+def sans(size, bold=False, italic=False):
+    # HelveticaNeue.ttc: index 0 regular, 1 bold, 2 italic, 3 bold italic.
+    index = (1 if bold else 0) + (2 if italic else 0)
+    return ImageFont.truetype(str(FONTS / "HelveticaNeue.ttc"), size, index=index)
 
 
 def mono(size, bold=False):
@@ -48,13 +49,15 @@ def main():
     # A faint accent rule along the top.
     d.rectangle([0, 0, W, 6], fill=ACCENT)
 
-    # Left column: the name and the line.
+    # Left column: the wordmark (em italic per docs/brand.md) and the line.
     x = PAD
-    d.text((x, 150), "MNemo", font=sans(128, bold=True), fill=INK)
-    tag = sans(40)
-    d.text((x, 318), "Shared memory for your", font=tag, fill=INK_2)
-    d.text((x, 368), "coding agents, in one", font=tag, fill=INK_2)
-    d.text((x, 418), "encrypted file.", font=tag, fill=INK_2)
+    em_f = sans(112, bold=True, italic=True)
+    d.text((x, 142), "em", font=em_f, fill=INK)
+    d.text((x + d.textlength("em", font=em_f), 142), "nemo", font=sans(112, bold=True), fill=INK)
+    tag = sans(38)
+    d.text((x, 304), "Memory & decision", font=tag, fill=INK_2)
+    d.text((x, 354), "provenance, in one", font=tag, fill=INK_2)
+    d.text((x, 404), "encrypted file.", font=tag, fill=ACCENT_INK)
 
     # The command, as a code pill.
     cmd = "$ mnemo onboard"
@@ -67,7 +70,7 @@ def main():
 
     # Right column: one file holding three layers.
     # Three 84 px layers with 16 px gaps, 92 px of header and 28 px below.
-    fx0, fy0, fx1 = 720, 118, W - PAD
+    fx0, fy0, fx1 = 700, 118, W - PAD
     fy1 = fy0 + 92 + 3 * 84 + 2 * 16 + 28
     d.rounded_rectangle([fx0, fy0, fx1, fy1], radius=18, fill=SURFACE, outline=LINE, width=2)
     # The file's name, with a padlock.
@@ -78,11 +81,11 @@ def main():
     d.text((lx + 36, ly), "project.mnemo", font=hf, fill=INK)
 
     layers = [
-        ("1", "Memory you can search", ACCENT),
-        ("2", "Agents sharing work", ACCENT_INK),
-        ("3", "The engine underneath", INK_3),
+        ("1", "Memory + [Fact] lineage", ACCENT),
+        ("2", "7 editors, shared guardrails", ACCENT_INK),
+        ("3", "AES-256-GCM single file", INK_3),
     ]
-    lf = sans(28, bold=True)
+    lf = sans(26, bold=True)
     nf = mono(24, bold=True)
     cy = fy0 + 92
     for n, label, color in layers:
@@ -90,7 +93,7 @@ def main():
         d.rounded_rectangle([fx0 + 28, y0, fx1 - 28, y1], radius=12, fill=SURFACE_2, outline=LINE, width=2)
         d.rounded_rectangle([fx0 + 28, y0, fx0 + 36, y1], radius=4, fill=color)
         d.text((fx0 + 58, y0 + 27), n, font=nf, fill=color)
-        d.text((fx0 + 96, y0 + 25), label, font=lf, fill=INK)
+        d.text((fx0 + 94, y0 + 27), label, font=lf, fill=INK)
         cy = y1 + 16
 
     out = Path(__file__).with_suffix(".png")
