@@ -1177,3 +1177,94 @@ fn inspect_epistemic_api_confirm_happy_path_read_only_modes_and_5_layer_csrf() {
         );
     }
 }
+
+#[test]
+fn pathless_why_and_confirm_work_for_existing_repo_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path().join("repo");
+    let home = dir.path().join("home");
+    std::fs::create_dir_all(repo.join("src")).unwrap();
+    std::fs::create_dir_all(&home).unwrap();
+
+    run_git(&repo, &["init", "-q"]);
+    std::fs::write(repo.join("src/app.rs"), "pub fn run() {}\n").unwrap();
+    std::fs::write(repo.join("index.html"), "<!doctype html>\n").unwrap();
+    // Create a repo file with the same name as a memory key to exercise pathless `confirm`.
+    std::fs::write(repo.join("decision.app"), "placeholder file\n").unwrap();
+    run_git(&repo, &["add", "."]);
+    run_git(&repo, &["commit", "-q", "-m", "init"]);
+
+    let brain = repo.join(".git/mnemo/project.mnemo");
+    std::fs::create_dir_all(brain.parent().unwrap()).unwrap();
+    {
+        let mut db = Mnemo::create(&brain, PW, fast_cfg(4)).unwrap();
+        let mut m = Memory::new(
+            "Keep app.rs pure and never block on I/O",
+            MemoryType::Semantic,
+            vec![1.0, 0.0, 0.0, 0.0],
+        );
+        m.metadata
+            .insert(MNEMO_META_REFS.into(), json!(["src/app.rs"]));
+        m.metadata
+            .insert(MNEMO_META_EPISTEMIC.into(), json!("hypothesis"));
+        db.remember_keyed(m, "decision.app").unwrap();
+        db.flush().unwrap();
+        db.close().unwrap();
+    }
+
+    // 1. Pathless `mnemo why src/app.rs` (existing file in repo cwd) must succeed.
+    let out_why_before = mnemo_cmd(&repo, &home, &["why", "src/app.rs", "--format", "text"]);
+    assert!(
+        out_why_before.status.success(),
+        "pathless `why src/app.rs` failed: {}",
+        String::from_utf8_lossy(&out_why_before.stderr)
+    );
+    let txt_before = String::from_utf8_lossy(&out_why_before.stdout);
+    assert!(txt_before.contains("[Hypothesis]"), "{txt_before}");
+    assert!(
+        txt_before.contains("[Unknown · no confirmed Fact yet]"),
+        "{txt_before}"
+    );
+
+    // 2. Pathless `mnemo why index.html` (existing unanchored file) returns `[Unknown]`.
+    let out_unknown = mnemo_cmd(&repo, &home, &["why", "index.html", "--format", "json"]);
+    assert!(
+        out_unknown.status.success(),
+        "pathless `why index.html` failed: {}",
+        String::from_utf8_lossy(&out_unknown.stderr)
+    );
+    let ju: Value = serde_json::from_slice(&out_unknown.stdout).unwrap();
+    assert_eq!(ju["status"], "unknown");
+    assert_eq!(ju["status_badge"], "[Unknown]");
+
+    // 3. Pathless `mnemo confirm decision.app` succeeds even when a file `decision.app` exists.
+    let out_confirm = mnemo_cmd(&repo, &home, &["confirm", "decision.app"]);
+    assert!(
+        out_confirm.status.success(),
+        "pathless `confirm decision.app` failed: {}",
+        String::from_utf8_lossy(&out_confirm.stderr)
+    );
+
+    let out_why_after = mnemo_cmd(&repo, &home, &["why", "src/app.rs", "--format", "text"]);
+    assert!(
+        out_why_after.status.success(),
+        "pathless `why src/app.rs` after confirm failed: {}",
+        String::from_utf8_lossy(&out_why_after.stderr)
+    );
+    let txt_after = String::from_utf8_lossy(&out_why_after.stdout);
+    assert!(txt_after.contains("[Fact | src/app.rs]"), "{txt_after}");
+
+    // 4. Single-arg `.mnemo` paths are still rejected with a clear hint.
+    let out_bad_why = mnemo_cmd(&repo, &home, &["why", "foo.mnemo"]);
+    assert!(!out_bad_why.status.success());
+    let err_why = String::from_utf8_lossy(&out_bad_why.stderr);
+    assert!(err_why.contains("looks like a brain's path"), "{err_why}");
+
+    let out_bad_confirm = mnemo_cmd(&repo, &home, &["confirm", "foo.mnemo"]);
+    assert!(!out_bad_confirm.status.success());
+    let err_confirm = String::from_utf8_lossy(&out_bad_confirm.stderr);
+    assert!(
+        err_confirm.contains("looks like a brain's path"),
+        "{err_confirm}"
+    );
+}
