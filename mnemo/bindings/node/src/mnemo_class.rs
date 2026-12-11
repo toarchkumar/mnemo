@@ -20,17 +20,18 @@ use crate::embedder::JsEmbedder;
 use crate::error::{closed_err, invalid_err, poisoned_err, to_napi, AsyncWork};
 use crate::handle::{compact_handle_slot, create_handle, open_handle, HandleState};
 use crate::types::{
-    apply_memory_opts, build_shared_options, extract_opt_vector, extract_vector,
-    parse_essence_scope, parse_essence_section, parse_filter, parse_kdf, parse_memory_type,
-    parse_ulid, parse_visibility_set, validate_visibility, write_outcome_str, BriefOptionsObj,
-    BriefReportObj, CachePutOptions, CacheStatsObj, CacheValueObj, CompactReportObj,
-    ConfirmOptions, CreateOptions, DbStats, EmbedderIdentityInput, EssenceAddOptions,
-    EssenceRenderOptions, EssenceUpdateOptions, IngestReportObj, KeychainOpenOptions,
-    KeyedWriteResult, MemoryObject, OpenOptions, RecallHit, RecallOptions, RecallResponseObj,
-    RememberOptions, RememberTextOptions, SecretMaterial, SemanticCacheGetOptions,
-    SemanticCachePutOptions, SharedOpenOptions, SnapshotObject, ThreadReadOptions,
-    ThreadReadResultObj, ThreadSearchHitObj, ThreadSearchOptions, ThreadSummaryObj,
-    ThreadTurnInput, UpdateOptions, VectorInput, VerifyReportObj, WhyOptionsObj, WhyReportObj,
+    apply_memory_opts, build_inline_confirm_opts, build_shared_options, extract_opt_vector,
+    extract_vector, parse_essence_scope, parse_essence_section, parse_filter, parse_kdf,
+    parse_memory_type, parse_ulid, parse_visibility_set, validate_visibility, write_outcome_str,
+    BriefOptionsObj, BriefReportObj, CachePutOptions, CacheStatsObj, CacheValueObj,
+    CompactReportObj, ConfirmOptions, CreateOptions, DbStats, EmbedderIdentityInput,
+    EssenceAddOptions, EssenceRenderOptions, EssenceUpdateOptions, IngestReportObj,
+    KeychainOpenOptions, KeyedWriteResult, MemoryObject, OpenOptions, RecallHit, RecallOptions,
+    RecallResponseObj, RememberOptions, RememberTextOptions, SecretMaterial,
+    SemanticCacheGetOptions, SemanticCachePutOptions, SharedOpenOptions, SnapshotObject,
+    ThreadReadOptions, ThreadReadResultObj, ThreadSearchHitObj, ThreadSearchOptions,
+    ThreadSummaryObj, ThreadTurnInput, UpdateOptions, VectorInput, VerifyReportObj, WhyOptionsObj,
+    WhyReportObj,
 };
 
 type PassphraseOrOpenOpts = Either<String, OpenOptions>;
@@ -332,6 +333,7 @@ impl JsMnemo {
         let vec = extract_vector(vector);
         let opts = opts.unwrap_or_default();
         let mt = parse_memory_type(opts.memory_type.as_deref().unwrap_or("semantic"))?;
+        let confirm_opts = build_inline_confirm_opts(opts.confirm, opts.confirmed_by);
         let mem = apply_memory_opts(
             Memory::new(content, mt, vec),
             opts.importance,
@@ -346,14 +348,18 @@ impl JsMnemo {
             opts.refs,
             opts.links,
             opts.epistemic,
-            opts.confirm,
-            opts.confirmed_by,
         )?;
         let inner = Arc::clone(&self.inner);
         Ok(AsyncWork::spawn(move || {
             let mut guard = inner.lock().map_err(|_| poisoned_err())?;
             let state = guard.as_mut().ok_or_else(|| closed_err("Mnemo"))?;
-            let id = state.with_write(|db| db.remember(mem))?;
+            let id = state.with_write(|db| {
+                let id = db.remember(mem)?;
+                if let Some(co) = confirm_opts {
+                    db.confirm_memory(&id.to_string(), co)?;
+                }
+                Ok(id)
+            })?;
             Ok(id.to_string())
         }))
     }
@@ -369,6 +375,7 @@ impl JsMnemo {
         let opts = opts.unwrap_or_default();
         let mt = parse_memory_type(opts.memory_type.as_deref().unwrap_or("semantic"))?;
         let key = opts.key;
+        let confirm_opts = build_inline_confirm_opts(opts.confirm, opts.confirmed_by);
         let base = apply_memory_opts(
             Memory::new(text.clone(), mt, Vec::new()),
             opts.importance,
@@ -383,8 +390,6 @@ impl JsMnemo {
             opts.refs,
             opts.links,
             opts.epistemic,
-            opts.confirm,
-            opts.confirmed_by,
         )?;
         let inner = Arc::clone(&self.inner);
 
@@ -411,16 +416,20 @@ impl JsMnemo {
             let id = match key {
                 None => state.with_write(|db| {
                     db.ensure_embedder_identity(&eid)?;
-                    db.remember(mem)
+                    let id = db.remember(mem)?;
+                    if let Some(co) = confirm_opts {
+                        db.confirm_memory(&id.to_string(), co)?;
+                    }
+                    Ok(id)
                 })?,
-                Some(k) => {
-                    state
-                        .with_write(|db| {
-                            db.ensure_embedder_identity(&eid)?;
-                            db.remember_keyed(mem, &k)
-                        })?
-                        .0
-                }
+                Some(k) => state.with_write(|db| {
+                    db.ensure_embedder_identity(&eid)?;
+                    let (id, _) = db.remember_keyed(mem, &k)?;
+                    if let Some(co) = confirm_opts {
+                        db.confirm_memory(&id.to_string(), co)?;
+                    }
+                    Ok(id)
+                })?,
             };
             Ok(id.to_string())
         }))
@@ -439,6 +448,7 @@ impl JsMnemo {
         let opts = opts.unwrap_or_default();
         let mt = parse_memory_type(opts.memory_type.as_deref().unwrap_or("semantic"))?;
         let explicit_vec = extract_opt_vector(vector);
+        let confirm_opts = build_inline_confirm_opts(opts.confirm, opts.confirmed_by);
         let base = apply_memory_opts(
             Memory::new(text.clone(), mt, Vec::new()),
             opts.importance,
@@ -453,8 +463,6 @@ impl JsMnemo {
             opts.refs,
             opts.links,
             opts.epistemic,
-            opts.confirm,
-            opts.confirmed_by,
         )?;
         let inner = Arc::clone(&self.inner);
 
@@ -488,7 +496,11 @@ impl JsMnemo {
                 if let Some(ref e) = eid {
                     db.ensure_embedder_identity(e)?;
                 }
-                db.remember_keyed(mem, &key)
+                let (id, outcome) = db.remember_keyed(mem, &key)?;
+                if let Some(co) = confirm_opts {
+                    db.confirm_memory(&id.to_string(), co)?;
+                }
+                Ok((id, outcome))
             })?;
             Ok(KeyedWriteResult {
                 id: id.to_string(),

@@ -3,13 +3,13 @@
 use std::time::Duration;
 
 use mnemo_engine::{
-    classify_memory, BriefReport, CacheStats, CompactReport, EpistemicState, EssenceScope,
-    EssenceSection, Filter, IngestReport, KdfParams, Memory, MemoryType, RecallResult, Scope,
-    SharedOptions, SnapshotInfo, Stats, ThreadReadResult, ThreadSearchHit, ThreadSummary,
-    ThreadTurn, Ulid, VerifyReport, VisibilitySet, WhyEntry, WhyOpenQuestion, WhyRelatedFinding,
-    WhyRelatedTask, WhyReport, WriteOutcome, MNEMO_META_AS_OF, MNEMO_META_CONFIRMED_AT,
-    MNEMO_META_CONFIRMED_BY, MNEMO_META_CONFIRMED_VIA, MNEMO_META_EPISTEMIC, MNEMO_META_KEY,
-    MNEMO_META_LINKS, MNEMO_META_REFS, MNEMO_META_REVIEW_BY, MNEMO_META_VISIBILITY,
+    classify_memory, BriefReport, CacheStats, CompactReport, ConfirmOpts, EpistemicState,
+    EssenceScope, EssenceSection, Filter, IngestReport, KdfParams, Memory, MemoryType,
+    RecallResult, Scope, SharedOptions, SnapshotInfo, Stats, ThreadReadResult, ThreadSearchHit,
+    ThreadSummary, ThreadTurn, Ulid, VerifyReport, VisibilitySet, WhyEntry, WhyOpenQuestion,
+    WhyRelatedFinding, WhyRelatedTask, WhyReport, WriteOutcome, MNEMO_META_AS_OF,
+    MNEMO_META_EPISTEMIC, MNEMO_META_KEY, MNEMO_META_LINKS, MNEMO_META_REFS, MNEMO_META_REVIEW_BY,
+    MNEMO_META_VISIBILITY,
 };
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
@@ -250,6 +250,21 @@ pub fn parse_essence_scope(thread: Option<String>, project: Option<bool>) -> Res
     }
 }
 
+/// Build optional [`ConfirmOpts`] when a remember call passes `confirm: true`.
+pub fn build_inline_confirm_opts(
+    confirm: Option<bool>,
+    confirmed_by: Option<String>,
+) -> Option<ConfirmOpts> {
+    if !confirm.unwrap_or(false) {
+        return None;
+    }
+    let mut co = ConfirmOpts::via("cli");
+    if let Some(by) = confirmed_by {
+        co = co.by(by);
+    }
+    Some(co)
+}
+
 /// Apply common metadata / provenance fields onto a [`Memory`].
 #[allow(clippy::too_many_arguments)]
 pub fn apply_memory_opts(
@@ -266,8 +281,6 @@ pub fn apply_memory_opts(
     refs: Option<Vec<String>>,
     links: Option<Vec<String>>,
     epistemic: Option<String>,
-    confirm: Option<bool>,
-    confirmed_by: Option<String>,
 ) -> Result<Memory> {
     if let Some(i) = importance {
         mem = mem.with_importance(i as f32);
@@ -339,25 +352,6 @@ pub fn apply_memory_opts(
         }
         mem.metadata
             .insert(MNEMO_META_EPISTEMIC.into(), Value::String(normalized));
-    }
-    if confirm.unwrap_or(false) {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs() as i64)
-            .unwrap_or(0);
-        mem.metadata
-            .insert(MNEMO_META_EPISTEMIC.into(), Value::String("fact".into()));
-        mem.metadata
-            .insert(MNEMO_META_CONFIRMED_AT.into(), Value::Number(now.into()));
-        let actor = confirmed_by
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .unwrap_or("user");
-        mem.metadata
-            .insert(MNEMO_META_CONFIRMED_BY.into(), Value::String(actor.into()));
-        mem.metadata
-            .insert(MNEMO_META_CONFIRMED_VIA.into(), Value::String("cli".into()));
     }
     Ok(mem)
 }

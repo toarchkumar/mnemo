@@ -21,12 +21,12 @@ use crate::embedder::JsEmbedder;
 use crate::error::{closed_err, invalid_err, poisoned_err, to_napi, AsyncWork};
 use crate::handle::resolve_secret;
 use crate::types::{
-    apply_memory_opts, build_shared_options, extract_opt_vector, extract_vector, parse_filter,
-    parse_memory_type, parse_visibility_set, write_outcome_str, AttachOptions,
-    BrainRecallStatusObj, BrainSetOpenOptions, BrainSetRememberOptions, BrainSetStatusObj,
-    BrainStatusObj, EmbedderIdentityInput, FederatedHitObj, FederatedRecallOptions,
-    FederatedRecallResultObj, KeyedWriteResult, SecretMaterial, VectorInput, WhyOptionsObj,
-    WhyReportObj,
+    apply_memory_opts, build_inline_confirm_opts, build_shared_options, extract_opt_vector,
+    extract_vector, parse_filter, parse_memory_type, parse_visibility_set, write_outcome_str,
+    AttachOptions, BrainRecallStatusObj, BrainSetOpenOptions, BrainSetRememberOptions,
+    BrainSetStatusObj, BrainStatusObj, EmbedderIdentityInput, FederatedHitObj,
+    FederatedRecallOptions, FederatedRecallResultObj, KeyedWriteResult, SecretMaterial,
+    VectorInput, WhyOptionsObj, WhyReportObj,
 };
 
 struct BrainSetState {
@@ -449,6 +449,7 @@ impl JsBrainSet {
         let explicit_vec = extract_opt_vector(opts.vector);
         let brain = opts.brain;
         let key = opts.key;
+        let confirm_opts = build_inline_confirm_opts(opts.confirm, opts.confirmed_by);
         let base_mem = apply_memory_opts(
             Memory::new(text.clone(), mt, Vec::new()),
             opts.importance,
@@ -463,8 +464,6 @@ impl JsBrainSet {
             opts.refs,
             opts.links,
             opts.epistemic,
-            opts.confirm,
-            opts.confirmed_by,
         )?;
         let inner = Arc::clone(&self.inner);
 
@@ -505,7 +504,11 @@ impl JsBrainSet {
                             if let Some(ref eid) = emb_identity {
                                 db.ensure_embedder_identity(eid)?;
                             }
-                            db.remember(memory)
+                            let id = db.remember(memory)?;
+                            if let Some(co) = confirm_opts {
+                                db.confirm_memory(&id.to_string(), co)?;
+                            }
+                            Ok(id)
                         })
                         .map_err(to_napi)?;
                     Ok(KeyedWriteResult {
@@ -519,7 +522,11 @@ impl JsBrainSet {
                             if let Some(ref eid) = emb_identity {
                                 db.ensure_embedder_identity(eid)?;
                             }
-                            db.remember_keyed(memory, &k)
+                            let (id, outcome) = db.remember_keyed(memory, &k)?;
+                            if let Some(co) = confirm_opts {
+                                db.confirm_memory(&id.to_string(), co)?;
+                            }
+                            Ok((id, outcome))
                         })
                         .map_err(to_napi)?;
                     Ok(KeyedWriteResult {
