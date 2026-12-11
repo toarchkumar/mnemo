@@ -76,33 +76,26 @@ function toTypedError(err) {
   return err;
 }
 
+function unwrapNative(resultPromiseOrValue, wrapInstance) {
+  if (resultPromiseOrValue && typeof resultPromiseOrValue.then === 'function') {
+    return resultPromiseOrValue.then(
+      (val) => (wrapInstance ? wrapInstance(val) : val),
+      (err) => {
+        throw toTypedError(err);
+      }
+    );
+  }
+  return wrapInstance ? wrapInstance(resultPromiseOrValue) : resultPromiseOrValue;
+}
+
 function wrapCallable(fn) {
   return function wrappedMnemoCall(...args) {
     try {
-      const out = fn.apply(this, args);
-      if (out && typeof out.then === 'function') {
-        return out.catch((err) => {
-          throw toTypedError(err);
-        });
-      }
-      return out;
+      return unwrapNative(fn.apply(this, args));
     } catch (err) {
       throw toTypedError(err);
     }
   };
-}
-
-function wrapClassMethods(Cls, staticNames, protoNames) {
-  for (const name of staticNames) {
-    if (typeof Cls[name] === 'function') {
-      Cls[name] = wrapCallable(Cls[name]);
-    }
-  }
-  for (const name of protoNames) {
-    if (typeof Cls.prototype[name] === 'function') {
-      Cls.prototype[name] = wrapCallable(Cls.prototype[name]);
-    }
-  }
 }
 
 // =========================================================================
@@ -237,95 +230,196 @@ function loadNativeBinding() {
 
 const native = loadNativeBinding();
 
-const Mnemo = native.Mnemo;
+const NativeMnemo = native.Mnemo;
 const NativeBrainSet = native.BrainSet;
+const INTERNAL = Symbol('mnemo.internal');
 
-wrapClassMethods(
-  Mnemo,
-  ['create', 'open', 'openWithKeychain', 'openShared', 'openSync'],
-  [
-    'useBuiltinEmbedder',
-    'setEmbedder',
-    'remember',
-    'rememberText',
-    'rememberKeyed',
-    'update',
-    'get',
-    'delete',
-    'forget',
-    'history',
-    'recall',
-    'recallBudgeted',
-    'recallText',
-    'recallTextBudgeted',
-    'flush',
-    'len',
-    'stats',
-    'about',
-    'verify',
-    'compact',
-    'snapshots',
-    'restore',
-    'restoreTo',
-    'confirm',
-    'why',
-    'brief',
-    'threadAppend',
-    'threadList',
-    'threadSearch',
-    'threadRead',
-    'essenceRender',
-    'essenceAdd',
-    'essenceUpdate',
-    'essenceResolve',
-    'cachePut',
-    'cacheGet',
-    'cachePutSemantic',
-    'cacheGetSemantic',
-    'cacheStats',
-    'close',
-    'closeSync',
-    'recallSync',
-    'getSync',
-    'cacheGetSync',
-  ]
-);
+const MNEMO_METHODS = [
+  'useBuiltinEmbedder',
+  'setEmbedder',
+  'remember',
+  'rememberText',
+  'rememberKeyed',
+  'update',
+  'get',
+  'delete',
+  'forget',
+  'history',
+  'recall',
+  'recallBudgeted',
+  'recallText',
+  'recallTextBudgeted',
+  'flush',
+  'len',
+  'stats',
+  'about',
+  'verify',
+  'compact',
+  'snapshots',
+  'restore',
+  'restoreTo',
+  'confirm',
+  'why',
+  'brief',
+  'threadAppend',
+  'threadList',
+  'threadSearch',
+  'threadRead',
+  'essenceRender',
+  'essenceAdd',
+  'essenceUpdate',
+  'essenceResolve',
+  'cachePut',
+  'cacheGet',
+  'cachePutSemantic',
+  'cacheGetSemantic',
+  'cacheStats',
+  'close',
+  'closeSync',
+  'recallSync',
+  'getSync',
+  'cacheGetSync',
+];
 
-wrapClassMethods(
-  NativeBrainSet,
-  ['open'],
-  [
-    'useBuiltinEmbedder',
-    'setEmbedder',
-    'attach',
-    'recall',
-    'recallText',
-    'rememberText',
-    'why',
-    'status',
-    'close',
-    'closeSync',
-  ]
-);
+const BRAIN_SET_METHODS = [
+  'useBuiltinEmbedder',
+  'setEmbedder',
+  'attach',
+  'recall',
+  'recallText',
+  'rememberText',
+  'why',
+  'status',
+  'close',
+  'closeSync',
+];
 
-// Proxy BrainSet constructor so `new BrainSet(...)` errors are also typed
-// while keeping `await BrainSet.open(...) instanceof BrainSet === true`.
-const BrainSet = new Proxy(NativeBrainSet, {
-  construct(target, args, newTarget) {
+class Mnemo {
+  #inner;
+
+  constructor(token, inner) {
+    if (token !== INTERNAL || !inner) {
+      throw new TypeError(
+        'Mnemo cannot be constructed directly; use Mnemo.open(), Mnemo.create(), Mnemo.openWithKeychain(), Mnemo.openShared(), or Mnemo.openSync()'
+      );
+    }
+    this.#inner = inner;
+  }
+
+  static create(dbPath, passphrase, opts) {
     try {
-      return Reflect.construct(target, args, newTarget);
+      return unwrapNative(
+        NativeMnemo.create(dbPath, passphrase, opts),
+        (handle) => new Mnemo(INTERNAL, handle)
+      );
     } catch (err) {
       throw toTypedError(err);
     }
-  },
-});
+  }
+
+  static open(dbPath, passphraseOrOpts) {
+    try {
+      return unwrapNative(
+        NativeMnemo.open(dbPath, passphraseOrOpts),
+        (handle) => new Mnemo(INTERNAL, handle)
+      );
+    } catch (err) {
+      throw toTypedError(err);
+    }
+  }
+
+  static openWithKeychain(dbPath, opts) {
+    try {
+      return unwrapNative(
+        NativeMnemo.openWithKeychain(dbPath, opts),
+        (handle) => new Mnemo(INTERNAL, handle)
+      );
+    } catch (err) {
+      throw toTypedError(err);
+    }
+  }
+
+  static openShared(dbPath, passphraseOrOpts) {
+    try {
+      return unwrapNative(
+        NativeMnemo.openShared(dbPath, passphraseOrOpts),
+        (handle) => new Mnemo(INTERNAL, handle)
+      );
+    } catch (err) {
+      throw toTypedError(err);
+    }
+  }
+
+  static openSync(dbPath, passphraseOrOpts) {
+    try {
+      return new Mnemo(INTERNAL, NativeMnemo.openSync(dbPath, passphraseOrOpts));
+    } catch (err) {
+      throw toTypedError(err);
+    }
+  }
+
+  _nativeCall(method, args) {
+    try {
+      return unwrapNative(this.#inner[method](...args));
+    } catch (err) {
+      throw toTypedError(err);
+    }
+  }
+}
+
+for (const name of MNEMO_METHODS) {
+  Mnemo.prototype[name] = function delegatedMnemoMethod(...args) {
+    return this._nativeCall(name, args);
+  };
+}
+
+class BrainSet {
+  #inner;
+
+  constructor(primaryPathOrToken = null, optsOrInner = undefined) {
+    if (primaryPathOrToken === INTERNAL && optsOrInner) {
+      this.#inner = optsOrInner;
+      return;
+    }
+    try {
+      this.#inner = new NativeBrainSet(primaryPathOrToken, optsOrInner);
+    } catch (err) {
+      throw toTypedError(err);
+    }
+  }
+
+  static open(primaryPath = null, opts = undefined) {
+    try {
+      return unwrapNative(
+        NativeBrainSet.open(primaryPath, opts),
+        (handle) => new BrainSet(INTERNAL, handle)
+      );
+    } catch (err) {
+      throw toTypedError(err);
+    }
+  }
+
+  _nativeCall(method, args) {
+    try {
+      return unwrapNative(this.#inner[method](...args));
+    } catch (err) {
+      throw toTypedError(err);
+    }
+  }
+}
+
+for (const name of BRAIN_SET_METHODS) {
+  BrainSet.prototype[name] = function delegatedBrainSetMethod(...args) {
+    return this._nativeCall(name, args);
+  };
+}
 
 // Explicit Resource Management (`await using` and `using`, Node >= 20).
 if (typeof Symbol.asyncDispose === 'symbol') {
   Mnemo.prototype[Symbol.asyncDispose] = function asyncDispose() {
     return this.close();
   };
-  NativeBrainSet.prototype[Symbol.asyncDispose] = function asyncDispose() {
+  BrainSet.prototype[Symbol.asyncDispose] = function asyncDispose() {
     return this.close();
   };
 }
@@ -334,7 +428,7 @@ if (typeof Symbol.dispose === 'symbol') {
   Mnemo.prototype[Symbol.dispose] = function dispose() {
     this.closeSync();
   };
-  NativeBrainSet.prototype[Symbol.dispose] = function dispose() {
+  BrainSet.prototype[Symbol.dispose] = function dispose() {
     this.closeSync();
   };
 }
