@@ -6,7 +6,8 @@
     "lib": ["ES2022", "ESNext.Disposable"],
     "strict": true,
     "noEmit": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "types": ["node"]
   },
   "include": ["index.d.ts", "index.d.mts", "test/types.ts"]
 }

@@ -484,7 +484,7 @@ jobs:
           node -e "const { Mnemo, BrainSet, buildInfo } = require('./index.js'); console.log('CJS Node 22 ok:', buildInfo().version, typeof Mnemo, typeof BrainSet);"
           mkdir -p "$RUNNER_TEMP/ts-tools"
           npm --prefix "$RUNNER_TEMP/ts-tools" install --no-save --no-audit --no-fund typescript @types/node
-          node "$RUNNER_TEMP/ts-tools/node_modules/typescript/bin/tsc" --project tsconfig.json --noEmit --strict --typeRoots "$RUNNER_TEMP/ts-tools/node_modules/@types"
+          node "$RUNNER_TEMP/ts-tools/node_modules/typescript/bin/tsc" --project tsconfig.json --noEmit --strict --typeRoots "$RUNNER_TEMP/ts-tools/node_modules/@types" --types node
 
   # --- Format compatibility (FMT-9f): a v8 file built by the published
   #     v0.10.0 CLI opens read-only under this build (the v8 sunset),
