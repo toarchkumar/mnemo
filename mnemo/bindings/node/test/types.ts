@@ -17,6 +17,13 @@ import {
   type FederatedRecallResult,
   type BrainSetStatus,
 } from '../index.js';
+import { mnemoTools, mnemoMiddleware } from '../vercel-ai.js';
+import { MnemoStore, type StoreItem, type SearchItem } from '../langgraph.js';
+import {
+  mnemoToolDefinitions,
+  toOpenAIAgentsTools,
+  toMastraTools,
+} from '../agents.js';
 
 // Strict compile-time verification of the public TypeScript surface.
 async function typecheckSurface(): Promise<void> {
@@ -145,6 +152,37 @@ async function typecheckSurface(): Promise<void> {
   void e1;
   void e2;
   void e3;
+
+  // Subpath integrations strict typecheck (vercel-ai, langgraph, agents).
+  const vaiTools = mnemoTools(db, {
+    schemaFactory: (s) => ({ wrapped: s }),
+  });
+  await vaiTools.recall.execute({ query: 'hello' });
+  const mwV2 = mnemoMiddleware(db, { specificationVersion: 'v2' });
+  const mwV3 = mnemoMiddleware(db, { specificationVersion: 'v3', cacheTtlSecs: 60 });
+  void mwV2;
+  void mwV3;
+
+  const store = new MnemoStore(db);
+  await store.put(['user_1', 'prefs'], 'theme', { mode: 'dark' });
+  const item: StoreItem | null = await store.get(['user_1', 'prefs'], 'theme');
+  const searched: SearchItem[] = await store.search(['user_1'], { query: 'dark', limit: 5 });
+  const namespaces: string[][] = await store.listNamespaces({ prefix: ['user_1'], maxDepth: 2 });
+  await store.batch([
+    { namespace: ['user_1'], key: 'k', value: { ok: true } },
+    { namespacePrefix: ['user_1'] },
+  ]);
+  await store.delete(['user_1', 'prefs'], 'theme');
+  void item;
+  void searched;
+  void namespaces;
+
+  const defs = mnemoToolDefinitions(db);
+  const oai = toOpenAIAgentsTools(db);
+  const mastra = toMastraTools(db);
+  await oai[0].invoke({}, '{"query":"hello"}');
+  await mastra.recall.execute({ context: { query: 'hello' } });
+  void defs;
 }
 
 void typecheckSurface;

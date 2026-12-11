@@ -621,6 +621,7 @@ export class Mnemo {
   delete(id: string): Promise<void>;
   forget(id: string): Promise<void>;
   history(key: string, agentId?: string): Promise<MemoryObject[]>;
+  memories(): Promise<MemoryObject[]>;
   recall(vector: VectorInput, opts?: RecallOptions): Promise<RecallHit[]>;
   recallBudgeted(
     vector: VectorInput,
