@@ -1,0 +1,244 @@
+{
+  "schema": "mnemo-benchmarks/v1",
+  "environment": {
+    "timestamp_utc": "2026-12-11T03:33:46Z",
+    "git_sha": "d1bea16",
+    "mnemo_cli_version": "mnemo 0.26.0",
+    "mnemo_python_version": "0.26.0",
+    "os": "Darwin 25.6.0",
+    "arch": "arm64",
+    "cpu": "Apple M1 Pro",
+    "cpu_cores": 8,
+    "ram_gb": 16.0,
+    "python_version": "3.11.2",
+    "load_average_1m_5m_15m": [
+      23.65,
+      29.05,
+      28.03
+    ]
+  },
+  "track_b": {
+    "track": "B",
+    "name": "LongMemEval-S (retrieval-only, zero API keys)",
+    "dataset": {
+      "source": "xiaowu0162/longmemeval-cleaned (MIT)",
+      "filename": "longmemeval_s_cleaned.json",
+      "sha256": "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+      "total_questions_in_file": 500,
+      "evaluated_questions": 100,
+      "stratified_sample": true
+    },
+    "seed": 20261210,
+    "embedder": {
+      "name": "Snowflake/snowflake-arctic-embed-xs",
+      "dimensions": 384
+    },
+    "elapsed_secs": 702.65,
+    "systems": {
+      "sqlite_fts5": {
+        "categories": {
+          "knowledge-update": {
+            "count": 12,
+            "r_at_5": 0.9167,
+            "mrr": 0.9167
+          },
+          "multi-session": {
+            "count": 12,
+            "r_at_5": 0.8333,
+            "mrr": 0.7222
+          },
+          "overall_answerable": {
+            "count": 70,
+            "r_at_5": 0.8571,
+            "mrr": 0.7929
+          },
+          "single-session": {
+            "count": 35,
+            "r_at_5": 0.8,
+            "mrr": 0.7429
+          },
+          "single-session-assistant": {
+            "count": 12,
+            "r_at_5": 1.0,
+            "mrr": 1.0
+          },
+          "single-session-preference": {
+            "count": 12,
+            "r_at_5": 0.75,
+            "mrr": 0.625
+          },
+          "single-session-user": {
+            "count": 11,
+            "r_at_5": 0.6364,
+            "mrr": 0.5909
+          },
+          "temporal-reasoning": {
+            "count": 11,
+            "r_at_5": 1.0,
+            "mrr": 0.8939
+          }
+        },
+        "abstention_separation": {
+          "answerable_count": 70,
+          "abstention_count": 30,
+          "answerable_mean_top1": 14.6483,
+          "abstention_mean_top1": 9.5161,
+          "score_auroc": 0.6548
+        }
+      },
+      "sqlite_cosine": {
+        "categories": {
+          "knowledge-update": {
+            "count": 12,
+            "r_at_5": 0.9167,
+            "mrr": 0.875
+          },
+          "multi-session": {
+            "count": 12,
+            "r_at_5": 0.9167,
+            "mrr": 0.8194
+          },
+          "overall_answerable": {
+            "count": 70,
+            "r_at_5": 0.8571,
+            "mrr": 0.7729
+          },
+          "single-session": {
+            "count": 35,
+            "r_at_5": 0.8286,
+            "mrr": 0.7457
+          },
+          "single-session-assistant": {
+            "count": 12,
+            "r_at_5": 1.0,
+            "mrr": 1.0
+          },
+          "single-session-preference": {
+            "count": 12,
+            "r_at_5": 0.8333,
+            "mrr": 0.6583
+          },
+          "single-session-user": {
+            "count": 11,
+            "r_at_5": 0.6364,
+            "mrr": 0.5636
+          },
+          "temporal-reasoning": {
+            "count": 11,
+            "r_at_5": 0.8182,
+            "mrr": 0.697
+          }
+        },
+        "abstention_separation": {
+          "answerable_count": 70,
+          "abstention_count": 30,
+          "answerable_mean_top1": 0.6373,
+          "abstention_mean_top1": 0.5776,
+          "score_auroc": 0.7014
+        }
+      },
+      "sqlite_fts5_cosine_rrf": {
+        "categories": {
+          "knowledge-update": {
+            "count": 12,
+            "r_at_5": 0.9167,
+            "mrr": 0.9167
+          },
+          "multi-session": {
+            "count": 12,
+            "r_at_5": 0.8333,
+            "mrr": 0.8333
+          },
+          "overall_answerable": {
+            "count": 70,
+            "r_at_5": 0.9,
+            "mrr": 0.8386
+          },
+          "single-session": {
+            "count": 35,
+            "r_at_5": 0.8857,
+            "mrr": 0.7914
+          },
+          "single-session-assistant": {
+            "count": 12,
+            "r_at_5": 1.0,
+            "mrr": 1.0
+          },
+          "single-session-preference": {
+            "count": 12,
+            "r_at_5": 1.0,
+            "mrr": 0.725
+          },
+          "single-session-user": {
+            "count": 11,
+            "r_at_5": 0.6364,
+            "mrr": 0.6364
+          },
+          "temporal-reasoning": {
+            "count": 11,
+            "r_at_5": 1.0,
+            "mrr": 0.9091
+          }
+        },
+        "abstention_separation": {
+          "answerable_count": 70,
+          "abstention_count": 30,
+          "answerable_mean_top1": 0.0325,
+          "abstention_mean_top1": 0.0323,
+          "score_auroc": 0.5952
+        }
+      },
+      "mnemo": {
+        "categories": {
+          "knowledge-update": {
+            "count": 12,
+            "r_at_5": 0.9167,
+            "mrr": 0.9167
+          },
+          "multi-session": {
+            "count": 12,
+            "r_at_5": 0.8333,
+            "mrr": 0.7778
+          },
+          "overall_answerable": {
+            "count": 70,
+            "r_at_5": 0.8857,
+            "mrr": 0.8202
+          },
+          "single-session": {
+            "count": 35,
+            "r_at_5": 0.8571,
+            "mrr": 0.7881
+          },
+          "single-session-assistant": {
+            "count": 12,
+            "r_at_5": 1.0,
+            "mrr": 1.0
+          },
+          "single-session-preference": {
+            "count": 12,
+            "r_at_5": 0.9167,
+            "mrr": 0.7708
+          },
+          "single-session-user": {
+            "count": 11,
+            "r_at_5": 0.6364,
+            "mrr": 0.5758
+          },
+          "temporal-reasoning": {
+            "count": 11,
+            "r_at_5": 1.0,
+            "mrr": 0.8636
+          }
+        },
+        "abstention_separation": {
+          "answerable_count": 70,
+          "abstention_count": 30,
+          "answerable_mean_top1": 1.4449,
+          "abstention_mean_top1": 1.354,
+          "score_auroc": 0.6919
+        }
+      }
+    }
+  }
+}
