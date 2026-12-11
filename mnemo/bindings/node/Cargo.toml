@@ -2,14 +2,13 @@
 name = "mnemo-node"
 version = "0.26.0"
 edition = "2021"
-# The engine's MSRV (1.94 since v0.15); napi's build script alone
-# needs 1.77. This experimental binding isn't published.
+# The engine's MSRV (1.94 since v0.15); NAPI-RS v3 needs Rust 1.88+.
+# Distributed on npm as `mnemo-engine` (with `@emnemo/mnemo-engine-<target>`
+# prebuilt native packages), not on crates.io.
 rust-version = "1.94"
-description = "Node.js bindings for the Mnemo encrypted agent-memory engine (experimental scaffold; not yet published to npm)"
+description = "Node.js / TypeScript NAPI-RS v3 bindings for the Mnemo encrypted agent-memory engine"
 license = "Apache-2.0"
-# Not yet published. When the bindings are stable enough to ship the
-# real distribution will go to npm via napi-build, not to crates.io;
-# this prevents an accidental `cargo publish`.
+# Distributed on npm, not crates.io; prevents accidental `cargo publish`.
 publish = false
 
 [lib]
@@ -17,16 +16,26 @@ name = "mnemo_node"
 crate-type = ["cdylib"]
 path = "src/lib.rs"
 
+[features]
+default = ["keychain", "embed-candle"]
+keychain = ["mnemo_engine/keychain"]
+embed-candle = ["mnemo_engine/embed-candle"]
+# Test-only hooks; never enabled by default or in release builds.
+dev-hooks = ["mnemo_engine/dev-hooks"]
+
 [dependencies]
-# NAME-1 (v0.7.0): the core crate's lib name became `mnemo_engine`
-# (dropped the pre-NAME-1 `[lib] name = "mnemo"` override). Source
-# code writes `use mnemo_engine::...`.
+# NAME-1 (v0.7.0): the core crate's lib name is `mnemo_engine`.
 mnemo_engine = { package = "mnemo-engine", path = "../.." }
-napi = { version = "2", default-features = false, features = ["napi6"] }
-napi-derive = "2"
+# NAPI-RS v3 targeting N-API >= 8 (Node >= 20 LTS, Bun, Deno).
+# Explicitly omits `async` / `tokio_rt`: all async methods run on libuv's
+# built-in thread pool via `napi::Task` + `AsyncTask` (zero Tokio bloat).
+napi = { version = "=3.17.0", default-features = false, features = ["napi8", "dyn-symbols", "serde-json"] }
+napi-derive = "=3.8.0"
+serde_json = "=1.0.157"
+zeroize = "=1.8.1"
 
 [build-dependencies]
-napi-build = "2"
+napi-build = "=2.7.0"
 
 # Mirrors the declaration in `../../Cargo.toml` — the ARMv8 hardware-AES
 # cfgs are set via RUSTFLAGS across the whole workspace, so every crate

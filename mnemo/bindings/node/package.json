@@ -1,0 +1,69 @@
+{
+  "name": "mnemo-engine",
+  "version": "0.26.0",
+  "description": "Encrypted, single-file agent memory & decision provenance for Node.js and TypeScript (powered by Rust NAPI-RS v3)",
+  "license": "Apache-2.0",
+  "homepage": "https://emnemo.com/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/toarchkumar/mnemo.git",
+    "directory": "mnemo/bindings/node"
+  },
+  "bugs": {
+    "url": "https://github.com/toarchkumar/mnemo/issues"
+  },
+  "keywords": [
+    "mnemo",
+    "agent-memory",
+    "ai-agents",
+    "mcp",
+    "vector-search",
+    "encryption",
+    "provenance",
+    "embedded-database",
+    "napi-rs"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./index.d.mts",
+        "default": "./index.mjs"
+      },
+      "require": {
+        "types": "./index.d.ts",
+        "default": "./index.js"
+      }
+    }
+  },
+  "files": [
+    "index.js",
+    "index.mjs",
+    "index.d.ts",
+    "index.d.mts",
+    "README.md"
+  ],
+  "os": [
+    "darwin",
+    "linux",
+    "win32"
+  ],
+  "cpu": [
+    "x64",
+    "arm64"
+  ],
+  "optionalDependencies": {
+    "@emnemo/mnemo-engine-darwin-arm64": "0.26.0",
+    "@emnemo/mnemo-engine-darwin-x64": "0.26.0",
+    "@emnemo/mnemo-engine-linux-x64-gnu": "0.26.0",
+    "@emnemo/mnemo-engine-linux-arm64-gnu": "0.26.0",
+    "@emnemo/mnemo-engine-win32-x64-msvc": "0.26.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs test/*.test.cjs"
+  }
+}
