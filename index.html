@@ -266,21 +266,54 @@ h2.title { font-size: clamp(1.6rem, 3.2vw, 2.25rem); line-height: 1.2; letter-sp
 .hero-foot a { color: var(--ink-2); }
 .hero-foot .sep { width: 4px; height: 4px; border-radius: 50%; background: var(--line-2); }
 
-/* ---------- TERMINAL ---------- */
+/* ---------- TERMINAL & SHOWCASE ---------- */
+.hero-showcase { position: relative; }
+.hero-showcase::before {
+  content: ""; position: absolute; inset: -18px -14px -10px; z-index: -1; pointer-events: none;
+  background: radial-gradient(70% 60% at 50% 42%, rgba(43,179,166,.22), rgba(240,163,90,.07) 52%, transparent 78%);
+  filter: blur(22px); border-radius: 24px;
+}
 .term {
   background: var(--term-bg); border: 1px solid var(--term-line); border-radius: 14px;
   box-shadow: var(--shadow-lg); overflow: hidden; color: var(--term-ink);
 }
-.term-bar { display: flex; align-items: center; gap: 6px; padding: .65rem .9rem; background: var(--term-bar); border-bottom: 1px solid var(--term-line); }
-.term-bar i { width: 10px; height: 10px; border-radius: 50%; background: #2C363C; }
-.term-bar span { margin-left: .6rem; font: 600 .74rem var(--mono); color: var(--term-dim); }
+.term-bar { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .5rem .9rem; background: var(--term-bar); border-bottom: 1px solid var(--term-line); flex-wrap: wrap; }
+.term-dots { display: inline-flex; align-items: center; gap: 6px; }
+.term-dots i { width: 10px; height: 10px; border-radius: 50%; background: #2C363C; }
+.term-dots span { margin-left: .5rem; font: 600 .74rem var(--mono); color: var(--term-dim); }
+.showcase-tabs { display: inline-flex; gap: .25rem; background: rgba(255,255,255,.04); border: 1px solid var(--term-line); border-radius: 8px; padding: 2px; }
+.showcase-tabs button {
+  font: 600 .74rem var(--sans); color: var(--term-dim); background: none; border: none;
+  border-radius: 6px; padding: .28rem .62rem; cursor: pointer; transition: background .15s, color .15s;
+}
+.showcase-tabs button:hover { color: var(--term-ink); }
+.showcase-tabs button[aria-selected="true"] { background: rgba(95,208,196,.16); color: var(--term-accent); }
+.showcase-panel[hidden] { display: none; }
+.showcase-media { display: block; width: 100%; height: auto; background: var(--term-bg); }
 .term pre { font: .79rem/1.7 var(--mono); padding: 1.05rem 1.2rem 1.15rem; overflow-x: auto; white-space: pre; }
 .term .d { color: var(--term-dim); }
 .term .a { color: var(--term-accent); }
 .term .w { color: var(--term-amber); }
 .term .u { color: var(--term-user); font-weight: 600; }
 .term .div { display: block; color: var(--term-dim); border-top: 1px dashed var(--term-line); margin: .55rem 0 .35rem; padding-top: .45rem; }
-.term-note { font-size: .78rem; color: var(--ink-3); margin-top: .7rem; text-align: right; }
+.term-note { font-size: .8rem; color: var(--ink-3); margin-top: .7rem; text-align: left; line-height: 1.45; }
+
+/* ---------- LIVE DEMO STRIP ---------- */
+.demo-band { padding: 3.2rem 0 3.8rem; }
+.demo-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.4rem; }
+.demo-head h2.title { margin-bottom: .35rem; font-size: clamp(1.35rem, 2.5vw, 1.8rem); }
+.demo-head .lead { font-size: .98rem; }
+.demo-frame {
+  background: var(--term-bg); border: 1px solid var(--term-line); border-radius: 14px;
+  box-shadow: var(--shadow-lg); overflow: hidden;
+}
+.demo-frame img { display: block; width: 100%; height: auto; }
+.demo-steps {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: .8rem; margin-top: 1rem;
+  font-size: .86rem; color: var(--ink-2);
+}
+.demo-steps > div { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: .75rem .9rem; }
+.demo-steps b { color: var(--ink); font-weight: 600; }
 
 /* ---------- PROBLEM ---------- */
 .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
@@ -424,7 +457,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
 }
 @media (max-width: 760px) {
   .nav-links a:not(.btn) { display: none; }
-  .grid-3 { grid-template-columns: 1fr; }
+  .grid-3, .demo-steps { grid-template-columns: 1fr; }
   .step-row .hint { display: none; }
 }
 @media (max-width: 560px) {
@@ -539,9 +572,23 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
       </div>
     </div>
 
-    <div>
-      <div class="term" aria-label="A multi-editor session with attached personal brain and decision history">
-        <div class="term-bar"><i></i><i></i><i></i><span>~/my-app</span></div>
+    <div class="hero-showcase">
+      <div class="term" aria-label="Interactive product preview">
+        <div class="term-bar">
+          <div class="term-dots"><i></i><i></i><i></i><span id="showcase-title">mnemo watch</span></div>
+          <div class="showcase-tabs" role="tablist" aria-label="Product views">
+            <button role="tab" aria-selected="true" aria-controls="showcase-watch" data-showcase="watch" data-title="mnemo watch" data-caption="Live terminal dashboard: milestone progress, agent and waiter states, tasks, inbox, and findings in a borderless, phone-friendly layout.">Terminal</button>
+            <button role="tab" aria-selected="false" aria-controls="showcase-inspect" data-showcase="inspect" data-title="mnemo inspect · 127.0.0.1" data-caption="Local browser dashboard with live agent/waiter status, epistemic badges, space breakdown, and 1-click decision confirmation (--read-only to disable).">Browser UI</button>
+            <button role="tab" aria-selected="false" aria-controls="showcase-session" data-showcase="session" data-title="~/my-app" data-caption="Multi-editor federated recall &amp; decision provenance in v0.26.0 — one encrypted project brain plus an optional read-only personal brain.">Session flow</button>
+          </div>
+        </div>
+        <div class="showcase-panel" id="showcase-watch" role="tabpanel">
+          <img class="showcase-media" src="docs/img/watch.png" width="1400" height="960" fetchpriority="high" alt="mnemo watch in a terminal on a demo brain: the emnemo padlock mark, milestone progress bar, aligned live agent and waiter statuses, active and queued tasks, and inbox and findings summary.">
+        </div>
+        <div class="showcase-panel" id="showcase-inspect" role="tabpanel" hidden>
+          <img class="showcase-media" src="docs/img/inspect-overview.png" width="1220" height="1220" loading="lazy" alt="The mnemo inspect page in a browser, on its Overview tab: six summary tiles, Live Agents and Waiters panel with milestone progress, Needs attention, Where the space goes breakdown, and Recent changes.">
+        </div>
+        <div class="showcase-panel" id="showcase-session" role="tabpanel" hidden>
 <pre><span class="d">$</span> mnemo onboard --with-personal
 <span class="a">created:</span> .git/mnemo/project.mnemo    <span class="d"># project brain, OS keychain</span>
 <span class="a">attached:</span> personal (~/.mnemo/personal.mnemo, ro)
@@ -555,14 +602,39 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
   Exponential backoff replaced fixed retries after Stripe 429s.
 <span class="a">[brain=personal mode=ro]</span> pref.rust-tests
   Prefer table-driven integration tests with zero network mocks.</pre>
+        </div>
       </div>
-      <p class="term-note">Multi-editor federated recall &amp; decision provenance in v0.26.0.</p>
+      <p class="term-note" id="showcase-caption">Live terminal dashboard: milestone progress, agent and waiter states, tasks, inbox, and findings in a borderless, phone-friendly layout.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= LIVE DEMO ================= -->
+<section id="demo" class="alt demo-band">
+  <div class="wrap">
+    <div class="demo-head">
+      <div>
+        <p class="eyebrow">See it in action</p>
+        <h2 class="title">Two editors, one encrypted brain</h2>
+        <p class="lead">Claude Code saves a keyed decision into <code>.git/mnemo/project.mnemo</code>; Cursor recalls it and supersedes it without losing history.</p>
+      </div>
+    </div>
+    <div class="demo-frame">
+      <div class="term-bar">
+        <div class="term-dots"><i></i><i></i><i></i><span>Claude Code &rarr; Cursor · shared .mnemo brain</span></div>
+      </div>
+      <img src="docs/img/demo.gif" width="1400" height="540" alt="A terminal demo: Claude Code saves a keyed decision into an encrypted .mnemo file, then Cursor recalls it from the same file and saves a refined version, which replaces the old one while its history is kept.">
+    </div>
+    <div class="demo-steps">
+      <div><b>1 · Save with provenance</b> — keyed decisions anchor to files, commits, PRs, and session turns.</div>
+      <div><b>2 · Recall across 7 editors</b> — hybrid semantic + exact-identifier search inside one byte budget.</div>
+      <div><b>3 · Supersede, never erase</b> — newer decisions replace old ones in recall while full lineage stays queryable via <code>mnemo why</code>.</div>
     </div>
   </div>
 </section>
 
 <!-- ================= PROBLEM ================= -->
-<section class="alt">
+<section>
   <div class="wrap">
     <div class="head">
       <p class="eyebrow">Why</p>
@@ -587,7 +659,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
 </section>
 
 <!-- ================= HOW IT WORKS ================= -->
-<section id="how">
+<section id="how" class="alt">
   <div class="wrap">
     <div class="head">
       <p class="eyebrow">How it works</p>
@@ -622,7 +694,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
 </section>
 
 <!-- ================= LAYERS ================= -->
-<section id="layers" class="alt">
+<section id="layers">
   <div class="wrap">
     <div class="head">
       <p class="eyebrow">Three layers</p>
@@ -636,30 +708,18 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
       </div>
       <div>
         <h3>2 · Agents sharing work</h3>
-        <p>A planner, a worker and a reviewer in Claude Code, Cursor or a terminal share tasks, an inbox, claims and review findings through the same file. <code>mnemo inspect</code> lets you watch.</p>
+        <p>A planner, a worker and a reviewer in Claude Code, Cursor or a terminal share tasks, an inbox, claims and review findings through the same file. <code>mnemo watch</code> and <code>mnemo inspect</code> let you watch.</p>
       </div>
       <div>
         <h3>3 · The engine underneath</h3>
         <p>AES-256-GCM on every page, a write-ahead log, restorable snapshots, a built-in local model, about 1.5 KB per memory on disk. The same engine runs in your own apps, on desktops and phones.</p>
       </div>
     </div>
-    <figure class="shot">
-      <img src="docs/img/watch.png" width="1400" height="960" loading="lazy" alt="mnemo watch in a terminal on a demo brain: the emnemo padlock mark, milestone progress bar, aligned live agent and waiter statuses, active and queued tasks, and inbox and findings summary.">
-      <figcaption><code>mnemo watch</code> in your terminal: live milestone progress, agent and waiter states, tasks, inbox and findings in a borderless, phone-friendly layout.</figcaption>
-    </figure>
-    <figure class="shot">
-      <img src="docs/img/inspect-overview.png" width="1220" height="1220" loading="lazy" alt="The mnemo inspect page in a browser, on its Overview tab: six summary tiles, Live Agents and Waiters panel with milestone progress, Needs attention, Where the space goes breakdown, and Recent changes.">
-      <figcaption><code>mnemo inspect</code> on a demo brain: the refreshed Overview tab with auto-refreshing agent and waiter status, space breakdown, and recent changes. Strictly read-only.</figcaption>
-    </figure>
-    <figure class="shot">
-      <img src="docs/img/demo.gif" width="1400" height="540" loading="lazy" alt="A terminal demo: Claude Code saves a keyed decision into an encrypted .mnemo file, then Cursor recalls it from the same file and saves a refined version, which replaces the old one while its history is kept.">
-      <figcaption>Two clients, one brain: Claude Code saves a decision, Cursor recalls and refines it. Recorded with this release's <code>mnemo</code> and a throwaway brain.</figcaption>
-    </figure>
   </div>
 </section>
 
 <!-- ================= FEATURES ================= -->
-<section id="features">
+<section id="features" class="alt">
   <div class="wrap">
     <div class="head">
       <p class="eyebrow">What you get</p>
@@ -712,7 +772,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
 </section>
 
 <!-- ================= AGENT ================= -->
-<section id="agent" class="alt">
+<section id="agent">
   <div class="wrap split">
     <div>
       <p class="eyebrow">For agents</p>
@@ -738,7 +798,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
 </section>
 
 <!-- ================= SECURITY ================= -->
-<section id="security">
+<section id="security" class="alt">
   <div class="wrap split">
     <div>
       <p class="eyebrow">Security</p>
@@ -774,7 +834,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
 </section>
 
 <!-- ================= PERFORMANCE ================= -->
-<section id="performance" class="alt">
+<section id="performance">
   <div class="wrap">
     <div class="head">
       <p class="eyebrow">Performance</p>
@@ -796,7 +856,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
 </section>
 
 <!-- ================= LIBRARY ================= -->
-<section id="library">
+<section id="library" class="alt">
   <div class="wrap">
     <div class="head">
       <p class="eyebrow">Also a library</p>
@@ -879,7 +939,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
 </section>
 
 <!-- ================= ROADMAP ================= -->
-<section id="roadmap" class="alt">
+<section id="roadmap">
   <div class="wrap">
     <div class="head">
       <p class="eyebrow">Roadmap</p>
@@ -929,7 +989,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
 </section>
 
 <!-- ================= CTA ================= -->
-<section class="cta">
+<section class="cta alt">
   <div class="wrap">
     <h2>Give your coding agent a memory</h2>
     <p>Free and open source under Apache-2.0. Two commands, and the next session starts where the last one stopped.</p>
@@ -1003,6 +1063,22 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
     b.addEventListener("click", function () {
       itabs.forEach(function (x) { x.setAttribute("aria-selected", x === b ? "true" : "false"); });
       document.getElementById("install-text").textContent = installs[b.dataset.install];
+    });
+  });
+
+  // Hero visual showcase tabs
+  var stabs = document.querySelectorAll("[data-showcase]");
+  stabs.forEach(function (b) {
+    b.addEventListener("click", function () {
+      stabs.forEach(function (x) {
+        var on = x === b;
+        x.setAttribute("aria-selected", on ? "true" : "false");
+        document.getElementById("showcase-" + x.dataset.showcase).hidden = !on;
+      });
+      var titleEl = document.getElementById("showcase-title");
+      var capEl = document.getElementById("showcase-caption");
+      if (titleEl && b.dataset.title) titleEl.textContent = b.dataset.title;
+      if (capEl && b.dataset.caption) capEl.textContent = b.dataset.caption;
     });
   });
 
