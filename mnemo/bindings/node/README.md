@@ -64,7 +64,8 @@ Handles also implement `Symbol.asyncDispose` and `Symbol.dispose` (`await using 
 All heavy and I/O operations run asynchronously on libuv's thread pool via NAPI-RS v3 `AsyncTask` (never blocking the Node.js event loop, with zero Tokio runtime dependency):
 
 - **Lifecycle:** `Mnemo.create`, `Mnemo.open` (with passphrase or `{ key }`), `Mnemo.openWithKeychain`, `Mnemo.openShared`, `db.flush()`, `db.close()`, `db.compact()`, `db.verify()`, `generateKey()`, `buildInfo()`.
-- **Memory & Hybrid Recall:** `db.remember` (accepts zero-copy `Float32Array | number[]`), `db.rememberText`, `db.rememberKeyed`, `db.update`, `db.get`, `db.delete` / `db.forget`, `db.history`, `db.memories`, `db.recall`, `db.recallText`, `db.recallTextBudgeted`.
+- **Memory & Hybrid Recall:** `db.remember` (accepts zero-copy `Float32Array | number[]`), `db.rememberText`, `db.rememberKeyed` (supporting `pinned`/`pinScope`, `refs`, `epistemic`, `confirm`), `db.update`, `db.get`, `db.delete` / `db.forget`, `db.history`, `db.memories`, `db.recall`, `db.recallText`, `db.recallTextBudgeted`.
+- **Hardened State & Privacy (v0.28):** `db.commitDeltas(batch)` (atomic multi-key provenance commits with `eventId` strict replay idempotency, `commitMessage`, and `dryRun`), `db.pinned(opts?)` (zero-omission deterministic read throwing `InvalidArgumentError` on overflow unless `unlimited: true`), and `db.policy()` (strictly read-only inside-brain privacy policy inspection).
 - **Snapshots & PITR:** `db.snapshots()`, `db.restore(txnId)`, `db.restoreTo(unixSecs)`.
 - **Threads, Essence & Result Cache:** `db.threadAppend`, `db.threadList`, `db.threadSearch`, `db.threadRead`, `db.essenceAdd`, `db.essenceUpdate`, `db.essenceResolve`, `db.essenceRender`, `db.cachePut`, `db.cacheGet`, `db.cachePutSemantic`, `db.cacheGetSemantic`.
 - **Sync Escape Hatches:** `Mnemo.openSync`, `db.getSync`, `db.recallSync`, `db.cacheGetSync` for short CLI scripts.
@@ -102,6 +103,17 @@ await db.confirm('decision.auth', { refs: ['file:src/auth.ts', 'pr:42'], confirm
 const lineage = await db.why('file:src/auth.ts'); // status: 'known' | 'unknown_unconfirmed_only' | 'unknown'
 const handoff = await db.brief({ pr: true, budgetBytes: 8192 });
 console.log(handoff.markdown);
+
+// Atomic multi-key provenance commit + zero-omission pinned invariants + read-only policy inspection (v0.28):
+const report = await db.commitDeltas({
+  eventId: 'rel-0280-1',
+  commitMessage: 'Record release invariants',
+  facts: [
+    { key: 'rule.tags', content: 'Never push tags without CI green.', confirm: true, pinned: true, pinScope: 'release' },
+  ],
+});
+const pinned = await db.pinned({ scope: 'release' });
+const { policy, mergeConflict } = await db.policy();
 ```
 
 ## Official Zero-Dependency Framework Subpaths

@@ -139,18 +139,64 @@ mnemo brief --since HEAD~5 --pr                   # privacy-safe handoff brief (
 mnemo inspect                                     # localhost viewer with 1-click confirmation (--read-only disables writes)
 ```
 
-`mnemo onboard` wires default-on, strictly advisory `PreToolUse` / `preToolUse`
-edit guardrails for Claude Code, Cursor, Codex (including multi-file
-`apply_patch`), and Devin/Windsurf — and delivers Antigravity edit guardrails
-via `PreInvocation` (`injectSteps`, never `PreToolUse` or `decision: "allow"`).
-Guardrails use a fast sidecar ref-cache, match exact `--ref` file and ancestor
-directory paths, never block edits or override permissions, and cap output at
-600 bytes (Tier 1 `[GUARDRAIL]` confirmed facts first, Tier 2 `[HEADS-UP]`
-hypotheses in remaining budget). Set `MNEMO_GUARDRAILS=off` to silence at
-runtime, `mnemo onboard --no-guardrails` / `--guardrails` to toggle wiring,
-and `MNEMO_STOP_CONSOLIDATE=1` to opt into a loop-guarded Stop consolidation
-turn (default off; default capture-on-finish nudges on `task update ready|done`
-and `UserPromptSubmit`/`PreInvocation` cost zero extra LLM turns).
+`mnemo onboard` wires default-on `PreToolUse` / `preToolUse` edit guardrails
+for Claude Code, Cursor, Codex (including multi-file `apply_patch`),
+Devin/Windsurf, and Antigravity (plus Antigravity `PreInvocation` `injectSteps`
+for advisory context). Guardrails use a fast sidecar ref-cache, match exact
+`--ref` file and ancestor directory paths, cap advisory output at 600 bytes
+(Tier 1 `[GUARDRAIL]` confirmed facts first, Tier 2 `[HEADS-UP]` hypotheses in
+remaining budget), and never block edits unless opt-in `policy.protect_read_only`
+globs match a file mutation. Set `MNEMO_GUARDRAILS=off` to silence advisory
+guardrails at runtime, `mnemo onboard --no-guardrails` / `--guardrails` to
+toggle wiring, `mnemo onboard --no-start-hook` / `--start-hook` (or
+`--hook-budget 0`) to eliminate SessionStart preamble, and
+`MNEMO_STOP_CONSOLIDATE=1` to opt into a loop-guarded Stop consolidation turn
+(default off; default capture-on-finish nudges on `task update ready|done` and
+`UserPromptSubmit`/`PreInvocation` cost zero extra LLM turns).
+
+### Hardened state & privacy boundaries (v0.28)
+
+Keep coupled state atomic, enforce privacy rules inside the brain itself,
+surface non-negotiable invariants without silent truncation, track external
+canonical files without copying them, and render clean Markdown/CSV tables
+(format stays v9; zero new core crates; strictly non-relational):
+
+```sh
+mnemo commit --from-json batch.json --event-id rel-1 --message "Atomic update" --dry-run
+mnemo policy set --preset strict                  # show | set | add | remove | check | reset
+mnemo remember --key rule.tags --pin --pin-scope release --text "Never tag red CI."
+mnemo pinned --scope release                      # zero-omission; loud overflow error (or --unlimited)
+mnemo unpin rule.tags
+mnemo link docs/ledger.csv --role canonical --scope finance --note "Monthly ledger"
+mnemo link list                                   # stat-only (<1ms); stale/doctor stream-hash <=50 MiB
+mnemo render --pinned --format csv --out rules.csv
+```
+
+- **Atomic commits (`mnemo commit` & MCP `commit_deltas`):** single WAL flush
+  with full provenance (`refs`, `links`, `epistemic`, `confirm`, `pinned`,
+  `pin_scope`), duplicate-key and `hypothesis`+`confirm` refusal, strict
+  `event_id` replay idempotency vs conflict rejection, `--dry-run`, and coupled
+  sibling lineage in `history`/`why`.
+- **Enforceable privacy policy (`mnemo policy`):** pure-Rust secret,
+  precision-first PII (SSN, EIN, Luhn cards, ABA routing), and custom-pattern
+  enforcement (`off`/`redact`/`reject`, never echoing matched text), store-level
+  `policy.*` tamper guard, interactive TTY downgrade confirmation, root-only
+  `.mnemoignore` + symlink/`..` containment, opt-in `protect.read_only`
+  `PreToolUse` hard-deny, and read-only MCP `policy` inspection.
+- **Pinned invariants (`mnemo pinned`):** deterministic `(pin_scope, key, id)`
+  ordering, `VisibilitySet::DEFAULT`, top-priority `boot` band (up to 50%) with
+  loud `[PINNED OVERFLOW]` banner on overflow, `doctor` bloat check (`>4 KiB`
+  warn, `>8 KiB` issue), and read-only MCP `pinned` tool.
+- **Canonical links (`mnemo link`):** `_mnemo.kind = "canonical_link"` excluded
+  from recall/reembed/`export --git`; refuses `.mnemoignore`/`policy.ignore`/
+  symlinks/`..`; stat-only `<1ms` `boot` and MCP `links`; 64 KiB stream-hash
+  capped at `50 MiB` in `stale`/`doctor` (note: SQLite WAL databases keep
+  uncheckpointed writes in `-wal`, so main-file stat/hash reflects checkpointed
+  state only).
+- **Template-free `mnemo render`:** deterministic Markdown or RFC-4180 CSV
+  (`--prefix` or `--pinned`), `VisibilitySet::DEFAULT`, `sanitize_for_share`,
+  unconditional OWASP CSV formula-injection neutralization, and atomic `--out`
+  refusing ignored, read-only protected, symlink, and `..` paths.
 
 ### Serve as an MCP server
 
@@ -165,9 +211,11 @@ mnemo serve --mcp path/to/agent.mnemo
 The secret comes from the key sources (`MNEMO_PASSPHRASE`, `MNEMO_KEY`,
 `MNEMO_KEY_FILE`, `MNEMO_KEY_COMMAND`, or the keychain; never a CLI flag,
 which would leak into shell history and process listings). Tools exposed:
-`about`, `boot`, `remember`, `recall`, `forget`, `list`, `snapshot_list`, `stats`,
-`cache_put`, `cache_get`, `cache_stats`, `cache_put_semantic`,
-`cache_get_semantic`, and since v0.17 `inbox` (messages between agents:
+`about`, `boot`, `remember`, `update`, `confirm`, `why`, `brief`, `commit_deltas`,
+`recall`, `forget`, `get`, `history`, `essence`, `list`, `snapshot_list`, `stats`,
+`doctor`, `policy`, `pinned`, `links`, `thread_start`, `thread_ingest`, `thread_export`,
+`thread_list`, `thread_search`, `thread_read`, `cache_put`, `cache_get`, `cache_stats`,
+`cache_put_semantic`, `cache_get_semantic`, and since v0.17 `inbox` (messages between agents:
 `list`, `read`, `post`, `ack`, as `as`/`role` or the server's `MNEMO_AGENT` and
 `MNEMO_ROLE`; `visibility` for private ones), `task` (the shared work queue: `next`, `take`, `update`, `add`,
 `list`, `get`), `claim` (`take`, `renew`, `release`, `check`, `who`) and,
