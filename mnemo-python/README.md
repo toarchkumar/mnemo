@@ -1,7 +1,9 @@
 # Memory Nemo (MNemo) — Python bindings
 
 Repository overview: [root README](../README.md) ·
-landing page: [index.html](../index.html).
+landing page: [index.html](../index.html) ·
+Node.js/TypeScript bindings: [mnemo/bindings/node](../mnemo/bindings/node/README.md) ·
+framework integrations: [docs/integrations.md](../docs/integrations.md).
 
 Python bindings for **Memory Nemo (MNemo)**, the encrypted single-file
 agent-memory engine. The package is a thin [PyO3](https://pyo3.rs) wrapper
@@ -95,6 +97,30 @@ Available sync methods on `Mnemo` (plain and `shared=True` handles):
 `sync_init`, `sync_clone`, `sync_new_replica`, `sync_rebind`,
 `sync_set_dir`, `sync_status`, `sync_export`, `sync_import`,
 `sync_import_dry_run`, and `sync_folder`.
+
+### Official agent framework integrations & Decision Provenance (v0.27)
+
+The `mnemo-engine` wheel ships two zero-dependency integration modules (zero
+mandatory framework imports in `pyproject.toml`):
+
+- **`mnemo_engine.integrations.langgraph.MnemoStore`** — full sync + async
+  LangGraph `BaseStore` (`get`/`aget`, `put`/`aput`, `delete`/`adelete`,
+  `search`/`asearch`, `list_namespaces`/`alist_namespaces`, `batch`/`abatch`)
+  with strict segment-boundary namespace isolation (`("user_1",)` never
+  matches `("user_10",)`).
+- **`mnemo_engine.integrations.tools`** — `mnemo_tools(db)` returns 5
+  strictly-typed Python callables (`mnemo_recall`, `mnemo_remember`,
+  `mnemo_why`, `mnemo_brief`, `mnemo_confirm`) with docstrings and type
+  annotations that plug directly into PydanticAI, OpenAI Agents Python SDK,
+  and CrewAI, plus `MnemoCache(db, namespace="llm", ttl_secs=3600)` for
+  exact and semantic encrypted caching.
+
+`Mnemo` also exposes Decision Provenance methods directly: `db.confirm(id_or_key, refs=..., confirmed_by=..., confirmed_via=...)`,
+`db.why(target, as_of=..., between=..., budget_bytes=...)` (with secret and home-path redaction),
+`db.brief(since=..., ref_prefix=..., pr=..., budget_bytes=...)`, optional `refs`/`confirm`/`confirmed_by`
+kwargs on `remember`/`remember_text`, and `confirmed_only=True` on `recall`/`recall_text`.
+See [docs/integrations.md](../docs/integrations.md) for copy-paste recipes
+(including TypeScript adapters in `mnemo/bindings/node/`).
 
 ## Install
 

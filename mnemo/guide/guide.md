@@ -948,3 +948,13 @@ mnemo brief --format json
 {"name": "brief", "arguments": {}}
 ```
 
+## Node.js, Python, and agent framework integrations
+
+Every `.mnemo` file is portable across the CLI, Rust, Python, and Node.js / TypeScript:
+
+- **Node.js / TypeScript (`mnemo-engine` on npm):** native NAPI-RS v3 bindings (`Node >= 20 LTS`, dual ESM/CJS, strict TypeScript declarations, libuv async `Mnemo` and `BrainSet`, full Decision Provenance `confirm`/`why`/`brief`, zero Tokio bloat). Install with `npm install mnemo-engine`.
+- **Zero-dependency TypeScript adapters:** `mnemo-engine/vercel-ai` (Vercel AI SDK v5/v6 `mnemoTools` using pure JSON Schema `inputSchema` + `mnemoMiddleware` v2/v3), `mnemo-engine/langgraph` (LangGraph.js `BaseStore` `MnemoStore` with strict segment-boundary namespace isolation), and `mnemo-engine/agents` (`mnemoToolDefinitions`, `toOpenAIAgentsTools`, `toMastraTools`).
+- **Zero-dependency Python adapters (`pip install mnemo-engine`):** `mnemo_engine.integrations.langgraph.MnemoStore` (sync + async LangGraph `BaseStore`) and `mnemo_engine.integrations.tools` (`mnemo_tools(db)` typed callables for PydanticAI, OpenAI Agents Python SDK, and CrewAI, plus `MnemoCache`).
+- **Claude Agent SDK & MCP clients:** wire `mnemo serve --mcp` directly over stdio with zero adapter code. Full copy-paste recipes live in `docs/integrations.md`.
+
+

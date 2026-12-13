@@ -130,3 +130,73 @@ fn the_mcp_bundle_names_this_version_and_every_release_binary() {
         }
     }
 }
+
+/// v0.27.0 (REV-033.1): the Node.js/TypeScript package (`mnemo-engine`) and
+/// its 5 `@emnemo/mnemo-engine-<target>` optionalDependencies stay in lockstep
+/// with the workspace version, carry zero mandatory runtime dependencies, and
+/// match the 5 native targets built by `release.yml`.
+#[test]
+fn the_node_package_manifest_matches_this_version_and_all_five_targets() {
+    let v = env!("CARGO_PKG_VERSION");
+
+    // Cargo crate version matches workspace version.
+    let node_toml = read("bindings/node/Cargo.toml");
+    let cargo_ver = node_toml
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("version = "))
+        .expect("version in bindings/node/Cargo.toml")
+        .trim_matches('"');
+    assert_eq!(cargo_ver, v, "bump bindings/node/Cargo.toml with manifests");
+
+    // package.json version, zero runtime dependencies, exports, and 5 optionalDependencies.
+    let pkg: serde_json::Value = serde_json::from_str(&read("bindings/node/package.json")).unwrap();
+    assert_eq!(pkg["name"], "mnemo-engine");
+    assert_eq!(
+        pkg["version"], v,
+        "bump bindings/node/package.json with manifests"
+    );
+    if let Some(deps) = pkg.get("dependencies").and_then(|d| d.as_object()) {
+        assert!(
+            deps.is_empty(),
+            "mnemo-engine must have zero mandatory runtime dependencies: {deps:?}"
+        );
+    }
+    for subpath in [".", "./vercel-ai", "./langgraph", "./agents"] {
+        assert!(
+            pkg["exports"].get(subpath).is_some(),
+            "bindings/node/package.json missing export {subpath}"
+        );
+    }
+
+    let targets = [
+        "darwin-arm64",
+        "darwin-x64",
+        "linux-x64-gnu",
+        "linux-arm64-gnu",
+        "win32-x64-msvc",
+    ];
+    let opt = pkg["optionalDependencies"]
+        .as_object()
+        .expect("optionalDependencies object in bindings/node/package.json");
+    assert_eq!(opt.len(), targets.len(), "expected exactly 5 npm targets");
+    let yml = read("../.github/workflows/release.yml");
+    for t in targets {
+        let key = format!("@emnemo/mnemo-engine-{t}");
+        assert_eq!(
+            opt.get(&key).and_then(|x| x.as_str()),
+            Some(v),
+            "optionalDependencies[{key}] must match {v}"
+        );
+        assert!(
+            yml.contains(&format!("npm_target: {t}")),
+            "release.yml build-node/check-npm missing target {t}"
+        );
+    }
+
+    // `.github/release-npm` must strictly say `true` or `false`.
+    let flag = read("../.github/release-npm");
+    assert!(
+        matches!(flag.trim(), "true" | "false"),
+        ".github/release-npm must say true or false, got {flag:?}"
+    );
+}
