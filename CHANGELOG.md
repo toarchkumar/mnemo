@@ -8,6 +8,109 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ## [Unreleased]
 
+## [0.27.0] — 2026-12-13
+
+"Node.js / TypeScript & Official Agent Framework Integrations": production
+**NAPI-RS v3** Node.js/TypeScript package (`mnemo-engine`, N-API `>= 8`,
+`Node >= 20 LTS` / Bun / Deno) with async-first libuv `AsyncTask` (zero Tokio
+bloat), `Arc<Mutex>` `Promise.all` concurrency safety, `Float32Array` vectors,
+54+ methods with full v0.26.0 parity (`Mnemo`, `BrainSet`, Decision Provenance
+`confirm`/`why`/`brief`, threads, essence, result cache, 19 typed error
+classes, `Symbol.asyncDispose`/`Symbol.dispose`), dual ESM/CJS with zero
+dual-package hazard, strict `.d.ts`/`.d.mts` declarations, and a 5-target
+`glibc <= 2.35` npm packaging & OIDC Trusted Publishing pipeline (gated on
+`.github/release-npm = false` pending the 1-time 6-package `@emnemo` npm org
+OIDC bootstrap); plus zero-bloat official agent framework integrations across
+TypeScript (`mnemo-engine/vercel-ai`, `mnemo-engine/langgraph`,
+`mnemo-engine/agents`) and Python (`mnemo_engine.integrations.langgraph`,
+`mnemo_engine.integrations.tools`) with zero mandatory framework runtime
+dependencies, full Python v0.26.0 Decision Provenance parity (`confirm`,
+`why`, `brief`), and copy-paste recipes in `docs/integrations.md` (including
+Claude Agent SDK via native `mnemo serve --mcp`). No file format or encryption
+change — stays v9. The Swift and Android packages aren't published in this
+release: they stay at 0.20.0 (`.github/release-mobile` is `false`).
+
+### Added
+
+- **Production Node.js / TypeScript package (`mnemo-engine`, NAPI-RS v3)**
+  (`v0270-1`, `REV-033.1`, `REV-033.2`):
+  - Upgraded `mnemo/bindings/node/` to NAPI-RS v3 (`napi 3.17.0` with `napi8`,
+    `dyn-symbols`, `serde-json`, **zero `tokio` dependency**; `napi-derive
+    3.8.0`; `napi-build 2.7.0`) with `keychain` and `embed-candle` features
+    enabled by default (matching PyPI wheels).
+  - Async-first Promise API executed on libuv's thread pool via `napi::Task` +
+    `AsyncTask` across 54+ methods covering full v0.26.0 parity (`Mnemo`,
+    `BrainSet`, Decision Provenance `confirm`/`why`/`brief` with
+    `VisibilitySet::DEFAULT` and secret/home-path redaction, threads, essence,
+    exact & semantic result cache, snapshots/PITR, compact, verify, rekey,
+    built-in Candle embedder, and custom async JS `setEmbedder` callbacks via
+    leak-free `ThreadsafeFunction`), plus `*Sync` escape hatches (`openSync`,
+    `getSync`, `recallSync`, `cacheGetSync`) and `Float32Array | number[]`
+    vector inputs.
+  - Concurrency & safety: `Arc<Mutex<Option<...>>>` serialization for
+    concurrent `Promise.all` calls, idempotent `close()` +
+    `Symbol.asyncDispose` / `Symbol.dispose`, zeroized passphrases never echoed
+    in JS `Error` messages, and 19 typed error subclasses of `MnemoError`.
+  - Dual ESM (`index.mjs`) + CommonJS (`index.js`) entrypoints with strict
+    `.d.ts` / `.d.mts` declarations, zero dual-package hazard, platform loader
+    resolving `@emnemo/mnemo-engine-<target>`, actionable unsupported/Alpine
+    musl error messages, and 3-OS Node 20/22 CI (`ubuntu-22.04`,
+    `macos-latest`, `windows-latest`) with strict `tsc --noEmit --strict`.
+- **Zero-bloat Official Agent Framework Integrations (3 TS + 2 Python)**
+  (`v0270-2`, `REV-033.3`):
+  - Zero mandatory framework runtime dependencies in both
+    `mnemo/bindings/node/package.json` (all `peerDependencies` optional) and
+    `mnemo-python/pyproject.toml`.
+  - **`mnemo-engine/vercel-ai`** (Vercel AI SDK v5/v6): `mnemoTools(db, opts?)`
+    exposing `recall`, `remember`, `why`, `brief`, `confirm` using pure JSON
+    Schema `inputSchema` (zero legacy `parameters`, zero Zod dependency,
+    optional `schemaFactory: jsonSchema` hook) and `mnemoMiddleware(db, opts?)`
+    (`specificationVersion: 'v2' | 'v3'`, data-framed `transformParams` recall
+    injection without mutating caller params, and `wrapGenerate` encrypted
+    result caching).
+  - **`mnemo-engine/langgraph`** (LangGraph.js `BaseStore`): `MnemoStore`
+    implementing `get`, `put`, `delete`, `search` (`query`, `$eq/$ne/$gt/$gte/$lt/$lte/$in`
+    filters, `limit`, `offset`), `listNamespaces`, and `batch` over
+    deterministic percent-escaped keyed records (`lg:<segments>::<key>`) with
+    strict segment-boundary namespace isolation (`['user_1']` never matches
+    `['user_10']`), plus `Mnemo.memories()` for stateless persistence across
+    reopen.
+  - **`mnemo-engine/agents`**: canonical `mnemoToolDefinitions(db, opts?)` plus
+    `toOpenAIAgentsTools(db, opts?)` (`@openai/agents` `FunctionTool` shape
+    with BigInt-safe JSON serialization) and `toMastraTools(db, opts?)`.
+  - **Python `mnemo_engine.integrations.langgraph`** (`MnemoStore`, `Item`,
+    `SearchItem`): full sync + async LangGraph `BaseStore` (`get/aget`,
+    `put/aput`, `delete/adelete`, `search/asearch`,
+    `list_namespaces/alist_namespaces`, `batch/abatch`) with identical strict
+    segment-boundary namespace isolation.
+  - **Python `mnemo_engine.integrations.tools`**: `mnemo_tools(db)` returning 5
+    strictly-typed callables with full annotations & docstrings for PydanticAI,
+    OpenAI Agents Python SDK, and CrewAI, plus `MnemoCache` (`get`, `set`,
+    `put_semantic`, `get_semantic`, `@cache.cached()`).
+  - **Python v0.26.0 Decision Provenance parity**: added `confirm()`, `why()`
+    (with secret & home-path redaction + `rendered`), `brief()` (with
+    `markdown`), `refs`/`confirm`/`confirmed_by` kwargs on
+    `remember`/`remember_text`, and `confirmed_only` on `recall`/`recall_text`.
+  - Added `docs/integrations.md` with copy-paste recipes for all 5 adapters
+    plus Claude Agent SDK via native `mnemo serve --mcp`.
+- **5-target npm packaging, OIDC Trusted Publishing pipeline & docs refresh**
+  (`v0270-3`, `REV-033.1`, `REV-033.2`):
+  - Added `.github/release-npm` (default `false`, mirroring
+    `.github/release-mobile`), `npm` (`auto`/`true`/`false`) `workflow_dispatch`
+    input, and full 5-target npm build/pack/smoke/publish pipeline in
+    `.github/workflows/release.yml` (`darwin-arm64`, `darwin-x64`,
+    `linux-x64-gnu` on `ubuntu-22.04`, `linux-arm64-gnu` via `cargo-zigbuild`
+    targeting `glibc <= 2.35`, `win32-x64-msvc`, strip + LTO, `< 30 MiB`
+    binary ceiling, Linux ELF `GLIBC <= 2.35` check, 5-runner isolated
+    clean-install smoke via `pack-npm.mjs` + `smoke-packed.mjs`, and
+    platform-first OIDC publish requiring `Node >= 22.14.0`, `npm >= 11.5.1`,
+    and `id-token: write` with `--provenance --access public`).
+  - Documented the 1-time 6-package `@emnemo` npm org OIDC bootstrap in
+    `RELEASING.md`; refreshed `mnemo/bindings/node/README.md`,
+    `mnemo/guide/guide.md` + `llms-full.txt`, `mnemo/README.md`, and
+    `mnemo-python/README.md`; added npm manifest parity tests in
+    `mnemo/tests/release_names.rs`.
+
 ## [0.26.0] — 2026-12-10
 
 "Decision Provenance": 4-state epistemic provenance (`[Fact]`, neutral legacy
