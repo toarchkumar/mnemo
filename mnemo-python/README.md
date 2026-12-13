@@ -115,10 +115,23 @@ mandatory framework imports in `pyproject.toml`):
   and CrewAI, plus `MnemoCache(db, namespace="llm", ttl_secs=3600)` for
   exact and semantic encrypted caching.
 
-`Mnemo` also exposes Decision Provenance methods directly: `db.confirm(id_or_key, refs=..., confirmed_by=..., confirmed_via=...)`,
-`db.why(target, as_of=..., between=..., budget_bytes=...)` (with secret and home-path redaction),
-`db.brief(since=..., ref_prefix=..., pr=..., budget_bytes=...)`, optional `refs`/`confirm`/`confirmed_by`
-kwargs on `remember`/`remember_text`, and `confirmed_only=True` on `recall`/`recall_text`.
+`Mnemo` also exposes Decision Provenance and v0.28.0 Hardened State methods directly:
+- `db.confirm(id_or_key, refs=..., confirmed_by=..., confirmed_via=...)`,
+  `db.why(target, as_of=..., between=..., budget_bytes=...)` (with secret and home-path redaction),
+  `db.brief(since=..., ref_prefix=..., pr=..., budget_bytes=...)`, optional
+  `refs`/`epistemic`/`confirm`/`confirmed_by`/`pinned`/`pin_scope` kwargs on
+  `remember`/`remember_text`, and `confirmed_only=True` on `recall`/`recall_text`.
+- `db.commit_deltas(batch)` — atomic multi-key batch commits with full provenance
+  fields (`refs`, `links`, `epistemic`, `confirm`, `confirmed_by`, `pinned`,
+  `pin_scope`), strict `event_id` replay idempotency vs conflict rejection,
+  `commit_message`, and `dry_run=True` zero-write validation.
+- `db.pinned(scope=None, budget_bytes=None, unlimited=False, visibility=None)` —
+  deterministic zero-omission read of live pinned invariants (raises
+  `InvalidArgumentError` on overflow unless `unlimited=True`).
+- `db.policy()` — strictly read-only inspection of the active inside-brain
+  privacy policy (`{"policy": {...}, "merge_conflict": bool}`); writes targeting
+  the reserved `policy.*` namespace or violating active `reject` rules raise
+  `InvalidArgumentError` without echoing secrets or PII.
 See [docs/integrations.md](../docs/integrations.md) for copy-paste recipes
 (including TypeScript adapters in `mnemo/bindings/node/`).
 

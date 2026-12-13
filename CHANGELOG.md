@@ -8,6 +8,118 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ## [Unreleased]
 
+## [0.28.0] — 2026-12-13
+
+"Hardened State & Privacy Boundaries": atomic multi-key provenance commits
+(`mnemo commit`, upgraded `commit_deltas` with strict `event_id` replay
+idempotency vs conflict refusal, coupled-key lineage, and `--dry-run`),
+zero-preamble onboarding DX (`mnemo onboard --no-start-hook` / `--start-hook`
+and `<1ms` zero-open `--hook-budget 0`, plus a concise complement-not-replace
+`llms.txt`), enforceable inside-brain privacy policies (`policy.privacy` with
+store-level `policy.*` tamper guard, precision-first pure-Rust PII/secret
+detection with zero core `regex` crate, root-only `.mnemoignore` with symlink
+and `..` containment, and opt-in hard-deny `protect.read_only` `PreToolUse`
+hooks across all 5 editors), zero-omission pinned invariants (`--pin` /
+`--pin-scope`, `mnemo pinned`, `boot` reserved band + loud `[PINNED OVERFLOW]`
+banner, `doctor` bloat check), canonical external file links (`mnemo link`,
+stat-only `<1ms` `boot`, `<=50 MiB` 64 KiB stream-hash in `stale`/`doctor`),
+template-free deterministic `mnemo render` (Markdown/CSV with unconditional
+OWASP CSV formula-injection neutralization and atomic `--out`), and full
+Python, Node.js, and guide parity. Strictly non-relational (zero SQL, schemas,
+joins, or template DSL), zero new core/mobile dependencies, and no file format
+or encryption change — stays v9. The Swift and Android packages stay at 0.20.0
+(`.github/release-mobile` is `false`), and npm remains gated on
+`.github/release-npm = false`.
+
+### Added
+
+- **Atomic provenance commits & zero-preamble onboarding DX**
+  (`v0280-1`, PR #262, `REV-034.1`, `REV-035.1`, `REV-036.1`):
+  - Upgraded `Mnemo::commit_deltas`, MCP `commit_deltas`, and added CLI
+    `mnemo commit --from-json <file|->` (`--event-id`, `--message`,
+    `--dry-run`, `--format text|json`) for atomic single-fsync multi-key
+    commits carrying full v0.26.0/v0.28.0 provenance (`refs`, `links`,
+    `epistemic`, `source_thread`, `source_turns`, `visibility`, `as_of`,
+    `review_by`, `ttl_secs`/`expires`, `pinned`, `pin_scope`, `confirm`,
+    `confirmed_by`, `confirmed_via`; `memory_type` defaults to `semantic`).
+  - Added upfront atomic validation (rejecting empty/duplicate keys and
+    conflicting `epistemic="hypothesis"` + `confirm=true` before any write),
+    strict `event_id` replay idempotency via canonical SHA-256 payload digest
+    (`already_applied: true` on exact replay with zero duplicate writes;
+    hard conflict refusal on mismatched payload under the same `event_id`),
+    `dry_run: true` zero-write preview, and coupled-key lineage (`event_id`,
+    `commit_message`, visibility-scoped sibling keys) in `mnemo history` and
+    `mnemo why`.
+  - Added `mnemo onboard --no-start-hook` / `--start-hook` across all 5 hook
+    editors (omitting `SessionStart` injection while preserving MCP, passive
+    capture, and edit guardrails, persisted across bare re-runs and removed
+    cleanly on `--undo`), and `<1ms` zero-open short-circuit for
+    `--hook-budget 0` (emitting `{}` on Antigravity without opening the
+    keychain or brain file).
+  - Refreshed `llms.txt` (`<= 45` lines, `< 2.5 KB`, `llmstxt.org`-valid)
+    around the complement-not-replace 3-bucket boundary (`CLAUDE.md`/`SKILL.md`
+    for static rules, git Markdown for canonical specs, `.mnemo` for living
+    recall, lineage, and coordination).
+- **Enforceable inside-brain privacy policy, pure-Rust PII/secret detection,
+  `.mnemoignore`, and `protect.read_only` guardrails**
+  (`v0280-2`, PR #263, `REV-034.2`, `REV-036.2`):
+  - Added inside-brain privacy policy records (`_mnemo.kind = "policy"`, key
+    `policy.privacy`) with store-level tamper guard blocking normal
+    `remember`/`update`/`delete`/`commit_deltas` writes to `policy.*`,
+    CLI `mnemo policy show|set|add|remove|check|reset` (built-in presets
+    `secrets-only`, `personal-finance`, `strict`; non-interactive
+    strengthening; interactive TTY confirmation required for any weakening
+    with zero `--yes`/`--force`/env bypass), strictly read-only MCP `policy`
+    tool, `BrainSet` `:rw` union-strictest enforcement, fail-closed sync/merge
+    conflict union, and `mnemo doctor` `"policy"` audit.
+  - Added precision-first pure-Rust PII and custom-pattern detectors (zero
+    new `regex` crate in core/mobile): SSA-rule SSN, context-gated EIN and
+    ABA routing checksum, IIN+Luhn credit card numbers, 8 developer secret
+    shapes, and bounded custom literal/glob patterns (`<= 32` patterns,
+    `<= 256` bytes each), supporting `off`, `redact`, and non-echoing `reject`
+    modes (naming matched classes only, never echoing secrets or PII).
+  - Added root-only `.mnemoignore` combined with inside-brain `policy.ignore`
+    (non-weakening `!negation`, symlink and `..` traversal containment) across
+    `--ref` paths, hooks, imports, links, and `render --out`.
+  - Added opt-in hard-deny `policy.protect_read_only` enforcement in
+    `PreToolUse` across all 5 hook editors (Claude Code, Cursor, Codex,
+    Devin/Windsurf, and Antigravity `PreToolUse`).
+- **Zero-omission pinned invariants, canonical external links, template-free
+  `mnemo render`, and Python/Node/guide parity**
+  (`v0280-3`, PR #264, `REV-034.3`, `REV-034.4`, `REV-036.3`):
+  - Added zero-omission pinned invariants (`--pin` / `--no-pin` / `--pin-scope`
+    on `remember`/`update`, `mnemo unpin`, `mnemo pinned [--scope] [--budget]
+    [--unlimited] [--format text|json]`, read-only MCP `pinned` tool):
+    deterministic `(pin_scope, key, id)` ordering, `VisibilitySet::DEFAULT`,
+    never ranked out by similarity and never silently truncated (loud
+    `MnemoError::PinnedOverflow` naming scope, needed bytes, and budget),
+    top-priority `boot` band (up to 50% of boot budget verbatim or loud
+    `[PINNED OVERFLOW]` banner with per-scope commands without crashing), and
+    `mnemo doctor` `"pinned"` bloat checks (`>4 KiB` warn, `>8 KiB` issue).
+  - Added canonical external file links (`mnemo link <path> --role canonical
+    [--scope] [--note]`, `mnemo link list`, `mnemo link remove`, read-only
+    stat-only MCP `links` tool): stored as `_mnemo.kind = "canonical_link"`
+    (excluded from recall, ANN/BM25, reembed, and `export --git`), refusing
+    `.mnemoignore`, `policy.ignore`, symlinks, and `..` escapes; strictly
+    stat-only `<1ms` checks in `boot` (`[canonical | ok]`, `[canonical |
+    changed (stat)]`, `[canonical | MISSING]`) and 64 KiB streaming SHA-256
+    verification in `mnemo stale` and `mnemo doctor` only when `(size, mtime)`
+    changed and file size is `<= 50 MiB` (`> 50 MiB` reports
+    `stat-checked (>50 MiB)` cleanly; SQLite WAL sidecar caveat documented).
+  - Added template-free `mnemo render` (`--prefix <p>` or `--pinned [--scope]`,
+    `--columns key,epistemic,content,refs,updated_at`, `--format markdown|csv`,
+    optional atomic `--out <path>`): deterministic sort, `VisibilitySet::DEFAULT`,
+    `redact::sanitize_for_share` on every emitted cell, unconditional OWASP
+    CSV formula-injection neutralization (`=`, `+`, `-`, `@`, `\t`, `\r` raw
+    or trimmed prefixed with `'` inside RFC-4180 quotes), safe Markdown table
+    escaping, and atomic `--out` write refusing `.mnemoignore`, `policy.ignore`,
+    `policy.protect_read_only`, symlinks, and `..` escapes.
+  - Added full Python (`mnemo-python`) and Node.js (`mnemo/bindings/node`,
+    strict `index.d.ts`, `JS_EMBEDDER_GATED_MNEMO_METHODS`) parity for
+    `commit_deltas`/`commitDeltas`, `pinned`, strictly read-only `policy`, and
+    `pinned`/`pin_scope` write options, plus final `mnemo/guide/guide.md`,
+    `llms.txt`, and `llms-full.txt` sync.
+
 ## [0.27.0] — 2026-12-13
 
 "Node.js / TypeScript & Official Agent Framework Integrations": production
