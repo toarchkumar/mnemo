@@ -92,6 +92,7 @@ fn brain_arg(cmd: &mut Command) -> Option<&mut String> {
         | Command::Confirm { path, .. }
         | Command::Why { path, .. }
         | Command::Brief { path, .. }
+        | Command::Commit { path, .. }
         | Command::DefaultAgent { path, .. }
         | Command::Inbox { path, .. }
         | Command::Stale { path, .. }
@@ -1900,6 +1901,37 @@ enum Command {
         #[arg(long)]
         passphrase: Option<String>,
     },
+    /// v0.28.0 (`REV-034.1`, `REV-036.1`): atomically commit a JSON batch of
+    /// facts (with full v0.26.0/v0.28.0 provenance & confirmation fields),
+    /// essence ops, and/or turns in a single WAL flush / snapshot transaction.
+    Commit {
+        /// Path to the `.mnemo` file. Leave it out for this project's brain.
+        #[arg(default_value = "", hide_default_value = true)]
+        path: String,
+        /// Path to the JSON batch file, or `-` to read JSON from stdin.
+        #[arg(long = "from-json", value_name = "FILE|-")]
+        from_json: String,
+        /// Validate everything (including duplicate-key, epistemic+confirm, and
+        /// event_id replay/conflict checks) and print planned outcomes with
+        /// zero disk writes.
+        #[arg(long)]
+        dry_run: bool,
+        /// Optional idempotency & lineage event id (overrides JSON `event_id`).
+        #[arg(long = "event-id", value_name = "ID")]
+        event_id: Option<String>,
+        /// Optional human-readable commit message (overrides JSON `commit_message`).
+        #[arg(long, short = 'm', value_name = "MSG")]
+        message: Option<String>,
+        /// Output format (`text` or `json`).
+        #[arg(long, default_value = "text", value_parser = ["text", "json"])]
+        format: String,
+        /// Unlock with a raw key (32 bytes, or 64 hex digits) instead of a
+        /// passphrase.
+        #[arg(long, value_name = "PATH", conflicts_with = "passphrase")]
+        key_file: Option<String>,
+        #[arg(long)]
+        passphrase: Option<String>,
+    },
     /// Walk the full chain for a keyed slot (Phase 12.1), newest first.
     /// Entry 0 is the live record (or empty if the slot is empty);
     /// subsequent entries are the superseded history. Slot resolution
@@ -2062,6 +2094,17 @@ enum Command {
         /// guardrails (or remove them on re-run).
         #[arg(long, conflicts_with = "guardrails")]
         no_guardrails: bool,
+        /// v0.28.0 (`REV-035.2`, `REV-036.1`): wire/re-enable the SessionStart
+        /// hook (on by default on fresh onboard; bare re-runs keep an earlier
+        /// choice).
+        #[arg(long, conflicts_with = "no_start_hook")]
+        start_hook: bool,
+        /// v0.28.0 (`REV-035.2`, `REV-036.1`): omit SessionStart hook wiring
+        /// across hook-capable editors (zero preamble bytes added) while
+        /// preserving MCP server, passive transcript capture, and PreToolUse
+        /// edit guardrails.
+        #[arg(long, conflicts_with = "start_hook")]
+        no_start_hook: bool,
         /// The guide's format: `markdown`; `llms-txt`, the site's `llms.txt`
         /// (the card and links, in the llms.txt shape); or `llms-full`, the
         /// site's `llms-full.txt` (the whole guide).
@@ -8741,6 +8784,98 @@ fn run() -> std::result::Result<(), String> {
                 print!("{rendered}");
             }
         }
+        Command::Commit {
+            path,
+            from_json,
+            dry_run,
+            event_id,
+            message,
+            format,
+            key_file,
+            passphrase: pp,
+        } => {
+            let raw = if from_json == "-" {
+                use std::io::Read;
+                let mut buf = String::new();
+                std::io::stdin()
+                    .read_to_string(&mut buf)
+                    .map_err(|e| format!("reading commit JSON from stdin: {e}"))?;
+                buf
+            } else {
+                std::fs::read_to_string(&from_json)
+                    .map_err(|e| format!("reading {from_json}: {e}"))?
+            };
+            let parsed: serde_json::Value =
+                serde_json::from_str(&raw).map_err(|e| format!("commit JSON parse error: {e}"))?;
+            let secret = secret_for(&path, &pp, &key_file)?;
+            let mut db = if dry_run {
+                open_ro(&path, &secret).map_err(fmt)?
+            } else {
+                open_rw(&path, &secret, "commit").map_err(fmt)?
+            };
+            if builtin_ready() {
+                if let Ok(emb) = builtin_embedder() {
+                    let stored = db.embedder_identity().ok().flatten();
+                    if stored.is_none() || stored.as_ref() == Some(&emb.identity()) {
+                        let _ = db.set_embedder(emb);
+                    }
+                }
+            }
+            let default_agent = db.default_agent().map_err(fmt)?;
+            let mut batch =
+                mnemo_engine::parse_commit_batch_json(&parsed, default_agent.as_deref(), "cli")
+                    .map_err(fmt)?;
+            if dry_run {
+                batch.dry_run = true;
+            }
+            if let Some(eid) = event_id {
+                batch.event_id = Some(eid);
+            }
+            if let Some(msg) = message {
+                batch.commit_message = Some(msg);
+            }
+            let report = db.commit_deltas(batch).map_err(fmt)?;
+            if format == "json" {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&report).unwrap_or_else(|_| "{}".into())
+                );
+            } else {
+                let mode = if report.already_applied {
+                    "already_applied"
+                } else if report.dry_run {
+                    "dry-run"
+                } else {
+                    "committed"
+                };
+                let mut header = format!(
+                    "{mode}: facts added={} superseded={} unchanged={}  essence applied={} unchanged={}  turns added={} skipped={}",
+                    report.facts_added,
+                    report.facts_superseded,
+                    report.facts_unchanged,
+                    report.essence_ops_applied,
+                    report.essence_ops_unchanged,
+                    report.turns_added,
+                    report.turns_skipped,
+                );
+                if let Some(txn) = report.txn_id {
+                    header.push_str(&format!("  txn_id={txn}"));
+                }
+                if let Some(eid) = &report.event_id {
+                    header.push_str(&format!("  event_id={eid}"));
+                }
+                if let Some(msg) = &report.commit_message {
+                    header.push_str(&format!("  message={msg:?}"));
+                }
+                println!("{header}");
+                for fo in &report.fact_outcomes {
+                    let key_s = fo.key.as_deref().unwrap_or("<unkeyed>");
+                    let id_s = fo.id.as_deref().unwrap_or("-");
+                    let conf_s = if fo.confirmed { " [Fact]" } else { "" };
+                    println!("  {:<10}  {key_s}  {id_s}{conf_s}", fo.outcome);
+                }
+            }
+        }
         Command::History {
             path,
             key,
@@ -8768,22 +8903,53 @@ fn run() -> std::result::Result<(), String> {
             };
             // RB-013.2: each version's state first, then the levels shown,
             // so a hidden live version never makes an older one look live.
-            let chain: Vec<(&str, Memory)> = db
+            let chain: Vec<_> = db
                 .history_in(&key, scope)
                 .map_err(fmt)?
                 .into_iter()
                 .enumerate()
                 .map(|(i, m)| (if i == 0 { "live" } else { "superseded" }, m))
                 .filter(|(_, m)| vis.shows(m))
+                .collect::<Vec<_>>()
+                .into_iter()
+                .map(|(state, m)| {
+                    let eid = m
+                        .metadata
+                        .get(mnemo_engine::MNEMO_META_EVENT_ID)
+                        .and_then(|v| v.as_str())
+                        .map(String::from);
+                    let cmsg = m
+                        .metadata
+                        .get(mnemo_engine::MNEMO_META_COMMIT_MESSAGE)
+                        .and_then(|v| v.as_str())
+                        .map(String::from);
+                    let siblings = match eid.as_deref() {
+                        Some(id) => db
+                            .event_sibling_keys(id, Some(&key), vis)
+                            .unwrap_or_default(),
+                        None => Vec::new(),
+                    };
+                    (state, m, eid, cmsg, siblings)
+                })
                 .collect();
             match format {
                 OutputFormat::Table => {
                     if chain.is_empty() {
                         println!("no history for key={key}");
                     } else {
-                        for (state, m) in chain.iter() {
+                        for (state, m, eid, cmsg, siblings) in chain.iter() {
+                            let mut extra = String::new();
+                            if let Some(id) = eid {
+                                extra.push_str(&format!("  event={id}"));
+                            }
+                            if let Some(msg) = cmsg {
+                                extra.push_str(&format!("  msg={msg:?}"));
+                            }
+                            if !siblings.is_empty() {
+                                extra.push_str(&format!("  coupled=[{}]", siblings.join(", ")));
+                            }
                             println!(
-                                "{state:<10} {id}  created_at={ct}  {content}",
+                                "{state:<10} {id}  created_at={ct}  {content}{extra}",
                                 id = m.id,
                                 ct = m.created_at,
                                 content = truncate(&m.content, 80),
@@ -8794,13 +8960,37 @@ fn run() -> std::result::Result<(), String> {
                 OutputFormat::Json => {
                     let arr: Vec<_> = chain
                         .iter()
-                        .map(|(state, m)| {
+                        .map(|(state, m, eid, cmsg, siblings)| {
                             let mut v = memory_to_json(m, false);
                             if let Some(obj) = v.as_object_mut() {
                                 obj.insert(
                                     "state".into(),
                                     serde_json::Value::String((*state).into()),
                                 );
+                                if let Some(id) = eid {
+                                    obj.insert(
+                                        "event_id".into(),
+                                        serde_json::Value::String(id.clone()),
+                                    );
+                                }
+                                if let Some(msg) = cmsg {
+                                    obj.insert(
+                                        "commit_message".into(),
+                                        serde_json::Value::String(msg.clone()),
+                                    );
+                                }
+                                if !siblings.is_empty() {
+                                    obj.insert(
+                                        "coupled_keys".into(),
+                                        serde_json::Value::Array(
+                                            siblings
+                                                .iter()
+                                                .cloned()
+                                                .map(serde_json::Value::String)
+                                                .collect(),
+                                        ),
+                                    );
+                                }
                             }
                             v
                         })
@@ -8814,10 +9004,34 @@ fn run() -> std::result::Result<(), String> {
                     );
                 }
                 OutputFormat::Jsonl => {
-                    for (state, m) in chain.iter() {
+                    for (state, m, eid, cmsg, siblings) in chain.iter() {
                         let mut v = memory_to_json(m, false);
                         if let Some(obj) = v.as_object_mut() {
                             obj.insert("state".into(), serde_json::Value::String((*state).into()));
+                            if let Some(id) = eid {
+                                obj.insert(
+                                    "event_id".into(),
+                                    serde_json::Value::String(id.clone()),
+                                );
+                            }
+                            if let Some(msg) = cmsg {
+                                obj.insert(
+                                    "commit_message".into(),
+                                    serde_json::Value::String(msg.clone()),
+                                );
+                            }
+                            if !siblings.is_empty() {
+                                obj.insert(
+                                    "coupled_keys".into(),
+                                    serde_json::Value::Array(
+                                        siblings
+                                            .iter()
+                                            .cloned()
+                                            .map(serde_json::Value::String)
+                                            .collect(),
+                                    ),
+                                );
+                            }
                         }
                         println!(
                             "{}",
@@ -9046,6 +9260,8 @@ fn run() -> std::result::Result<(), String> {
             attach,
             guardrails,
             no_guardrails,
+            start_hook,
+            no_start_hook,
             wake,
         } => {
             if !guide {
@@ -9063,6 +9279,13 @@ fn run() -> std::result::Result<(), String> {
                     guardrails: if guardrails {
                         Some(true)
                     } else if no_guardrails {
+                        Some(false)
+                    } else {
+                        None
+                    },
+                    start_hook: if start_hook {
+                        Some(true)
+                    } else if no_start_hook {
                         Some(false)
                     } else {
                         None

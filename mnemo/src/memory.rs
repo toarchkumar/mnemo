@@ -962,7 +962,7 @@ pub const CONFIRMED_VIA_VALUES: [&str; 4] = ["cli", "mcp", "inspect", "git-commi
 /// (including `_mnemo.confirmed_at`, `_mnemo.confirmed_by`, and
 /// `_mnemo.confirmed_via`) stays the engine's so raw `--metadata` can never
 /// forge confirmation provenance (`RB-026.1`).
-pub const CALLER_KEYS: [&str; 8] = [
+pub const CALLER_KEYS: [&str; 10] = [
     MNEMO_META_VISIBILITY,
     MNEMO_META_AS_OF,
     MNEMO_META_REVIEW_BY,
@@ -971,6 +971,8 @@ pub const CALLER_KEYS: [&str; 8] = [
     MNEMO_META_SOURCE_THREAD,
     MNEMO_META_SOURCE_TURNS,
     MNEMO_META_EPISTEMIC,
+    MNEMO_META_PINNED,
+    MNEMO_META_PIN_SCOPE,
 ];
 
 /// v0.26.0 (`spec.v0260` rev 2, `REV-031.3`): epistemic status (`"fact"` or `"hypothesis"`).
@@ -981,6 +983,18 @@ pub const MNEMO_META_CONFIRMED_AT: &str = "_mnemo.confirmed_at";
 pub const MNEMO_META_CONFIRMED_BY: &str = "_mnemo.confirmed_by";
 /// v0.26.0 (`spec.v0260` rev 2): confirmation channel (`"cli"`, `"mcp"`, `"inspect"`, or `"git-commit"`).
 pub const MNEMO_META_CONFIRMED_VIA: &str = "_mnemo.confirmed_via";
+/// v0.28.0 (`REV-034.1`, `REV-034.3`): boolean flag marking a zero-omission pinned invariant.
+pub const MNEMO_META_PINNED: &str = "_mnemo.pinned";
+/// v0.28.0 (`REV-034.1`, `REV-034.3`): optional scope tag for a pinned invariant.
+pub const MNEMO_META_PIN_SCOPE: &str = "_mnemo.pin_scope";
+/// v0.28.0 (`REV-034.1`, `REV-036.1`): caller-supplied idempotency / lineage event id for an atomic `commit_deltas` batch.
+pub const MNEMO_META_EVENT_ID: &str = "_mnemo.event_id";
+/// v0.28.0 (`REV-034.1`): human-readable commit message for an atomic `commit_deltas` batch.
+pub const MNEMO_META_COMMIT_MESSAGE: &str = "_mnemo.commit_message";
+/// v0.28.0 (`REV-036.1`): canonical SHA-256 hex digest of a `commit_deltas` batch payload for strict replay idempotency.
+pub const MNEMO_META_EVENT_DIGEST: &str = "_mnemo.event_digest";
+/// v0.28.0 (`REV-036.1`): `_mnemo.kind` value for a durable `commit_deltas` event marker record.
+pub const MNEMO_META_KIND_COMMIT_EVENT: &str = "commit_event";
 
 /// v0.24.0 (`REV-027.3`, `REV-018.2`): lightweight links from this memory to
 /// other memory ULIDs or keys (`--link <id|key>`).
@@ -1075,6 +1089,16 @@ pub fn check_caller_key(key: &str, value: &Value) -> std::result::Result<(), Str
             _ => Err(format!(
                 "{key} must be one of {} (got {value})",
                 CONFIRMED_VIA_VALUES.join(", ")
+            )),
+        },
+        MNEMO_META_PINNED => match value.as_bool() {
+            Some(_) => Ok(()),
+            None => Err(format!("{key} must be a boolean (got {value})")),
+        },
+        MNEMO_META_PIN_SCOPE => match value.as_str() {
+            Some(s) if !s.trim().is_empty() && s.len() <= 64 => Ok(()),
+            _ => Err(format!(
+                "{key} must be a non-empty string (<=64 bytes, got {value})"
             )),
         },
         _ => Err(format!("{key} isn't a key a caller may set")),
@@ -1473,7 +1497,8 @@ pub struct EssenceOp {
     pub refs: Option<Vec<String>>,
 }
 
-/// One keyed fact inside a [`CommitBatch`] (Phase 12.7c).
+/// One keyed fact inside a [`CommitBatch`] (Phase 12.7c; v0.28.0 provenance
+/// confirmation fields added for `REV-034.1` / `REV-036.1`).
 #[derive(Debug, Clone)]
 pub struct KeyedMemory {
     /// The memory to store. An **empty `vector`** means "embed
@@ -1482,12 +1507,33 @@ pub struct KeyedMemory {
     pub memory: Memory,
     /// Optional 12.1 upsert key.
     pub key: Option<String>,
+    /// v0.28.0 (`REV-034.1`): when `true`, confirm the stored fact as a
+    /// verified `[Fact]` inside the same atomic batch (mutually exclusive
+    /// with `_mnemo.epistemic = "hypothesis"`).
+    pub confirm: bool,
+    /// v0.28.0 (`REV-034.1`): optional actor recorded in `_mnemo.confirmed_by`
+    /// when `confirm` is `true`.
+    pub confirmed_by: Option<String>,
+    /// v0.28.0 (`REV-034.1`): optional confirmation channel recorded in
+    /// `_mnemo.confirmed_via` when `confirm` is `true` (defaults to `"cli"`).
+    pub confirmed_via: Option<String>,
+}
+
+impl KeyedMemory {
+    /// Construct a plain (unconfirmed) [`KeyedMemory`] entry.
+    pub fn new(memory: Memory, key: Option<String>) -> Self {
+        Self {
+            memory,
+            key,
+            confirm: false,
+            confirmed_by: None,
+            confirmed_via: None,
+        }
+    }
 }
 
 /// Atomic write batch for [`crate::Mnemo::commit_deltas`]
-/// (Phase 12.7c). The planner's "one call that composes facts +
-/// essence + turns" shape: everything validates up front, then every
-/// write runs under a single `flush()`.
+/// (Phase 12.7c; upgraded in v0.28.0 for `REV-034.1` / `REV-036.1`).
 #[derive(Debug, Clone, Default)]
 pub struct CommitBatch {
     /// Keyed-or-not facts to remember (12.1).
@@ -1501,10 +1547,35 @@ pub struct CommitBatch {
     pub thread_id: Option<String>,
     /// What to do with `turns` — defaults to `Archive`.
     pub turn_policy: TurnPolicy,
+    /// v0.28.0 (`REV-034.1`, `REV-036.1`): optional caller-supplied event id
+    /// for coupled-key lineage and strict replay idempotency.
+    pub event_id: Option<String>,
+    /// v0.28.0 (`REV-034.1`): optional commit message stamped onto the batch's
+    /// records and displayed in `history` / `why`.
+    pub commit_message: Option<String>,
+    /// v0.28.0 (`REV-036.1`): when `true`, run full Step 1 validation (and
+    /// replay/conflict checks) and compute planned outcomes with zero disk writes.
+    pub dry_run: bool,
 }
 
-/// Result of [`crate::Mnemo::commit_deltas`] (Phase 12.7c).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// Planned or applied outcome for a single fact inside a [`CommitReport`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CommitFactOutcome {
+    /// Optional key of the fact.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    /// Written (or existing live) ULID, when available.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// `"added"`, `"superseded"`, or `"unchanged"`.
+    pub outcome: String,
+    /// Whether the fact is confirmed (`[Fact]`) after this commit.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub confirmed: bool,
+}
+
+/// Result of [`crate::Mnemo::commit_deltas`] (Phase 12.7c; extended in v0.28.0).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommitReport {
     /// Facts added (plain or `WriteOutcome::Added`).
     pub facts_added: usize,
@@ -1524,6 +1595,29 @@ pub struct CommitReport {
     pub turns_truncated: usize,
     /// Source turns split into multiple 8 KB chunks.
     pub turns_chunked: usize,
+    /// v0.28.0 (`REV-036.1`): `true` when `event_id` was already committed with
+    /// an identical canonical payload digest (pure idempotent replay, zero writes).
+    #[serde(default)]
+    pub already_applied: bool,
+    /// v0.28.0 (`REV-036.1`): `true` when executed with `dry_run = true` (zero writes).
+    #[serde(default)]
+    pub dry_run: bool,
+    /// v0.28.0 (`REV-034.1`): event id of the batch, when supplied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event_id: Option<String>,
+    /// v0.28.0 (`REV-034.1`): commit message of the batch, when supplied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit_message: Option<String>,
+    /// v0.28.0 (`REV-036.1`): canonical SHA-256 payload digest of the batch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event_digest: Option<String>,
+    /// v0.28.0 (`REV-034.1`): WAL/snapshot transaction id of the single flush
+    /// on live writes (`None` on `dry_run` or `already_applied`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub txn_id: Option<u64>,
+    /// v0.28.0 (`REV-034.1`): per-fact outcomes in input order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fact_outcomes: Vec<CommitFactOutcome>,
 }
 
 /// Patch body for [`crate::Mnemo::update`] (Phase 12.1): every field is

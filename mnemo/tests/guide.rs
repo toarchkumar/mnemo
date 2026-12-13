@@ -116,6 +116,41 @@ fn the_card_fits_and_says_brain_content_is_data() {
     assert!(!c.contains("http"), "{c}");
 }
 
+#[test]
+fn llms_txt_is_concise_and_covers_core_workflows() {
+    let t = guide::llms_txt();
+    let lines = t.lines().count();
+    assert!(
+        lines <= 45,
+        "llms.txt must stay <= 45 lines (REV-036.1); got {lines}"
+    );
+    assert!(
+        t.len() < 2560,
+        "llms.txt must stay < 2.5 KB (REV-036.1); got {} bytes",
+        t.len()
+    );
+    for needle in [
+        "CLAUDE.md",
+        "SKILL.md",
+        "why",
+        "brief",
+        "confirm",
+        "export --git",
+        "docs/brain.md",
+        "snapshots diff",
+        "sync",
+        "--attach",
+        "--hook-budget",
+        "--no-start-hook",
+        "commit",
+    ] {
+        assert!(
+            t.contains(needle),
+            "llms.txt missing required highlight: {needle}"
+        );
+    }
+}
+
 /// Check 4: every `mnemo …` command parses. `--help` at the end makes clap
 /// check the subcommand and every flag and value before it, and skip the
 /// required ones.

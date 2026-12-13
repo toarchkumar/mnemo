@@ -444,6 +444,15 @@ pub struct WhyEntry {
     /// Source brain attach mode (`"ro"` / `"rw"` / `"primary"`), when federated.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub brain_mode: Option<String>,
+    /// v0.28.0 (`REV-034.1`): atomic commit event id (`_mnemo.event_id`), when committed via `commit_deltas` / `mnemo commit`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event_id: Option<String>,
+    /// v0.28.0 (`REV-034.1`): atomic commit message (`_mnemo.commit_message`), when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit_message: Option<String>,
+    /// v0.28.0 (`REV-034.1`): other visible keys committed under the same `event_id`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub coupled_keys: Vec<String>,
 }
 
 /// Related task surfaced in a [`WhyReport`].
@@ -657,14 +666,30 @@ impl WhyReport {
                 date_of(e.created_at)
             };
             let content = one_line_trim(&esc(&e.content), 280);
+            let mut event_part = String::new();
+            if e.event_id.is_some() || e.commit_message.is_some() || !e.coupled_keys.is_empty() {
+                let mut parts = Vec::new();
+                if let Some(eid) = e.event_id.as_deref() {
+                    parts.push(format!("event={}", esc(eid)));
+                }
+                if let Some(msg) = e.commit_message.as_deref() {
+                    parts.push(format!("\"{}\"", one_line_trim(&esc(msg), 80)));
+                }
+                if !e.coupled_keys.is_empty() {
+                    let keys: Vec<String> = e.coupled_keys.iter().map(|k| esc(k)).collect();
+                    parts.push(format!("coupled: {}", keys.join(", ")));
+                }
+                event_part = format!("  [{}]", parts.join(" · "));
+            }
             format!(
-                "- {} [{}]{}{} {}: {}\n",
+                "- {} [{}]{}{} {}: {}{}\n",
                 esc(&e.badge),
                 date_part,
                 brain_part,
                 key_part,
                 e.id,
-                content
+                content,
+                event_part
             )
         };
 

@@ -866,22 +866,22 @@ proptest! {
                     let (mut m, f) = make_memory(*seed, i as u8);
                     m.content = format!("{}-v{i}", m.content);
                     post_set.insert((m.content.clone(), f.1));
-                    batch.facts.push(KeyedMemory { memory: m, key: None });
+                    batch.facts.push(KeyedMemory::new(m, None));
                 }
                 BatchItem::FactTextOnly(seed) => {
                     let content = format!("text-fact-{seed}-{i}");
                     post_set.insert((content.clone(), format!("{:?}", MemoryType::Semantic)));
-                    batch.facts.push(KeyedMemory {
-                        memory: Memory::new(content, MemoryType::Semantic, Vec::new()),
-                        key: None,
-                    });
+                    batch.facts.push(KeyedMemory::new(
+                        Memory::new(content, MemoryType::Semantic, Vec::new()),
+                        None,
+                    ));
                 }
                 BatchItem::FactWrongWidth => {
                     valid = false;
-                    batch.facts.push(KeyedMemory {
-                        memory: Memory::new(format!("bad-{i}"), MemoryType::Semantic, vec![1.0, 0.0]),
-                        key: None,
-                    });
+                    batch.facts.push(KeyedMemory::new(
+                        Memory::new(format!("bad-{i}"), MemoryType::Semantic, vec![1.0, 0.0]),
+                        None,
+                    ));
                 }
                 BatchItem::EssenceAdd(seed) => {
                     let text = format!("essence-{seed}-{i}");

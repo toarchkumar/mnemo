@@ -1206,10 +1206,10 @@ fn a_commit_deltas_window_that_commits_part_way_is_never_a_plain_error_with_part
         set_writes_until_fail(n);
         let r = a.write(|db| {
             db.commit_deltas(CommitBatch {
-                facts: vec![KeyedMemory {
-                    memory: mem("the batch's fact"),
-                    key: Some("fact-key".into()),
-                }],
+                facts: vec![KeyedMemory::new(
+                    mem("the batch's fact"),
+                    Some("fact-key".into()),
+                )],
                 thread_id: Some("t".into()),
                 ..Default::default()
             })?;

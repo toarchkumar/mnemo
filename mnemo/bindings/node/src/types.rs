@@ -1103,6 +1103,15 @@ fn sanitize_why_entry(e: &mut WhyEntry) {
     for l in &mut e.links {
         *l = sanitize_for_share(l);
     }
+    if let Some(ref mut eid) = e.event_id {
+        *eid = sanitize_for_share(eid);
+    }
+    if let Some(ref mut msg) = e.commit_message {
+        *msg = sanitize_for_share(msg);
+    }
+    for ck in &mut e.coupled_keys {
+        *ck = sanitize_for_share(ck);
+    }
     match &mut e.epistemic {
         EpistemicState::Fact {
             sources,

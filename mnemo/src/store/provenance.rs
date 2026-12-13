@@ -677,6 +677,25 @@ impl Mnemo {
         let mut hypotheses = Vec::new();
         let mut history = Vec::new();
 
+        // v0.28.0 (`REV-034.1`): index visible keys by `_mnemo.event_id` so
+        // `why` surfaces coupled sibling keys changed in the same atomic commit
+        // without ever leaking private records (`all_facts` is already filtered
+        // by `VisibilitySet::DEFAULT`).
+        let mut keys_by_event: HashMap<String, BTreeSet<String>> = HashMap::new();
+        for m in all_facts.values() {
+            if let (Some(eid), Some(k)) = (
+                m.metadata
+                    .get(crate::memory::MNEMO_META_EVENT_ID)
+                    .and_then(Value::as_str),
+                m.metadata.get(MNEMO_META_KEY).and_then(Value::as_str),
+            ) {
+                keys_by_event
+                    .entry(eid.to_string())
+                    .or_default()
+                    .insert(k.to_string());
+            }
+        }
+
         for (id, (reason, score)) in &matched {
             let Some(m) = all_facts.get(id) else {
                 continue;
@@ -689,7 +708,16 @@ impl Mnemo {
                 drifted_map.get(id).map(Vec::as_slice).unwrap_or(&[])
             };
             let state = classify_at(m, eval_now, opts.as_of, drifted);
-            let entry = build_why_entry(m, state.clone(), reason, *score, false);
+            let mut entry = build_why_entry(m, state.clone(), reason, *score, false);
+            if let Some(ref eid) = entry.event_id {
+                if let Some(ks) = keys_by_event.get(eid) {
+                    entry.coupled_keys = ks
+                        .iter()
+                        .filter(|k| entry.key.as_deref() != Some(k.as_str()))
+                        .cloned()
+                        .collect();
+                }
+            }
             match state {
                 EpistemicState::Fact { .. } => facts.push(entry),
                 EpistemicState::Unconfirmed => unconfirmed.push(entry),
@@ -1515,6 +1543,28 @@ fn build_why_entry(
             }
         })
         .collect();
+    let event_id = m
+        .metadata
+        .get(crate::memory::MNEMO_META_EVENT_ID)
+        .and_then(Value::as_str)
+        .map(|s| {
+            if sanitize {
+                redact::sanitize_for_share(s)
+            } else {
+                s.to_string()
+            }
+        });
+    let commit_message = m
+        .metadata
+        .get(crate::memory::MNEMO_META_COMMIT_MESSAGE)
+        .and_then(Value::as_str)
+        .map(|s| {
+            if sanitize {
+                redact::sanitize_for_share(s)
+            } else {
+                s.to_string()
+            }
+        });
     WhyEntry {
         id: m.id.to_string(),
         key,
@@ -1536,6 +1586,9 @@ fn build_why_entry(
         score,
         brain: None,
         brain_mode: None,
+        event_id,
+        commit_message,
+        coupled_keys: Vec::new(),
     }
 }
 

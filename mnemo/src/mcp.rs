@@ -3622,7 +3622,7 @@ fn tools_list() -> Value {
             },
             {
                 "name": "commit_deltas",
-                "description": "Atomic batch write: facts, essence ops and thread archive turns in one call. Every item is checked before anything is written, so an invalid item writes nothing; one flush on success. Facts may omit `vector`: the server embeds every fact `content`, essence text and turn in one batched call with its embedder (`--embed-cmd` or builtin). Use at a session end to save a burst of updates in one round trip. `turn_policy` defaults to `archive`; `expire_after` takes a TTL in seconds; `drop` discards turns. Returns a counts summary.",
+                "description": "Atomic batch write: facts (with full v0.26.0/v0.28.0 provenance & confirmation fields), essence ops and thread archive turns in one call. Every item is checked before anything is written (including duplicate keys, conflicting hypothesis+confirm, and strict event_id replay/conflict checks), so an invalid item writes nothing; one flush on success. Facts default `memory_type` to `semantic` and may omit `vector` (the server embeds all text in one batched call). Pass `event_id` for strict replay idempotency (identical canonical payload returns `already_applied: true` with zero writes; conflicting payload is refused) and coupled-key lineage in `history` and `why`. Pass `dry_run: true` for validation + planned outcomes with zero disk writes.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -3630,17 +3630,29 @@ fn tools_list() -> Value {
                             "type": "array",
                             "items": {
                                 "type": "object",
-                                "required": ["content", "memory_type"],
+                                "required": ["content"],
                                 "properties": {
                                     "content": { "type": "string" },
-                                    "memory_type": { "type": "string", "enum": ["episodic", "semantic", "procedural", "working"] },
+                                    "memory_type": { "type": "string", "enum": ["episodic", "semantic", "procedural", "working"], "default": "semantic" },
                                     "vector": { "type": "array", "items": { "type": "number" }, "description": "Optional. Omit it to have the server embed `content`." },
                                     "importance": { "type": "number", "minimum": 0, "maximum": 1 },
                                     "agent_id": { "type": "string" },
                                     "session_id": { "type": "string" },
                                     "shared": { "type": "boolean" },
                                     "metadata": { "type": "object" },
-                                    "key": { "type": "string" }
+                                    "key": { "type": "string" },
+                                    "refs": { "type": "array", "items": { "type": "string" }, "description": "Typed artifact refs (e.g. file:src/wal.rs, pr:123)." },
+                                    "links": { "type": "array", "items": { "type": "string" }, "description": "Linked memory ULIDs or keys." },
+                                    "epistemic": { "type": "string", "enum": ["fact", "hypothesis"] },
+                                    "confirm": { "type": "boolean", "default": false, "description": "Confirm as a verified [Fact] atomically (mutually exclusive with epistemic='hypothesis')." },
+                                    "confirmed_by": { "type": "string", "description": "Actor recorded in _mnemo.confirmed_by when confirm=true." },
+                                    "as_of": { "oneOf": [{ "type": "integer" }, { "type": "string" }], "description": "Unix epoch seconds or YYYY-MM-DD." },
+                                    "review_by": { "oneOf": [{ "type": "integer" }, { "type": "string" }], "description": "Unix epoch seconds or YYYY-MM-DD." },
+                                    "ttl_secs": { "type": "integer", "minimum": 1, "description": "TTL in seconds." },
+                                    "expires": { "oneOf": [{ "type": "integer", "minimum": 1 }, { "type": "string" }], "description": "Alias for ttl_secs (integer seconds or duration string like '30d')." },
+                                    "visibility": { "type": "string", "enum": ["public", "team", "private"] },
+                                    "pinned": { "type": "boolean", "description": "Mark as a zero-omission pinned invariant." },
+                                    "pin_scope": { "type": "string", "description": "Optional scope tag for a pinned invariant." }
                                 }
                             }
                         },
@@ -3676,6 +3688,10 @@ fn tools_list() -> Value {
                         "thread_id": { "type": "string", "description": "Required when `turns` is non-empty." },
                         "turn_policy": { "type": "string", "enum": ["archive", "expire_after", "drop"], "default": "archive" },
                         "turn_policy_ttl": { "type": "integer", "description": "TTL in seconds; required when `turn_policy = 'expire_after'`." },
+                        "event_id": { "type": "string", "description": "v0.28.0: optional idempotency & lineage event id. Identical replay returns already_applied=true with zero writes; conflicting payload is refused." },
+                        "commit_message": { "type": "string", "description": "v0.28.0: optional human-readable commit message surfaced in history and why." },
+                        "message": { "type": "string", "description": "Alias for commit_message." },
+                        "dry_run": { "type": "boolean", "default": false, "description": "v0.28.0: run full validation and return planned outcomes with zero disk writes." },
                         "confirm": { "type": "boolean", "default": false, "description": "v0.24.0: when `essence_ops` includes `kind: remove`, confirm removal alongside `preview_hash` after reviewing the dry-run preview (or let the client prompt via elicitation)." },
                         "preview_hash": { "type": "string", "description": "v0.24.0: required with `confirm: true` for `essence_ops` `kind: remove`; must match the 12-char hash from a prior dry-run preview." }
                     },
@@ -5146,256 +5162,11 @@ fn tool_thread_start(db: &mut Mnemo, args: &Value) -> std::result::Result<String
 }
 
 fn tool_commit_deltas(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcError> {
-    use crate::{
-        CommitBatch, EssenceOp, EssenceOpKind, EssenceScope, EssenceSection, KeyedMemory,
-        ThreadTurn, TurnPolicy, Ulid,
-    };
-    let mut batch = CommitBatch::default();
-
-    // facts
-    if let Some(arr) = args.get("facts").and_then(|v| v.as_array()) {
-        for (i, f) in arr.iter().enumerate() {
-            let obj = f.as_object().ok_or_else(|| {
-                RpcError::new(
-                    INVALID_PARAMS,
-                    format!("commit_deltas: facts[{i}] must be an object"),
-                )
-            })?;
-            let content = obj.get("content").and_then(|v| v.as_str()).ok_or_else(|| {
-                RpcError::new(
-                    INVALID_PARAMS,
-                    format!("commit_deltas: facts[{i}] missing 'content'"),
-                )
-            })?;
-            let mtype_str = obj
-                .get("memory_type")
-                .and_then(|v| v.as_str())
-                .ok_or_else(|| {
-                    RpcError::new(
-                        INVALID_PARAMS,
-                        format!("commit_deltas: facts[{i}] missing 'memory_type'"),
-                    )
-                })?;
-            let mtype = MemoryType::parse(mtype_str).ok_or_else(|| {
-                RpcError::new(
-                    INVALID_PARAMS,
-                    format!("commit_deltas: facts[{i}] unknown memory_type '{mtype_str}'"),
-                )
-            })?;
-            // 12.7d: `vector` is optional. Without one the engine embeds
-            // `content` with the server's embedder, batched with the rest
-            // of the call.
-            let vector = match obj.get("vector") {
-                None | Some(Value::Null) => Vec::new(),
-                Some(v) => v
-                    .as_array()
-                    .and_then(|a| {
-                        a.iter()
-                            .map(|x| x.as_f64().map(|f| f as f32))
-                            .collect::<Option<Vec<f32>>>()
-                    })
-                    .ok_or_else(|| {
-                        RpcError::new(
-                            INVALID_PARAMS,
-                            format!("commit_deltas: facts[{i}] vector must be an array of numbers"),
-                        )
-                    })?,
-            };
-            let mut mem = Memory::new(content, mtype, vector);
-            if let Some(a) = obj.get("agent_id").and_then(|v| v.as_str()) {
-                mem = mem.with_agent(checked_agent("commit_deltas", a)?);
-            }
-            if let Some(s) = obj.get("session_id").and_then(|v| v.as_str()) {
-                mem = mem.with_session(s);
-            }
-            if let Some(imp) = obj.get("importance").and_then(|v| v.as_f64()) {
-                mem = mem.with_importance(imp as f32);
-            }
-            if let Some(shared) = obj.get("shared").and_then(|v| v.as_bool()) {
-                if shared {
-                    mem = mem.with_scope(Scope::Shared);
-                }
-            }
-            if let Some(meta) = obj.get("metadata").and_then(|v| v.as_object()) {
-                for (k, v) in meta {
-                    mem.metadata.insert(k.clone(), v.clone());
-                }
-            }
-            let key = obj.get("key").and_then(|v| v.as_str()).map(String::from);
-            batch.facts.push(KeyedMemory { memory: mem, key });
-        }
-    }
-
-    // essence_ops
-    if let Some(arr) = args.get("essence_ops").and_then(|v| v.as_array()) {
-        for (i, o) in arr.iter().enumerate() {
-            let obj = o.as_object().ok_or_else(|| {
-                RpcError::new(
-                    INVALID_PARAMS,
-                    format!("commit_deltas: essence_ops[{i}] must be an object"),
-                )
-            })?;
-            let kind_str = obj.get("kind").and_then(|v| v.as_str()).ok_or_else(|| {
-                RpcError::new(
-                    INVALID_PARAMS,
-                    format!("commit_deltas: essence_ops[{i}] missing 'kind'"),
-                )
-            })?;
-            let kind = match kind_str {
-                "add" => EssenceOpKind::Add,
-                "append_timeline" => EssenceOpKind::AppendTimeline,
-                "update" => EssenceOpKind::Update,
-                "resolve" => EssenceOpKind::Resolve,
-                "remove" => EssenceOpKind::Remove,
-                other => {
-                    return Err(RpcError::new(
-                        INVALID_PARAMS,
-                        format!("commit_deltas: essence_ops[{i}] unknown kind '{other}'"),
-                    ));
-                }
-            };
-            let thread = obj.get("thread").and_then(|v| v.as_str()).map(String::from);
-            let project = obj
-                .get("project")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false);
-            let scope = match (thread, project) {
-                (Some(t), false) => Some(EssenceScope::Thread(t)),
-                (None, true) => Some(EssenceScope::Project),
-                (None, false) => None,
-                (Some(_), true) => {
-                    return Err(RpcError::new(
-                        INVALID_PARAMS,
-                        format!(
-                            "commit_deltas: essence_ops[{i}] can't set both 'thread' and 'project'"
-                        ),
-                    ));
-                }
-            };
-            let section = obj
-                .get("section")
-                .and_then(|v| v.as_str())
-                .and_then(EssenceSection::parse);
-            let id = obj
-                .get("id")
-                .and_then(|v| v.as_str())
-                .map(Ulid::from_string)
-                .transpose()
-                .map_err(|_| {
-                    RpcError::new(
-                        INVALID_PARAMS,
-                        format!("commit_deltas: essence_ops[{i}] 'id' is not a valid ULID"),
-                    )
-                })?;
-            let text = obj.get("text").and_then(|v| v.as_str()).map(String::from);
-            let refs = obj.get("refs").and_then(|v| v.as_array()).map(|a| {
-                a.iter()
-                    .filter_map(|x| x.as_str().map(String::from))
-                    .collect()
-            });
-            batch.essence_ops.push(EssenceOp {
-                kind,
-                scope,
-                section,
-                id,
-                text,
-                refs,
-            });
-        }
-    }
-
-    // turns
-    if let Some(arr) = args.get("turns").and_then(|v| v.as_array()) {
-        for (i, t) in arr.iter().enumerate() {
-            let obj = t.as_object().ok_or_else(|| {
-                RpcError::new(
-                    INVALID_PARAMS,
-                    format!("commit_deltas: turns[{i}] must be an object"),
-                )
-            })?;
-            let turn_id = obj
-                .get("turn_id")
-                .and_then(|v| v.as_str())
-                .ok_or_else(|| {
-                    RpcError::new(
-                        INVALID_PARAMS,
-                        format!("commit_deltas: turns[{i}] missing 'turn_id'"),
-                    )
-                })?
-                .to_string();
-            let role = obj
-                .get("role")
-                .and_then(|v| v.as_str())
-                .ok_or_else(|| {
-                    RpcError::new(
-                        INVALID_PARAMS,
-                        format!("commit_deltas: turns[{i}] missing 'role'"),
-                    )
-                })?
-                .to_string();
-            let content = obj
-                .get("content")
-                .and_then(|v| v.as_str())
-                .ok_or_else(|| {
-                    RpcError::new(
-                        INVALID_PARAMS,
-                        format!("commit_deltas: turns[{i}] missing 'content'"),
-                    )
-                })?
-                .to_string();
-            let timestamp = obj.get("timestamp").and_then(|v| v.as_i64());
-            batch.turns.push(ThreadTurn {
-                turn_id,
-                role,
-                content,
-                timestamp,
-            });
-        }
-    }
-    batch.thread_id = args
-        .get("thread_id")
-        .and_then(|v| v.as_str())
-        .map(String::from);
-    let policy_str = args
-        .get("turn_policy")
-        .and_then(|v| v.as_str())
-        .unwrap_or("archive");
-    batch.turn_policy = match policy_str {
-        "archive" => TurnPolicy::Archive,
-        "drop" => TurnPolicy::Drop,
-        "expire_after" => {
-            let ttl = args
-                .get("turn_policy_ttl")
-                .and_then(|v| v.as_i64())
-                .ok_or_else(|| {
-                    RpcError::new(
-                        INVALID_PARAMS,
-                        "commit_deltas: turn_policy='expire_after' requires 'turn_policy_ttl' (seconds)",
-                    )
-                })?;
-            TurnPolicy::ExpireAfter(ttl)
-        }
-        other => {
-            return Err(RpcError::new(
-                INVALID_PARAMS,
-                format!("commit_deltas: unknown turn_policy '{other}'"),
-            ));
-        }
-    };
-
+    let default_agent = db.default_agent().map_err(mnemo_err)?;
+    let batch = crate::parse_commit_batch_json(args, default_agent.as_deref(), "mcp")
+        .map_err(|e| RpcError::new(INVALID_PARAMS, e.to_string()))?;
     let report = db.commit_deltas(batch).map_err(mnemo_err)?;
-    Ok(json!({
-        "facts_added": report.facts_added,
-        "facts_superseded": report.facts_superseded,
-        "facts_unchanged": report.facts_unchanged,
-        "essence_ops_applied": report.essence_ops_applied,
-        "essence_ops_unchanged": report.essence_ops_unchanged,
-        "turns_added": report.turns_added,
-        "turns_skipped": report.turns_skipped,
-        "turns_truncated": report.turns_truncated,
-        "turns_chunked": report.turns_chunked,
-    })
-    .to_string())
+    serde_json::to_string(&report).map_err(|e| RpcError::new(INTERNAL_ERROR, e.to_string()))
 }
 
 fn tool_essence(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcError> {
@@ -5693,25 +5464,47 @@ fn tool_history(db: &mut Mnemo, args: &Value) -> std::result::Result<String, Rpc
     let vis = visibility_arg(args)?;
     let chain = db.history_in(key, scope).map_err(mnemo_err)?;
     let with_vector = include_vector_arg(args);
-    let out: Vec<Value> = chain
-        .iter()
-        .enumerate()
-        .filter(|(_, m)| vis.shows(m))
-        .map(|(i, m)| {
-            let mut v = memory_to_json(m, with_vector);
-            if let Some(obj) = v.as_object_mut() {
-                obj.insert(
-                    "state".into(),
-                    Value::String(if i == 0 {
-                        "live".into()
-                    } else {
-                        "superseded".into()
-                    }),
-                );
+    let mut out: Vec<Value> = Vec::new();
+    for (i, m) in chain.iter().enumerate() {
+        if !vis.shows(m) {
+            continue;
+        }
+        let mut v = memory_to_json(m, with_vector);
+        if let Some(obj) = v.as_object_mut() {
+            obj.insert(
+                "state".into(),
+                Value::String(if i == 0 {
+                    "live".into()
+                } else {
+                    "superseded".into()
+                }),
+            );
+            if let Some(eid) = m
+                .metadata
+                .get(crate::memory::MNEMO_META_EVENT_ID)
+                .and_then(Value::as_str)
+            {
+                obj.insert("event_id".into(), Value::String(eid.to_string()));
+                let siblings = db
+                    .event_sibling_keys(eid, Some(key), vis)
+                    .map_err(mnemo_err)?;
+                if !siblings.is_empty() {
+                    obj.insert(
+                        "coupled_keys".into(),
+                        Value::Array(siblings.into_iter().map(Value::String).collect()),
+                    );
+                }
             }
-            v
-        })
-        .collect();
+            if let Some(msg) = m
+                .metadata
+                .get(crate::memory::MNEMO_META_COMMIT_MESSAGE)
+                .and_then(Value::as_str)
+            {
+                obj.insert("commit_message".into(), Value::String(msg.to_string()));
+            }
+        }
+        out.push(v);
+    }
     Ok(serde_json::to_string_pretty(&out).unwrap_or_else(|_| "[]".into()))
 }
 
