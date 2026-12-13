@@ -1051,13 +1051,15 @@ fn pre_tool_use_protect_read_only_hard_denies_across_five_editors() {
     }
 
     // 2) Symlink, symlinked dir (new file), and `..` traversal are ALL hard-denied!
-    for tricky in [
+    let tricky_paths: &[&str] = &[
         "src/../taxes/w2.pdf",
+        "taxes/sub/../w2.pdf",
         #[cfg(unix)]
         "sneaky-link.pdf",
         #[cfg(unix)]
         "sneaky-dir/new-2027.pdf",
-    ] {
+    ];
+    for tricky in tricky_paths {
         let payload = serde_json::to_vec(&json!({
             "session_id": "sess-protect-1",
             "tool_name": "Write",
