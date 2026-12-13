@@ -275,6 +275,9 @@ const MNEMO_METHODS = [
   'cachePutSemantic',
   'cacheGetSemantic',
   'cacheStats',
+  'commitDeltas',
+  'pinned',
+  'policy',
   'close',
   'closeSync',
   'recallSync',
@@ -329,6 +332,7 @@ const JS_EMBEDDER_GATED_MNEMO_METHODS = new Set([
   'cacheGetSemantic',
   'threadSearch',
   'essenceAdd',
+  'commitDeltas',
 ]);
 
 const JS_EMBEDDER_GATED_BRAIN_SET_METHODS = new Set([

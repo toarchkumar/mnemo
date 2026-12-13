@@ -474,12 +474,116 @@ def test_rb027_provenance_idempotency_redaction_and_brainset() -> None:
             assert "/Users/alice/" not in str(tool_why)
 
 
+def test_v0280_commit_pinned_and_policy_parity() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "v0280.mnemo")
+        with _open_temp_db(path) as db:
+            # 1. Read-only policy() inspection + reserved policy.* tamper guard.
+            pol = db.policy()
+            assert pol["merge_conflict"] is False
+            assert pol["policy"]["secrets"] == "off"
+            assert pol["policy"]["pii"] == "off"
+            try:
+                db.remember_text("tamper", "semantic", key="policy.privacy")
+                raise AssertionError("expected policy.* write to fail")
+            except mnemo_engine.InvalidArgumentError:
+                pass
+
+            # 2. commit_deltas() dry_run -> live commit -> idempotent replay -> conflict.
+            batch = {
+                "event_id": "evt-py-001",
+                "commit_message": "Atomic lease + pinned rule",
+                "facts": [
+                    {
+                        "key": "rule.no-force-push",
+                        "content": "Never force push to main or release branches.",
+                        "memory_type": "procedural",
+                        "refs": ["file:CONTRIBUTING.md"],
+                        "confirm": True,
+                        "confirmed_by": "planner",
+                        "pinned": True,
+                        "pin_scope": "git",
+                    },
+                    {
+                        "key": "fact.lease-owner",
+                        "content": "Primary lease belongs to worker-a.",
+                        "memory_type": "semantic",
+                        "epistemic": "hypothesis",
+                        "pinned": True,
+                        "pin_scope": "ops",
+                    },
+                ],
+                "dry_run": True,
+            }
+            dry = db.commit_deltas(batch)
+            assert dry["dry_run"] is True
+            assert dry["already_applied"] is False
+            assert dry["facts_added"] == 2
+            assert dry["txn_id"] is None
+            assert len(db.pinned()["items"]) == 0
+
+            batch["dry_run"] = False
+            live = db.commit_deltas(batch)
+            assert live["dry_run"] is False
+            assert live["already_applied"] is False
+            assert live["facts_added"] == 2
+            assert live["event_id"] == "evt-py-001"
+            assert live["commit_message"] == "Atomic lease + pinned rule"
+            assert live["txn_id"] is not None
+            assert len(live["fact_outcomes"]) == 2
+            assert live["fact_outcomes"][0]["confirmed"] is True
+
+            replay = db.commit_deltas(batch)
+            assert replay["already_applied"] is True
+            assert replay["txn_id"] is None
+
+            conflict = dict(batch)
+            conflict["facts"] = [
+                {
+                    "key": "rule.no-force-push",
+                    "content": "Conflicting payload under same event_id",
+                    "memory_type": "procedural",
+                }
+            ]
+            try:
+                db.commit_deltas(conflict)
+                raise AssertionError("expected event_id conflict to fail")
+            except mnemo_engine.InvalidArgumentError:
+                pass
+
+            # 3. pinned() deterministic zero-omission, overflow error, unlimited, visibility.
+            db.remember_text(
+                "Private pinned secret note",
+                "semantic",
+                key="priv.rule",
+                visibility="private",
+                pinned=True,
+                pin_scope="git",
+            )
+            all_pin = db.pinned()
+            keys = [it["key"] for it in all_pin["items"]]
+            assert keys == ["rule.no-force-push", "fact.lease-owner"]
+            git_pin = db.pinned(scope="git")
+            assert [it["key"] for it in git_pin["items"]] == ["rule.no-force-push"]
+            assert "Never force push" in git_pin["rendered"]
+
+            try:
+                db.pinned(budget_bytes=10)
+                raise AssertionError("expected PinnedOverflow InvalidArgumentError")
+            except mnemo_engine.InvalidArgumentError as err:
+                assert "overflow" in str(err).lower()
+
+            unlim = db.pinned(budget_bytes=10, unlimited=True)
+            assert len(unlim["items"]) == 2
+
+
 def run_all() -> None:
     test_langgraph_store_sync_and_segment_boundary()
     test_langgraph_store_async_and_segment_boundary()
     test_mnemo_tools_and_cache()
     test_rb027_provenance_idempotency_redaction_and_brainset()
-    print("  ok: integrations (LangGraph MnemoStore sync/async + mnemo_tools + MnemoCache + RB-027)")
+    test_v0280_commit_pinned_and_policy_parity()
+    print("  ok: integrations (LangGraph MnemoStore sync/async + mnemo_tools + MnemoCache + RB-027 + v0.28.0)")
 
 
 if __name__ == "__main__":

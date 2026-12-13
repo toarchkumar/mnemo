@@ -24,7 +24,7 @@ pub fn to_napi(e: mnemo_engine::MnemoError) -> Error {
         E::BadMagic => "MNEMO_NOT_A_MNEMO_FILE",
         E::NotFound(_) => "MNEMO_NOT_FOUND",
         E::DimensionMismatch { .. } => "MNEMO_DIMENSION_MISMATCH",
-        E::Invalid(_) => "MNEMO_INVALID_ARGUMENT",
+        E::Invalid(_) | E::PinnedOverflow { .. } => "MNEMO_INVALID_ARGUMENT",
         E::Cancelled => "MNEMO_CANCELLED",
         E::Unsupported(_) => "MNEMO_UNSUPPORTED",
         E::MaybeStored(_) => "MNEMO_MAYBE_STORED",
@@ -33,7 +33,9 @@ pub fn to_napi(e: mnemo_engine::MnemoError) -> Error {
         _ => "MNEMO_ERROR",
     };
     let status = match &e {
-        E::Invalid(_) | E::DimensionMismatch { .. } => Status::InvalidArg,
+        E::Invalid(_) | E::PinnedOverflow { .. } | E::DimensionMismatch { .. } => {
+            Status::InvalidArg
+        }
         _ => Status::GenericFailure,
     };
     Error::new(status, format!("[{code}] {e}"))

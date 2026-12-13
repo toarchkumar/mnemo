@@ -299,6 +299,8 @@ fn is_read_tool(name: &str) -> bool {
             | "thread_read"
             | "doctor"
             | "policy"
+            | "pinned"
+            | "links"
             | "recall"
             | "why"
             | "brief"
@@ -3434,6 +3436,8 @@ fn tools_list() -> Value {
                         "source_turns": { "type": "string", "description": "v0.24.0: originating turn range, e.g. '10..24' (L0->L2 provenance)." },
                         "epistemic": { "type": "string", "enum": ["fact", "hypothesis"], "description": "v0.26.0: epistemic tag ('fact' or 'hypothesis'). Conflicts with confirm=true when 'hypothesis'." },
                         "confirm": { "type": "boolean", "default": false, "description": "v0.26.0: explicitly confirm this record as a verified [Fact] at write time (confirmed_via='mcp')." },
+                        "pinned": { "type": "boolean", "default": false, "description": "v0.28.0: mark this record as a zero-omission pinned invariant (_mnemo.pinned=true)." },
+                        "pin_scope": { "type": "string", "description": "v0.28.0: optional logical scope for a pinned invariant (_mnemo.pin_scope; implies pinned=true)." },
                         "key": { "type": "string", "description": "Phase 12.1 upsert slot name. A later `remember` with the same `key` + agent scope supersedes the prior record; an identical re-write is a no-op. Use this for any fact that replaces an earlier one." },
                         "supersedes": { "type": "string", "description": "With `key` only (v0.15): the id of a memory written without a key, which this write adopts as the key's first version and supersedes. It stops showing in recall and stays in the key's history. Use it to put an old unkeyed fact under a key." },
                         "brain": { "type": "string", "description": "v0.25.0: target brain alias ('primary' by default, or an explicitly attached :rw brain such as 'personal'). Read-only (:ro) attachments are refused and never fall back to primary." }
@@ -3466,6 +3470,8 @@ fn tools_list() -> Value {
                         "source_turns": { "type": "string", "description": "v0.24.0: originating turn range, e.g. '10..24' (L0->L2 provenance)." },
                         "epistemic": { "type": "string", "enum": ["fact", "hypothesis"], "description": "v0.26.0: epistemic tag ('fact' or 'hypothesis'). Setting 'hypothesis' clears any prior confirmation." },
                         "confirm": { "type": "boolean", "default": false, "description": "v0.26.0: explicitly confirm this record as a verified [Fact] (confirmed_via='mcp')." },
+                        "pinned": { "type": "boolean", "description": "v0.28.0: set true to pin as an invariant or false to unpin (clears pin_scope)." },
+                        "pin_scope": { "type": ["string", "null"], "description": "v0.28.0: set or clear (null) the logical pin_scope." },
                         "as": { "type": "string", "description": "v0.21.2: caller author label (default MNEMO_AGENT), for the author stamp only. `as` is a label, like the CLI's --as, not a login." },
                         "brain": { "type": "string", "description": "v0.25.0: target brain alias ('primary' by default, or an explicitly attached :rw brain). Read-only (:ro) attachments are refused and never fall back to primary." }
                     },
@@ -3888,6 +3894,30 @@ fn tools_list() -> Value {
                 }
             },
             {
+                "name": "pinned",
+                "description": "v0.28.0: strictly read-only, zero-omission read of live pinned invariants (`_mnemo.pinned=true`, honoring VisibilitySet::DEFAULT). Never ranks out by similarity and never silently truncates; fails loudly with a typed overflow error naming scope, needed bytes, and budget if the rendered size exceeds `budget_bytes`.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "scope": { "type": "string", "description": "Optional `_mnemo.pin_scope` filter." },
+                        "budget_bytes": { "type": "integer", "minimum": 1, "description": "Maximum rendered UTF-8 bytes (default 8192). Overflow returns an error instead of truncating." },
+                        "unlimited": { "type": "boolean", "description": "Bypass byte budget overflow error and return all matching pinned invariants verbatim (default false)." }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            {
+                "name": "links",
+                "description": "v0.28.0: strictly read-only, stat-only (< 1 ms, zero hashing) list of canonical external file links stored in the brain.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "scope": { "type": "string", "description": "Optional canonical link scope filter." }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            {
                 "name": "list",
                 "description": "Return every live memory as JSON. Sorted by creation time, oldest first. Vectors are left out unless `include_vector` is true, to keep payloads small. Private records are left out unless `visibility` asks for them (`[\"all\"]` or `[\"private\"]`).",
                 "inputSchema": {
@@ -4168,6 +4198,8 @@ fn tools_call(
         "forget" => tool_forget(guard.db, args)?,
         "doctor" => tool_doctor(guard.db, args)?,
         "policy" => tool_policy(guard.db)?,
+        "pinned" => tool_pinned(guard.db, args)?,
+        "links" => tool_links(guard.db, args)?,
         "list" => tool_list(guard.db, args)?,
         "snapshot_list" => tool_snapshot_list(guard.db)?,
         "stats" => tool_stats(guard.db)?,
@@ -4624,6 +4656,8 @@ fn tool_remember(db: &mut Mnemo, args: &Value) -> std::result::Result<String, Rp
     mem.metadata.extend(fresh_keys("remember", args)?);
     let (ep_keys, confirm_opts) = epistemic_write_keys("remember", args, db.author(), false)?;
     mem.metadata.extend(ep_keys);
+    mem.metadata
+        .extend(pin_write_keys("remember", args, false)?);
     if let Some(sess) = args.get("session_id").and_then(|v| v.as_str()) {
         mem = mem.with_session(sess);
     }
@@ -5119,6 +5153,7 @@ fn tool_update(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcE
     let mut keys = fresh_keys("update", args)?;
     let (ep_keys, confirm_opts) = epistemic_write_keys("update", args, db.author(), true)?;
     keys.extend(ep_keys);
+    keys.extend(pin_write_keys("update", args, true)?);
     if !keys.is_empty() {
         patch.caller_keys = Some(keys);
     }
@@ -5924,6 +5959,119 @@ fn apply_primary_policy_to_mcp_args(
         }
     }
     Ok(())
+}
+
+/// Extract `pinned` / `pin_scope` caller keys from MCP `remember` or `update` arguments.
+fn pin_write_keys(
+    tool: &str,
+    args: &Value,
+    is_update: bool,
+) -> std::result::Result<serde_json::Map<String, Value>, RpcError> {
+    let mut out = serde_json::Map::new();
+    let pinned_arg = args.get("pinned").filter(|v| !v.is_null());
+    let scope_arg = args.get("pin_scope");
+    let pinned_val = match pinned_arg {
+        Some(v) => Some(v.as_bool().ok_or_else(|| {
+            RpcError::new(
+                INVALID_PARAMS,
+                format!("{tool}: 'pinned' must be a boolean"),
+            )
+        })?),
+        None => None,
+    };
+    if let Some(false) = pinned_val {
+        if scope_arg.is_some_and(|v| !v.is_null()) {
+            return Err(RpcError::new(
+                INVALID_PARAMS,
+                format!("{tool}: cannot pass both pinned=false and non-null pin_scope"),
+            ));
+        }
+        if is_update {
+            out.insert(crate::MNEMO_META_PINNED.into(), Value::Null);
+            out.insert(crate::MNEMO_META_PIN_SCOPE.into(), Value::Null);
+        }
+        return Ok(out);
+    }
+    let has_scope_str = match scope_arg {
+        None => None,
+        Some(Value::Null) => {
+            if is_update {
+                out.insert(crate::MNEMO_META_PIN_SCOPE.into(), Value::Null);
+            }
+            None
+        }
+        Some(v) => {
+            let s = v.as_str().ok_or_else(|| {
+                RpcError::new(
+                    INVALID_PARAMS,
+                    format!("{tool}: 'pin_scope' must be a string"),
+                )
+            })?;
+            crate::check_caller_key(crate::MNEMO_META_PIN_SCOPE, &Value::String(s.to_string()))
+                .map_err(|e| RpcError::new(INVALID_PARAMS, format!("{tool}: pin_scope: {e}")))?;
+            Some(s.to_string())
+        }
+    };
+    if pinned_val == Some(true) || has_scope_str.is_some() {
+        out.insert(crate::MNEMO_META_PINNED.into(), Value::Bool(true));
+        if let Some(s) = has_scope_str {
+            out.insert(crate::MNEMO_META_PIN_SCOPE.into(), Value::String(s));
+        }
+    }
+    Ok(out)
+}
+
+/// Strictly read-only MCP `pinned` tool (`REV-034.3`, `REV-036.3`).
+fn tool_pinned(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcError> {
+    let scope = match args.get("scope") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(
+            v.as_str()
+                .ok_or_else(|| RpcError::new(INVALID_PARAMS, "pinned: 'scope' must be a string"))?,
+        ),
+    };
+    let budget = match args.get("budget_bytes") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(v.as_u64().ok_or_else(|| {
+            RpcError::new(
+                INVALID_PARAMS,
+                "pinned: 'budget_bytes' must be a positive integer",
+            )
+        })? as usize),
+    };
+    let unlimited = match args.get("unlimited") {
+        None | Some(Value::Null) => false,
+        Some(v) => v.as_bool().ok_or_else(|| {
+            RpcError::new(INVALID_PARAMS, "pinned: 'unlimited' must be a boolean")
+        })?,
+    };
+    let report = db
+        .pinned_memories(scope, budget, unlimited, crate::VisibilitySet::DEFAULT)
+        .map_err(mnemo_err)?;
+    Ok(serde_json::to_string_pretty(&report).unwrap_or_else(|_| "{}".into()))
+}
+
+/// Strictly read-only, stat-only MCP `links` tool (`REV-034.3`, `REV-036.3`).
+fn tool_links(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcError> {
+    let scope = match args.get("scope") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(
+            v.as_str()
+                .ok_or_else(|| RpcError::new(INVALID_PARAMS, "links: 'scope' must be a string"))?,
+        ),
+    };
+    let prev_root = db.workspace_root().map(std::path::Path::to_path_buf);
+    if prev_root.is_none() {
+        if let Some(root) = detect_workspace_root_mcp() {
+            db.set_workspace_root(Some(root));
+        }
+    }
+    let res = db.canonical_links_stat(scope);
+    if prev_root.is_none() {
+        db.set_workspace_root(None);
+    }
+    let items = res.map_err(mnemo_err)?;
+    Ok(serde_json::to_string_pretty(&items).unwrap_or_else(|_| "[]".into()))
 }
 
 /// Strictly read-only MCP `policy` tool (`REV-036.2`).

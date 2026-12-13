@@ -91,6 +91,9 @@ pub mod policy;
 /// v0.26.0 (`spec.v0260` rev 2, `REV-031.3`): epistemic provenance core & confirmation.
 pub mod provenance;
 pub mod redact;
+/// v0.28.0 (`spec.v0280` rev 2, `REV-034.4`, `REV-036.3`): template-free
+/// deterministic Markdown/CSV projection with OWASP formula neutralization.
+pub mod render;
 mod result_cache;
 mod session;
 mod shared;
@@ -201,6 +204,10 @@ pub use provenance::{
     WhyOpenQuestion, WhyOptions, WhyRelatedFinding, WhyRelatedTask, WhyReport,
     DEFAULT_BRIEF_BUDGET_BYTES, DEFAULT_WHY_BUDGET_BYTES, WHY_CONFIDENCE_THRESHOLD,
 };
+pub use render::{
+    csv_escape_cell, markdown_escape_cell, render as render_memories, RenderColumn, RenderFilter,
+    RenderFormat, RenderOptions, RenderResult,
+};
 pub use result_cache::{
     CacheBudget, CacheFlushPolicy, CachePutOpts, CacheStats, CachedValue, SemanticCachePutOpts,
     DEFAULT_BATCH_MAX_AGE, DEFAULT_BATCH_MAX_DIRTY, DEFAULT_MAX_BYTES, DEFAULT_MAX_ENTRIES,
@@ -223,6 +230,14 @@ pub use store::{
 pub use store::{valid_finding_id, Finding, FindingFilter, FindingSpec};
 /// v0.21.1 (G13): `mnemo backup`.
 pub use store::{BackupOptions, BackupReport};
+/// v0.28.0 (`REV-034.3`, `REV-036.3`): zero-omission pinned invariants &
+/// canonical external file links.
+pub use store::{
+    CanonicalLinkCheck, CanonicalLinkRecord, CanonicalLinkStatState, CanonicalLinkStatus,
+    CanonicalLinkVerifyState, PinnedItem, PinnedReport, PinnedScopeSummary,
+    CANONICAL_HASH_MAX_BYTES, DEFAULT_PINNED_BUDGET, MNEMO_META_KIND_CANONICAL_LINK,
+    PINNED_ISSUE_BYTES, PINNED_WARN_BYTES,
+};
 pub use store::{
     CloseError, CompactReport, IndexCheck, Mnemo, MnemoConfig, RecallMode, RecallRequest,
     RecallResponse, RecallResult, ReembedReport, SharedMnemo, SnapshotInfo, Stats, StatsSummary,

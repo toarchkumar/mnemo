@@ -75,6 +75,26 @@ pub enum MnemoError {
     #[error("invalid argument: {0}")]
     Invalid(String),
 
+    /// v0.28.0 (`REV-034.3`, `REV-036.3`): rendered pinned invariants exceeded
+    /// the requested byte budget. Never silently truncated — caller must pass a
+    /// larger budget, filter with `--scope <name>`, or pass `--unlimited` (CLI).
+    #[error(
+        "pinned invariants overflow (scope={}, count={count}): rendered {needed_bytes} bytes \
+         exceeds budget {budget_bytes} bytes; pass a larger --budget, filter with --scope <name>, \
+         or pass --unlimited",
+        scope.as_deref().unwrap_or("all")
+    )]
+    PinnedOverflow {
+        /// Scope filter that overflowed (`None` for all scopes).
+        scope: Option<String>,
+        /// Exact UTF-8 bytes required to render all matching pinned invariants verbatim.
+        needed_bytes: usize,
+        /// Byte budget that was exceeded.
+        budget_bytes: usize,
+        /// Total pinned items matched.
+        count: usize,
+    },
+
     /// Another process (or another handle in this process) already holds a
     /// conflicting OS file lock on the target `.mnemo` file. Write handles
     /// take an exclusive lock; read-only handles take a shared lock. Two

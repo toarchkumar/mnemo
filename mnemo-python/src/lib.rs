@@ -229,7 +229,7 @@ fn to_py(e: mnemo_core::MnemoError) -> PyErr {
         E::BadMagic => exc::NotAMnemoFileError::new_err(msg),
         E::NotFound(_) => exc::NotFoundError::new_err(msg),
         E::DimensionMismatch { .. } => exc::DimensionMismatchError::new_err(msg),
-        E::Invalid(_) => exc::InvalidArgumentError::new_err(msg),
+        E::Invalid(_) | E::PinnedOverflow { .. } => exc::InvalidArgumentError::new_err(msg),
         E::Cancelled => exc::CancelledError::new_err(msg),
         E::Unsupported(_) => exc::UnsupportedError::new_err(msg),
         E::MaybeStored(_) => exc::MaybeStoredError::new_err(msg),
@@ -400,11 +400,136 @@ fn parse_commit_batch(py: Python<'_>, batch: &Bound<'_, PyDict>) -> PyResult<Com
                         .insert(mk.extract::<String>()?, py_to_json(&mv)?);
                 }
             }
-            let key = d
-                .get_item("key")?
+            if let Some(v) = d.get_item("visibility")? {
+                if !v.is_none() {
+                    let vis: String = v.extract()?;
+                    let fresh = fresh_keys(Some(vis), None, None)?;
+                    mem.metadata.extend(fresh);
+                }
+            }
+            if let Some(v) = d.get_item("review_by")? {
+                if !v.is_none() {
+                    let rb: i64 = v.extract()?;
+                    mem.metadata.insert(
+                        mnemo_core::MNEMO_META_REVIEW_BY.into(),
+                        serde_json::json!(rb),
+                    );
+                }
+            }
+            if let Some(v) = d.get_item("as_of")? {
+                if !v.is_none() {
+                    let ao: i64 = v.extract()?;
+                    mem.metadata
+                        .insert(mnemo_core::MNEMO_META_AS_OF.into(), serde_json::json!(ao));
+                }
+            }
+            if let Some(v) = d.get_item("refs")? {
+                if !v.is_none() {
+                    let refs: Vec<String> = v.extract()?;
+                    let cleaned: Vec<serde_json::Value> = refs
+                        .into_iter()
+                        .map(|r| r.trim().to_string())
+                        .filter(|r| !r.is_empty())
+                        .map(serde_json::Value::String)
+                        .collect();
+                    if !cleaned.is_empty() {
+                        mem.metadata.insert(
+                            mnemo_core::MNEMO_META_REFS.into(),
+                            serde_json::Value::Array(cleaned),
+                        );
+                    }
+                }
+            }
+            if let Some(v) = d.get_item("links")? {
+                if !v.is_none() {
+                    let links: Vec<String> = v.extract()?;
+                    let cleaned: Vec<serde_json::Value> = links
+                        .into_iter()
+                        .map(|l| l.trim().to_string())
+                        .filter(|l| !l.is_empty())
+                        .map(serde_json::Value::String)
+                        .collect();
+                    if !cleaned.is_empty() {
+                        mem.metadata.insert(
+                            mnemo_core::MNEMO_META_LINKS.into(),
+                            serde_json::Value::Array(cleaned),
+                        );
+                    }
+                }
+            }
+            if let Some(v) = d.get_item("epistemic")? {
+                if !v.is_none() {
+                    let ep: String = v.extract()?;
+                    mem.metadata.insert(
+                        mnemo_core::MNEMO_META_EPISTEMIC.into(),
+                        serde_json::Value::String(ep),
+                    );
+                }
+            }
+            if let Some(v) = d.get_item("source_thread")? {
+                if !v.is_none() {
+                    let st: String = v.extract()?;
+                    mem.metadata.insert(
+                        mnemo_core::MNEMO_META_SOURCE_THREAD.into(),
+                        serde_json::Value::String(st),
+                    );
+                }
+            }
+            if let Some(v) = d.get_item("source_turns")? {
+                if !v.is_none() {
+                    let turns_list: Vec<String> = v.extract()?;
+                    let cleaned: Vec<serde_json::Value> = turns_list
+                        .into_iter()
+                        .map(|t| t.trim().to_string())
+                        .filter(|t| !t.is_empty())
+                        .map(serde_json::Value::String)
+                        .collect();
+                    if !cleaned.is_empty() {
+                        mem.metadata.insert(
+                            mnemo_core::MNEMO_META_SOURCE_TURNS.into(),
+                            serde_json::Value::Array(cleaned),
+                        );
+                    }
+                }
+            }
+            let pinned_val = d
+                .get_item("pinned")?
+                .and_then(|v| if v.is_none() { None } else { Some(v) })
+                .map(|v| v.extract::<bool>())
+                .transpose()?
+                .unwrap_or(false);
+            let pin_scope_val = d
+                .get_item("pin_scope")?
+                .and_then(|v| if v.is_none() { None } else { Some(v) })
                 .map(|v| v.extract::<String>())
                 .transpose()?;
-            out.facts.push(KeyedMemory::new(mem, key));
+            apply_pin_opts(&mut mem, pinned_val, pin_scope_val)?;
+            let key = d
+                .get_item("key")?
+                .and_then(|v| if v.is_none() { None } else { Some(v) })
+                .map(|v| v.extract::<String>())
+                .transpose()?;
+            let confirm = d
+                .get_item("confirm")?
+                .and_then(|v| if v.is_none() { None } else { Some(v) })
+                .map(|v| v.extract::<bool>())
+                .transpose()?
+                .unwrap_or(false);
+            let confirmed_by = d
+                .get_item("confirmed_by")?
+                .and_then(|v| if v.is_none() { None } else { Some(v) })
+                .map(|v| v.extract::<String>())
+                .transpose()?;
+            let confirmed_via = d
+                .get_item("confirmed_via")?
+                .and_then(|v| if v.is_none() { None } else { Some(v) })
+                .map(|v| v.extract::<String>())
+                .transpose()?;
+            let mut km = KeyedMemory::new(mem, key);
+            km.confirm = confirm;
+            km.confirmed_by = confirmed_by;
+            km.confirmed_via = confirmed_via;
+            out.facts.push(km);
         }
     }
 
@@ -546,6 +671,23 @@ fn parse_commit_batch(py: Python<'_>, batch: &Bound<'_, PyDict>) -> PyResult<Com
         }
     };
 
+    out.event_id = batch
+        .get_item("event_id")?
+        .and_then(|v| if v.is_none() { None } else { Some(v) })
+        .map(|v| v.extract::<String>())
+        .transpose()?;
+    out.commit_message = batch
+        .get_item("commit_message")?
+        .and_then(|v| if v.is_none() { None } else { Some(v) })
+        .map(|v| v.extract::<String>())
+        .transpose()?;
+    out.dry_run = batch
+        .get_item("dry_run")?
+        .and_then(|v| if v.is_none() { None } else { Some(v) })
+        .map(|v| v.extract::<bool>())
+        .transpose()?
+        .unwrap_or(false);
+
     let _ = py;
     Ok(out)
 }
@@ -561,6 +703,22 @@ fn commit_report_to_dict(py: Python<'_>, r: &CommitReport) -> PyResult<PyObject>
     out.set_item("turns_skipped", r.turns_skipped)?;
     out.set_item("turns_truncated", r.turns_truncated)?;
     out.set_item("turns_chunked", r.turns_chunked)?;
+    out.set_item("already_applied", r.already_applied)?;
+    out.set_item("dry_run", r.dry_run)?;
+    out.set_item("event_id", r.event_id.clone())?;
+    out.set_item("commit_message", r.commit_message.clone())?;
+    out.set_item("event_digest", r.event_digest.clone())?;
+    out.set_item("txn_id", r.txn_id)?;
+    let outcomes = PyList::empty_bound(py);
+    for fo in &r.fact_outcomes {
+        let fd = PyDict::new_bound(py);
+        fd.set_item("key", fo.key.clone())?;
+        fd.set_item("id", fo.id.clone())?;
+        fd.set_item("outcome", &fo.outcome)?;
+        fd.set_item("confirmed", fo.confirmed)?;
+        outcomes.append(fd)?;
+    }
+    out.set_item("fact_outcomes", outcomes)?;
     Ok(out.into_any().unbind())
 }
 
@@ -878,6 +1036,35 @@ fn apply_provenance_opts(
     } else {
         Ok(None)
     }
+}
+
+/// Apply v0.28.0 pinned invariant metadata (`pinned`, `pin_scope`) onto a `Memory`.
+fn apply_pin_opts(memory: &mut Memory, pinned: bool, pin_scope: Option<String>) -> PyResult<()> {
+    let scope = match pin_scope {
+        Some(raw) => {
+            let trimmed = raw.trim().to_string();
+            if trimmed.is_empty() {
+                return Err(exc::InvalidArgumentError::new_err(
+                    "pin_scope must not be empty",
+                ));
+            }
+            Some(trimmed)
+        }
+        None => None,
+    };
+    if pinned || scope.is_some() {
+        memory.metadata.insert(
+            mnemo_core::MNEMO_META_PINNED.into(),
+            serde_json::Value::Bool(true),
+        );
+        if let Some(s) = scope {
+            memory.metadata.insert(
+                mnemo_core::MNEMO_META_PIN_SCOPE.into(),
+                serde_json::Value::String(s),
+            );
+        }
+    }
+    Ok(())
 }
 
 /// Confirm a keyed upsert inside the same write lock, preserving
@@ -1281,7 +1468,8 @@ impl Mnemo {
                         importance=None, session_id=None, ttl_secs=None,
                         shared=false, metadata=None, key=None, supersedes=None,
                         visibility=None, review_by=None, as_of=None,
-                        refs=None, epistemic=None, confirm=false, confirmed_by=None))]
+                        refs=None, epistemic=None, confirm=false, confirmed_by=None,
+                        pinned=false, pin_scope=None))]
     #[allow(clippy::too_many_arguments)]
     fn remember(
         &mut self,
@@ -1304,6 +1492,8 @@ impl Mnemo {
         epistemic: Option<String>,
         confirm: bool,
         confirmed_by: Option<String>,
+        pinned: bool,
+        pin_scope: Option<String>,
     ) -> PyResult<PyObject> {
         let fresh = fresh_keys(visibility, review_by, as_of)?;
         let mut memory = Memory::new(content, parse_type(memory_type)?, vector);
@@ -1332,6 +1522,7 @@ impl Mnemo {
         }
         let confirm_opts =
             apply_provenance_opts(&mut memory, refs, epistemic, confirm, confirmed_by)?;
+        apply_pin_opts(&mut memory, pinned, pin_scope)?;
         let supersedes = parse_supersedes(&key, supersedes)?;
         match key {
             None => {
@@ -1478,7 +1669,8 @@ impl Mnemo {
                         importance=None, session_id=None, ttl_secs=None,
                         shared=false, metadata=None, key=None, supersedes=None,
                         visibility=None, review_by=None, as_of=None,
-                        refs=None, epistemic=None, confirm=false, confirmed_by=None))]
+                        refs=None, epistemic=None, confirm=false, confirmed_by=None,
+                        pinned=false, pin_scope=None))]
     #[allow(clippy::too_many_arguments)]
     fn remember_text(
         slf: Py<Self>,
@@ -1500,6 +1692,8 @@ impl Mnemo {
         epistemic: Option<String>,
         confirm: bool,
         confirmed_by: Option<String>,
+        pinned: bool,
+        pin_scope: Option<String>,
     ) -> PyResult<PyObject> {
         let mt = parse_type(memory_type)?;
         let fresh = fresh_keys(visibility, review_by, as_of)?;
@@ -1550,6 +1744,7 @@ impl Mnemo {
         }
         let confirm_opts =
             apply_provenance_opts(&mut memory, refs, epistemic, confirm, confirmed_by)?;
+        apply_pin_opts(&mut memory, pinned, pin_scope)?;
         let supersedes = parse_supersedes(&key, supersedes)?;
         let mut s = slf.borrow_mut(py);
         match key {
@@ -1968,8 +2163,45 @@ impl Mnemo {
     #[pyo3(signature = (batch))]
     fn commit_deltas(&mut self, py: Python<'_>, batch: Bound<'_, PyDict>) -> PyResult<PyObject> {
         let parsed = parse_commit_batch(py, &batch)?;
-        let report = self.wr(|db| db.commit_deltas(parsed))?;
+        let report = if parsed.dry_run {
+            self.rd(|db| db.commit_deltas(parsed))?
+        } else {
+            self.wr(|db| db.commit_deltas(parsed))?
+        };
         commit_report_to_dict(py, &report)
+    }
+
+    /// Return all live pinned invariants in deterministic `(pin_scope, key, id)`
+    /// order (v0.28.0). Never ranks out by similarity and never silently
+    /// truncates: raises `InvalidArgumentError` on byte budget overflow unless
+    /// `unlimited=True`.
+    #[pyo3(signature = (scope=None, budget_bytes=None, unlimited=false, visibility=None))]
+    fn pinned(
+        &mut self,
+        py: Python<'_>,
+        scope: Option<String>,
+        budget_bytes: Option<usize>,
+        unlimited: bool,
+        visibility: Option<Vec<String>>,
+    ) -> PyResult<PyObject> {
+        let vis = vis_arg(visibility)?;
+        let report =
+            self.rd(|db| db.pinned_memories(scope.as_deref(), budget_bytes, unlimited, vis))?;
+        let val = serde_json::to_value(&report)
+            .map_err(|e| PyRuntimeError::new_err(format!("serialize PinnedReport: {e}")))?;
+        json_to_py(py, &val)
+    }
+
+    /// Inspect the active inside-brain privacy policy (v0.28.0, strictly read-only).
+    /// Returns `{policy: {secrets, pii, custom_mode, custom_patterns, ignore, protect_read_only}, merge_conflict: bool}`.
+    fn policy(&mut self, py: Python<'_>) -> PyResult<PyObject> {
+        let (policy, merge_conflict) = self.rd(|db| db.privacy_policy_report())?;
+        let pval = serde_json::to_value(&policy)
+            .map_err(|e| PyRuntimeError::new_err(format!("serialize PrivacyPolicy: {e}")))?;
+        let out = PyDict::new_bound(py);
+        out.set_item("policy", json_to_py(py, &pval)?)?;
+        out.set_item("merge_conflict", merge_conflict)?;
+        Ok(out.into_any().unbind())
     }
 
     /// Embed `query` with the registered embedder and run `recall`

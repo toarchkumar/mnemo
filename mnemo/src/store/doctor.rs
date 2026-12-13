@@ -394,6 +394,14 @@ impl Mnemo {
         // live-memory audit (never echoing matched secrets/PII).
         checks.push(self.check_privacy_policy(opts.workdir.as_deref())?);
 
+        // (f4) v0.28.0 (`REV-034.3`, `REV-036.3`): pinned invariant bloat check
+        // (> 4 KiB warn, > 8 KiB issue) with per-scope byte breakdown.
+        checks.push(self.check_pinned_bloat()?);
+
+        // (f5) v0.28.0 (`REV-034.3`, `REV-036.3`): canonical external link drift
+        // (64 KiB stream-hash only when (size, mtime) changed and <= 50 MiB).
+        checks.push(self.check_canonical_links(opts.workdir.as_deref())?);
+
         // (g) Git security hygiene: warn when sensitive local files are tracked.
         checks.push(check_git_hygiene(opts.workdir.as_deref()));
 
@@ -476,6 +484,124 @@ impl Mnemo {
                 status: DoctorStatus::Ok,
                 count: 0,
                 summary,
+                action: None,
+            })
+        })();
+        self.workspace_root = prev_root;
+        res
+    }
+
+    /// v0.28.0 (`REV-034.3`, `REV-036.3`): check pinned invariant total size
+    /// (`> 4 KiB` warn, `> 8 KiB` issue) with per-scope byte breakdown.
+    fn check_pinned_bloat(&mut self) -> Result<DoctorCheck> {
+        let rep = self.pinned_overview(crate::memory::VisibilitySet::DEFAULT)?;
+        if rep.items.is_empty() {
+            return Ok(DoctorCheck {
+                id: "pinned".into(),
+                status: DoctorStatus::Ok,
+                count: 0,
+                summary: "0 pinned invariants".into(),
+                action: None,
+            });
+        }
+        let breakdown: Vec<String> = rep
+            .scopes
+            .iter()
+            .map(|s| {
+                let name = s.scope.as_deref().unwrap_or("default");
+                format!("{name}={} B ({})", s.bytes, s.count)
+            })
+            .collect();
+        let (status, action) = if rep.total_bytes > super::pinned::PINNED_ISSUE_BYTES {
+            (
+                DoctorStatus::Issue,
+                Some("mnemo pinned --unlimited (trim or split into --pin-scope groups)".into()),
+            )
+        } else if rep.total_bytes > super::pinned::PINNED_WARN_BYTES {
+            (
+                DoctorStatus::Warn,
+                Some("mnemo pinned --unlimited (consider splitting or unpinning)".into()),
+            )
+        } else {
+            (DoctorStatus::Ok, None)
+        };
+        Ok(DoctorCheck {
+            id: "pinned".into(),
+            status,
+            count: rep.items.len(),
+            summary: format!(
+                "{} pinned invariant(s), {} bytes total [{}]",
+                rep.items.len(),
+                rep.total_bytes,
+                breakdown.join(", ")
+            ),
+            action,
+        })
+    }
+
+    /// v0.28.0 (`REV-034.3`, `REV-036.3`): verify canonical external file links
+    /// (stream-hashing 64 KiB chunks ONLY when `(size, mtime)` changed and
+    /// `<= 50 MiB`; reporting `stat-checked (>50 MiB)` cleanly for larger files).
+    fn check_canonical_links(&mut self, workdir: Option<&Path>) -> Result<DoctorCheck> {
+        let prev_root = self.workspace_root.clone();
+        if self.workspace_root.is_none() {
+            if let Some(wd) = workdir {
+                self.workspace_root = Some(wd.to_path_buf());
+            }
+        }
+        let res = (|| -> Result<DoctorCheck> {
+            let checks = self.canonical_links_verify()?;
+            if checks.is_empty() {
+                return Ok(DoctorCheck {
+                    id: "canonical_links".into(),
+                    status: DoctorStatus::Ok,
+                    count: 0,
+                    summary: "0 canonical external links".into(),
+                    action: None,
+                });
+            }
+            let mut missing = 0usize;
+            let mut changed_hash = 0usize;
+            let mut changed_large = 0usize;
+            for c in &checks {
+                match c.state {
+                    super::links::CanonicalLinkVerifyState::Ok => {}
+                    super::links::CanonicalLinkVerifyState::Missing => missing += 1,
+                    super::links::CanonicalLinkVerifyState::ChangedHash { .. } => changed_hash += 1,
+                    super::links::CanonicalLinkVerifyState::StatChangedLarge { .. } => {
+                        changed_large += 1
+                    }
+                }
+            }
+            let drifted = missing + changed_hash + changed_large;
+            if drifted > 0 {
+                let mut parts = Vec::new();
+                if missing > 0 {
+                    parts.push(format!("{missing} missing"));
+                }
+                if changed_hash > 0 {
+                    parts.push(format!("{changed_hash} changed (sha256)"));
+                }
+                if changed_large > 0 {
+                    parts.push(format!("{changed_large} stat-checked (>50 MiB)"));
+                }
+                return Ok(DoctorCheck {
+                    id: "canonical_links".into(),
+                    status: DoctorStatus::Warn,
+                    count: drifted,
+                    summary: format!(
+                        "{drifted}/{} canonical external link(s) drifted: {}",
+                        checks.len(),
+                        parts.join(", ")
+                    ),
+                    action: Some("mnemo link list && mnemo stale".into()),
+                });
+            }
+            Ok(DoctorCheck {
+                id: "canonical_links".into(),
+                status: DoctorStatus::Ok,
+                count: checks.len(),
+                summary: format!("{} canonical external link(s) ok", checks.len()),
                 action: None,
             })
         })();

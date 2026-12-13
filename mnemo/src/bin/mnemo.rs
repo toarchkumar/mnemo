@@ -27,6 +27,8 @@ mod project;
 mod sync_cmd;
 #[path = "mnemo/term.rs"]
 mod term;
+#[path = "mnemo/v0280_cmd.rs"]
+mod v0280_cmd;
 #[path = "mnemo/wait.rs"]
 mod wait;
 #[path = "mnemo/watch.rs"]
@@ -154,6 +156,10 @@ fn brain_arg(cmd: &mut Command) -> Option<&mut String> {
                 | EssenceCmd::Remove { path, .. },
         } => Some(path),
         Command::Policy { cmd, .. } => Some(cmd.path_mut()),
+        Command::Pinned { path, .. }
+        | Command::Unpin { path, .. }
+        | Command::Render { path, .. } => Some(path),
+        Command::Link { brain, .. } => Some(brain),
         _ => None,
     }
 }
@@ -295,6 +301,7 @@ fn shift_get_args(cmd: &mut Command) -> std::result::Result<(), String> {
     let (name, path, id, ulid) = match cmd {
         Command::Get { path, id, .. } => ("get", path, id, true),
         Command::Update { path, id, .. } => ("update", path, id, true),
+        Command::Unpin { path, id, .. } => ("unpin", path, id, false),
         Command::Ack { path, id, .. } => ("ack", path, id, true),
         Command::Supersede { path, id, .. } => ("supersede", path, id, true),
         Command::Forget { path, id, .. } => ("forget", path, id, true),
@@ -1365,6 +1372,107 @@ enum Command {
         #[arg(long, global = true, value_name = "KEY_FILE")]
         key_file: Option<String>,
         #[arg(long, global = true)]
+        passphrase: Option<String>,
+    },
+    /// v0.28.0: deterministic zero-omission read of pinned invariants
+    /// (`_mnemo.pinned = true`). Fails loudly on overflow unless `--unlimited`.
+    Pinned {
+        /// Path to the `.mnemo` file. Leave it out for this project's brain.
+        #[arg(default_value = "", hide_default_value = true)]
+        path: String,
+        /// Filter pinned invariants to a single `--pin-scope` name.
+        #[arg(long)]
+        scope: Option<String>,
+        /// Maximum rendered UTF-8 bytes (default 8192). Fails loudly on overflow.
+        #[arg(long)]
+        budget: Option<usize>,
+        /// Emit all matching pinned invariants regardless of byte budget.
+        #[arg(long)]
+        unlimited: bool,
+        /// Output format: `text` (default) or `json`.
+        #[arg(long, value_enum, default_value = "text")]
+        format: v0280_cmd::SimpleOutputFormat,
+        #[arg(long, value_name = "KEY_FILE")]
+        key_file: Option<String>,
+        #[arg(long)]
+        passphrase: Option<String>,
+    },
+    /// v0.28.0: clear `_mnemo.pinned` and `_mnemo.pin_scope` on a live fact by
+    /// ULID or live key.
+    Unpin {
+        /// Path to the `.mnemo` file, then ULID or key. With one argument, uses
+        /// this project's brain.
+        #[arg(value_name = "PATH")]
+        path: String,
+        /// ULID or live key of the memory to unpin (when PATH is given).
+        #[arg(value_name = "ID|KEY")]
+        id: Option<String>,
+        #[arg(long, value_name = "KEY_FILE")]
+        key_file: Option<String>,
+        #[arg(long)]
+        passphrase: Option<String>,
+    },
+    /// v0.28.0: link external canonical source-of-truth files (SQLite ledgers,
+    /// CSV tables, specs) into `.mnemo` without duplicating bytes.
+    ///
+    /// Note: SQLite databases in WAL mode may write changes to sibling
+    /// `*.db-wal` / `*.db-shm` files before checkpointing into the main file.
+    Link {
+        #[command(subcommand)]
+        cmd: Option<v0280_cmd::LinkCmd>,
+        /// File path inside the workspace to link (`mnemo link <PATH> --role canonical`).
+        #[arg(value_name = "FILE")]
+        file: Option<String>,
+        /// Link role (currently `canonical`).
+        #[arg(long, default_value = "canonical")]
+        role: String,
+        /// Optional logical scope (e.g., `finance`, `legal`).
+        #[arg(long)]
+        scope: Option<String>,
+        /// Optional note describing what this canonical source holds.
+        #[arg(long)]
+        note: Option<String>,
+        /// The brain's path. Left out, this project's brain.
+        #[arg(
+            long,
+            global = true,
+            value_name = "PATH",
+            default_value = "",
+            hide_default_value = true
+        )]
+        brain: String,
+        #[arg(long, global = true, value_name = "KEY_FILE")]
+        key_file: Option<String>,
+        #[arg(long, global = true)]
+        passphrase: Option<String>,
+    },
+    /// v0.28.0: template-free deterministic projection of keyed or pinned facts
+    /// into Markdown tables or RFC-4180 CSV (with OWASP formula neutralization).
+    Render {
+        /// Path to the `.mnemo` file. Leave it out for this project's brain.
+        #[arg(default_value = "", hide_default_value = true)]
+        path: String,
+        /// Project all live keyed facts whose key starts with this prefix.
+        #[arg(long)]
+        prefix: Option<String>,
+        /// Project all live pinned invariants (`_mnemo.pinned = true`).
+        #[arg(long)]
+        pinned: bool,
+        /// Optional `--pin-scope` filter (with `--pinned`).
+        #[arg(long)]
+        scope: Option<String>,
+        /// Comma-separated fixed columns (default: `key,epistemic,content,refs,updated_at`).
+        #[arg(long)]
+        columns: Option<String>,
+        /// Output format: `markdown` (default) or `csv`.
+        #[arg(long, value_enum, default_value = "markdown")]
+        format: v0280_cmd::RenderCliFormat,
+        /// Atomic output file path (refuses `.mnemoignore`, `protect.read_only`, and symlink escapes).
+        #[arg(long, value_name = "FILE")]
+        out: Option<String>,
+        #[arg(long, value_name = "KEY_FILE")]
+        key_file: Option<String>,
+        #[arg(long)]
         passphrase: Option<String>,
     },
     /// v0.22.0: encrypted change-set sync through a shared folder (`init`,
@@ -3958,6 +4066,18 @@ struct FreshArgs {
     /// verified `[Fact]` at write time (`confirmed_via=cli`).
     #[arg(long)]
     confirm: bool,
+    /// v0.28.0 (`REV-034.3`, `REV-036.3`): mark this memory as a zero-omission
+    /// pinned invariant (`_mnemo.pinned = true`).
+    #[arg(long, conflicts_with = "no_pin")]
+    pin: bool,
+    /// v0.28.0 (`REV-034.3`): clear `_mnemo.pinned` and `_mnemo.pin_scope`
+    /// (on `update`).
+    #[arg(long = "no-pin", conflicts_with_all = ["pin", "pin_scope"])]
+    no_pin: bool,
+    /// v0.28.0 (`REV-034.3`, `REV-036.3`): logical pin scope (`_mnemo.pin_scope`,
+    /// implies `--pin`).
+    #[arg(long = "pin-scope", value_name = "SCOPE")]
+    pin_scope: Option<String>,
 }
 
 impl FreshArgs {
@@ -4013,6 +4133,32 @@ impl FreshArgs {
             mnemo_engine::check_caller_key(mnemo_engine::MNEMO_META_LINKS, &val)
                 .map_err(|e| format!("--link: {e}"))?;
             m.insert(mnemo_engine::MNEMO_META_LINKS.into(), val);
+        }
+        if self.no_pin {
+            if !is_update {
+                return Err(
+                    "--no-pin is only valid on `mnemo update` (or use `mnemo unpin`)".into(),
+                );
+            }
+            m.insert(
+                mnemo_engine::MNEMO_META_PINNED.into(),
+                serde_json::Value::Null,
+            );
+            m.insert(
+                mnemo_engine::MNEMO_META_PIN_SCOPE.into(),
+                serde_json::Value::Null,
+            );
+        } else if self.pin || self.pin_scope.is_some() {
+            m.insert(
+                mnemo_engine::MNEMO_META_PINNED.into(),
+                serde_json::Value::Bool(true),
+            );
+            if let Some(ref sc) = self.pin_scope {
+                let val = serde_json::Value::String(sc.clone());
+                mnemo_engine::check_caller_key(mnemo_engine::MNEMO_META_PIN_SCOPE, &val)
+                    .map_err(|e| format!("--pin-scope: {e}"))?;
+                m.insert(mnemo_engine::MNEMO_META_PIN_SCOPE.into(), val);
+            }
         }
         if let Some(st) = &self.source_thread {
             let val = serde_json::Value::String(st.clone());
@@ -7433,6 +7579,55 @@ fn run() -> std::result::Result<(), String> {
             if code != 0 {
                 std::process::exit(code);
             }
+        }
+        Command::Pinned {
+            path,
+            scope,
+            budget,
+            unlimited,
+            format,
+            key_file,
+            passphrase,
+        } => {
+            let sec = secret_for(&path, &passphrase, &key_file)?;
+            v0280_cmd::run_pinned(&path, &sec, scope.as_deref(), budget, unlimited, format)?;
+        }
+        Command::Unpin {
+            path,
+            id,
+            key_file,
+            passphrase,
+        } => {
+            let sec = secret_for(&path, &passphrase, &key_file)?;
+            let target = id.ok_or_else(|| "`unpin` requires an ID or key".to_string())?;
+            v0280_cmd::run_unpin(&path, &sec, &target)?;
+        }
+        Command::Link {
+            cmd,
+            file,
+            role,
+            scope,
+            note,
+            brain,
+            key_file,
+            passphrase,
+        } => {
+            let sec = secret_for(&brain, &passphrase, &key_file)?;
+            v0280_cmd::run_link(&brain, &sec, cmd, file, role, scope, note)?;
+        }
+        Command::Render {
+            path,
+            prefix,
+            pinned,
+            scope,
+            columns,
+            format,
+            out,
+            key_file,
+            passphrase,
+        } => {
+            let sec = secret_for(&path, &passphrase, &key_file)?;
+            v0280_cmd::run_render(&path, &sec, prefix, pinned, scope, columns, format, out)?;
         }
         Command::Doctor {
             path,

@@ -2835,6 +2835,35 @@ impl Mnemo {
                 visibility: crate::memory::visibility_of(&m).to_string(),
             });
         }
+        // v0.28.0 (`REV-034.3`, `REV-036.3`): check canonical external file links
+        // (64 KiB streaming SHA-256 ONLY when (size, mtime) changed AND <= 50 MiB;
+        // files > 50 MiB report `stat-checked (>50 MiB)` cleanly without hashing).
+        for chk in self.canonical_links_verify()? {
+            let ulid = Ulid::from_string(&chk.id).unwrap_or_default();
+            let detail = match chk.state {
+                super::links::CanonicalLinkVerifyState::Ok => continue,
+                super::links::CanonicalLinkVerifyState::Missing => {
+                    format!("{} [canonical | MISSING]", chk.link.path)
+                }
+                super::links::CanonicalLinkVerifyState::ChangedHash { .. } => {
+                    format!("{} [canonical | changed (sha256)]", chk.link.path)
+                }
+                super::links::CanonicalLinkVerifyState::StatChangedLarge { size_bytes } => {
+                    format!(
+                        "{} [canonical | stat-checked (>50 MiB, {} bytes)]",
+                        chk.link.path, size_bytes
+                    )
+                }
+            };
+            out.push(Stale {
+                id: ulid,
+                what: "canonical_link".to_string(),
+                since: chk.link.mtime_secs,
+                text: detail,
+                whose: chk.link.scope,
+                visibility: "team".to_string(),
+            });
+        }
         out.sort_by_key(|x| (x.since, x.id.0));
         Ok(out)
     }

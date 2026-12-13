@@ -20,8 +20,8 @@ use serde::Serialize;
 
 use crate::error::{MnemoError, Result};
 use crate::guide;
-use crate::memory::{task_status, valid_agent_id};
-use crate::store::{Mnemo, Task};
+use crate::memory::{task_status, valid_agent_id, VisibilitySet};
+use crate::store::{CanonicalLinkStatus, Mnemo, PinnedItem, PinnedScopeSummary, Task};
 
 /// Default UTF-8 byte budget for a persona boot packet.
 pub const DEFAULT_BUDGET: usize = 6_000;
@@ -152,6 +152,23 @@ pub struct BootThreadEssence {
     pub content: String,
 }
 
+/// Pinned invariants section embedded in a [`BootPacket`] (`REV-034.3`, `REV-036.3`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct BootPinned {
+    /// `true` iff total pinned bytes exceeded boot's reserved pinned budget
+    /// (causing a loud `[PINNED OVERFLOW]` banner instead of silent truncation).
+    pub overflow: bool,
+    /// Total verbatim UTF-8 bytes of all matching pinned invariants.
+    pub total_bytes: usize,
+    /// Reserved pinned byte budget for this boot call.
+    pub budget_bytes: usize,
+    /// Per-scope breakdown (always populated on overflow or verbatim emit).
+    pub scopes: Vec<PinnedScopeSummary>,
+    /// Verbatim items (populated when `overflow == false`, empty on overflow).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<PinnedItem>,
+}
+
 /// Complete structured and text persona boot packet.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct BootPacket {
@@ -161,6 +178,13 @@ pub struct BootPacket {
     pub role: Option<String>,
     /// Live memory counts in the brain.
     pub counts: BootCounts,
+    /// Zero-omission pinned invariants (or overflow summary when exceeding boot's
+    /// reserved pinned budget).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pinned: Option<BootPinned>,
+    /// Strictly stat-only canonical external file links (`< 1 ms`, zero hashing).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub canonical_links: Vec<CanonicalLinkStatus>,
     /// Project-scope essence render, if the brain has project essence items.
     pub project_essence: Option<String>,
     /// Unread inbox summary (strictly read-only; never marks messages seen).
@@ -245,7 +269,108 @@ pub fn build(db: &mut Mnemo, opts: &BootOptions) -> Result<BootPacket> {
         counts.coordination,
     ));
 
-    let room = budget.saturating_sub(header.len());
+    let mut room = budget.saturating_sub(header.len());
+
+    // 1b. v0.28.0 (`REV-034.3`, `REV-036.3`): Zero-omission Pinned Invariants.
+    //     Reserve top-priority budget up to 50% of boot budget (or full pinned
+    //     size if it fits). On overflow, NEVER silently truncate and NEVER
+    //     crash boot — emit a loud `[PINNED OVERFLOW]` banner listing each
+    //     scope, exact byte count, and exact `mnemo pinned --scope <name>`
+    //     command while still rendering essence/tasks/inbox/canonical links.
+    let pinned_overview = db.pinned_overview(VisibilitySet::DEFAULT)?;
+    let (pinned_section_str, boot_pinned) = if pinned_overview.items.is_empty() {
+        (String::new(), None)
+    } else {
+        let pinned_budget = (budget / 2).min(room);
+        let escaped_body = guide::escape_brain(&pinned_overview.rendered);
+        let verbatim_section = format!("\n## Pinned Invariants\n\n{escaped_body}\n");
+        if verbatim_section.len() <= pinned_budget {
+            let bp = BootPinned {
+                overflow: false,
+                total_bytes: pinned_overview.total_bytes,
+                budget_bytes: pinned_budget,
+                scopes: pinned_overview.scopes,
+                items: pinned_overview.items,
+            };
+            (verbatim_section, Some(bp))
+        } else {
+            let mut banner = format!(
+                "\n## Pinned Invariants\n\n[PINNED OVERFLOW] Pinned invariants total {} bytes across {} item(s) (boot pinned budget: {} bytes). Not truncated — inspect verbatim by scope:\n",
+                pinned_overview.total_bytes,
+                pinned_overview.items.len(),
+                pinned_budget,
+            );
+            for sc in &pinned_overview.scopes {
+                match &sc.scope {
+                    Some(name) => {
+                        banner.push_str(&format!(
+                            "- scope `{}` ({} item(s), {} bytes): `mnemo pinned --scope {}`\n",
+                            escape_inline(name),
+                            sc.count,
+                            sc.bytes,
+                            escape_inline(name),
+                        ));
+                    }
+                    None => {
+                        banner.push_str(&format!(
+                            "- (unscoped) ({} item(s), {} bytes): `mnemo pinned --unlimited`\n",
+                            sc.count, sc.bytes,
+                        ));
+                    }
+                }
+            }
+            let bp = BootPinned {
+                overflow: true,
+                total_bytes: pinned_overview.total_bytes,
+                budget_bytes: pinned_budget,
+                scopes: pinned_overview.scopes,
+                items: Vec::new(),
+            };
+            (banner, Some(bp))
+        }
+    };
+    if !pinned_section_str.is_empty() {
+        room = room.saturating_sub(pinned_section_str.len());
+    }
+
+    // 1c. v0.28.0 (`REV-034.3`, `REV-036.3`): Strictly stat-only Canonical
+    //     External Links (`< 1 ms`, ZERO file hashing!).
+    let canonical_links = db.canonical_links_stat(None)?;
+    let canonical_section_str = if canonical_links.is_empty() {
+        String::new()
+    } else {
+        let mut s = String::from("\n## Canonical Sources\n\n");
+        for item in &canonical_links {
+            let scope_suffix = item
+                .link
+                .scope
+                .as_deref()
+                .map(|sc| format!(" (scope: {})", escape_inline(sc)))
+                .unwrap_or_default();
+            let note_suffix = item
+                .link
+                .note
+                .as_deref()
+                .map(|n| format!(" — {}", escape_inline(n)))
+                .unwrap_or_default();
+            s.push_str(&format!(
+                "- {} {}{}{}\n",
+                item.state.badge(),
+                escape_inline(&item.link.path),
+                scope_suffix,
+                note_suffix,
+            ));
+        }
+        s
+    };
+    let canonical_reserved =
+        if !canonical_section_str.is_empty() && canonical_section_str.len() <= room {
+            room = room.saturating_sub(canonical_section_str.len());
+            true
+        } else {
+            false
+        };
+
     let essence_render_cap = room.clamp(256, MAX_BUDGET);
 
     // 2. Project essence (read-only).
@@ -370,6 +495,14 @@ pub fn build(db: &mut Mnemo, opts: &BootOptions) -> Result<BootPacket> {
 
     let mut truncated = project_cut || thread_cut;
     let mut out = header;
+    if !pinned_section_str.is_empty() {
+        out.push_str(&pinned_section_str);
+    }
+    if canonical_reserved {
+        out.push_str(&canonical_section_str);
+    } else if !canonical_section_str.is_empty() {
+        truncated = true;
+    }
     for (idx, ((title, body), &budget_i)) in sections.iter().zip(&alloc).enumerate() {
         if body.is_empty() {
             continue;
@@ -408,6 +541,8 @@ pub fn build(db: &mut Mnemo, opts: &BootOptions) -> Result<BootPacket> {
         agent: opts.agent.clone(),
         role: opts.role.clone(),
         counts,
+        pinned: boot_pinned,
+        canonical_links,
         project_essence,
         inbox,
         tasks,
