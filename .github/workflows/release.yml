@@ -1888,6 +1888,8 @@ jobs:
       - name: Rehearse platform-first npm publish (dry run)
         timeout-minutes: 10
         if: env.DRY_RUN == 'true'
+        env:
+          NPM_CONFIG_USERCONFIG: /dev/null
         run: |
           set -euo pipefail
           {
@@ -1895,12 +1897,12 @@ jobs:
             echo "Publish order: 5 platform subpackages first, root \`mnemo-engine\` last."
           } >> "$GITHUB_STEP_SUMMARY"
           for t in darwin-arm64 darwin-x64 linux-x64-gnu linux-arm64-gnu win32-x64-msvc; do
-            f="dist/emnemo-mnemo-engine-${t}-${VERSION}.tgz"
+            f="./dist/emnemo-mnemo-engine-${t}-${VERSION}.tgz"
             echo "==> Dry-run publishing @emnemo/mnemo-engine-${t}@${VERSION}"
             npm publish --dry-run --access public "$f"
           done
           echo "==> Dry-run publishing root mnemo-engine@${VERSION} (LAST)"
-          npm publish --dry-run --access public "dist/mnemo-engine-${VERSION}.tgz"
+          npm publish --dry-run --access public "./dist/mnemo-engine-${VERSION}.tgz"
 
       - name: Publish 5 platform subpackages first (OIDC --provenance --access public)
         timeout-minutes: 15
@@ -1909,7 +1911,7 @@ jobs:
           set -euo pipefail
           for t in darwin-arm64 darwin-x64 linux-x64-gnu linux-arm64-gnu win32-x64-msvc; do
             pkg="@emnemo/mnemo-engine-${t}"
-            tgz="dist/emnemo-mnemo-engine-${t}-${VERSION}.tgz"
+            tgz="./dist/emnemo-mnemo-engine-${t}-${VERSION}.tgz"
             if npm view "${pkg}@${VERSION}" version >/dev/null 2>&1; then
               echo "${pkg}@${VERSION} is already published on npm; skipping"
             else
@@ -1946,7 +1948,7 @@ jobs:
             echo "mnemo-engine@${VERSION} is already published on npm; skipping"
           else
             echo "==> Publishing mnemo-engine@${VERSION}"
-            npm publish --provenance --access public "dist/mnemo-engine-${VERSION}.tgz"
+            npm publish --provenance --access public "./dist/mnemo-engine-${VERSION}.tgz"
           fi
           curl -fsS "https://registry.npmjs.org/mnemo-engine/${VERSION}" >/dev/null
           echo "Verified live: mnemo-engine@${VERSION}" | tee -a "$GITHUB_STEP_SUMMARY"
