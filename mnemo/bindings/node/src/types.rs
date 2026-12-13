@@ -3,13 +3,15 @@
 use std::time::Duration;
 
 use mnemo_engine::{
-    classify_memory, BriefReport, CacheStats, CompactReport, ConfirmOpts, EpistemicState,
-    EssenceScope, EssenceSection, Filter, IngestReport, KdfParams, Memory, MemoryType,
-    RecallResult, Scope, SharedOptions, SnapshotInfo, Stats, ThreadReadResult, ThreadSearchHit,
-    ThreadSummary, ThreadTurn, Ulid, VerifyReport, VisibilitySet, WhyEntry, WhyOpenQuestion,
-    WhyRelatedFinding, WhyRelatedTask, WhyReport, WriteOutcome, MNEMO_META_AS_OF,
-    MNEMO_META_EPISTEMIC, MNEMO_META_KEY, MNEMO_META_LINKS, MNEMO_META_REFS, MNEMO_META_REVIEW_BY,
-    MNEMO_META_VISIBILITY,
+    classify_memory, BriefReport, CacheStats, CommitBatch, CommitFactOutcome, CommitReport,
+    CompactReport, ConfirmOpts, EpistemicState, EssenceOp, EssenceOpKind, EssenceScope,
+    EssenceSection, Filter, IngestReport, KdfParams, KeyedMemory, Memory, MemoryType, PinnedItem,
+    PinnedReport, PinnedScopeSummary, PrivacyPolicy, RecallResult, Scope, SharedOptions,
+    SnapshotInfo, Stats, ThreadReadResult, ThreadSearchHit, ThreadSummary, ThreadTurn, TurnPolicy,
+    Ulid, VerifyReport, VisibilitySet, WhyEntry, WhyOpenQuestion, WhyRelatedFinding,
+    WhyRelatedTask, WhyReport, WriteOutcome, MNEMO_META_AS_OF, MNEMO_META_EPISTEMIC,
+    MNEMO_META_KEY, MNEMO_META_LINKS, MNEMO_META_PINNED, MNEMO_META_PIN_SCOPE, MNEMO_META_REFS,
+    MNEMO_META_REVIEW_BY, MNEMO_META_SOURCE_THREAD, MNEMO_META_SOURCE_TURNS, MNEMO_META_VISIBILITY,
 };
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
@@ -305,6 +307,8 @@ pub fn apply_memory_opts(
     links: Option<Vec<String>>,
     epistemic: Option<String>,
     confirm: Option<bool>,
+    pinned: Option<bool>,
+    pin_scope: Option<String>,
 ) -> Result<Memory> {
     if let Some(i) = importance {
         mem = mem.with_importance(i as f32);
@@ -388,6 +392,24 @@ pub fn apply_memory_opts(
         // live metadata and return `WriteOutcome::Unchanged` (RB-026.1 parity).
         mem.metadata
             .insert(MNEMO_META_EPISTEMIC.into(), Value::String("fact".into()));
+    }
+    let cleaned_scope = match pin_scope {
+        Some(raw) => {
+            let trimmed = raw.trim().to_string();
+            if trimmed.is_empty() {
+                return Err(invalid_err("pinScope must not be empty"));
+            }
+            Some(trimmed)
+        }
+        None => None,
+    };
+    if pinned.unwrap_or(false) || cleaned_scope.is_some() {
+        mem.metadata
+            .insert(MNEMO_META_PINNED.into(), Value::Bool(true));
+        if let Some(s) = cleaned_scope {
+            mem.metadata
+                .insert(MNEMO_META_PIN_SCOPE.into(), Value::String(s));
+        }
     }
     Ok(mem)
 }
@@ -495,6 +517,8 @@ pub struct RememberOptions {
     pub epistemic: Option<String>,
     pub confirm: Option<bool>,
     pub confirmed_by: Option<String>,
+    pub pinned: Option<bool>,
+    pub pin_scope: Option<String>,
 }
 
 #[napi(object)]
@@ -515,6 +539,8 @@ pub struct RememberTextOptions {
     pub epistemic: Option<String>,
     pub confirm: Option<bool>,
     pub confirmed_by: Option<String>,
+    pub pinned: Option<bool>,
+    pub pin_scope: Option<String>,
     pub key: Option<String>,
 }
 
@@ -712,6 +738,8 @@ pub struct BrainSetRememberOptions {
     pub epistemic: Option<String>,
     pub confirm: Option<bool>,
     pub confirmed_by: Option<String>,
+    pub pinned: Option<bool>,
+    pub pin_scope: Option<String>,
 }
 
 // =========================================================================
@@ -1428,4 +1456,341 @@ pub struct BrainStatusObj {
 pub struct BrainSetStatusObj {
     pub primary: BrainStatusObj,
     pub attached: Vec<BrainStatusObj>,
+}
+
+// =========================================================================
+// v0.28.0: Commit Deltas, Pinned Invariants, and Read-Only Policy Inspection
+// =========================================================================
+
+#[napi(object)]
+pub struct CommitFactInput {
+    pub content: String,
+    pub memory_type: Option<String>,
+    pub vector: Option<VectorInput>,
+    pub key: Option<String>,
+    pub agent_id: Option<String>,
+    pub session_id: Option<String>,
+    pub importance: Option<f64>,
+    pub ttl_secs: Option<i64>,
+    pub shared: Option<bool>,
+    pub metadata: Option<Value>,
+    pub visibility: Option<String>,
+    pub as_of: Option<i64>,
+    pub review_by: Option<i64>,
+    pub refs: Option<Vec<String>>,
+    pub links: Option<Vec<String>>,
+    pub epistemic: Option<String>,
+    pub source_thread: Option<String>,
+    pub source_turns: Option<Vec<String>>,
+    pub confirm: Option<bool>,
+    pub confirmed_by: Option<String>,
+    pub confirmed_via: Option<String>,
+    pub pinned: Option<bool>,
+    pub pin_scope: Option<String>,
+}
+
+#[napi(object)]
+pub struct CommitEssenceOpInput {
+    pub kind: String,
+    pub thread: Option<String>,
+    pub project: Option<bool>,
+    pub section: Option<String>,
+    pub id: Option<String>,
+    pub text: Option<String>,
+    pub refs: Option<Vec<String>>,
+}
+
+#[napi(object)]
+#[derive(Default)]
+pub struct CommitBatchInput {
+    pub facts: Option<Vec<CommitFactInput>>,
+    pub essence_ops: Option<Vec<CommitEssenceOpInput>>,
+    pub turns: Option<Vec<ThreadTurnInput>>,
+    pub thread_id: Option<String>,
+    pub turn_policy: Option<String>,
+    pub turn_policy_ttl: Option<i64>,
+    pub event_id: Option<String>,
+    pub commit_message: Option<String>,
+    pub dry_run: Option<bool>,
+}
+
+pub fn parse_commit_batch_input(input: CommitBatchInput) -> Result<CommitBatch> {
+    let mut batch = CommitBatch::default();
+
+    if let Some(facts) = input.facts {
+        for f in facts {
+            let mt = parse_memory_type(f.memory_type.as_deref().unwrap_or("semantic"))?;
+            let vec = extract_opt_vector(f.vector).unwrap_or_default();
+            let mut mem = apply_memory_opts(
+                Memory::new(f.content, mt, vec),
+                f.importance,
+                f.agent_id,
+                f.session_id,
+                f.ttl_secs,
+                f.shared,
+                f.metadata,
+                f.visibility,
+                f.as_of,
+                f.review_by,
+                f.refs,
+                f.links,
+                f.epistemic,
+                f.confirm,
+                f.pinned,
+                f.pin_scope,
+            )?;
+            if let Some(st) = f.source_thread {
+                mem.metadata
+                    .insert(MNEMO_META_SOURCE_THREAD.into(), Value::String(st));
+            }
+            if let Some(turns_list) = f.source_turns {
+                let cleaned: Vec<Value> = turns_list
+                    .into_iter()
+                    .map(|t| t.trim().to_string())
+                    .filter(|t| !t.is_empty())
+                    .map(Value::String)
+                    .collect();
+                if !cleaned.is_empty() {
+                    mem.metadata
+                        .insert(MNEMO_META_SOURCE_TURNS.into(), Value::Array(cleaned));
+                }
+            }
+            let mut km = KeyedMemory::new(mem, f.key);
+            km.confirm = f.confirm.unwrap_or(false);
+            km.confirmed_by = f.confirmed_by;
+            km.confirmed_via = f.confirmed_via;
+            batch.facts.push(km);
+        }
+    }
+
+    if let Some(ops) = input.essence_ops {
+        for op in ops {
+            let kind = match op.kind.as_str() {
+                "add" => EssenceOpKind::Add,
+                "append_timeline" => EssenceOpKind::AppendTimeline,
+                "update" => EssenceOpKind::Update,
+                "resolve" => EssenceOpKind::Resolve,
+                "remove" => EssenceOpKind::Remove,
+                other => {
+                    return Err(invalid_err(format!("essenceOps: unknown kind '{other}'")));
+                }
+            };
+            let scope = match (op.thread, op.project.unwrap_or(false)) {
+                (Some(t), false) => Some(EssenceScope::Thread(t)),
+                (None, true) => Some(EssenceScope::Project),
+                (None, false) => None,
+                (Some(_), true) => {
+                    return Err(invalid_err(
+                        "essenceOps: cannot set both thread and project",
+                    ));
+                }
+            };
+            let section = match op.section {
+                Some(s) => Some(parse_essence_section(&s)?),
+                None => None,
+            };
+            let id = match op.id {
+                Some(s) => Some(parse_ulid(&s)?),
+                None => None,
+            };
+            batch.essence_ops.push(EssenceOp {
+                kind,
+                scope,
+                section,
+                id,
+                text: op.text,
+                refs: op.refs,
+            });
+        }
+    }
+
+    if let Some(turns) = input.turns {
+        batch.turns = turns
+            .into_iter()
+            .map(ThreadTurnInput::into_engine)
+            .collect();
+    }
+    batch.thread_id = input.thread_id;
+    batch.turn_policy = match input.turn_policy.as_deref().unwrap_or("archive") {
+        "archive" => TurnPolicy::Archive,
+        "drop" => TurnPolicy::Drop,
+        "expire_after" => {
+            let ttl = input.turn_policy_ttl.ok_or_else(|| {
+                invalid_err("turnPolicy='expire_after' requires turnPolicyTtl (seconds)")
+            })?;
+            TurnPolicy::ExpireAfter(ttl)
+        }
+        other => {
+            return Err(invalid_err(format!("unknown turnPolicy '{other}'")));
+        }
+    };
+    batch.event_id = input.event_id;
+    batch.commit_message = input.commit_message;
+    batch.dry_run = input.dry_run.unwrap_or(false);
+    Ok(batch)
+}
+
+#[napi(object)]
+pub struct CommitFactOutcomeObj {
+    pub key: Option<String>,
+    pub id: Option<String>,
+    pub outcome: String,
+    pub confirmed: bool,
+}
+
+impl From<CommitFactOutcome> for CommitFactOutcomeObj {
+    fn from(o: CommitFactOutcome) -> Self {
+        Self {
+            key: o.key,
+            id: o.id,
+            outcome: o.outcome,
+            confirmed: o.confirmed,
+        }
+    }
+}
+
+#[napi(object)]
+pub struct CommitReportObj {
+    pub facts_added: u32,
+    pub facts_superseded: u32,
+    pub facts_unchanged: u32,
+    pub essence_ops_applied: u32,
+    pub essence_ops_unchanged: u32,
+    pub turns_added: u32,
+    pub turns_skipped: u32,
+    pub turns_truncated: u32,
+    pub turns_chunked: u32,
+    pub already_applied: bool,
+    pub dry_run: bool,
+    pub event_id: Option<String>,
+    pub commit_message: Option<String>,
+    pub event_digest: Option<String>,
+    pub txn_id: Option<i64>,
+    pub fact_outcomes: Vec<CommitFactOutcomeObj>,
+}
+
+impl From<CommitReport> for CommitReportObj {
+    fn from(r: CommitReport) -> Self {
+        Self {
+            facts_added: r.facts_added as u32,
+            facts_superseded: r.facts_superseded as u32,
+            facts_unchanged: r.facts_unchanged as u32,
+            essence_ops_applied: r.essence_ops_applied as u32,
+            essence_ops_unchanged: r.essence_ops_unchanged as u32,
+            turns_added: r.turns_added as u32,
+            turns_skipped: r.turns_skipped as u32,
+            turns_truncated: r.turns_truncated as u32,
+            turns_chunked: r.turns_chunked as u32,
+            already_applied: r.already_applied,
+            dry_run: r.dry_run,
+            event_id: r.event_id,
+            commit_message: r.commit_message,
+            event_digest: r.event_digest,
+            txn_id: r.txn_id.map(|v| v as i64),
+            fact_outcomes: r.fact_outcomes.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+#[napi(object)]
+#[derive(Default)]
+pub struct PinnedOptions {
+    pub scope: Option<String>,
+    pub budget_bytes: Option<u32>,
+    pub unlimited: Option<bool>,
+    pub visibility: Option<Vec<String>>,
+}
+
+#[napi(object)]
+pub struct PinnedItemObj {
+    pub id: String,
+    pub key: Option<String>,
+    pub pin_scope: Option<String>,
+    pub epistemic: String,
+    pub content: String,
+    pub refs: Vec<String>,
+    pub updated_at: i64,
+    pub rendered_bytes: u32,
+}
+
+impl From<PinnedItem> for PinnedItemObj {
+    fn from(i: PinnedItem) -> Self {
+        Self {
+            id: i.id,
+            key: i.key,
+            pin_scope: i.pin_scope,
+            epistemic: i.epistemic,
+            content: i.content,
+            refs: i.refs,
+            updated_at: i.updated_at,
+            rendered_bytes: i.rendered_bytes as u32,
+        }
+    }
+}
+
+#[napi(object)]
+pub struct PinnedScopeSummaryObj {
+    pub scope: Option<String>,
+    pub count: u32,
+    pub bytes: u32,
+}
+
+impl From<PinnedScopeSummary> for PinnedScopeSummaryObj {
+    fn from(s: PinnedScopeSummary) -> Self {
+        Self {
+            scope: s.scope,
+            count: s.count as u32,
+            bytes: s.bytes as u32,
+        }
+    }
+}
+
+#[napi(object)]
+pub struct PinnedReportObj {
+    pub scope: Option<String>,
+    pub items: Vec<PinnedItemObj>,
+    pub total_bytes: u32,
+    pub scopes: Vec<PinnedScopeSummaryObj>,
+    pub rendered: String,
+}
+
+impl From<PinnedReport> for PinnedReportObj {
+    fn from(r: PinnedReport) -> Self {
+        Self {
+            scope: r.scope,
+            items: r.items.into_iter().map(Into::into).collect(),
+            total_bytes: r.total_bytes as u32,
+            scopes: r.scopes.into_iter().map(Into::into).collect(),
+            rendered: r.rendered,
+        }
+    }
+}
+
+#[napi(object)]
+pub struct PrivacyPolicyObj {
+    pub secrets: String,
+    pub pii: String,
+    pub custom_mode: String,
+    pub custom_patterns: Vec<String>,
+    pub ignore: Vec<String>,
+    pub protect_read_only: Vec<String>,
+}
+
+impl From<PrivacyPolicy> for PrivacyPolicyObj {
+    fn from(p: PrivacyPolicy) -> Self {
+        Self {
+            secrets: p.secrets.as_str().to_string(),
+            pii: p.pii.as_str().to_string(),
+            custom_mode: p.custom_mode.as_str().to_string(),
+            custom_patterns: p.custom_patterns,
+            ignore: p.ignore,
+            protect_read_only: p.protect_read_only,
+        }
+    }
+}
+
+#[napi(object)]
+pub struct PolicyInspectionObj {
+    pub policy: PrivacyPolicyObj,
+    pub merge_conflict: bool,
 }

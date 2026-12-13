@@ -94,6 +94,8 @@ export interface RememberOptions {
   epistemic?: 'fact' | 'hypothesis';
   confirm?: boolean;
   confirmedBy?: string;
+  pinned?: boolean;
+  pinScope?: string;
 }
 
 export interface RememberTextOptions extends RememberOptions {
@@ -248,6 +250,8 @@ export interface BrainSetRememberOptions {
   epistemic?: 'fact' | 'hypothesis';
   confirm?: boolean;
   confirmedBy?: string;
+  pinned?: boolean;
+  pinScope?: string;
 }
 
 // =========================================================================
@@ -541,6 +545,129 @@ export interface BrainSetStatus {
   attached: BrainStatus[];
 }
 
+export type PolicyMode = 'off' | 'redact' | 'reject';
+export type TurnPolicy = 'archive' | 'drop' | 'expire_after';
+
+export interface CommitFactInput {
+  content: string;
+  memoryType?: MemoryType;
+  vector?: VectorInput;
+  key?: string;
+  agentId?: string;
+  sessionId?: string;
+  importance?: number;
+  ttlSecs?: number;
+  shared?: boolean;
+  metadata?: JsonObject;
+  visibility?: VisibilityLevel;
+  asOf?: number;
+  reviewBy?: number;
+  refs?: string[];
+  links?: string[];
+  epistemic?: 'fact' | 'hypothesis';
+  sourceThread?: string;
+  sourceTurns?: string[];
+  confirm?: boolean;
+  confirmedBy?: string;
+  confirmedVia?: ConfirmedVia;
+  pinned?: boolean;
+  pinScope?: string;
+}
+
+export interface CommitEssenceOpInput {
+  kind: 'add' | 'append_timeline' | 'update' | 'resolve' | 'remove';
+  thread?: string;
+  project?: boolean;
+  section?: EssenceSection;
+  id?: string;
+  text?: string;
+  refs?: string[];
+}
+
+export interface CommitBatchInput {
+  facts?: CommitFactInput[];
+  essenceOps?: CommitEssenceOpInput[];
+  turns?: ThreadTurnInput[];
+  threadId?: string;
+  turnPolicy?: TurnPolicy;
+  turnPolicyTtl?: number;
+  eventId?: string;
+  commitMessage?: string;
+  dryRun?: boolean;
+}
+
+export interface CommitFactOutcome {
+  key?: string | null;
+  id?: string | null;
+  outcome: WriteOutcome;
+  confirmed: boolean;
+}
+
+export interface CommitReport {
+  factsAdded: number;
+  factsSuperseded: number;
+  factsUnchanged: number;
+  essenceOpsApplied: number;
+  essenceOpsUnchanged: number;
+  turnsAdded: number;
+  turnsSkipped: number;
+  turnsTruncated: number;
+  turnsChunked: number;
+  alreadyApplied: boolean;
+  dryRun: boolean;
+  eventId?: string | null;
+  commitMessage?: string | null;
+  eventDigest?: string | null;
+  txnId?: number | null;
+  factOutcomes: CommitFactOutcome[];
+}
+
+export interface PinnedOptions {
+  scope?: string;
+  budgetBytes?: number;
+  unlimited?: boolean;
+  visibility?: Array<VisibilityLevel | 'all'>;
+}
+
+export interface PinnedItem {
+  id: string;
+  key?: string | null;
+  pinScope?: string | null;
+  epistemic: EpistemicLabel;
+  content: string;
+  refs: string[];
+  updatedAt: number;
+  renderedBytes: number;
+}
+
+export interface PinnedScopeSummary {
+  scope?: string | null;
+  count: number;
+  bytes: number;
+}
+
+export interface PinnedReport {
+  scope?: string | null;
+  items: PinnedItem[];
+  totalBytes: number;
+  scopes: PinnedScopeSummary[];
+  rendered: string;
+}
+
+export interface PrivacyPolicy {
+  secrets: PolicyMode;
+  pii: PolicyMode;
+  customMode: PolicyMode;
+  customPatterns: string[];
+  ignore: string[];
+  protectReadOnly: string[];
+}
+
+export interface PolicyInspection {
+  policy: PrivacyPolicy;
+  mergeConflict: boolean;
+}
+
 // =========================================================================
 // Typed Error Classes
 // =========================================================================
@@ -686,6 +813,10 @@ export class Mnemo {
     opts: SemanticCacheGetOptions
   ): Promise<CacheValue | null>;
   cacheStats(namespace?: string): Promise<CacheStats>;
+
+  commitDeltas(batch: CommitBatchInput): Promise<CommitReport>;
+  pinned(opts?: PinnedOptions): Promise<PinnedReport>;
+  policy(): Promise<PolicyInspection>;
 
   close(): Promise<void>;
   closeSync(): void;

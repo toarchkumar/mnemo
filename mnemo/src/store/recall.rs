@@ -53,6 +53,7 @@ fn filter_bypasses_ann(f: &Filter) -> bool {
                 | Some(MNEMO_META_KIND_THREAD_LINK)
                 | Some(MNEMO_META_KIND_COMMIT_EVENT)
                 | Some(crate::policy::MNEMO_META_KIND_POLICY)
+                | Some(super::links::MNEMO_META_KIND_CANONICAL_LINK)
         )
     };
     filter_thread_pin(f).is_some()
@@ -536,6 +537,7 @@ impl Mnemo {
                         | Some(MNEMO_META_KIND_THREAD_LINK)
                         | Some(MNEMO_META_KIND_COMMIT_EVENT)
                         | Some(crate::policy::MNEMO_META_KIND_POLICY)
+                        | Some(super::links::MNEMO_META_KIND_CANONICAL_LINK)
                 )
             {
                 continue;

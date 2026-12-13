@@ -684,4 +684,113 @@ describe('mnemo-engine NAPI-RS v3 core', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('supports v0.28.0 commitDeltas, pinned invariants, and read-only policy inspection', async () => {
+    const dir = makeTmpDir();
+    const dbPath = path.join(dir, 'v0280.mnemo');
+    let db;
+    try {
+      db = await Mnemo.create(dbPath, 'pw-280', { dimensions: 4, kdf: 'fast' });
+      db.setEmbedder(deterministicEmbed, { name: 'test-det', dimensions: 4, normalize: true });
+
+      // 1. Read-only policy() inspection + policy.* tamper guard.
+      const pol = await db.policy();
+      assert.equal(pol.mergeConflict, false);
+      assert.equal(pol.policy.secrets, 'off');
+      assert.equal(pol.policy.pii, 'off');
+      await assert.rejects(
+        () => db.rememberKeyed('policy.privacy', 'tamper'),
+        (err) => err instanceof InvalidArgumentError && err.code === 'MNEMO_INVALID_ARGUMENT'
+      );
+
+      // 2. commitDeltas dryRun -> live -> replay idempotency -> conflict.
+      const batch = {
+        eventId: 'evt-node-001',
+        commitMessage: 'Atomic node commit',
+        facts: [
+          {
+            key: 'rule.backup-encrypt',
+            content: 'Encrypt all backups at rest with AES-256.',
+            memoryType: 'procedural',
+            refs: ['file:docs/security.md'],
+            confirm: true,
+            confirmedBy: 'node-test',
+            pinned: true,
+            pinScope: 'sec',
+          },
+          {
+            key: 'fact.region',
+            content: 'Primary deployment runs in us-west-2.',
+            memoryType: 'semantic',
+            epistemic: 'hypothesis',
+            pinned: true,
+            pinScope: 'ops',
+          },
+        ],
+        dryRun: true,
+      };
+
+      const dry = await db.commitDeltas(batch);
+      assert.equal(dry.dryRun, true);
+      assert.equal(dry.alreadyApplied, false);
+      assert.equal(dry.factsAdded, 2);
+      assert.equal(dry.txnId ?? null, null);
+      assert.equal((await db.pinned()).items.length, 0);
+
+      const live = await db.commitDeltas({ ...batch, dryRun: false });
+      assert.equal(live.dryRun, false);
+      assert.equal(live.alreadyApplied, false);
+      assert.equal(live.factsAdded, 2);
+      assert.equal(live.eventId, 'evt-node-001');
+      assert.equal(live.commitMessage, 'Atomic node commit');
+      assert.ok(live.txnId !== null && live.txnId !== undefined);
+      assert.equal(live.factOutcomes.length, 2);
+      assert.equal(live.factOutcomes[0].confirmed, true);
+
+      const replay = await db.commitDeltas({ ...batch, dryRun: false });
+      assert.equal(replay.alreadyApplied, true);
+      assert.equal(replay.txnId ?? null, null);
+
+      await assert.rejects(
+        () =>
+          db.commitDeltas({
+            eventId: 'evt-node-001',
+            facts: [{ key: 'rule.backup-encrypt', content: 'Different content' }],
+          }),
+        (err) => err instanceof InvalidArgumentError && err.code === 'MNEMO_INVALID_ARGUMENT'
+      );
+
+      // 3. pinned() verbatim + overflow InvalidArgumentError + unlimited + visibility.
+      await db.rememberKeyed('priv.secret-rule', 'Private pinned note', {
+        visibility: 'private',
+        pinned: true,
+        pinScope: 'sec',
+      });
+      const allPin = await db.pinned();
+      assert.deepEqual(
+        allPin.items.map((i) => i.key),
+        ['fact.region', 'rule.backup-encrypt']
+      );
+      const secPin = await db.pinned({ scope: 'sec' });
+      assert.deepEqual(
+        secPin.items.map((i) => i.key),
+        ['rule.backup-encrypt']
+      );
+      assert.ok(secPin.rendered.includes('Encrypt all backups'));
+
+      await assert.rejects(
+        () => db.pinned({ budgetBytes: 10 }),
+        (err) =>
+          err instanceof InvalidArgumentError &&
+          err.code === 'MNEMO_INVALID_ARGUMENT' &&
+          /overflow/i.test(err.message)
+      );
+
+      const unlim = await db.pinned({ budgetBytes: 10, unlimited: true });
+      assert.equal(unlim.items.length, 2);
+    } finally {
+      if (db) await db.close().catch(() => {});
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

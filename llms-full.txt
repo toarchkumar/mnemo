@@ -912,19 +912,19 @@ creating extra files, shadow Git branches, or committed raw transcripts.
   opt-in via `MNEMO_STOP_CONSOLIDATE=1` (off by default, capped at once
   per session, and loop-guarded).
 - **Default-on two-tier `PreToolUse` edit guardrails:** `mnemo onboard`
-  wires strictly advisory `mnemo hook pre-tool-use` handlers for Claude
-  Code (`PreToolUse`), Cursor (`preToolUse`), Codex (`PreToolUse`,
-  including multi-file `apply_patch`), and Devin/Windsurf (`PreToolUse`).
-  Antigravity never wires `PreToolUse` and never emits `decision: "allow"`;
-  it delivers the same path-referenced edit guardrails through
-  `PreInvocation` (`injectSteps`). Guardrails match exact `--ref` file and
-  ancestor directory paths using a fast sidecar ref-cache (silent exit 0
-  on unanchored paths without opening the brain), enforce
-  `VisibilitySet::DEFAULT`, deduplicate once per `(session, path)`, never
-  block edits or override editor permissions, and stay within 600 bytes:
-  Tier 1 `[GUARDRAIL]` confirmed decisions always appear first, followed by
-  Tier 2 `[HEADS-UP]` hypotheses in any remaining budget. Disable at
-  runtime with `MNEMO_GUARDRAILS=off`, opt out during onboarding with
+  wires `mnemo hook pre-tool-use` handlers for Claude Code (`PreToolUse`),
+  Cursor (`preToolUse`), Codex (`PreToolUse`, including multi-file
+  `apply_patch`), Devin/Windsurf (`PreToolUse`), and Antigravity
+  (`PreToolUse`, plus `PreInvocation` `injectSteps` for advisory context).
+  Guardrails match exact `--ref` file and ancestor directory paths using a
+  fast sidecar ref-cache (silent exit 0 on unanchored paths without opening
+  the brain), enforce `VisibilitySet::DEFAULT`, deduplicate once per
+  `(session, path)`, never override editor permissions, and stay within
+  600 bytes: Tier 1 `[GUARDRAIL]` confirmed decisions always appear first,
+  followed by Tier 2 `[HEADS-UP]` hypotheses in any remaining budget.
+  Advisory guardrails never block edits; only opt-in `policy.protect_read_only`
+  globs emit a hard deny on file mutations. Disable guardrails at runtime
+  with `MNEMO_GUARDRAILS=off`, opt out during onboarding with
   `mnemo onboard --no-guardrails`, re-enable with
   `mnemo onboard --guardrails`, or remove cleanly with `mnemo onboard --undo`.
 
@@ -959,6 +959,29 @@ Every `.mnemo` file is portable across the CLI, Rust, Python, and Node.js / Type
 
 - **Atomic multi-key commits (`mnemo commit` & MCP `commit_deltas`):** commit coupled facts (with full provenance fields: `refs`, `links`, `epistemic`, `confirm`, `confirmed_by`, `as_of`, `review_by`, `ttl_secs`/`expires`, `visibility`, `pinned`, `pin_scope`; `memory_type` defaults to `semantic`), essence ops, and archive turns in a single WAL flush / snapshot transaction with `mnemo commit --from-json batch.json --event-id release-1 --message "Update coupled keys"`. Pass `--dry-run` to run full upfront validation (empty/duplicate keys, conflicting `epistemic="hypothesis"` + `confirm=true`, and strict `event_id` replay/conflict checks) with zero disk writes. Replaying the same `event_id` with an identical canonical payload returns `already_applied: true` with zero duplicate writes; reusing an `event_id` with a different payload is refused. `mnemo history` and `mnemo why` surface `event_id`, `commit_message`, and coupled sibling keys (strictly respecting visibility).
 - **Zero-preamble onboarding (`--no-start-hook` & `--hook-budget 0`):** MNemo complements `CLAUDE.md`, skills, and repo Markdown rather than replacing them (static rules/skills stay in `CLAUDE.md`/`SKILL.md`, canonical specs stay in git Markdown, and living recall, lineage, and multi-agent coordination live in `.mnemo`). If you already curate a long preamble, run `mnemo onboard --no-start-hook` to omit `SessionStart` injection across all hook-capable editors while keeping the MCP server, passive transcript capture, and `PreToolUse` edit guardrails (persisted on bare re-runs; re-enable with `mnemo onboard --start-hook` or remove with `mnemo onboard --undo`), or pass `mnemo onboard --hook-budget 0` so `SessionStart` short-circuits in under 1 ms before opening the keychain or brain file.
+
+## Privacy policy, pinned invariants, canonical links, and render
+
+- **Inside-brain privacy policy (`mnemo policy`):** enforce secret, precision-first PII (SSN, EIN, Luhn credit cards, ABA routing), and custom literal/glob rules on every write path (`remember`, `update`, `commit`, hooks, import, and MCP), with modes `off`, `redact`, or `reject` (reject errors name matched classes only and never echo matched text). Configure with `mnemo policy set --preset strict` (or `secrets-only`, `personal-finance`, or explicit `--secrets`, `--pii`, `--custom-mode`), add rules with `mnemo policy add --pattern ... --ignore ... --protect-read-only ...`, inspect with `mnemo policy show`, or reset with `mnemo policy reset`. The `policy.*` key namespace is tamper-guarded from normal memory APIs and MCP (read-only inspection only). Root-only `.mnemoignore` combines with brain `policy.ignore` and refuses symlinks and `..` path escapes; `policy.protect_read_only` adds opt-in `PreToolUse` hard-deny protection on file mutations (including Antigravity).
+- **Zero-omission pinned invariants (`mnemo pinned`):** mark non-negotiable rules with `mnemo remember --pin --pin-scope release --key rule.tags --text "Never push tags without CI green."` (or toggle via `mnemo update --pin` / `mnemo update --no-pin` and `mnemo unpin <id-or-key>`). `mnemo pinned` (and the read-only MCP `pinned` tool) returns all visible pinned items in deterministic `(pin_scope, key, id)` order, never ranks them out by similarity, and never silently truncates — exceeding `--budget` fails loudly with an overflow error naming needed bytes and per-scope breakdown (pass `--scope <name>` or `--unlimited`). `mnemo boot` reserves top-priority budget (up to 50%) for verbatim pinned invariants and emits a loud `[PINNED OVERFLOW]` banner with per-scope commands when they exceed it; `mnemo doctor` warns on pinned bloat (`>4 KiB` warn, `>8 KiB` issue).
+- **Canonical external file links (`mnemo link`):** link canonical external sources (ledgers, spreadsheets, SQLite databases, specs) without copying them into the brain via `mnemo link docs/ledger.csv --role canonical --scope finance --note "Monthly ledger"`, list with `mnemo link list` (and read-only MCP `links`), or remove with `mnemo link remove <path>`. Refuses `.mnemoignore`, `policy.ignore`, symlinks, and `..` escapes. `mnemo boot` is strictly stat-only (`<1ms`, zero hashing); `mnemo stale` and `mnemo doctor` stream-hash SHA-256 in 64 KiB chunks only when `(size, mtime)` changed and file size is `<=50 MiB` (larger files report `stat-checked (>50 MiB)` cleanly). *SQLite WAL caveat:* when linking a `.sqlite`/`.db` database in WAL mode, uncommitted or uncheckpointed writes live in the sibling `-wal` file, so stat/hash checks on the main database file reflect checkpointed state only.
+- **Template-free deterministic views (`mnemo render`):** project live facts into clean Markdown tables or RFC-4180 CSV with `mnemo render --prefix decision. --format markdown` or `mnemo render --pinned --scope release --format csv --out release-rules.csv` (customizable `--columns key,epistemic,content,refs,updated_at`). Strictly read-only, excludes `private` records, redacts secrets and home paths, unconditionally neutralizes CSV formula prefixes (`=`, `+`, `-`, `@`, `\t`, `\r` raw or trimmed) per OWASP guidance, and writes `--out` atomically while refusing `.mnemoignore`, `policy.ignore`, `policy.protect_read_only`, symlinks, and `..` escapes.
+
+```sh
+mnemo policy show --format json
+mnemo pinned --format json
+mnemo link list --format json
+mnemo render --pinned --format markdown
+```
+
+```json
+{"name": "pinned", "arguments": {}}
+```
+
+```json
+{"name": "links", "arguments": {}}
+```
+
 
 
 

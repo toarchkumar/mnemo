@@ -32,6 +32,11 @@ use crate::provenance::{
 use crate::redact;
 
 impl Mnemo {
+    /// Crate-internal alias for [`Self::resolve_live_id_or_key`], shared with `store/pinned.rs`.
+    pub(super) fn resolve_live_id_or_key_pub(&mut self, id_or_key: &str) -> Result<usize> {
+        self.resolve_live_id_or_key(id_or_key)
+    }
+
     /// Resolve `id_or_key` to a live (non-deleted) catalog index: first by
     /// ULID, then by live key (default agent slot -> shared slot -> unique
     /// private slot across all agents).

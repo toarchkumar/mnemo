@@ -488,7 +488,8 @@ pub(super) fn row_tags(m: &Memory) -> RowV9 {
         Some(
             MNEMO_META_KIND_THREAD_LINK
             | MNEMO_META_KIND_COMMIT_EVENT
-            | crate::policy::MNEMO_META_KIND_POLICY,
+            | crate::policy::MNEMO_META_KIND_POLICY
+            | super::links::MNEMO_META_KIND_CANONICAL_LINK,
         ) => ROW_KIND_THREAD_LINK,
         _ if is_coordination(m) => ROW_KIND_COORDINATION,
         _ if is_onboarding(m) => ROW_KIND_ONBOARDING,

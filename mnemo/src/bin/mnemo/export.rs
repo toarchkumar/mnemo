@@ -148,7 +148,11 @@ fn finding_order(m: &Memory) -> Option<(String, u64, u64)> {
 fn kept_out_of_git(m: &Memory) -> bool {
     if matches!(
         kind_of(m),
-        Some(mnemo_engine::MNEMO_META_KIND_COMMIT_EVENT | mnemo_engine::MNEMO_META_KIND_POLICY)
+        Some(
+            mnemo_engine::MNEMO_META_KIND_COMMIT_EVENT
+                | mnemo_engine::MNEMO_META_KIND_POLICY
+                | mnemo_engine::MNEMO_META_KIND_CANONICAL_LINK
+        )
     ) {
         return true;
     }

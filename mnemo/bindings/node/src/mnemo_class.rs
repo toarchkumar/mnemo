@@ -21,17 +21,18 @@ use crate::error::{closed_err, invalid_err, poisoned_err, to_napi, AsyncWork};
 use crate::handle::{compact_handle_slot, create_handle, open_handle, HandleState};
 use crate::types::{
     apply_memory_opts, build_inline_confirm_opts, build_shared_options, confirm_keyed_if_needed,
-    extract_opt_vector, extract_vector, parse_essence_scope, parse_essence_section, parse_filter,
-    parse_kdf, parse_memory_type, parse_ulid, parse_visibility_set, validate_visibility,
-    write_outcome_str, BriefOptionsObj, BriefReportObj, CachePutOptions, CacheStatsObj,
-    CacheValueObj, CompactReportObj, ConfirmOptions, CreateOptions, DbStats, EmbedderIdentityInput,
+    extract_opt_vector, extract_vector, parse_commit_batch_input, parse_essence_scope,
+    parse_essence_section, parse_filter, parse_kdf, parse_memory_type, parse_ulid,
+    parse_visibility_set, validate_visibility, write_outcome_str, BriefOptionsObj, BriefReportObj,
+    CachePutOptions, CacheStatsObj, CacheValueObj, CommitBatchInput, CommitReportObj,
+    CompactReportObj, ConfirmOptions, CreateOptions, DbStats, EmbedderIdentityInput,
     EssenceAddOptions, EssenceRenderOptions, EssenceUpdateOptions, IngestReportObj,
-    KeychainOpenOptions, KeyedWriteResult, MemoryObject, OpenOptions, RecallHit, RecallOptions,
-    RecallResponseObj, RememberOptions, RememberTextOptions, SecretMaterial,
-    SemanticCacheGetOptions, SemanticCachePutOptions, SharedOpenOptions, SnapshotObject,
-    ThreadReadOptions, ThreadReadResultObj, ThreadSearchHitObj, ThreadSearchOptions,
-    ThreadSummaryObj, ThreadTurnInput, UpdateOptions, VectorInput, VerifyReportObj, WhyOptionsObj,
-    WhyReportObj,
+    KeychainOpenOptions, KeyedWriteResult, MemoryObject, OpenOptions, PinnedOptions,
+    PinnedReportObj, PolicyInspectionObj, RecallHit, RecallOptions, RecallResponseObj,
+    RememberOptions, RememberTextOptions, SecretMaterial, SemanticCacheGetOptions,
+    SemanticCachePutOptions, SharedOpenOptions, SnapshotObject, ThreadReadOptions,
+    ThreadReadResultObj, ThreadSearchHitObj, ThreadSearchOptions, ThreadSummaryObj,
+    ThreadTurnInput, UpdateOptions, VectorInput, VerifyReportObj, WhyOptionsObj, WhyReportObj,
 };
 
 type PassphraseOrOpenOpts = Either<String, OpenOptions>;
@@ -349,6 +350,8 @@ impl JsMnemo {
             opts.links,
             opts.epistemic,
             opts.confirm,
+            opts.pinned,
+            opts.pin_scope,
         )?;
         let inner = Arc::clone(&self.inner);
         Ok(AsyncWork::spawn(move || {
@@ -392,6 +395,8 @@ impl JsMnemo {
             opts.links,
             opts.epistemic,
             opts.confirm,
+            opts.pinned,
+            opts.pin_scope,
         )?;
         let inner = Arc::clone(&self.inner);
 
@@ -466,6 +471,8 @@ impl JsMnemo {
             opts.links,
             opts.epistemic,
             opts.confirm,
+            opts.pinned,
+            opts.pin_scope,
         )?;
         let inner = Arc::clone(&self.inner);
 
@@ -1397,6 +1404,112 @@ impl JsMnemo {
     // =====================================================================
     // Lifecycle & Synchronous Escape Hatches
     // =====================================================================
+
+    /// Atomically commit a batch of facts, essence ops, and thread turns in
+    /// one WAL flush (v0.28.0: supports provenance, `eventId` strict replay
+    /// idempotency, `commitMessage`, and `dryRun`).
+    #[napi]
+    pub fn commit_deltas(
+        &self,
+        batch: CommitBatchInput,
+    ) -> Result<AsyncTask<AsyncWork<CommitReportObj>>> {
+        let mut parsed = parse_commit_batch_input(batch)?;
+        let is_dry_run = parsed.dry_run;
+        let inner = Arc::clone(&self.inner);
+
+        Ok(AsyncWork::spawn(move || {
+            // Pre-embed text-only facts outside the handle mutex so a custom JS
+            // embedder callback cannot deadlock on `inner.lock()`.
+            let needs_fact_embed: Vec<usize> = parsed
+                .facts
+                .iter()
+                .enumerate()
+                .filter(|(_, f)| f.memory.vector.is_empty())
+                .map(|(i, _)| i)
+                .collect();
+            let mut emb_identity = None;
+            if !needs_fact_embed.is_empty() && !is_dry_run {
+                let emb = {
+                    let guard = inner.lock().map_err(|_| poisoned_err())?;
+                    let state = guard.as_ref().ok_or_else(|| closed_err("Mnemo"))?;
+                    state.embedder_arc()
+                };
+                if let Some(embedder) = emb {
+                    let texts: Vec<&str> = needs_fact_embed
+                        .iter()
+                        .map(|&i| parsed.facts[i].memory.content.as_str())
+                        .collect();
+                    let eid = embedder.identity();
+                    let vecs = embedder.embed(&texts).map_err(to_napi)?;
+                    if vecs.len() != needs_fact_embed.len() {
+                        return Err(invalid_err(format!(
+                            "embedder returned {} vectors for {} facts",
+                            vecs.len(),
+                            needs_fact_embed.len()
+                        )));
+                    }
+                    for (idx, v) in needs_fact_embed.into_iter().zip(vecs) {
+                        parsed.facts[idx].memory.vector = v;
+                    }
+                    emb_identity = Some(eid);
+                }
+            }
+
+            let mut guard = inner.lock().map_err(|_| poisoned_err())?;
+            let state = guard.as_mut().ok_or_else(|| closed_err("Mnemo"))?;
+            let report = if is_dry_run {
+                state.with_read(|db| db.commit_deltas(parsed))?
+            } else {
+                state.with_write(|db| {
+                    if let Some(ref eid) = emb_identity {
+                        db.ensure_embedder_identity(eid)?;
+                    }
+                    db.commit_deltas(parsed)
+                })?
+            };
+            Ok(report.into())
+        }))
+    }
+
+    /// Return all live pinned invariants in deterministic `(pinScope, key, id)`
+    /// order (v0.28.0). Never ranks out by similarity and never silently
+    /// truncates: throws `InvalidArgumentError` on overflow unless `unlimited: true`.
+    #[napi]
+    pub fn pinned(
+        &self,
+        opts: Option<PinnedOptions>,
+    ) -> Result<AsyncTask<AsyncWork<PinnedReportObj>>> {
+        let opts = opts.unwrap_or_default();
+        let vis = parse_visibility_set(opts.visibility)?;
+        let scope = opts.scope;
+        let budget_bytes = opts.budget_bytes.map(|b| b as usize);
+        let unlimited = opts.unlimited.unwrap_or(false);
+        let inner = Arc::clone(&self.inner);
+
+        Ok(AsyncWork::spawn(move || {
+            let mut guard = inner.lock().map_err(|_| poisoned_err())?;
+            let state = guard.as_mut().ok_or_else(|| closed_err("Mnemo"))?;
+            let report = state.with_read(|db| {
+                db.pinned_memories(scope.as_deref(), budget_bytes, unlimited, vis)
+            })?;
+            Ok(report.into())
+        }))
+    }
+
+    /// Inspect the active inside-brain privacy policy (v0.28.0, strictly read-only).
+    #[napi]
+    pub fn policy(&self) -> AsyncTask<AsyncWork<PolicyInspectionObj>> {
+        let inner = Arc::clone(&self.inner);
+        AsyncWork::spawn(move || {
+            let mut guard = inner.lock().map_err(|_| poisoned_err())?;
+            let state = guard.as_mut().ok_or_else(|| closed_err("Mnemo"))?;
+            let (policy, merge_conflict) = state.with_read(|db| db.privacy_policy_report())?;
+            Ok(PolicyInspectionObj {
+                policy: policy.into(),
+                merge_conflict,
+            })
+        })
+    }
 
     /// Flush (exclusive handles) and release the file lock asynchronously.
     /// Idempotent; subsequent calls reject with `ClosedError`.

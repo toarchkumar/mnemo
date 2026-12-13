@@ -90,6 +90,14 @@ pub use dedupe::{
 };
 pub use doctor::{DoctorCheck, DoctorOptions, DoctorReport, DoctorStatus};
 pub use findings::{valid_finding_id, Finding, FindingFilter, FindingSpec};
+pub use links::{
+    CanonicalLinkCheck, CanonicalLinkRecord, CanonicalLinkStatState, CanonicalLinkStatus,
+    CanonicalLinkVerifyState, CANONICAL_HASH_MAX_BYTES, MNEMO_META_KIND_CANONICAL_LINK,
+};
+pub use pinned::{
+    PinnedItem, PinnedReport, PinnedScopeSummary, DEFAULT_PINNED_BUDGET, PINNED_ISSUE_BYTES,
+    PINNED_WARN_BYTES,
+};
 pub use snapshots::{SnapshotDiff, SnapshotDiffEntry, SnapshotDiffKind};
 pub use threads::{
     ThreadReadResult, ThreadReadTurn, ThreadSearchHit, ThreadSearchRequest, ThreadSummary,
@@ -116,10 +124,12 @@ mod header_graft_tests;
 #[cfg(feature = "dev-hooks")]
 mod hooks;
 mod keyed;
+mod links;
 mod load;
 mod maintenance;
 mod merge;
 mod open;
+mod pinned;
 pub(crate) mod policy;
 mod provenance;
 mod recall;
@@ -1760,5 +1770,6 @@ fn is_ann_kind(m: &Memory) -> bool {
             | Some(MNEMO_META_KIND_THREAD_LINK)
             | Some(MNEMO_META_KIND_COMMIT_EVENT)
             | Some(crate::policy::MNEMO_META_KIND_POLICY)
+            | Some(links::MNEMO_META_KIND_CANONICAL_LINK)
     ) && !is_coordination(m)
 }

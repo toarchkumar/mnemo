@@ -465,6 +465,8 @@ impl JsBrainSet {
             opts.links,
             opts.epistemic,
             opts.confirm,
+            opts.pinned,
+            opts.pin_scope,
         )?;
         let inner = Arc::clone(&self.inner);
 

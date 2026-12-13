@@ -1314,7 +1314,8 @@ impl Mnemo {
                 Some(
                     MNEMO_META_KIND_THREAD_LINK
                         | MNEMO_META_KIND_COMMIT_EVENT
-                        | crate::policy::MNEMO_META_KIND_POLICY,
+                        | crate::policy::MNEMO_META_KIND_POLICY
+                        | super::links::MNEMO_META_KIND_CANONICAL_LINK,
                 )
             )
         };
