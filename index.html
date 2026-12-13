@@ -541,7 +541,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
         <span class="pill">Claude Code · Cursor · Antigravity · Codex · VS Code · Devin · Gemini CLI</span>
       </div>
       <h1>Memory &amp; decision provenance, <span>in one encrypted file.</span></h1>
-      <p class="sub">Seven coding editors share one encrypted file in your repo — what happened, why decisions hold, what superseded what, and how agents coordinate as one — plus an optional attached personal brain. <code>mnemo onboard</code> sets up all seven in one step. Local-first, zero extra API keys.</p>
+      <p class="sub">Works alongside <code>CLAUDE.md</code>, skills, and your repo docs — seven coding editors share one encrypted file in your repo for what happened, why decisions hold, what superseded what, and how agents coordinate as one, plus an optional attached personal brain. <code>mnemo onboard</code> sets up all seven in one step. Local-first, zero extra API keys.</p>
 
       <div class="steps" role="region" aria-label="Install">
         <div class="step">
@@ -649,7 +649,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
     <div class="head">
       <p class="eyebrow">Why</p>
       <h2 class="title">Every session starts from zero</h2>
-      <p class="lead">emnemo doesn't compete with vector databases. It competes with <code>CLAUDE.md</code> and a notes folder.</p>
+      <p class="lead">emnemo complements <code>CLAUDE.md</code>, skills, and your repo Markdown — keeping static rules in Git while living session history and decision lineage stay searchable in one encrypted file.</p>
     </div>
     <div class="trio">
       <div>
@@ -662,7 +662,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
       </div>
       <div class="yes">
         <h3>emnemo is a file</h3>
-        <p>It lives inside your repository's <code>.git</code> folder, encrypted, shared by every worktree and never committed. It runs on your machine and is free.</p>
+        <p>It lives inside your repository's <code>.git</code> folder, encrypted, shared by every worktree and never committed — with git-diffable <code>docs/brain.md</code> exports via <code>mnemo export --git</code> and built-in E2EE folder sync.</p>
       </div>
     </div>
   </div>
@@ -680,7 +680,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
       <div class="box">
         <span class="when">session start</span>
         <h3>The agent is briefed</h3>
-        <p>A hook gives it the guide's short card, the project's notes, where work stands, and the memories most related to the task. 8,000 bytes by default, so it never floods the context.</p>
+        <p>A hook gives it the guide's short card, the project's notes, where work stands, and the memories most related to the task. Up to 8,000 bytes by default (~716 B avg in benchmarks; cap with <code>--hook-budget</code>, or wire MCP-only for 0 B preamble).</p>
       </div>
       <div class="arrow" aria-hidden="true">→</div>
       <div class="box">

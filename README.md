@@ -8,16 +8,16 @@
 [![crates.io downloads](https://img.shields.io/crates/d/mnemo-engine?label=crates.io%20downloads)](https://crates.io/crates/mnemo-engine)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-**Shared memory and decision provenance for your coding agents.** One encrypted
-`.mnemo` file on your machine replaces the `CLAUDE.md` junk drawer and the
-plain-text notes folder — tracking what happened, why decisions hold, and what
-superseded what, cited to exact sessions and commits, across seven editors with
-no server, no account, and zero extra API keys.
+**Shared memory and decision provenance for your coding agents.** Works
+alongside `CLAUDE.md`, skills, and your repo docs — adding searchable session
+memory, decision provenance, and parallel-session coordination in one encrypted
+`.mnemo` file without turning Markdown into a junk drawer. Across seven editors
+with no server, no account, and zero extra API keys.
 
-Keep static rules in `CLAUDE.md` or `AGENTS.md`. Everything your agents learn
-and decide along the way goes into `.git/mnemo/project.mnemo` (and optionally an
-attached personal brain at `~/.mnemo/personal.mnemo`), encrypted locally and
-free under Apache-2.0.
+Keep static rules in `CLAUDE.md` / `AGENTS.md` and canonical specs in git
+Markdown. Everything your agents learn, supersede, and coordinate along the way
+goes into `.git/mnemo/project.mnemo` (and optionally an attached personal brain
+at `~/.mnemo/personal.mnemo`), encrypted locally and free under Apache-2.0.
 
 ```sh
 curl -fsSL https://emnemo.com/install.sh | sh
@@ -55,16 +55,32 @@ mnemo inspect                 # browse memories, history and findings in your br
      built-in local CPU embedder, and an LLM/tool result cache — at ~1.5 KB per
      memory, available from Rust, Python, Node.js/TypeScript, Swift, and Kotlin.
 
-**When `CLAUDE.md` is enough:** one short session on a small project. MNemo pays
-off once sessions accumulate, decisions evolve across commits, or several agents
-share a repository.
+## How it fits an existing `CLAUDE.md` / Markdown setup
 
-Site: **[emnemo.com](https://emnemo.com/)** (`emnemo` is the company and site;
-the engine package is `mnemo-engine`, and the CLI is `mnemo`). **Encrypted
-folder sync is built in** (`mnemo sync` moves E2EE change sets over iCloud
-Drive, Dropbox, Syncthing, or a NAS). **Coming next:** a zero-trust hosted
-encrypted relay for your devices and team where the server never sees plaintext.
-[Join the waitlist](https://forms.gle/zBrWaECk4L7By4Bc6).
+- **Three-bucket division of labor:** static rules and skills stay in
+  `CLAUDE.md` / `SKILL.md`; canonical specs and tables stay in git Markdown;
+  living session recall, `mnemo why` / `history` lineage, and parallel-session
+  tasks, claims, and inbox live in `.mnemo`.
+- **Readable and git-diffable, not a black box:** run `mnemo export --git` to
+  commit a redacted `docs/brain.md` snapshot in Git, `mnemo brief --pr` for PR
+  decision summaries, `mnemo snapshots diff` for commit-to-commit deltas, or
+  `mnemo inspect` to browse locally in your browser.
+- **Multi-machine, teammates, and cloud agents:** committed `docs/brain.md`
+  gives teammates and cloud-scheduled agents immediate read access via
+  `git clone`; built-in `mnemo sync` moves E2EE change sets over iCloud Drive,
+  Dropbox, Syncthing, or a NAS; and a zero-trust hosted encrypted relay for
+  live teams and devices is coming next
+  ([join the waitlist](https://forms.gle/zBrWaECk4L7By4Bc6)).
+- **Preamble budget control:** tune SessionStart injection with
+  `mnemo onboard --hook-budget 1500` (benchmarked avg `716 B` injected at an
+  8 KB cap), or wire MCP-only (`mnemo mcp install`, `0 B` added) when you
+  already maintain a curated preamble.
+
+**When `CLAUDE.md` alone is enough:** one short session on a small project.
+MNemo pays off once sessions accumulate, decisions evolve across commits, or
+several agents share a repository. Site: **[emnemo.com](https://emnemo.com/)**
+(`emnemo` is the company and site; the engine package is `mnemo-engine`, and
+the CLI is `mnemo`).
 
 ## Install & quick start
 
