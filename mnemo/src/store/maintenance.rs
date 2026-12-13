@@ -1311,7 +1311,11 @@ impl Mnemo {
         let is_link = |m: &Memory| {
             matches!(
                 m.metadata.get(MNEMO_META_KIND).and_then(|v| v.as_str()),
-                Some(MNEMO_META_KIND_THREAD_LINK | MNEMO_META_KIND_COMMIT_EVENT)
+                Some(
+                    MNEMO_META_KIND_THREAD_LINK
+                        | MNEMO_META_KIND_COMMIT_EVENT
+                        | crate::policy::MNEMO_META_KIND_POLICY,
+                )
             )
         };
         let to_embed: Vec<usize> = (0..live.len())

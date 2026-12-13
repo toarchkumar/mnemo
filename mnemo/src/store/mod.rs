@@ -120,6 +120,7 @@ mod load;
 mod maintenance;
 mod merge;
 mod open;
+pub(crate) mod policy;
 mod provenance;
 mod recall;
 mod records;
@@ -1545,6 +1546,10 @@ pub struct Mnemo {
     snapshot_cap_explicit: bool,
     /// FMT-9b: keep the column resident while it fits this many bytes.
     vector_cache_budget: usize,
+    /// v0.28.0 (`REV-036.2`): optional workspace/repository root for root-only
+    /// `.mnemoignore` + symlink containment on write/ref paths. Per-handle,
+    /// not persisted.
+    workspace_root: Option<PathBuf>,
 }
 
 /// Composite key for the lazy `key_index` on `Mnemo`. A slot is identified
@@ -1754,5 +1759,6 @@ fn is_ann_kind(m: &Memory) -> bool {
             | Some(MNEMO_META_KIND_ESSENCE)
             | Some(MNEMO_META_KIND_THREAD_LINK)
             | Some(MNEMO_META_KIND_COMMIT_EVENT)
+            | Some(crate::policy::MNEMO_META_KIND_POLICY)
     ) && !is_coordination(m)
 }

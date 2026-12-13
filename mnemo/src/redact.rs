@@ -63,6 +63,20 @@ pub const KINDS: [&str; 8] = [
     "secret-value",
 ];
 
+/// v0.28.0 (`REV-034.2`, `REV-036.2`): precision-first PII and custom-pattern
+/// classes (opt-in via `policy.privacy`; zero new regex crate).
+pub const PII_KINDS: [&str; 5] = ["ssn", "ein", "credit-card", "aba-routing", "custom-pattern"];
+
+fn kind_rank(k: &str) -> usize {
+    if let Some(p) = KINDS.iter().position(|x| *x == k) {
+        return p;
+    }
+    if let Some(p) = PII_KINDS.iter().position(|x| *x == k) {
+        return KINDS.len() + p;
+    }
+    usize::MAX
+}
+
 /// What [`secrets`] found and removed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Redacted<'a> {
@@ -87,7 +101,7 @@ pub fn add_counts(into: &mut Vec<(&'static str, usize)>, more: &[(&'static str, 
             None => into.push((k, *n)),
         }
     }
-    into.sort_by_key(|(k, _)| KINDS.iter().position(|x| x == k).unwrap_or(usize::MAX));
+    into.sort_by_key(|(k, _)| kind_rank(k));
 }
 
 type Spans = Vec<(usize, usize, &'static str)>;
@@ -100,6 +114,43 @@ pub fn secrets(text: &str) -> Redacted<'_> {
     named_values(text, &mut spans);
     flag_values(text, &mut spans);
     url_passwords(text, &mut spans);
+    apply_spans(text, spans)
+}
+
+/// v0.28.0 (`REV-034.2`, `REV-036.2`): precision-first pure-Rust PII matcher
+/// (SSN, context-gated EIN, IIN+Luhn credit cards, context-gated ABA routing).
+/// Zero regex crate; linear-time scanning with strict SWE false-positive guards.
+pub fn pii(text: &str) -> Redacted<'_> {
+    let mut spans: Spans = Vec::new();
+    pii_ssn(text, &mut spans);
+    pii_ein(text, &mut spans);
+    pii_credit_card(text, &mut spans);
+    pii_aba_routing(text, &mut spans);
+    apply_spans(text, spans)
+}
+
+/// v0.28.0 (`REV-034.2`, `REV-036.2`): bounded linear-time literal/glob custom
+/// pattern matcher (`*` matches 0+ non-newline chars, `?` matches 1 non-newline
+/// char; plain literal match when pattern has no `*`/`?`).
+pub fn custom_patterns<'a>(text: &'a str, patterns: &[String]) -> Redacted<'a> {
+    if patterns.is_empty() || text.is_empty() {
+        return Redacted {
+            text: Cow::Borrowed(text),
+            counts: Vec::new(),
+        };
+    }
+    let mut spans: Spans = Vec::new();
+    for pat in patterns {
+        let p = pat.as_str();
+        if p.is_empty() {
+            continue;
+        }
+        custom_pattern_spans(text, p, &mut spans);
+    }
+    apply_spans(text, spans)
+}
+
+fn apply_spans(text: &str, mut spans: Spans) -> Redacted<'_> {
     if spans.is_empty() {
         return Redacted {
             text: Cow::Borrowed(text),
@@ -112,7 +163,7 @@ pub fn secrets(text: &str) -> Redacted<'_> {
     let mut counts = Vec::new();
     let mut at = 0;
     for (s, e, kind) in spans {
-        if s < at {
+        if s < at || s >= e || e > text.len() {
             continue;
         }
         out.push_str(&text[at..s]);
@@ -853,6 +904,397 @@ fn url_passwords(text: &str, spans: &mut Spans) {
             from = pe;
         }
     }
+}
+
+// --- v0.28.0: Precision-first pure-Rust PII & custom pattern matchers --------
+
+fn pii_boundary_before(b: &[u8], i: usize) -> bool {
+    i == 0 || {
+        let c = b[i - 1];
+        !(c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.'))
+    }
+}
+
+fn pii_boundary_after(b: &[u8], end: usize) -> bool {
+    end >= b.len() || {
+        let c = b[end];
+        !(c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.'))
+    }
+}
+
+/// Check if any case-insensitive keyword in `keywords` appears as a whole word
+/// within `window` bytes before `start` or after `end`.
+fn has_context_keyword(
+    text: &str,
+    start: usize,
+    end: usize,
+    window: usize,
+    keywords: &[&str],
+) -> bool {
+    let mut lo = start.saturating_sub(window);
+    while lo > 0 && !text.is_char_boundary(lo) {
+        lo -= 1;
+    }
+    let mut hi = (end + window).min(text.len());
+    while hi < text.len() && !text.is_char_boundary(hi) {
+        hi += 1;
+    }
+    let before = text[lo..start].to_ascii_lowercase();
+    let after = text[end..hi].to_ascii_lowercase();
+    let contains_word = |hay: &str, kw: &str| -> bool {
+        let hb = hay.as_bytes();
+        let mut from = 0;
+        while let Some(pos) = hay[from..].find(kw).map(|p| from + p) {
+            let left_ok = pos == 0 || !hb[pos - 1].is_ascii_alphanumeric();
+            let right_pos = pos + kw.len();
+            let right_ok = right_pos >= hb.len() || !hb[right_pos].is_ascii_alphanumeric();
+            if left_ok && right_ok {
+                return true;
+            }
+            from = pos + 1;
+        }
+        false
+    };
+    keywords
+        .iter()
+        .any(|kw| contains_word(&before, kw) || contains_word(&after, kw))
+}
+
+/// SSA-valid hyphenated SSN: `NNN-NN-NNNN` (area 001..=899 excluding 666,
+/// group 01..=99, serial 0001..=9999) at strict non-alphanumeric boundaries.
+fn pii_ssn(text: &str, spans: &mut Spans) {
+    let b = text.as_bytes();
+    if b.len() < 11 {
+        return;
+    }
+    let mut i = 0;
+    while i + 11 <= b.len() {
+        if b[i].is_ascii_digit()
+            && pii_boundary_before(b, i)
+            && pii_boundary_after(b, i + 11)
+            && b[i + 3] == b'-'
+            && b[i + 6] == b'-'
+            && b[i..i + 3].iter().all(u8::is_ascii_digit)
+            && b[i + 4..i + 6].iter().all(u8::is_ascii_digit)
+            && b[i + 7..i + 11].iter().all(u8::is_ascii_digit)
+        {
+            let area: u16 = ((b[i] - b'0') as u16) * 100
+                + ((b[i + 1] - b'0') as u16) * 10
+                + ((b[i + 2] - b'0') as u16);
+            let group: u16 = ((b[i + 4] - b'0') as u16) * 10 + ((b[i + 5] - b'0') as u16);
+            let serial: u16 = ((b[i + 7] - b'0') as u16) * 1000
+                + ((b[i + 8] - b'0') as u16) * 100
+                + ((b[i + 9] - b'0') as u16) * 10
+                + ((b[i + 10] - b'0') as u16);
+            if (1..=899).contains(&area) && area != 666 && group != 0 && serial != 0 {
+                spans.push((i, i + 11, "ssn"));
+                i += 11;
+                continue;
+            }
+        }
+        i += 1;
+    }
+}
+
+/// IRS EIN: hyphenated `NN-NNNNNNN` with a tax/EIN context keyword within 24
+/// characters (preventing false positives on dates, ticket IDs, etc.).
+fn pii_ein(text: &str, spans: &mut Spans) {
+    const EIN_KEYWORDS: &[&str] = &[
+        "ein", "fein", "tax", "irs", "employer", "tin", "w-2", "w2", "1099", "federal",
+    ];
+    let b = text.as_bytes();
+    if b.len() < 10 {
+        return;
+    }
+    let mut i = 0;
+    while i + 10 <= b.len() {
+        if b[i].is_ascii_digit()
+            && pii_boundary_before(b, i)
+            && pii_boundary_after(b, i + 10)
+            && b[i + 2] == b'-'
+            && b[i..i + 2].iter().all(u8::is_ascii_digit)
+            && b[i + 3..i + 10].iter().all(u8::is_ascii_digit)
+        {
+            let prefix = (b[i] - b'0') * 10 + (b[i + 1] - b'0');
+            // Valid IRS campus prefixes (01..=99 excluding unassigned 00, 07, 08, 09, 17, 18, 19, 28, 29, 49, 69, 70, 78, 79, 89).
+            let valid_prefix = prefix >= 1
+                && !matches!(
+                    prefix,
+                    7 | 8 | 9 | 17 | 18 | 19 | 28 | 29 | 49 | 69 | 70 | 78 | 79 | 89
+                );
+            if valid_prefix && has_context_keyword(text, i, i + 10, 24, EIN_KEYWORDS) {
+                spans.push((i, i + 10, "ein"));
+                i += 10;
+                continue;
+            }
+        }
+        i += 1;
+    }
+}
+
+fn luhn_valid(digits: &[u8]) -> bool {
+    let mut sum: u32 = 0;
+    let mut dbl = false;
+    for &d in digits.iter().rev() {
+        let mut v = u32::from(d);
+        if dbl {
+            v *= 2;
+            if v > 9 {
+                v -= 9;
+            }
+        }
+        sum += v;
+        dbl = !dbl;
+    }
+    sum.is_multiple_of(10)
+}
+
+fn valid_card_iin(digits: &[u8]) -> bool {
+    let len = digits.len();
+    if !(13..=19).contains(&len) {
+        return false;
+    }
+    // Reject all-identical digits.
+    if digits.iter().all(|&d| d == digits[0]) {
+        return false;
+    }
+    let d1 = digits[0];
+    let d2 = digits[0] * 10 + digits[1];
+    let d3 = u16::from(d2) * 10 + u16::from(digits[2]);
+    let d4 = d3 * 10 + u16::from(digits[3]);
+    let d6 = u32::from(d4) * 100 + u32::from(digits[4]) * 10 + u32::from(digits[5]);
+
+    // Visa: 4xxx, len 13, 16, or 19
+    if d1 == 4 && matches!(len, 13 | 16 | 19) {
+        return true;
+    }
+    // Mastercard: 51-55 or 2221-2720, len 16
+    if len == 16 && ((51..=55).contains(&d2) || (2221..=2720).contains(&d4)) {
+        return true;
+    }
+    // Amex: 34 or 37, len 15
+    if len == 15 && matches!(d2, 34 | 37) {
+        return true;
+    }
+    // Discover: 6011, 65, 644-649, 622126-622925, len 16 or 19
+    if matches!(len, 16 | 19)
+        && (d4 == 6011
+            || d2 == 65
+            || (644..=649).contains(&d3)
+            || (622_126..=622_925).contains(&d6))
+    {
+        return true;
+    }
+    // Diners Club: 300-305, 36, 38, 39, len 14 or 16
+    if matches!(len, 14 | 16) && ((300..=305).contains(&d3) || matches!(d2, 36 | 38 | 39)) {
+        return true;
+    }
+    // JCB: 3528-3589, len 16..=19
+    if (16..=19).contains(&len) && (3528..=3589).contains(&d4) {
+        return true;
+    }
+    false
+}
+
+/// Credit card numbers: valid IIN/BIN prefix + Luhn checksum + 13..=19 digits
+/// (contiguous or separated by single spaces/hyphens) at strict non-hex /
+/// non-UUID word boundaries.
+fn pii_credit_card(text: &str, spans: &mut Spans) {
+    let b = text.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if !b[i].is_ascii_digit() || !pii_boundary_before(b, i) {
+            i += 1;
+            continue;
+        }
+        // Scan up to 19 digits with optional single space/hyphen separators.
+        let mut digits = [0u8; 20];
+        let mut nd = 0usize;
+        let mut j = i;
+        let mut sep: Option<u8> = None;
+        let mut last_was_sep = false;
+        let mut bad_tail = false;
+        while j < b.len() {
+            let c = b[j];
+            if c.is_ascii_digit() {
+                if nd < 20 {
+                    digits[nd] = c - b'0';
+                    nd += 1;
+                    last_was_sep = false;
+                    j += 1;
+                } else {
+                    bad_tail = true;
+                    break;
+                }
+            } else if (c == b'-' || c == b' ') && !last_was_sep && nd > 0 {
+                // Only allow uniform separator (all spaces or all hyphens) and
+                // peek next byte to ensure a digit follows.
+                if let Some(s) = sep {
+                    if s != c {
+                        break;
+                    }
+                }
+                if j + 1 < b.len() && b[j + 1].is_ascii_digit() {
+                    sep = Some(c);
+                    last_was_sep = true;
+                    j += 1;
+                } else {
+                    break;
+                }
+            } else {
+                break;
+            }
+        }
+        if !bad_tail
+            && (13..=19).contains(&nd)
+            && pii_boundary_after(b, j)
+            && valid_card_iin(&digits[..nd])
+            && luhn_valid(&digits[..nd])
+        {
+            spans.push((i, j, "credit-card"));
+            i = j;
+            continue;
+        }
+        // Skip past contiguous digits so we don't re-scan suffixes of long numbers.
+        while i < b.len() && b[i].is_ascii_digit() {
+            i += 1;
+        }
+    }
+}
+
+/// US ABA routing transit number: exactly 9 digits, valid Fed Reserve prefix,
+/// 3/7/1 mod-10 checksum, AND banking/routing context keyword within 32 chars.
+fn pii_aba_routing(text: &str, spans: &mut Spans) {
+    const ABA_KEYWORDS: &[&str] = &[
+        "routing", "aba", "rtn", "ach", "wire", "bank", "transit", "checking", "savings", "deposit",
+    ];
+    let b = text.as_bytes();
+    if b.len() < 9 {
+        return;
+    }
+    let mut i = 0;
+    while i + 9 <= b.len() {
+        if b[i].is_ascii_digit()
+            && pii_boundary_before(b, i)
+            && pii_boundary_after(b, i + 9)
+            && b[i..i + 9].iter().all(u8::is_ascii_digit)
+        {
+            let d: [u32; 9] = std::array::from_fn(|k| u32::from(b[i + k] - b'0'));
+            let pfx = d[0] * 10 + d[1];
+            let valid_fed = (1..=12).contains(&pfx)
+                || (21..=32).contains(&pfx)
+                || (61..=72).contains(&pfx)
+                || pfx == 80;
+            let checksum =
+                3 * (d[0] + d[3] + d[6]) + 7 * (d[1] + d[4] + d[7]) + (d[2] + d[5] + d[8]);
+            if valid_fed
+                && checksum.is_multiple_of(10)
+                && has_context_keyword(text, i, i + 9, 32, ABA_KEYWORDS)
+            {
+                spans.push((i, i + 9, "aba-routing"));
+                i += 9;
+                continue;
+            }
+        }
+        i += 1;
+    }
+}
+
+/// Linear-time custom literal or glob (`*`/`?`) matcher over single lines
+/// (never crosses `\n`; bounded by caller to <= 32 patterns, <= 256 B each).
+fn custom_pattern_spans(text: &str, pattern: &str, spans: &mut Spans) {
+    if !pattern.contains('*') && !pattern.contains('?') {
+        let mut from = 0;
+        while let Some(pos) = text[from..].find(pattern).map(|p| from + p) {
+            let end = pos + pattern.len();
+            spans.push((pos, end, "custom-pattern"));
+            from = end;
+        }
+        return;
+    }
+    // Line-by-line non-backtracking wildcard token scan: match pattern against
+    // whitespace-delimited tokens (or whole line if pattern contains spaces).
+    let match_whole_line = pattern.contains(' ');
+    let mut line_start = 0usize;
+    for line in text.split('\n') {
+        if match_whole_line {
+            if linear_wildcard_match(pattern, line) && !line.is_empty() {
+                spans.push((line_start, line_start + line.len(), "custom-pattern"));
+            }
+        } else {
+            let lb = line.as_bytes();
+            let mut idx = 0;
+            while idx < lb.len() {
+                while idx < lb.len() && lb[idx].is_ascii_whitespace() {
+                    idx += 1;
+                }
+                let start = idx;
+                while idx < lb.len() && !lb[idx].is_ascii_whitespace() {
+                    idx += 1;
+                }
+                if idx > start {
+                    let tok = &line[start..idx];
+                    fn trim_punct(s: &str) -> &str {
+                        s.trim_matches(|c: char| {
+                            matches!(
+                                c,
+                                '"' | '\'' | ',' | ';' | ')' | '(' | ']' | '[' | '}' | '{'
+                            )
+                        })
+                    }
+                    let trimmed = trim_punct(tok);
+                    if !trimmed.is_empty() && linear_wildcard_match(pattern, trimmed) {
+                        let off = tok.find(trimmed).unwrap_or(0);
+                        let abs_s = line_start + start + off;
+                        spans.push((abs_s, abs_s + trimmed.len(), "custom-pattern"));
+                    } else if !pattern.contains('=') && !pattern.contains(':') {
+                        // Also inspect key=value / key:value rhs segments (e.g., `code=ACME-INTERNAL-99`).
+                        let mut seg_off = 0usize;
+                        for seg in tok.split(['=', ':']) {
+                            let st = trim_punct(seg);
+                            if !st.is_empty() && linear_wildcard_match(pattern, st) {
+                                let inner = seg.find(st).unwrap_or(0);
+                                let abs_s = line_start + start + seg_off + inner;
+                                spans.push((abs_s, abs_s + st.len(), "custom-pattern"));
+                            }
+                            seg_off += seg.len() + 1;
+                        }
+                    }
+                }
+            }
+        }
+        line_start += line.len() + 1;
+    }
+}
+
+/// Pure O(N*M) linear-space iterative wildcard matcher (`*` = 0+ chars,
+/// `?` = 1 char; no recursion, zero ReDoS).
+pub(crate) fn linear_wildcard_match(pattern: &str, text: &str) -> bool {
+    let p: Vec<char> = pattern.chars().collect();
+    let t: Vec<char> = text.chars().collect();
+    let (mut pi, mut ti) = (0usize, 0usize);
+    let mut star_pi: Option<usize> = None;
+    let mut star_ti: usize = 0;
+    while ti < t.len() {
+        if pi < p.len() && (p[pi] == '?' || p[pi] == t[ti]) {
+            pi += 1;
+            ti += 1;
+        } else if pi < p.len() && p[pi] == '*' {
+            star_pi = Some(pi);
+            star_ti = ti;
+            pi += 1;
+        } else if let Some(sp) = star_pi {
+            pi = sp + 1;
+            star_ti += 1;
+            ti = star_ti;
+        } else {
+            return false;
+        }
+    }
+    while pi < p.len() && p[pi] == '*' {
+        pi += 1;
+    }
+    pi == p.len()
 }
 
 #[cfg(test)]

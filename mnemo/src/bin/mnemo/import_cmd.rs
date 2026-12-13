@@ -18,7 +18,10 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use clap::ValueEnum;
-use mnemo_engine::{redact, Memory, MemoryType, WriteOutcome, MNEMO_META_NS};
+use mnemo_engine::{
+    path_is_ignored, redact, Memory, MemoryType, MnemoIgnore, PolicyMode, PrivacyPolicy,
+    WriteOutcome, MNEMO_META_NS,
+};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -172,30 +175,144 @@ pub fn run(opts: Opts) -> Result<(), String> {
     }
 }
 
+/// Determine the workspace root for root-only `.mnemoignore` resolution during
+/// `mnemo import`. Prefers git toplevel of `source` (or its parent), else the
+/// source directory itself, else current directory.
+fn import_ignore_root(source: &Path) -> Option<PathBuf> {
+    let dir = if source.is_dir() {
+        source.to_path_buf()
+    } else {
+        source
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .map(Path::to_path_buf)
+            .or_else(|| std::env::current_dir().ok())?
+    };
+    if let Ok(top) = project::toplevel(&dir) {
+        return Some(top);
+    }
+    Some(dir)
+}
+
+/// Apply inside-brain privacy policy text rules + default secret redaction
+/// during structured import (`--from markdown` / `--from claude-memory`).
+///
+/// - When `policy.secrets == PolicyMode::Reject`, rejects secrets BEFORE
+///   redacting so `Reject` is never silently downgraded to redaction.
+/// - Otherwise preserves v0.23.0 default secret redaction AND enforces active
+///   `policy.pii` / `policy.custom_mode` (`Reject` or `Redact`).
+fn apply_import_text_policy(raw: &str, policy: &PrivacyPolicy) -> Result<(String, usize), String> {
+    // 1. Evaluate `Reject` rules first so reject-mode secrets/PII/custom
+    //    patterns fail with class-name-only errors instead of being silently redacted.
+    let reject_only = PrivacyPolicy {
+        secrets: if policy.secrets == PolicyMode::Reject {
+            PolicyMode::Reject
+        } else {
+            PolicyMode::Off
+        },
+        pii: if policy.pii == PolicyMode::Reject {
+            PolicyMode::Reject
+        } else {
+            PolicyMode::Off
+        },
+        custom_mode: if policy.custom_mode == PolicyMode::Reject {
+            PolicyMode::Reject
+        } else {
+            PolicyMode::Off
+        },
+        custom_patterns: policy.custom_patterns.clone(),
+        ignore: Vec::new(),
+        protect_read_only: Vec::new(),
+    };
+    let check = reject_only.evaluate_text(raw);
+    if !check.rejected_classes.is_empty() {
+        return Err(PrivacyPolicy::format_reject_error(&check.rejected_classes).to_string());
+    }
+
+    // 2. Always redact built-in dev secrets (v0.23.0 invariant), plus redact
+    //    PII / custom patterns when configured in `Redact` mode.
+    let r_sec = redact::secrets(raw);
+    let mut total = r_sec.total();
+    let mut text = r_sec.text.into_owned();
+
+    let redact_extra = PrivacyPolicy {
+        secrets: PolicyMode::Off,
+        pii: if policy.pii == PolicyMode::Redact {
+            PolicyMode::Redact
+        } else {
+            PolicyMode::Off
+        },
+        custom_mode: if policy.custom_mode == PolicyMode::Redact {
+            PolicyMode::Redact
+        } else {
+            PolicyMode::Off
+        },
+        custom_patterns: policy.custom_patterns.clone(),
+        ignore: Vec::new(),
+        protect_read_only: Vec::new(),
+    };
+    if redact_extra.has_text_rules() {
+        let out = redact_extra.evaluate_text(&text);
+        total += out.redacted_count;
+        text = out.text;
+    }
+    Ok((text, total))
+}
+
 /// Legacy JSONL import (100% backward-compatible with pre-v0.23.0).
 fn run_jsonl(opts: Opts) -> Result<(), String> {
     let file = opts.file.ok_or_else(|| {
         "`import` with `--from jsonl` requires both <PATH> and <FILE>: `mnemo import <PATH> <FILE>`"
             .to_string()
     })?;
+    // Enforce union(brain_policy.ignore, workspace_.mnemoignore) on source file
+    // and check policy.privacy on every record (including on --dry-run!).
+    let (policy, ignore_root, ws_ignore) = {
+        let mut ro = open_r(&opts.path, &opts.secret).map_err(fmt)?;
+        let pol = ro.privacy_policy().map_err(fmt)?;
+        let root = import_ignore_root(Path::new(&file));
+        let ws = root
+            .as_deref()
+            .map(MnemoIgnore::load_root)
+            .unwrap_or_default();
+        (pol, root, ws)
+    };
+    if let Some(rule) = path_is_ignored(&policy, &ws_ignore, ignore_root.as_deref(), &file) {
+        return Err(format!(
+            "import blocked by privacy policy: source file '{file}' matches ignored path rule ({rule})"
+        ));
+    }
     // Read the input before taking the lock, then one exclusive hold
     // through the lock layer (12.4, RB-007.4) for the whole import.
     let text = std::fs::read_to_string(&file).map_err(|e| format!("cannot read {file}: {e}"))?;
     let mut parsed = Vec::new();
     let mut skipped = 0usize;
+    let mut redacted_total = 0usize;
     for (lineno, line) in text.lines().enumerate() {
         let line = line.trim();
         if line.is_empty() {
             skipped += 1;
             continue;
         }
-        let m = memory_from_json(line).map_err(|e| format!("line {}: {e}", lineno + 1))?;
+        let mut m = memory_from_json(line).map_err(|e| format!("line {}: {e}", lineno + 1))?;
+        if policy.has_text_rules() {
+            let out = policy.evaluate_text(&m.content);
+            if !out.rejected_classes.is_empty() {
+                return Err(format!(
+                    "line {}: {}",
+                    lineno + 1,
+                    PrivacyPolicy::format_reject_error(&out.rejected_classes)
+                ));
+            }
+            if out.redacted_count > 0 {
+                redacted_total += out.redacted_count;
+                m.content = out.text;
+            }
+        }
         parsed.push(m);
     }
 
     if opts.dry_run {
-        // Strictly read-only: validate that the brain opens cleanly without writing.
-        let _db = open_r(&opts.path, &opts.secret).map_err(fmt)?;
         let count = parsed.len();
         match opts.format {
             ImportFormat::Text => {
@@ -214,7 +331,7 @@ fn run_jsonl(opts: Opts) -> Result<(), String> {
                     updated: 0,
                     unchanged: 0,
                     skipped,
-                    redacted_secrets: 0,
+                    redacted_secrets: redacted_total,
                     items: Vec::new(),
                 };
                 println!(
@@ -228,6 +345,9 @@ fn run_jsonl(opts: Opts) -> Result<(), String> {
     }
 
     let mut db = open_w(&opts.path, &opts.secret, "import").map_err(fmt)?;
+    if let Some(root) = ignore_root {
+        db.set_workspace_root(Some(root));
+    }
     let mut count = 0usize;
     for m in parsed {
         db.remember(m).map_err(fmt)?;
@@ -246,7 +366,7 @@ fn run_jsonl(opts: Opts) -> Result<(), String> {
                 updated: 0,
                 unchanged: 0,
                 skipped,
-                redacted_secrets: 0,
+                redacted_secrets: redacted_total,
                 items: Vec::new(),
             };
             println!(
@@ -291,9 +411,34 @@ fn run_structured(opts: Opts) -> Result<(), String> {
         ImportFrom::Jsonl => unreachable!(),
     };
 
+    // Load inside-brain privacy policy + root-only workspace `.mnemoignore`
+    // BEFORE reading source files so ignored files/symlinks are never read.
+    let (policy, ignore_root, ws_ignore) = {
+        let mut ro = open_r(&opts.path, &opts.secret).map_err(fmt)?;
+        let pol = ro.privacy_policy().map_err(fmt)?;
+        let root = import_ignore_root(&source_path);
+        let ws = root
+            .as_deref()
+            .map(MnemoIgnore::load_root)
+            .unwrap_or_default();
+        (pol, root, ws)
+    };
+
     let (candidates, skipped_files) = match opts.from {
-        ImportFrom::ClaudeMemory => load_claude_memory(&source_path, &prefix)?,
-        ImportFrom::Markdown => load_markdown(&source_path, &prefix)?,
+        ImportFrom::ClaudeMemory => load_claude_memory(
+            &source_path,
+            &prefix,
+            &policy,
+            &ws_ignore,
+            ignore_root.as_deref(),
+        )?,
+        ImportFrom::Markdown => load_markdown(
+            &source_path,
+            &prefix,
+            &policy,
+            &ws_ignore,
+            ignore_root.as_deref(),
+        )?,
         ImportFrom::Jsonl => unreachable!(),
     };
 
@@ -654,6 +799,9 @@ fn discover_claude_memory_dir(moved: bool) -> Result<PathBuf, String> {
 fn load_claude_memory(
     source: &Path,
     prefix: &str,
+    policy: &PrivacyPolicy,
+    ws_ignore: &MnemoIgnore,
+    ignore_root: Option<&Path>,
 ) -> Result<(Vec<Candidate>, Vec<SkippedFile>), String> {
     if !source.exists() {
         return Err(format!("source path does not exist: {}", source.display()));
@@ -715,6 +863,14 @@ fn load_claude_memory(
             .and_then(|n| n.to_str())
             .unwrap_or("memory.md")
             .to_string();
+        if let Some(rule) = path_is_ignored(policy, ws_ignore, ignore_root, &path.to_string_lossy())
+        {
+            skipped.push(SkippedFile {
+                source_file: file_name,
+                reason: format!("ignored by privacy policy ({rule})"),
+            });
+            continue;
+        }
         if candidates.len() >= MAX_IMPORT_ENTRIES {
             skipped.push(SkippedFile {
                 source_file: file_name,
@@ -756,8 +912,10 @@ fn load_claude_memory(
             prefix,
             fm,
             &effective_body,
+            policy,
             &mut used_keys,
-        ) else {
+        )?
+        else {
             skipped.push(SkippedFile {
                 source_file: file_name,
                 reason: "empty content".to_string(),
@@ -776,29 +934,36 @@ fn build_claude_candidate(
     prefix: &str,
     fm: Frontmatter,
     body: &str,
+    policy: &PrivacyPolicy,
     used_keys: &mut HashSet<String>,
-) -> Option<Candidate> {
+) -> Result<Option<Candidate>, String> {
     let mut total_redacted = 0usize;
 
-    let clean_name = fm.name.as_deref().map(|s| {
-        let r = redact::secrets(s.trim());
-        total_redacted += r.total();
-        r.text.into_owned()
-    });
-    let clean_desc = fm.description.as_deref().map(|s| {
-        let r = redact::secrets(s.trim());
-        total_redacted += r.total();
-        r.text.into_owned()
-    });
+    let clean_name = match fm.name.as_deref() {
+        Some(s) => {
+            let (t, n) = apply_import_text_policy(s.trim(), policy)?;
+            total_redacted += n;
+            Some(t)
+        }
+        None => None,
+    };
+    let clean_desc = match fm.description.as_deref() {
+        Some(s) => {
+            let (t, n) = apply_import_text_policy(s.trim(), policy)?;
+            total_redacted += n;
+            Some(t)
+        }
+        None => None,
+    };
     let clean_body = {
-        let r = redact::secrets(body.trim());
-        total_redacted += r.total();
-        r.text.into_owned()
+        let (t, n) = apply_import_text_policy(body.trim(), policy)?;
+        total_redacted += n;
+        t
     };
 
     let content = compose_claude_content(clean_name.as_deref(), clean_desc.as_deref(), &clean_body);
     if content.trim().is_empty() {
-        return None;
+        return Ok(None);
     }
 
     let memory_type = claude_type_to_memory_type(fm.claude_type.as_deref());
@@ -819,11 +984,14 @@ fn build_claude_candidate(
         "source_file".to_string(),
         Value::String(file_name.to_string()),
     );
-    let clean_claude_type = fm.claude_type.as_deref().map(|s| {
-        let r = redact::secrets(s.trim());
-        total_redacted += r.total();
-        r.text.into_owned()
-    });
+    let clean_claude_type = match fm.claude_type.as_deref() {
+        Some(s) => {
+            let (t, n) = apply_import_text_policy(s.trim(), policy)?;
+            total_redacted += n;
+            Some(t)
+        }
+        None => None,
+    };
     if let Some(ct) = clean_claude_type.filter(|s| !s.is_empty()) {
         metadata.insert("claude_type".to_string(), Value::String(ct));
     }
@@ -834,14 +1002,14 @@ fn build_claude_candidate(
         metadata.insert("description".to_string(), Value::String(d));
     }
 
-    Some(Candidate {
+    Ok(Some(Candidate {
         key,
         source_file: file_name.to_string(),
         content,
         memory_type,
         metadata,
         redacted_secrets: total_redacted,
-    })
+    }))
 }
 
 fn compose_claude_content(name: Option<&str>, description: Option<&str>, body: &str) -> String {
@@ -1116,6 +1284,9 @@ pub(crate) fn is_md_bullet_link(trimmed: &str) -> bool {
 fn load_markdown(
     source: &Path,
     prefix: &str,
+    policy: &PrivacyPolicy,
+    ws_ignore: &MnemoIgnore,
+    ignore_root: Option<&Path>,
 ) -> Result<(Vec<Candidate>, Vec<SkippedFile>), String> {
     if !source.exists() {
         return Err(format!("source path does not exist: {}", source.display()));
@@ -1145,6 +1316,15 @@ fn load_markdown(
     let mut used_keys: HashSet<String> = HashSet::new();
 
     for (abs_path, rel_slash) in files {
+        if let Some(rule) =
+            path_is_ignored(policy, ws_ignore, ignore_root, &abs_path.to_string_lossy())
+        {
+            skipped.push(SkippedFile {
+                source_file: rel_slash,
+                reason: format!("ignored by privacy policy ({rule})"),
+            });
+            continue;
+        }
         let meta = std::fs::metadata(&abs_path)
             .map_err(|e| format!("stat {}: {e}", abs_path.display()))?;
         if meta.len() > MAX_MD_FILE_BYTES {
@@ -1178,9 +1358,8 @@ fn load_markdown(
                 });
                 break;
             }
-            let r = redact::secrets(sec_text.trim());
-            let mut redacted_count = r.total();
-            let clean_text = r.text.into_owned();
+            let (clean_text, mut redacted_count) =
+                apply_import_text_policy(sec_text.trim(), policy)?;
             if clean_text.trim().is_empty() {
                 continue;
             }
@@ -1196,9 +1375,8 @@ fn load_markdown(
             );
             metadata.insert("source_file".to_string(), Value::String(rel_slash.clone()));
             if let Some(ct) = &fm.claude_type {
-                let r_ct = redact::secrets(ct.trim());
-                redacted_count += r_ct.total();
-                let clean_ct = r_ct.text.into_owned();
+                let (clean_ct, n_ct) = apply_import_text_policy(ct.trim(), policy)?;
+                redacted_count += n_ct;
                 if !clean_ct.is_empty() {
                     metadata.insert("claude_type".to_string(), Value::String(clean_ct));
                 }

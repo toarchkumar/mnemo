@@ -298,6 +298,7 @@ fn is_read_tool(name: &str) -> bool {
             | "thread_search"
             | "thread_read"
             | "doctor"
+            | "policy"
             | "recall"
             | "why"
             | "brief"
@@ -1268,11 +1269,16 @@ fn open_db(path: &Path, cfg: &ServerConfig) -> Result<ServerDb> {
         );
     }
     let named = cfg.agent.clone();
+    let ws_root = detect_workspace_root_mcp();
     match &mut db {
         ServerDb::Unbound => unreachable!(),
-        ServerDb::Plain(db) => db.set_author(cfg.agent.clone()),
+        ServerDb::Plain(db) => {
+            db.set_author(cfg.agent.clone());
+            db.set_workspace_root(ws_root.clone());
+        }
         ServerDb::Shared(s) => {
             s.set_author(cfg.agent.clone());
+            s.set_workspace_root(ws_root.clone());
             // 13a (13.3): a long-lived shared server holds its agent's
             // presence lock, so `who` sees it alive and its claims can
             // lapse early once it's gone. It never touches the brain's lock.
@@ -2136,11 +2142,15 @@ impl ServerAttached {
                 );
             }
         }
-        // Set author label on `:rw` attached handles so writes carry MNEMO_AGENT.
+        // Set author label and workspace root on `:rw` attached handles so
+        // writes carry MNEMO_AGENT and honor root-only `.mnemoignore`.
+        let ws_root = detect_workspace_root_mcp();
+        set.set_workspace_root(ws_root.clone());
         for att in set.attached_mut() {
             if att.mode() == crate::AttachMode::ReadWrite {
                 if let Some(sh) = att.handle_mut() {
                     sh.set_author(cfg.agent.clone());
+                    sh.set_workspace_root(ws_root.clone());
                 }
             }
         }
@@ -3304,11 +3314,24 @@ fn dispatch_tools_call(
     }
 
     // 2. Single-brain write routing for `remember`, `update`, `forget`.
+    //    v0.28.0 (`REV-036.2`): `:rw` attached writes enforce the union-strictest
+    //    privacy policy of primary + target brain (plus workspace `.mnemoignore`).
     if matches!(name, "remember" | "update" | "forget") {
         if let Some(alias) = parse_brain_arg(name, args)? {
             if alias != crate::PRIMARY_ALIAS {
+                let mut params_owned = params.clone();
+                if matches!(name, "remember" | "update") {
+                    let primary_pol = match db {
+                        ServerDb::Plain(p) => p.privacy_policy().ok(),
+                        ServerDb::Shared(s) => s.read(|d| d.privacy_policy()).ok(),
+                        ServerDb::Unbound => None,
+                    };
+                    if let Some(pol) = primary_pol {
+                        apply_primary_policy_to_mcp_args(&pol, &mut params_owned)?;
+                    }
+                }
                 let sh = attached.write_target_mut(name, &alias)?;
-                return shared_tools_call(sh, params, expected_preview_hash);
+                return shared_tools_call(sh, &params_owned, expected_preview_hash);
             }
         }
     }
@@ -3856,6 +3879,15 @@ fn tools_list() -> Value {
                 }
             },
             {
+                "name": "policy",
+                "description": "v0.28.0: strictly read-only inspection of the inside-brain privacy policy (`policy.privacy`), unresolved policy merge conflicts, and workspace `.mnemoignore`. MCP can never weaken or mutate privacy policy; use the interactive CLI `mnemo policy`.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {},
+                    "additionalProperties": false
+                }
+            },
+            {
                 "name": "list",
                 "description": "Return every live memory as JSON. Sorted by creation time, oldest first. Vectors are left out unless `include_vector` is true, to keep payloads small. Private records are left out unless `visibility` asks for them (`[\"all\"]` or `[\"private\"]`).",
                 "inputSchema": {
@@ -4135,6 +4167,7 @@ fn tools_call(
         "brief" => tool_brief(guard.db, args)?,
         "forget" => tool_forget(guard.db, args)?,
         "doctor" => tool_doctor(guard.db, args)?,
+        "policy" => tool_policy(guard.db)?,
         "list" => tool_list(guard.db, args)?,
         "snapshot_list" => tool_snapshot_list(guard.db)?,
         "stats" => tool_stats(guard.db)?,
@@ -5824,6 +5857,95 @@ fn tool_doctor(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcE
         .workdir(std::env::current_dir().ok());
     let report = db.doctor(&opts).map_err(mnemo_err)?;
     Ok(serde_json::to_string_pretty(&report).unwrap_or_else(|_| "{}".into()))
+}
+
+/// Detect the workspace root for MCP without spawning a subprocess: walks up
+/// from `current_dir` looking for `.git`, falling back to `current_dir`.
+fn detect_workspace_root_mcp() -> Option<std::path::PathBuf> {
+    let cwd = std::env::current_dir().ok()?;
+    let mut cur = cwd.as_path();
+    loop {
+        if cur.join(".git").exists() {
+            return Some(cur.to_path_buf());
+        }
+        let Some(parent) = cur.parent() else {
+            return Some(cwd);
+        };
+        cur = parent;
+    }
+}
+
+/// Enforce the primary brain's privacy policy on MCP `remember`/`update` args
+/// targeting an attached `:rw` brain (so `:rw` writes obey union-strictest of
+/// primary + target brain + workspace `.mnemoignore`).
+fn apply_primary_policy_to_mcp_args(
+    policy: &crate::PrivacyPolicy,
+    params: &mut Value,
+) -> std::result::Result<(), RpcError> {
+    let Some(args) = params.get_mut("arguments").and_then(Value::as_object_mut) else {
+        return Ok(());
+    };
+    let ws_root = detect_workspace_root_mcp();
+    let ws_ignore = ws_root
+        .as_deref()
+        .map(crate::MnemoIgnore::load_root)
+        .unwrap_or_default();
+    if !policy.ignore.is_empty() || !ws_ignore.is_empty() {
+        if let Some(arr) = args.get("refs").and_then(Value::as_array) {
+            for r in arr.iter().filter_map(Value::as_str) {
+                if let Some(p) = crate::store::policy::extract_ref_path_for_policy(r) {
+                    if let Some(rule) =
+                        crate::path_is_ignored(policy, &ws_ignore, ws_root.as_deref(), p)
+                    {
+                        return Err(RpcError::new(
+                            INVALID_PARAMS,
+                            format!(
+                                "write rejected by primary brain privacy policy: ref '{r}' matches ignored path rule ({rule})"
+                            ),
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    if !policy.has_text_rules() {
+        return Ok(());
+    }
+    if let Some(Value::String(content)) = args.get_mut("content") {
+        let out = policy.evaluate_text(content);
+        if !out.rejected_classes.is_empty() {
+            return Err(RpcError::new(
+                INVALID_PARAMS,
+                crate::PrivacyPolicy::format_reject_error(&out.rejected_classes).to_string(),
+            ));
+        }
+        if out.redacted_count > 0 {
+            *content = out.text;
+        }
+    }
+    Ok(())
+}
+
+/// Strictly read-only MCP `policy` tool (`REV-036.2`).
+fn tool_policy(db: &mut Mnemo) -> std::result::Result<String, RpcError> {
+    let (policy, merge_conflict) = db.privacy_policy_report().map_err(mnemo_err)?;
+    let ws_root = db
+        .workspace_root()
+        .map(std::path::Path::to_path_buf)
+        .or_else(detect_workspace_root_mcp);
+    let ws_ignore = ws_root
+        .as_deref()
+        .map(crate::MnemoIgnore::load_root)
+        .unwrap_or_default();
+    let payload = json!({
+        "policy": policy,
+        "merge_conflict": merge_conflict,
+        "workspace_root": ws_root.as_ref().map(|p| p.display().to_string()),
+        "workspace_mnemoignore_rules": ws_ignore.rules.len(),
+        "read_only_via_mcp": true,
+        "note": "MCP exposes read-only policy inspection only; use interactive CLI `mnemo policy` to configure or change rules. protect.read_only is an agent PreToolUse guardrail (use OS permissions like chmod 444 / chflags uchg for kernel-level protection)."
+    });
+    Ok(serde_json::to_string_pretty(&payload).unwrap_or_else(|_| "{}".into()))
 }
 
 fn tool_list(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcError> {

@@ -414,6 +414,9 @@ pub struct SharedMnemo {
     embedder: Option<Arc<dyn Embedder>>,
     /// 13a: the author stamped on new records, kept across reloads.
     author: Option<String>,
+    /// v0.28.0 (`REV-036.2`): workspace root for `.mnemoignore` + symlink
+    /// containment, kept across reloads.
+    workspace_root: Option<PathBuf>,
     /// 13a (13.3): the author's presence lock, held for the handle's life.
     presence: Option<crate::shared::PresenceLock>,
     reloads: u64,
@@ -448,6 +451,7 @@ impl SharedMnemo {
             delta: AccessDelta::default(),
             embedder: None,
             author: None,
+            workspace_root: None,
             presence: None,
             reloads: 0,
             incremental: 0,
@@ -529,6 +533,16 @@ impl SharedMnemo {
             db.author = author.clone();
         }
         self.author = author;
+    }
+
+    /// v0.28.0 (`REV-036.2`): attach the workspace/repository root for
+    /// `.mnemoignore` and symlink containment on writes (as
+    /// [`Mnemo::set_workspace_root`]), kept across reloads. Writes nothing.
+    pub fn set_workspace_root(&mut self, root: Option<PathBuf>) {
+        if let Some(db) = self.db.as_mut() {
+            db.workspace_root = root.clone();
+        }
+        self.workspace_root = root;
     }
 
     /// 13a (13.3): hold this handle's author's presence lock for the
@@ -891,6 +905,7 @@ impl SharedMnemo {
             new.embedder = Some(e.clone());
         }
         new.author = self.author.clone();
+        new.workspace_root = self.workspace_root.clone();
         new.presence_held = self.presence.is_some();
         new.shared = true;
         self.stamp = Some(Stamp::of(new.pager.file(), &new.header));

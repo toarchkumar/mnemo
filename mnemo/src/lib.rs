@@ -84,6 +84,10 @@ mod keyslot;
 pub mod mcp;
 mod memory;
 mod pager;
+/// v0.28.0 (`spec.v0280` rev 2, `REV-034.2`, `REV-036.2`): inside-brain privacy
+/// policy, precision-first PII/secret enforcement, `.mnemoignore`, and
+/// `protect.read_only` path matching.
+pub mod policy;
 /// v0.26.0 (`spec.v0260` rev 2, `REV-031.3`): epistemic provenance core & confirmation.
 pub mod provenance;
 pub mod redact;
@@ -183,6 +187,12 @@ pub use memory::{
 pub use memory::{
     HOP_CAP, MNEMO_META_CREATOR_WAKE_LEN, MNEMO_META_WAKE_PAUSED, PAIR_BURST, PAIR_BURST_SECS,
     WAKE_COOLDOWN_SECS, WAKE_PER_HOUR,
+};
+pub use policy::{
+    glob_match, is_reserved_policy_key, path_is_ignored, path_is_protected,
+    resolve_candidate_paths, MnemoIgnore, PolicyMode, PolicyPreset, PolicyTextOutcome,
+    PrivacyPolicy, MNEMO_META_KIND_POLICY, POLICY_KEY_PREFIX, POLICY_MAX_GLOBS,
+    POLICY_MAX_PATTERNS, POLICY_MAX_PATTERN_BYTES, POLICY_PRIVACY_KEY,
 };
 pub use provenance::{
     classify_memory, confirmed_empty_hint, extract_sources, is_confirmed_active, normalize_ref,

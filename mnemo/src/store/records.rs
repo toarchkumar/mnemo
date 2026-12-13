@@ -485,7 +485,11 @@ pub(super) fn row_tags(m: &Memory) -> RowV9 {
     let kind = match meta_str(m, MNEMO_META_KIND) {
         Some(MNEMO_META_KIND_TURN) => ROW_KIND_TURN,
         Some(MNEMO_META_KIND_ESSENCE) => ROW_KIND_ESSENCE,
-        Some(MNEMO_META_KIND_THREAD_LINK | MNEMO_META_KIND_COMMIT_EVENT) => ROW_KIND_THREAD_LINK,
+        Some(
+            MNEMO_META_KIND_THREAD_LINK
+            | MNEMO_META_KIND_COMMIT_EVENT
+            | crate::policy::MNEMO_META_KIND_POLICY,
+        ) => ROW_KIND_THREAD_LINK,
         _ if is_coordination(m) => ROW_KIND_COORDINATION,
         _ if is_onboarding(m) => ROW_KIND_ONBOARDING,
         _ => ROW_KIND_FACT,

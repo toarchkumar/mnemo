@@ -184,7 +184,9 @@ impl Mnemo {
         let idx = self.resolve_live_id_or_key(id_or_key)?;
         let entry = self.catalog[idx].clone();
         let existing = self.read_memory(&entry)?;
+        super::policy::check_not_policy_record(&existing, None, "confirm")?;
         check_epistemic_target(&existing)?;
+        self.enforce_refs_ignore(&opts.refs)?;
 
         // Merge existing refs + new refs (deduped, order-preserving).
         let existing_refs: Vec<String> = existing

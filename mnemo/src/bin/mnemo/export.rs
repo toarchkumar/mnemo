@@ -146,7 +146,10 @@ fn finding_order(m: &Memory) -> Option<(String, u64, u64)> {
 /// v0.18.0: left out of a `--git` export: a thread's essence item, and a
 /// `SECURITY` finding at any status but `verified`.
 fn kept_out_of_git(m: &Memory) -> bool {
-    if kind_of(m) == Some(mnemo_engine::MNEMO_META_KIND_COMMIT_EVENT) {
+    if matches!(
+        kind_of(m),
+        Some(mnemo_engine::MNEMO_META_KIND_COMMIT_EVENT | mnemo_engine::MNEMO_META_KIND_POLICY)
+    ) {
         return true;
     }
     if kind_of(m) == Some(mnemo_engine::MNEMO_META_KIND_ESSENCE)
