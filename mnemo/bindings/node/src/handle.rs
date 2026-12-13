@@ -144,33 +144,68 @@ pub fn compact_handle_slot(slot: &mut Option<HandleState>) -> Result<CompactRepo
             let saved_embedder = db.embedder_arc();
             let path = state.path;
             let shared_opts = state.shared_opts;
-            db.close().map_err(to_napi)?;
+            if let Err(close_err) = db.close() {
+                if let Ok(mut reopened) = match &secret {
+                    SecretMaterial::Passphrase(pp) => Mnemo::open(&path, pp.as_str()),
+                    SecretMaterial::Key(k) => Mnemo::open_with_key(&path, k),
+                } {
+                    if let Some(emb) = saved_embedder {
+                        let _ = reopened.set_embedder(ArcEmbedder(emb));
+                    }
+                    *slot = Some(HandleState {
+                        handle: DbHandle::Exclusive(Box::new(reopened)),
+                        path,
+                        read_only: false,
+                        secret: Some(secret),
+                        shared_opts,
+                    });
+                }
+                return Err(to_napi(close_err));
+            }
 
-            let report = match &secret {
+            let compact_res = match &secret {
                 SecretMaterial::Passphrase(pp) => Mnemo::compact_file(&path, pp.as_str()),
                 SecretMaterial::Key(k) => Mnemo::compact_file_with_key(&path, k),
-            }
-            .map_err(to_napi)?;
+            };
 
-            let mut reopened = match &secret {
+            let reopen_res = match &secret {
                 SecretMaterial::Passphrase(pp) => Mnemo::open(&path, pp.as_str()),
                 SecretMaterial::Key(k) => Mnemo::open_with_key(&path, k),
-            }
-            .map_err(to_napi)?;
+            };
 
-            if let Some(emb) = saved_embedder {
-                // Re-attach the previously registered embedder via Arc wrapper.
-                reopened.set_embedder(ArcEmbedder(emb)).map_err(to_napi)?;
+            match (compact_res, reopen_res) {
+                (Ok(report), Ok(mut reopened)) => {
+                    if let Some(emb) = saved_embedder {
+                        // Re-attach the previously registered embedder via Arc wrapper.
+                        reopened.set_embedder(ArcEmbedder(emb)).map_err(to_napi)?;
+                    }
+                    *slot = Some(HandleState {
+                        handle: DbHandle::Exclusive(Box::new(reopened)),
+                        path,
+                        read_only: false,
+                        secret: Some(secret),
+                        shared_opts,
+                    });
+                    Ok(report)
+                }
+                (Err(compact_err), Ok(mut reopened)) => {
+                    // RB-027.2: restore the exclusive handle on compaction failure
+                    // so the caller's handle does not become permanently closed.
+                    if let Some(emb) = saved_embedder {
+                        let _ = reopened.set_embedder(ArcEmbedder(emb));
+                    }
+                    *slot = Some(HandleState {
+                        handle: DbHandle::Exclusive(Box::new(reopened)),
+                        path,
+                        read_only: false,
+                        secret: Some(secret),
+                        shared_opts,
+                    });
+                    Err(to_napi(compact_err))
+                }
+                (Err(compact_err), Err(_)) => Err(to_napi(compact_err)),
+                (Ok(_), Err(reopen_err)) => Err(to_napi(reopen_err)),
             }
-
-            *slot = Some(HandleState {
-                handle: DbHandle::Exclusive(Box::new(reopened)),
-                path,
-                read_only: false,
-                secret: Some(secret),
-                shared_opts,
-            });
-            Ok(report)
         }
     }
 }

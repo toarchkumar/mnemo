@@ -91,7 +91,7 @@ export interface RememberOptions {
   reviewBy?: number;
   refs?: string[];
   links?: string[];
-  epistemic?: 'fact' | 'unconfirmed' | 'hypothesis';
+  epistemic?: 'fact' | 'hypothesis';
   confirm?: boolean;
   confirmedBy?: string;
 }
@@ -245,7 +245,7 @@ export interface BrainSetRememberOptions {
   visibility?: VisibilityLevel;
   refs?: string[];
   links?: string[];
-  epistemic?: 'fact' | 'unconfirmed' | 'hypothesis';
+  epistemic?: 'fact' | 'hypothesis';
   confirm?: boolean;
   confirmedBy?: string;
 }
@@ -504,13 +504,13 @@ export interface FederatedHit {
   refs: string[];
   metadata: JsonObject;
   brain: string;
-  brainMode: AttachMode | 'primary';
+  brainMode: AttachMode;
   lexicalFallback: boolean;
 }
 
 export interface BrainRecallStatus {
   alias: string;
-  mode: AttachMode | 'primary';
+  mode: AttachMode;
   healthy: boolean;
   hitCount: number;
   degradedLexical: boolean;
@@ -702,10 +702,13 @@ export class Mnemo {
 export { Mnemo as Database };
 
 export class BrainSet {
-  constructor(primaryPath?: string | null, opts?: BrainSetOpenOptions);
+  constructor(
+    primaryPath?: string | null,
+    passphraseOrOpts?: string | BrainSetOpenOptions
+  );
   static open(
     primaryPath?: string | null,
-    opts?: BrainSetOpenOptions
+    passphraseOrOpts?: string | BrainSetOpenOptions
   ): Promise<BrainSet>;
 
   useBuiltinEmbedder(): Promise<void>;

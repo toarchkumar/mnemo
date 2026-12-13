@@ -265,6 +265,29 @@ pub fn build_inline_confirm_opts(
     Some(co)
 }
 
+/// Confirm a keyed upsert inside the same write lock, preserving
+/// `WriteOutcome::Unchanged` and historical `_mnemo.confirmed_at` when an
+/// identical write targets an already-confirmed record (`RB-027.1`).
+pub fn confirm_keyed_if_needed(
+    db: &mut mnemo_engine::Mnemo,
+    id: &Ulid,
+    outcome: WriteOutcome,
+    co: ConfirmOpts,
+) -> mnemo_engine::Result<()> {
+    if outcome == WriteOutcome::Unchanged && co.refs.is_empty() {
+        if let Ok(live) = db.get(id) {
+            if live
+                .metadata
+                .contains_key(mnemo_engine::MNEMO_META_CONFIRMED_AT)
+            {
+                return Ok(());
+            }
+        }
+    }
+    db.confirm_memory(&id.to_string(), co)?;
+    Ok(())
+}
+
 /// Apply common metadata / provenance fields onto a [`Memory`].
 #[allow(clippy::too_many_arguments)]
 pub fn apply_memory_opts(
@@ -281,6 +304,7 @@ pub fn apply_memory_opts(
     refs: Option<Vec<String>>,
     links: Option<Vec<String>>,
     epistemic: Option<String>,
+    confirm: Option<bool>,
 ) -> Result<Memory> {
     if let Some(i) = importance {
         mem = mem.with_importance(i as f32);
@@ -342,6 +366,7 @@ pub fn apply_memory_opts(
                 .insert(MNEMO_META_LINKS.into(), Value::Array(cleaned));
         }
     }
+    let want_confirm = confirm.unwrap_or(false);
     if let Some(ep) = epistemic {
         let normalized = ep.trim().to_ascii_lowercase();
         if !mnemo_engine::EPISTEMIC_VALUES.contains(&normalized.as_str()) {
@@ -350,8 +375,19 @@ pub fn apply_memory_opts(
                 mnemo_engine::EPISTEMIC_VALUES.join(", ")
             )));
         }
+        if want_confirm && normalized == "hypothesis" {
+            return Err(invalid_err(
+                "cannot pass both epistemic='hypothesis' and confirm=true",
+            ));
+        }
         mem.metadata
             .insert(MNEMO_META_EPISTEMIC.into(), Value::String(normalized));
+    } else if want_confirm {
+        // RB-027.1: pre-stamp `_mnemo.epistemic = "fact"` before `remember` /
+        // `remember_keyed` so repeated keyed writes with `confirm: true` match
+        // live metadata and return `WriteOutcome::Unchanged` (RB-026.1 parity).
+        mem.metadata
+            .insert(MNEMO_META_EPISTEMIC.into(), Value::String("fact".into()));
     }
     Ok(mem)
 }
@@ -409,7 +445,7 @@ pub struct OpenOptions {
 #[derive(Default)]
 pub struct CreateOptions {
     pub dimensions: Option<u32>,
-    /// `'default' | 'fast' | 'interactive' | 'sensitive'`
+    /// `'default' | 'secure' | 'fast'`
     pub kdf: Option<String>,
     pub key: Option<Uint8Array>,
 }

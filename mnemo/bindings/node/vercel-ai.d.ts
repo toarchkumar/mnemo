@@ -62,6 +62,6 @@ export function mnemoTools<TSchema = JsonObject>(
 ): VercelAIMnemoToolSet<TSchema>;
 
 export function mnemoMiddleware(
-  db: Mnemo,
+  db: Mnemo | BrainSet,
   opts?: MnemoMiddlewareOptions
 ): MnemoLanguageModelMiddleware;

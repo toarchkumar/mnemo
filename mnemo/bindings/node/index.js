@@ -295,8 +295,58 @@ const BRAIN_SET_METHODS = [
   'closeSync',
 ];
 
+// RB-027.2: Module-level concurrency=1 JS promise gate for handles registered
+// with a custom JS embedder. Serializing on the JS event loop BEFORE entering
+// native `AsyncTask` ensures at most 1 libuv worker thread ever blocks on
+// `JsEmbedder::invoke`, leaving >=3 libuv worker threads free for async I/O
+// (`fs.promises`, DNS, `fetch`) under default `UV_THREADPOOL_SIZE=4`.
+let jsEmbedderTail = Promise.resolve();
+
+function runWithJsEmbedderGate(fn) {
+  const run = () => {
+    try {
+      return Promise.resolve(fn());
+    } catch (err) {
+      return Promise.reject(err);
+    }
+  };
+  const next = jsEmbedderTail.then(run, run);
+  jsEmbedderTail = next.then(
+    () => {},
+    () => {}
+  );
+  return next;
+}
+
+const JS_EMBEDDER_GATED_MNEMO_METHODS = new Set([
+  'rememberText',
+  'rememberKeyed',
+  'update',
+  'recallText',
+  'recallTextBudgeted',
+  'why',
+  'cachePutSemantic',
+  'cacheGetSemantic',
+  'threadSearch',
+  'essenceAdd',
+]);
+
+const JS_EMBEDDER_GATED_BRAIN_SET_METHODS = new Set([
+  'recallText',
+  'rememberText',
+  'why',
+]);
+
+function normalizeBrainSetOpts(passphraseOrOpts) {
+  if (typeof passphraseOrOpts === 'string') {
+    return { passphrase: passphraseOrOpts };
+  }
+  return passphraseOrOpts;
+}
+
 class Mnemo {
   #inner;
+  #hasJsEmbedder = false;
 
   constructor(token, inner) {
     if (token !== INTERNAL || !inner) {
@@ -359,12 +409,31 @@ class Mnemo {
     }
   }
 
-  _nativeCall(method, args) {
+  _invokeNative(method, args) {
     try {
       return unwrapNative(this.#inner[method](...args));
     } catch (err) {
       throw toTypedError(err);
     }
+  }
+
+  _nativeCall(method, args) {
+    if (method === 'setEmbedder') {
+      const res = this._invokeNative(method, args);
+      this.#hasJsEmbedder = true;
+      return res;
+    }
+    if (method === 'useBuiltinEmbedder') {
+      const res = this._invokeNative(method, args);
+      return Promise.resolve(res).then((val) => {
+        this.#hasJsEmbedder = false;
+        return val;
+      });
+    }
+    if (this.#hasJsEmbedder && JS_EMBEDDER_GATED_MNEMO_METHODS.has(method)) {
+      return runWithJsEmbedderGate(() => this._invokeNative(method, args));
+    }
+    return this._invokeNative(method, args);
   }
 }
 
@@ -376,6 +445,7 @@ for (const name of MNEMO_METHODS) {
 
 class BrainSet {
   #inner;
+  #hasJsEmbedder = false;
 
   constructor(primaryPathOrToken = null, optsOrInner = undefined) {
     if (primaryPathOrToken === INTERNAL && optsOrInner) {
@@ -383,16 +453,16 @@ class BrainSet {
       return;
     }
     try {
-      this.#inner = new NativeBrainSet(primaryPathOrToken, optsOrInner);
+      this.#inner = new NativeBrainSet(primaryPathOrToken, normalizeBrainSetOpts(optsOrInner));
     } catch (err) {
       throw toTypedError(err);
     }
   }
 
-  static open(primaryPath = null, opts = undefined) {
+  static open(primaryPath = null, passphraseOrOpts = undefined) {
     try {
       return unwrapNative(
-        NativeBrainSet.open(primaryPath, opts),
+        NativeBrainSet.open(primaryPath, normalizeBrainSetOpts(passphraseOrOpts)),
         (handle) => new BrainSet(INTERNAL, handle)
       );
     } catch (err) {
@@ -400,12 +470,31 @@ class BrainSet {
     }
   }
 
-  _nativeCall(method, args) {
+  _invokeNative(method, args) {
     try {
       return unwrapNative(this.#inner[method](...args));
     } catch (err) {
       throw toTypedError(err);
     }
+  }
+
+  _nativeCall(method, args) {
+    if (method === 'setEmbedder') {
+      const res = this._invokeNative(method, args);
+      this.#hasJsEmbedder = true;
+      return res;
+    }
+    if (method === 'useBuiltinEmbedder') {
+      const res = this._invokeNative(method, args);
+      return Promise.resolve(res).then((val) => {
+        this.#hasJsEmbedder = false;
+        return val;
+      });
+    }
+    if (this.#hasJsEmbedder && JS_EMBEDDER_GATED_BRAIN_SET_METHODS.has(method)) {
+      return runWithJsEmbedderGate(() => this._invokeNative(method, args));
+    }
+    return this._invokeNative(method, args);
   }
 }
 

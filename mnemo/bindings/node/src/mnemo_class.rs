@@ -20,11 +20,11 @@ use crate::embedder::JsEmbedder;
 use crate::error::{closed_err, invalid_err, poisoned_err, to_napi, AsyncWork};
 use crate::handle::{compact_handle_slot, create_handle, open_handle, HandleState};
 use crate::types::{
-    apply_memory_opts, build_inline_confirm_opts, build_shared_options, extract_opt_vector,
-    extract_vector, parse_essence_scope, parse_essence_section, parse_filter, parse_kdf,
-    parse_memory_type, parse_ulid, parse_visibility_set, validate_visibility, write_outcome_str,
-    BriefOptionsObj, BriefReportObj, CachePutOptions, CacheStatsObj, CacheValueObj,
-    CompactReportObj, ConfirmOptions, CreateOptions, DbStats, EmbedderIdentityInput,
+    apply_memory_opts, build_inline_confirm_opts, build_shared_options, confirm_keyed_if_needed,
+    extract_opt_vector, extract_vector, parse_essence_scope, parse_essence_section, parse_filter,
+    parse_kdf, parse_memory_type, parse_ulid, parse_visibility_set, validate_visibility,
+    write_outcome_str, BriefOptionsObj, BriefReportObj, CachePutOptions, CacheStatsObj,
+    CacheValueObj, CompactReportObj, ConfirmOptions, CreateOptions, DbStats, EmbedderIdentityInput,
     EssenceAddOptions, EssenceRenderOptions, EssenceUpdateOptions, IngestReportObj,
     KeychainOpenOptions, KeyedWriteResult, MemoryObject, OpenOptions, RecallHit, RecallOptions,
     RecallResponseObj, RememberOptions, RememberTextOptions, SecretMaterial,
@@ -348,6 +348,7 @@ impl JsMnemo {
             opts.refs,
             opts.links,
             opts.epistemic,
+            opts.confirm,
         )?;
         let inner = Arc::clone(&self.inner);
         Ok(AsyncWork::spawn(move || {
@@ -390,6 +391,7 @@ impl JsMnemo {
             opts.refs,
             opts.links,
             opts.epistemic,
+            opts.confirm,
         )?;
         let inner = Arc::clone(&self.inner);
 
@@ -424,9 +426,9 @@ impl JsMnemo {
                 })?,
                 Some(k) => state.with_write(|db| {
                     db.ensure_embedder_identity(&eid)?;
-                    let (id, _) = db.remember_keyed(mem, &k)?;
+                    let (id, outcome) = db.remember_keyed(mem, &k)?;
                     if let Some(co) = confirm_opts {
-                        db.confirm_memory(&id.to_string(), co)?;
+                        confirm_keyed_if_needed(db, &id, outcome, co)?;
                     }
                     Ok(id)
                 })?,
@@ -463,6 +465,7 @@ impl JsMnemo {
             opts.refs,
             opts.links,
             opts.epistemic,
+            opts.confirm,
         )?;
         let inner = Arc::clone(&self.inner);
 
@@ -498,7 +501,7 @@ impl JsMnemo {
                 }
                 let (id, outcome) = db.remember_keyed(mem, &key)?;
                 if let Some(co) = confirm_opts {
-                    db.confirm_memory(&id.to_string(), co)?;
+                    confirm_keyed_if_needed(db, &id, outcome, co)?;
                 }
                 Ok((id, outcome))
             })?;

@@ -133,9 +133,21 @@ async function typecheckSurface(): Promise<void> {
   await compactFile('/tmp/example.mnemo', 'pw');
 
   const bs = await BrainSet.open('/tmp/example.mnemo', { passphrase: 'pw' });
+  const bsStr = await BrainSet.open('/tmp/example.mnemo', 'pw');
+  const bsNewStr = new BrainSet('/tmp/example.mnemo', 'pw');
+  void bsStr;
+  void bsNewStr;
   await bs.attach('team', '/tmp/team.mnemo', { mode: 'ro', passphrase: 'pw' });
   const fed: FederatedRecallResult = await bs.recallText('hello', { topK: 5 });
-  await bs.rememberText('note', { brain: 'primary', vector: [1, 0, 0, 0] });
+  const _mode: 'ro' | 'rw' = fed.hits[0].brainMode;
+  const _statusMode: 'ro' | 'rw' = fed.brains[0].mode;
+  void _mode;
+  void _statusMode;
+  await bs.rememberText('note', { brain: 'primary', vector: [1, 0, 0, 0], epistemic: 'fact' });
+  // @ts-expect-error RB-027.3: 'unconfirmed' is not a valid epistemic input
+  await db.remember('bad', [1, 0, 0, 0], { epistemic: 'unconfirmed' });
+  // @ts-expect-error RB-027.3: 'unconfirmed' is not a valid BrainSet epistemic input
+  await bs.rememberText('bad', { epistemic: 'unconfirmed', vector: [1, 0, 0, 0] });
   const fedWhy: WhyReport = await bs.why('file:src/main.ts');
   const bsStatus: BrainSetStatus = await bs.status();
   void fed;
@@ -160,8 +172,10 @@ async function typecheckSurface(): Promise<void> {
   await vaiTools.recall.execute({ query: 'hello' });
   const mwV2 = mnemoMiddleware(db, { specificationVersion: 'v2' });
   const mwV3 = mnemoMiddleware(db, { specificationVersion: 'v3', cacheTtlSecs: 60 });
+  const mwBrainSet = mnemoMiddleware(bs, { specificationVersion: 'v3' });
   void mwV2;
   void mwV3;
+  void mwBrainSet;
 
   const store = new MnemoStore(db);
   await store.put(['user_1', 'prefs'], 'theme', { mode: 'dark' });
