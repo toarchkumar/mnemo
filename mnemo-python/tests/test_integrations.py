@@ -37,8 +37,11 @@ def _deterministic_embed(texts: list[str]) -> list[list[float]]:
     return out
 
 
+_TEST_KEY = mnemo_engine.generate_key()
+
+
 def _open_temp_db(path: str, *, with_embedder: bool = True) -> Any:
-    db = mnemo_engine.open(path, "int-test-pw", dimensions=4, kdf="fast")
+    db = mnemo_engine.open_with_key(path, _TEST_KEY, dimensions=4)
     if with_embedder:
         db.set_embedder(
             _deterministic_embed,

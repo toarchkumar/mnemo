@@ -169,6 +169,33 @@ async function maybeFlush(db, autoFlush) {
   }
 }
 
+function jsonReplacer(_key, value) {
+  if (typeof value === 'bigint') {
+    if (value >= BigInt(Number.MIN_SAFE_INTEGER) && value <= BigInt(Number.MAX_SAFE_INTEGER)) {
+      return Number(value);
+    }
+    return value.toString();
+  }
+  return value;
+}
+
+function sanitizeForJson(value) {
+  if (typeof value === 'bigint') {
+    return jsonReplacer('', value);
+  }
+  if (Array.isArray(value)) {
+    return value.map(sanitizeForJson);
+  }
+  if (value && typeof value === 'object' && !(value instanceof Date) && !Buffer.isBuffer(value)) {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      out[k] = sanitizeForJson(v);
+    }
+    return out;
+  }
+  return value;
+}
+
 function parseToolInput(input) {
   if (input === null || input === undefined) {
     return {};
@@ -225,13 +252,13 @@ function mnemoToolDefinitions(db, opts = {}) {
           recallOpts.keywords = input.keywords;
         }
         if (typeof db.recallTextBudgeted === 'function') {
-          return db.recallTextBudgeted(query, recallOpts);
+          return sanitizeForJson(await db.recallTextBudgeted(query, recallOpts));
         }
         const hitsOrResult = await db.recallText(query, recallOpts);
         if (Array.isArray(hitsOrResult)) {
-          return { hits: hitsOrResult, truncated: false, hint: null };
+          return sanitizeForJson({ hits: hitsOrResult, truncated: false, hint: null });
         }
-        return hitsOrResult;
+        return sanitizeForJson(hitsOrResult);
       },
     },
     {
@@ -269,7 +296,7 @@ function mnemoToolDefinitions(db, opts = {}) {
         if (input.key && typeof db.rememberKeyed === 'function') {
           const res = await db.rememberKeyed(String(input.key), text, writeOpts);
           await maybeFlush(db, autoFlush);
-          return res;
+          return sanitizeForJson(res);
         }
 
         if (input.key) {
@@ -280,7 +307,7 @@ function mnemoToolDefinitions(db, opts = {}) {
         if (typeof res === 'string') {
           return { id: res, outcome: 'added' };
         }
-        return res;
+        return sanitizeForJson(res);
       },
     },
     {
@@ -298,7 +325,7 @@ function mnemoToolDefinitions(db, opts = {}) {
         if (input.between !== undefined) whyOpts.between = input.between;
         if (input.budgetBytes !== undefined) whyOpts.budgetBytes = input.budgetBytes;
         if (input.brain !== undefined) whyOpts.brain = input.brain;
-        return db.why(target, whyOpts);
+        return sanitizeForJson(await db.why(target, whyOpts));
       },
     },
     {
@@ -315,7 +342,7 @@ function mnemoToolDefinitions(db, opts = {}) {
         if (input.refPrefix !== undefined) briefOpts.refPrefix = input.refPrefix;
         if (input.pr !== undefined) briefOpts.pr = Boolean(input.pr);
         if (input.budgetBytes !== undefined) briefOpts.budgetBytes = input.budgetBytes;
-        return db.brief(briefOpts);
+        return sanitizeForJson(await db.brief(briefOpts));
       },
     },
     {
@@ -342,7 +369,7 @@ function mnemoToolDefinitions(db, opts = {}) {
         }
         const mem = await db.confirm(idOrKey, confirmOpts);
         await maybeFlush(db, autoFlush);
-        return mem;
+        return sanitizeForJson(mem);
       },
     },
   ];
@@ -363,7 +390,7 @@ function toOpenAIAgentsTools(db, opts = {}) {
     async invoke(_runContext, inputJson) {
       const parsed = parseToolInput(inputJson);
       const result = await def.execute(parsed);
-      return typeof result === 'string' ? result : JSON.stringify(result);
+      return typeof result === 'string' ? result : JSON.stringify(result, jsonReplacer);
     },
   }));
 }

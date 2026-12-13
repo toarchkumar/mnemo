@@ -35,8 +35,9 @@ describe('mnemo-engine/vercel-ai (Vercel AI SDK v5/v6)', () => {
   it('exposes inputSchema (zero parameters key), optional schemaFactory, and executes all 5 tools', async () => {
     const dir = makeTmpDir();
     const dbPath = path.join(dir, 'vercel.mnemo');
+    let db;
     try {
-      const db = await Mnemo.create(dbPath, 'vercel-pw', { dimensions: 4, kdf: 'fast' });
+      db = await Mnemo.create(dbPath, 'vercel-pw', { dimensions: 4, kdf: 'fast' });
       db.setEmbedder(deterministicEmbed, { name: 'test-det', dimensions: 4, normalize: true });
 
       const wrappedSchemas = [];
@@ -95,9 +96,10 @@ describe('mnemo-engine/vercel-ai (Vercel AI SDK v5/v6)', () => {
         topK: 5,
       });
       assert.ok(recRes.hits.some((h) => h.key === 'decision.webhooks'));
-
-      await db.close();
+      // All tool outputs must serialize cleanly with JSON.stringify (zero raw BigInt leaks).
+      assert.doesNotThrow(() => JSON.stringify({ remRes, confRes, whyRes, briefRes, recRes }));
     } finally {
+      if (db) await db.close().catch(() => {});
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -105,8 +107,9 @@ describe('mnemo-engine/vercel-ai (Vercel AI SDK v5/v6)', () => {
   it('supports v2 and v3 mnemoMiddleware with safe transformParams recall injection and wrapGenerate caching', async () => {
     const dir = makeTmpDir();
     const dbPath = path.join(dir, 'mw.mnemo');
+    let db;
     try {
-      const db = await Mnemo.create(dbPath, 'mw-pw', { dimensions: 4, kdf: 'fast' });
+      db = await Mnemo.create(dbPath, 'mw-pw', { dimensions: 4, kdf: 'fast' });
       db.setEmbedder(deterministicEmbed, { name: 'test-det', dimensions: 4, normalize: true });
       await db.rememberKeyed(
         'decision.retry',
@@ -149,9 +152,8 @@ describe('mnemo-engine/vercel-ai (Vercel AI SDK v5/v6)', () => {
       const second = await mwV3.wrapGenerate({ doGenerate, params: transformed });
       assert.equal(generateCalls, 1);
       assert.deepEqual(second, first);
-
-      await db.close();
     } finally {
+      if (db) await db.close().catch(() => {});
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -161,8 +163,10 @@ describe('mnemo-engine/langgraph (LangGraph.js BaseStore)', () => {
   it('supports get/put/delete/search/listNamespaces/batch and enforces strict segment-boundary isolation', async () => {
     const dir = makeTmpDir();
     const dbPath = path.join(dir, 'lg.mnemo');
+    let db;
+    let db2;
     try {
-      const db = await Mnemo.create(dbPath, 'lg-pw', { dimensions: 4, kdf: 'fast' });
+      db = await Mnemo.create(dbPath, 'lg-pw', { dimensions: 4, kdf: 'fast' });
       db.setEmbedder(deterministicEmbed, { name: 'test-det', dimensions: 4, normalize: true });
       const store = new MnemoStore(db);
 
@@ -238,7 +242,8 @@ describe('mnemo-engine/langgraph (LangGraph.js BaseStore)', () => {
 
       // Persistence across close & reopen (no in-memory index drift).
       await db.close();
-      const db2 = await Mnemo.open(dbPath, 'lg-pw');
+      db = undefined;
+      db2 = await Mnemo.open(dbPath, 'lg-pw');
       const store2 = new MnemoStore(db2);
       const persisted = await store2.get(['user_1', 'prefs'], 'theme');
       assert.ok(persisted);
@@ -246,8 +251,9 @@ describe('mnemo-engine/langgraph (LangGraph.js BaseStore)', () => {
       // Works even without an embedder registered on db2!
       await store2.put(['user_3'], 'no_embedder', { ok: 123 });
       assert.equal((await store2.get(['user_3'], 'no_embedder')).value.ok, 123);
-      await db2.close();
     } finally {
+      if (db2) await db2.close().catch(() => {});
+      if (db) await db.close().catch(() => {});
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -257,8 +263,9 @@ describe('mnemo-engine/agents (OpenAI Agents SDK & Mastra)', () => {
   it('converts canonical definitions to OpenAI Agents FunctionTools and Mastra tools', async () => {
     const dir = makeTmpDir();
     const dbPath = path.join(dir, 'agents.mnemo');
+    let db;
     try {
-      const db = await Mnemo.create(dbPath, 'agents-pw', { dimensions: 4, kdf: 'fast' });
+      db = await Mnemo.create(dbPath, 'agents-pw', { dimensions: 4, kdf: 'fast' });
       db.setEmbedder(deterministicEmbed, { name: 'test-det', dimensions: 4, normalize: true });
 
       const defs = mnemoToolDefinitions(db);
@@ -300,9 +307,9 @@ describe('mnemo-engine/agents (OpenAI Agents SDK & Mastra)', () => {
       });
       assert.equal(whyOut.status, 'known');
       assert.equal(whyOut.facts.length, 1);
-
-      await db.close();
+      assert.doesNotThrow(() => JSON.stringify(whyOut));
     } finally {
+      if (db) await db.close().catch(() => {});
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });

@@ -103,7 +103,20 @@ function injectSystemContext(prompt, contextBlock) {
   return [{ role: 'system', content: contextBlock }, ...prompt];
 }
 
+function bigIntReplacer(_key, value) {
+  if (typeof value === 'bigint') {
+    if (value >= BigInt(Number.MIN_SAFE_INTEGER) && value <= BigInt(Number.MAX_SAFE_INTEGER)) {
+      return Number(value);
+    }
+    return value.toString();
+  }
+  return value;
+}
+
 function canonicalJson(value) {
+  if (typeof value === 'bigint') {
+    return JSON.stringify(bigIntReplacer('', value));
+  }
   if (value === null || typeof value !== 'object') {
     return JSON.stringify(value);
   }
@@ -216,7 +229,7 @@ function mnemoMiddleware(db, opts = {}) {
 
       const result = await doGenerate();
       try {
-        const serialized = JSON.stringify(result);
+        const serialized = JSON.stringify(result, bigIntReplacer);
         await db.cachePut(cacheNamespace, key, serialized, {
           contentType: 'application/json',
           ttlSecs: cacheTtlSecs,
