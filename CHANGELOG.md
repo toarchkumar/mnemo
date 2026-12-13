@@ -42,7 +42,7 @@ release: they stay at 0.20.0 (`.github/release-mobile` is `false`).
     `AsyncTask` across 54+ methods covering full v0.26.0 parity (`Mnemo`,
     `BrainSet`, Decision Provenance `confirm`/`why`/`brief` with
     `VisibilitySet::DEFAULT` and secret/home-path redaction, threads, essence,
-    exact & semantic result cache, snapshots/PITR, compact, verify, rekey,
+    exact & semantic result cache, snapshots/PITR, compact, verify,
     built-in Candle embedder, and custom async JS `setEmbedder` callbacks via
     leak-free `ThreadsafeFunction`), plus `*Sync` escape hatches (`openSync`,
     `getSync`, `recallSync`, `cacheGetSync`) and `Float32Array | number[]`

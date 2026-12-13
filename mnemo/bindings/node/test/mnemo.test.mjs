@@ -18,6 +18,7 @@ import pkg, {
   ClosedError,
   UnsupportedError,
   NotFoundError,
+  InvalidArgumentError,
 } from '../index.mjs';
 
 function makeTmpDir(prefix = 'mnemo-node-test-') {
@@ -548,7 +549,138 @@ describe('mnemo-engine NAPI-RS v3 core', () => {
       const uFed = await unbound.recallText('TLS 1.3', { topK: 5 });
       assert.ok(uFed.hits.some((h) => h.brain === 'team'));
       await unbound[Symbol.asyncDispose]();
+
+      // RB-027.5: BrainSet.open(path, passphraseString) and new BrainSet(path, passphraseString).
+      const bsStr = await BrainSet.open(primaryPath, 'p-pw');
+      assert.equal((await bsStr.status()).primary.healthy, true);
+      await bsStr.close();
+      const bsNewStr = new BrainSet(primaryPath, 'p-pw');
+      assert.equal((await bsNewStr.status()).primary.healthy, true);
+      await bsNewStr.close();
     } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('enforces RB-027.1 keyed confirm idempotency and rejects conflicting hypothesis + confirm', async () => {
+    const dir = makeTmpDir();
+    const dbPath = path.join(dir, 'rb0271.mnemo');
+    let db;
+    let bs;
+    try {
+      db = await Mnemo.create(dbPath, 'pw-271', { dimensions: 4, kdf: 'fast' });
+      db.setEmbedder(deterministicEmbed, { name: 'test-det', dimensions: 4, normalize: true });
+
+      // Conflicting { epistemic: 'hypothesis', confirm: true } MUST throw InvalidArgumentError.
+      for (const fn of [
+        async () => await db.remember('bad', [1, 0, 0, 0], { epistemic: 'hypothesis', confirm: true }),
+        async () => await db.rememberText('bad', { epistemic: 'hypothesis', confirm: true }),
+        async () => await db.rememberKeyed('k.bad', 'bad', { epistemic: 'hypothesis', confirm: true }),
+      ]) {
+        await assert.rejects(fn, (err) => {
+          assert.ok(err instanceof InvalidArgumentError);
+          assert.equal(err.code, 'MNEMO_INVALID_ARGUMENT');
+          return true;
+        });
+      }
+
+      // Repeated keyed remember(confirm: true) MUST be an idempotent no-op.
+      const r1 = await db.rememberKeyed('decision.idem', 'Use single-fsync WAL commits', {
+        confirm: true,
+        refs: ['file:src/wal.rs'],
+        confirmedBy: 'alice',
+      });
+      assert.equal(r1.outcome, 'added');
+      const m1 = await db.get(r1.id);
+      const t1 = m1.metadata['_mnemo.confirmed_at'];
+      assert.ok(t1 !== undefined && t1 !== null);
+
+      const r2 = await db.rememberKeyed('decision.idem', 'Use single-fsync WAL commits', {
+        confirm: true,
+        refs: ['file:src/wal.rs'],
+        confirmedBy: 'alice',
+      });
+      assert.equal(r2.outcome, 'unchanged');
+      assert.equal(r2.id, r1.id);
+      const m2 = await db.get(r2.id);
+      assert.equal(m2.metadata['_mnemo.confirmed_at'], t1);
+
+      await db.flush();
+      await db.close();
+      db = undefined;
+
+      // Same idempotency & conflict check on BrainSet.rememberText.
+      bs = await BrainSet.open(dbPath, 'pw-271');
+      bs.setEmbedder(deterministicEmbed, { name: 'test-det', dimensions: 4, normalize: true });
+      await assert.rejects(
+        async () => await bs.rememberText('bad', { key: 'k.bad', epistemic: 'hypothesis', confirm: true }),
+        (err) => err instanceof InvalidArgumentError
+      );
+      const br = await bs.rememberText('Use single-fsync WAL commits', {
+        key: 'decision.idem',
+        confirm: true,
+        refs: ['file:src/wal.rs'],
+        confirmedBy: 'alice',
+      });
+      assert.equal(br.outcome, 'unchanged');
+      assert.equal(br.id, r1.id);
+    } finally {
+      if (bs) await bs.close().catch(() => {});
+      if (db) await db.close().catch(() => {});
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('prevents RB-027.2 libuv threadpool deadlock under 8-way async JS embedder I/O and recovers compact() handle on error', async () => {
+    const dir = makeTmpDir();
+    const dbPath = path.join(dir, 'rb0272.mnemo');
+    const probeFile = path.join(dir, 'probe.txt');
+    fs.writeFileSync(probeFile, 'ok');
+    let db;
+    try {
+      db = await Mnemo.create(dbPath, 'pw-272', { dimensions: 4, kdf: 'fast' });
+      // Async JS embedder performing libuv fs.promises I/O + setImmediate on every call.
+      db.setEmbedder(
+        async (texts) => {
+          await fs.promises.readFile(probeFile, 'utf8');
+          await new Promise((resolve) => setImmediate(resolve));
+          return deterministicEmbed(texts);
+        },
+        { name: 'test-async-io', dimensions: 4, normalize: true }
+      );
+
+      // 8-way Promise.all exceeds default UV_THREADPOOL_SIZE=4 — must complete without deadlock.
+      const writes = await Promise.all(
+        Array.from({ length: 8 }, (_, i) =>
+          db.rememberKeyed(`k.par.${i}`, `parallel async io fact ${i}`)
+        )
+      );
+      assert.equal(writes.length, 8);
+      const recalls = await Promise.all(
+        Array.from({ length: 8 }, (_, i) => db.recallText(`parallel async io fact ${i}`, { topK: 2 }))
+      );
+      assert.equal(recalls.length, 8);
+      assert.ok(recalls.every((hits) => hits.length >= 1));
+      await db.flush();
+
+      // compact() error recovery: make parent dir read-only on Unix (non-root) so compact_file
+      // cannot create its sibling temp file; db.compact() must reject AND keep db usable.
+      if (process.platform !== 'win32' && typeof process.getuid === 'function' && process.getuid() !== 0) {
+        fs.chmodSync(dir, 0o555);
+        try {
+          await assert.rejects(() => db.compact());
+          // Handle must still be open and readable/writable (not ClosedError).
+          const count = await db.len();
+          assert.equal(count, 8);
+          const got = await db.get(writes[0].id);
+          assert.equal(got.content, 'parallel async io fact 0');
+        } finally {
+          fs.chmodSync(dir, 0o755);
+        }
+      }
+    } finally {
+      fs.chmodSync(dir, 0o755);
+      if (db) await db.close().catch(() => {});
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });

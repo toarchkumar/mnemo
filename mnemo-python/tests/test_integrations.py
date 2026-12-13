@@ -100,10 +100,44 @@ def test_langgraph_store_sync_and_segment_boundary() -> None:
             assert all(it.namespace[0] == "user_1" for it in u1_q)
             assert not any(it.namespace[0] == "user_10" for it in u1_q)
 
-            # Filter operator ($gte) + pagination.
+            # Filter operator ($gte) + pagination + RB-027.4 bool vs numeric & unknown '$'.
             filtered = store.search(("user_1",), filter={"score": {"$gte": 8}})
             assert len(filtered) == 1
             assert filtered[0].key == "theme"
+            store.put(("user_1", "flags"), "f1", {"flag": True, "score": 5})
+            assert store.search(("user_1", "flags"), filter={"flag": {"$gt": 0}}) == []
+            assert store.search(("user_1", "flags"), filter={"flag": {"$gte": 1}}) == []
+            assert store.search(("user_1", "flags"), filter={"flag": {"$eq": True}}) != []
+            assert store.search(("user_1",), filter={"score": {"$bogus": 1}}) == []
+            store.delete(("user_1", "flags"), "f1")
+
+            # RB-027.4: multi-tenant recall starvation regression — >100 items in another
+            # tenant MUST NOT starve search(("user_target",), query=...).
+            bulk = MnemoStore(db, auto_flush=False)
+            for i in range(110):
+                bulk.put(
+                    ("user_noisy", "notes"),
+                    f"n{i}",
+                    {"note": f"quantum flux widget announcement number {i}"},
+                )
+            bulk.put(
+                ("user_target", "notes"),
+                "target_hit",
+                {"note": "quantum flux widget announcement target"},
+            )
+            db.flush()
+            target_hits = store.search(
+                ("user_target",),
+                query="quantum flux widget announcement",
+                limit=5,
+            )
+            assert len(target_hits) == 1
+            assert target_hits[0].key == "target_hit"
+            assert target_hits[0].namespace == ("user_target", "notes")
+            for i in range(110):
+                bulk.delete(("user_noisy", "notes"), f"n{i}")
+            bulk.delete(("user_target", "notes"), "target_hit")
+            db.flush()
 
             # list_namespaces: prefix, suffix, max_depth.
             assert store.list_namespaces(prefix=("user_1",)) == [
@@ -304,11 +338,148 @@ def test_mnemo_tools_and_cache() -> None:
             assert sem_hit["similarity"] >= 0.95
 
 
+def test_rb027_provenance_idempotency_redaction_and_brainset() -> None:
+    """RB-027.1 + RB-027.4: keyed confirm idempotency, full why redaction, PyBrainSet provenance."""
+    with tempfile.TemporaryDirectory() as tmp:
+        primary_path = os.path.join(tmp, "primary.mnemo")
+        team_path = os.path.join(tmp, "team.mnemo")
+
+        with _open_temp_db(primary_path) as db:
+            # RB-027.1: conflicting epistemic='hypothesis' + confirm=True raises InvalidArgumentError.
+            try:
+                db.remember_text(
+                    "bad",
+                    "semantic",
+                    key="k.bad",
+                    epistemic="hypothesis",
+                    confirm=True,
+                )
+                raise AssertionError("expected InvalidArgumentError")
+            except mnemo_engine.InvalidArgumentError:
+                pass
+
+            # RB-027.1: repeated keyed remember_text(confirm=True) is idempotent (outcome='unchanged').
+            r1 = db.remember_text(
+                "Keep WAL single-fsync",
+                "semantic",
+                key="decision.wal",
+                refs=["file:src/wal.rs"],
+                confirm=True,
+                confirmed_by="alice /Users/alice/id_rsa",
+            )
+            assert r1["outcome"] == "added"
+            m1 = db.get(r1["id"])
+            t1 = m1["metadata"]["_mnemo.confirmed_at"]
+            assert t1 is not None
+
+            r2 = db.remember_text(
+                "Keep WAL single-fsync",
+                "semantic",
+                key="decision.wal",
+                refs=["file:src/wal.rs"],
+                confirm=True,
+                confirmed_by="alice /Users/alice/id_rsa",
+            )
+            assert r2["outcome"] == "unchanged"
+            assert r2["id"] == r1["id"]
+            assert db.get(r2["id"])["metadata"]["_mnemo.confirmed_at"] == t1
+
+            # RB-027.4: add task, finding, and open essence question with secrets + home paths.
+            db.set_author("planner-a")
+            db.task_add(
+                "Rotate sk-live-1234567890abcdef1234567890abcdef in /Users/alice/wal.rs",
+                role="worker",
+                refs=["file:src/wal.rs", "file:/Users/alice/secret.rs"],
+            )
+            db.finding_add(
+                "RB-999.1",
+                "CORRECTNESS",
+                "MEDIUM",
+                "Check /home/bob/private and ghp_1234567890abcdef1234567890abcdef1234",
+                refs=["file:src/wal.rs"],
+            )
+            db.essence_add(
+                "open",
+                "Verify /Users/alice/wal-question with sk-live-1234567890abcdef1234567890abcdef",
+                project=True,
+                refs=["file:src/wal.rs"],
+            )
+            db.flush()
+
+            rep = db.why("file:src/wal.rs")
+            blob = str(rep)
+            assert "sk-live-1234567890abcdef1234567890abcdef" not in blob
+            assert "ghp_1234567890abcdef1234567890abcdef1234" not in blob
+            assert "/Users/alice/" not in blob
+            assert "/home/bob/" not in blob
+            assert rep["status"] == "known"
+            assert len(rep["related_tasks"]) >= 1
+            assert len(rep["related_findings"]) >= 1
+            assert len(rep["open_questions"]) >= 1
+
+        with _open_temp_db(team_path) as team_db:
+            team_db.remember_text(
+                "Team TLS 1.3 policy",
+                "semantic",
+                key="policy.tls",
+                refs=["file:src/tls.rs"],
+                confirm=True,
+            )
+            team_db.remember_text(
+                "Unconfirmed TLS note",
+                "semantic",
+                key="note.tls",
+                refs=["file:src/tls.rs"],
+            )
+            team_db.flush()
+
+        # RB-027.4: PyBrainSet why(), recall_text/recall(confirmed_only=True),
+        # remember_text(refs/confirm/confirmed_by) + mnemo_tools(brains) mnemo_why.
+        with mnemo_engine.BrainSet(primary_path, key=_TEST_KEY) as brains:
+            brains.set_embedder(_deterministic_embed, "test-det", 4, normalize=True)
+            brains.attach("team", team_path, mode="ro", key=_TEST_KEY)
+
+            # Idempotent keyed confirm via PyBrainSet.remember_text.
+            b_idem = brains.remember_text(
+                "Keep WAL single-fsync",
+                key="decision.wal",
+                refs=["file:src/wal.rs"],
+                confirm=True,
+                confirmed_by="alice /Users/alice/id_rsa",
+            )
+            assert b_idem["outcome"] == "unchanged"
+
+            # confirmed_only=True on PyBrainSet.recall_text & recall.
+            conf_hits = brains.recall_text("TLS policy note", top_k=10, confirmed_only=True)
+            assert any(h["metadata"].get("_mnemo.key") == "policy.tls" for h in conf_hits)
+            assert not any(h["metadata"].get("_mnemo.key") == "note.tls" for h in conf_hits)
+
+            vec = _deterministic_embed(["TLS policy note"])[0]
+            conf_vec = brains.recall(vec, top_k=10, confirmed_only=True)
+            assert any(h["metadata"].get("_mnemo.key") == "policy.tls" for h in conf_vec)
+            assert not any(h["metadata"].get("_mnemo.key") == "note.tls" for h in conf_vec)
+
+            # PyBrainSet.why() + mnemo_tools(brains) mnemo_why().
+            # RB-026.3 strict [Unknown] gate: when only an attached brain has a confirmed
+            # fact (primary has 0), status is "unknown_primary_attached_only".
+            fed_why = brains.why("file:src/tls.rs")
+            assert fed_why["status"] == "unknown_primary_attached_only"
+            assert fed_why["federated"] is True
+            assert len(fed_why["facts"]) == 1
+            assert fed_why["facts"][0]["brain"] == "team"
+
+            _, _, brain_why_fn, _, _ = mnemo_tools(brains)
+            tool_why = brain_why_fn("file:src/wal.rs")
+            assert tool_why["status"] == "known"
+            assert "/Users/alice/" not in str(tool_why)
+
+
 def run_all() -> None:
     test_langgraph_store_sync_and_segment_boundary()
     test_langgraph_store_async_and_segment_boundary()
     test_mnemo_tools_and_cache()
-    print("  ok: integrations (LangGraph MnemoStore sync/async + mnemo_tools + MnemoCache)")
+    test_rb027_provenance_idempotency_redaction_and_brainset()
+    print("  ok: integrations (LangGraph MnemoStore sync/async + mnemo_tools + MnemoCache + RB-027)")
 
 
 if __name__ == "__main__":

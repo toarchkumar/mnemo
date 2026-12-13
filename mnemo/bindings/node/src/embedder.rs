@@ -81,6 +81,9 @@ impl JsEmbedder {
         let expected_dim = self.identity.dimensions;
         let (tx, rx) = mpsc::sync_channel::<std::result::Result<Vec<Vec<f32>>, String>>(1);
         let tx_call = tx.clone();
+        // RB-027.2: drop the local sender immediately so `rx.recv()` returns
+        // `Err(RecvError)` instead of hanging forever if all callback clones drop.
+        drop(tx);
 
         let status = tsfn.call_with_return_value(
             FnArgs::from((owned,)),
@@ -109,18 +112,24 @@ impl JsEmbedder {
                             });
                             match chained {
                                 Ok(p2) => {
-                                    let _ = p2.catch(move |ctx: CallbackContext<Unknown<'_>>| {
-                                        let reason = ctx
-                                            .value
-                                            .coerce_to_string()
-                                            .and_then(|s| s.into_utf8())
-                                            .and_then(|u| u.into_owned())
-                                            .unwrap_or_else(|_| "Promise rejected".to_string());
-                                        let _ = tx_err.send(Err(format!(
-                                            "JS embedder promise rejected: {reason}"
+                                    if let Err(e) =
+                                        p2.catch(move |ctx: CallbackContext<Unknown<'_>>| {
+                                            let reason = ctx
+                                                .value
+                                                .coerce_to_string()
+                                                .and_then(|s| s.into_utf8())
+                                                .and_then(|u| u.into_owned())
+                                                .unwrap_or_else(|_| "Promise rejected".to_string());
+                                            let _ = tx_err.send(Err(format!(
+                                                "JS embedder promise rejected: {reason}"
+                                            )));
+                                            Ok(())
+                                        })
+                                    {
+                                        let _ = tx_call.send(Err(format!(
+                                            "failed to attach rejection handler to JS embedder promise: {e}"
                                         )));
-                                        Ok(())
-                                    });
+                                    }
                                 }
                                 Err(e) => {
                                     let _ = tx_call.send(Err(format!(

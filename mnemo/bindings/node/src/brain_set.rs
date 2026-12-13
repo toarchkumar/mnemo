@@ -21,12 +21,12 @@ use crate::embedder::JsEmbedder;
 use crate::error::{closed_err, invalid_err, poisoned_err, to_napi, AsyncWork};
 use crate::handle::resolve_secret;
 use crate::types::{
-    apply_memory_opts, build_inline_confirm_opts, build_shared_options, extract_opt_vector,
-    extract_vector, parse_filter, parse_memory_type, parse_visibility_set, write_outcome_str,
-    AttachOptions, BrainRecallStatusObj, BrainSetOpenOptions, BrainSetRememberOptions,
-    BrainSetStatusObj, BrainStatusObj, EmbedderIdentityInput, FederatedHitObj,
-    FederatedRecallOptions, FederatedRecallResultObj, KeyedWriteResult, SecretMaterial,
-    VectorInput, WhyOptionsObj, WhyReportObj,
+    apply_memory_opts, build_inline_confirm_opts, build_shared_options, confirm_keyed_if_needed,
+    extract_opt_vector, extract_vector, parse_filter, parse_memory_type, parse_visibility_set,
+    write_outcome_str, AttachOptions, BrainRecallStatusObj, BrainSetOpenOptions,
+    BrainSetRememberOptions, BrainSetStatusObj, BrainStatusObj, EmbedderIdentityInput,
+    FederatedHitObj, FederatedRecallOptions, FederatedRecallResultObj, KeyedWriteResult,
+    SecretMaterial, VectorInput, WhyOptionsObj, WhyReportObj,
 };
 
 struct BrainSetState {
@@ -464,6 +464,7 @@ impl JsBrainSet {
             opts.refs,
             opts.links,
             opts.epistemic,
+            opts.confirm,
         )?;
         let inner = Arc::clone(&self.inner);
 
@@ -524,7 +525,7 @@ impl JsBrainSet {
                             }
                             let (id, outcome) = db.remember_keyed(memory, &k)?;
                             if let Some(co) = confirm_opts {
-                                db.confirm_memory(&id.to_string(), co)?;
+                                confirm_keyed_if_needed(db, &id, outcome, co)?;
                             }
                             Ok((id, outcome))
                         })

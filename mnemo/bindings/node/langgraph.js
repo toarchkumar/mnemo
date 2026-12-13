@@ -143,13 +143,24 @@ function matchesFilter(value, filter) {
       const isOperatorObj = ops.length > 0 && ops.every((k) => k.startsWith('$'));
       if (isOperatorObj) {
         for (const [op, rhs] of Object.entries(expected)) {
-          if (op === '$eq' && actual !== rhs) return false;
-          else if (op === '$ne' && actual === rhs) return false;
-          else if (op === '$gt' && !(typeof actual === 'number' && actual > rhs)) return false;
-          else if (op === '$gte' && !(typeof actual === 'number' && actual >= rhs)) return false;
-          else if (op === '$lt' && !(typeof actual === 'number' && actual < rhs)) return false;
-          else if (op === '$lte' && !(typeof actual === 'number' && actual <= rhs)) return false;
-          else if (op === '$in' && !(Array.isArray(rhs) && rhs.includes(actual))) return false;
+          if (op === '$eq') {
+            if (actual !== rhs) return false;
+          } else if (op === '$ne') {
+            if (actual === rhs) return false;
+          } else if (op === '$gt') {
+            if (!(typeof actual === 'number' && actual > rhs)) return false;
+          } else if (op === '$gte') {
+            if (!(typeof actual === 'number' && actual >= rhs)) return false;
+          } else if (op === '$lt') {
+            if (!(typeof actual === 'number' && actual < rhs)) return false;
+          } else if (op === '$lte') {
+            if (!(typeof actual === 'number' && actual <= rhs)) return false;
+          } else if (op === '$in') {
+            if (!(Array.isArray(rhs) && rhs.includes(actual))) return false;
+          } else {
+            // RB-027.4: reject unrecognized '$' operators instead of silently passing.
+            return false;
+          }
         }
         continue;
       }
@@ -272,17 +283,23 @@ class MnemoStore {
     }
 
     const text = buildIndexableText(ns, k, value, index);
+    const meta = {
+      [META_STORE]: true,
+      [META_NS]: ns,
+      [META_KEY]: k,
+      [META_VALUE]: value,
+      [META_CREATED]: createdIso,
+      [META_UPDATED]: nowIso,
+    };
+    // RB-027.4: stamp per-segment metadata keys (`_lg.s0`, `_lg.s1`, ...) so
+    // `search()` filters tenant namespaces BEFORE topK truncation.
+    for (let i = 0; i < ns.length; i++) {
+      meta[`_lg.s${i}`] = ns[i];
+    }
     const writeOpts = {
       memoryType: 'semantic',
       visibility: this.visibility,
-      metadata: {
-        [META_STORE]: true,
-        [META_NS]: ns,
-        [META_KEY]: k,
-        [META_VALUE]: value,
-        [META_CREATED]: createdIso,
-        [META_UPDATED]: nowIso,
-      },
+      metadata: meta,
     };
     if (this.agentId !== undefined) {
       writeOpts.agentId = this.agentId;
@@ -349,11 +366,22 @@ class MnemoStore {
 
     if (query.length > 0) {
       const fetchK = Math.max(100, (limit + offset) * 4);
-      const hits = await this.db.recallText(query, {
+      const metaFilter = { [META_STORE]: true };
+      for (let i = 0; i < prefix.length; i++) {
+        if (prefix[i] !== '*') {
+          metaFilter[`_lg.s${i}`] = prefix[i];
+        }
+      }
+      const recallOpts = {
         topK: fetchK,
         visibility: ['public', 'team', 'private'],
         trackAccess: false,
-      });
+        filter: { metadata: metaFilter },
+      };
+      if (this.agentId !== undefined) {
+        recallOpts.agentId = this.agentId;
+      }
+      const hits = await this.db.recallText(query, recallOpts);
       const results = [];
       const seenSlots = new Set();
       for (const h of hits) {

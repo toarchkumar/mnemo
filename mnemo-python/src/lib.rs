@@ -819,6 +819,184 @@ fn memory_to_dict(py: Python<'_>, m: &Memory) -> PyResult<PyObject> {
     Ok(d.into_any().unbind())
 }
 
+/// Apply v0.26.0/v0.27.0 provenance metadata (`refs`, `epistemic`, `confirm`,
+/// `confirmed_by`) onto a `Memory` before writing (`RB-027.1`).
+///
+/// Rejects conflicting `epistemic="hypothesis"` + `confirm=True`, pre-stamps
+/// `_mnemo.epistemic = "fact"` when `confirm=True` so repeated keyed writes
+/// hit `WriteOutcome::Unchanged`, and returns optional `ConfirmOpts`.
+fn apply_provenance_opts(
+    memory: &mut Memory,
+    refs: Option<Vec<String>>,
+    epistemic: Option<String>,
+    confirm: bool,
+    confirmed_by: Option<String>,
+) -> PyResult<Option<mnemo_core::ConfirmOpts>> {
+    if let Some(ref_list) = refs {
+        let cleaned: Vec<serde_json::Value> = ref_list
+            .into_iter()
+            .map(|r| r.trim().to_string())
+            .filter(|r| !r.is_empty())
+            .map(serde_json::Value::String)
+            .collect();
+        if !cleaned.is_empty() {
+            memory.metadata.insert(
+                mnemo_core::MNEMO_META_REFS.into(),
+                serde_json::Value::Array(cleaned),
+            );
+        }
+    }
+    if let Some(ep) = epistemic {
+        let normalized = ep.trim().to_ascii_lowercase();
+        if !mnemo_core::EPISTEMIC_VALUES.contains(&normalized.as_str()) {
+            return Err(exc::InvalidArgumentError::new_err(format!(
+                "invalid epistemic value '{ep}' (expected one of {})",
+                mnemo_core::EPISTEMIC_VALUES.join(", ")
+            )));
+        }
+        if confirm && normalized == "hypothesis" {
+            return Err(exc::InvalidArgumentError::new_err(
+                "cannot pass both epistemic='hypothesis' and confirm=True",
+            ));
+        }
+        memory.metadata.insert(
+            mnemo_core::MNEMO_META_EPISTEMIC.into(),
+            serde_json::Value::String(normalized),
+        );
+    } else if confirm {
+        memory.metadata.insert(
+            mnemo_core::MNEMO_META_EPISTEMIC.into(),
+            serde_json::Value::String("fact".into()),
+        );
+    }
+    if confirm {
+        let mut co = mnemo_core::ConfirmOpts::via("cli");
+        if let Some(by) = confirmed_by {
+            co = co.by(by);
+        }
+        Ok(Some(co))
+    } else {
+        Ok(None)
+    }
+}
+
+/// Confirm a keyed upsert inside the same write lock, preserving
+/// `WriteOutcome::Unchanged` and historical `_mnemo.confirmed_at` when an
+/// identical write targets an already-confirmed record (`RB-027.1`).
+fn confirm_keyed_if_needed(
+    db: &mut Core,
+    id: &Ulid,
+    outcome: WriteOutcome,
+    co: mnemo_core::ConfirmOpts,
+) -> mnemo_core::Result<()> {
+    if outcome == WriteOutcome::Unchanged && co.refs.is_empty() {
+        if let Ok(live) = db.get(id) {
+            if live
+                .metadata
+                .contains_key(mnemo_core::MNEMO_META_CONFIRMED_AT)
+            {
+                return Ok(());
+            }
+        }
+    }
+    db.confirm_memory(&id.to_string(), co)?;
+    Ok(())
+}
+
+/// Full secret & OS home-path redaction for a [`mnemo_core::WhyEntry`] (`RB-027.4`),
+/// matching Node's `sanitize_why_entry`.
+fn sanitize_why_entry(e: &mut mnemo_core::WhyEntry) {
+    let san = mnemo_core::redact::sanitize_for_share;
+    e.content = san(&e.content);
+    e.badge = san(&e.badge);
+    if let Some(ref mut k) = e.key {
+        *k = san(k);
+    }
+    for r in &mut e.refs {
+        *r = san(r);
+    }
+    for l in &mut e.links {
+        *l = san(l);
+    }
+    match &mut e.epistemic {
+        mnemo_core::EpistemicState::Fact {
+            sources,
+            confirmed_by,
+            ..
+        } => {
+            for s in sources.iter_mut() {
+                *s = san(s);
+            }
+            if let Some(actor) = confirmed_by {
+                *actor = san(actor);
+            }
+        }
+        mnemo_core::EpistemicState::Stale { reasons } => {
+            for r in reasons.iter_mut() {
+                *r = san(r);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Full secret & OS home-path redaction for a [`mnemo_core::WhyReport`] (`RB-027.4`),
+/// covering target, all 4 entry buckets (including `Fact` sources & `confirmed_by`,
+/// `Stale` reasons), `related_tasks` (including auto-generated `slug`), `related_findings`,
+/// `open_questions`, and `degraded`.
+fn sanitize_why_report(report: &mut mnemo_core::WhyReport) {
+    let san = mnemo_core::redact::sanitize_for_share;
+    report.target = san(&report.target);
+    for e in &mut report.facts {
+        sanitize_why_entry(e);
+    }
+    for e in &mut report.unconfirmed {
+        sanitize_why_entry(e);
+    }
+    for e in &mut report.hypotheses {
+        sanitize_why_entry(e);
+    }
+    for e in &mut report.history {
+        sanitize_why_entry(e);
+    }
+    for t in &mut report.related_tasks {
+        t.slug = san(&t.slug);
+        t.title = san(&t.title);
+        for r in &mut t.refs {
+            *r = san(r);
+        }
+    }
+    for f in &mut report.related_findings {
+        f.id = san(&f.id);
+        f.title = san(&f.title);
+        for r in &mut f.refs {
+            *r = san(r);
+        }
+    }
+    for q in &mut report.open_questions {
+        q.content = san(&q.content);
+    }
+    for d in &mut report.degraded {
+        *d = san(d);
+    }
+}
+
+fn why_report_to_py(
+    py: Python<'_>,
+    mut report: mnemo_core::WhyReport,
+    budget_bytes: usize,
+) -> PyResult<PyObject> {
+    sanitize_why_report(&mut report);
+    let (rendered, trunc) = report.render_text(budget_bytes);
+    report.truncated = report.truncated || trunc;
+    let mut val = serde_json::to_value(&report)
+        .map_err(|e| PyRuntimeError::new_err(format!("serialize WhyReport: {e}")))?;
+    if let Some(obj) = val.as_object_mut() {
+        obj.insert("rendered".into(), serde_json::Value::String(rendered));
+    }
+    json_to_py(py, &val)
+}
+
 /// v0.15 (12.3 step 5b): `supersedes=` needs `key=`, and is a memory id.
 fn parse_supersedes(key: &Option<String>, supersedes: Option<String>) -> PyResult<Option<Ulid>> {
     match (key, supersedes) {
@@ -1094,7 +1272,7 @@ impl Mnemo {
                         importance=None, session_id=None, ttl_secs=None,
                         shared=false, metadata=None, key=None, supersedes=None,
                         visibility=None, review_by=None, as_of=None,
-                        refs=None, confirm=false, confirmed_by=None))]
+                        refs=None, epistemic=None, confirm=false, confirmed_by=None))]
     #[allow(clippy::too_many_arguments)]
     fn remember(
         &mut self,
@@ -1114,6 +1292,7 @@ impl Mnemo {
         review_by: Option<i64>,
         as_of: Option<i64>,
         refs: Option<Vec<String>>,
+        epistemic: Option<String>,
         confirm: bool,
         confirmed_by: Option<String>,
     ) -> PyResult<PyObject> {
@@ -1142,29 +1321,8 @@ impl Mnemo {
                     .insert(k.extract::<String>()?, py_to_json(&v)?);
             }
         }
-        if let Some(ref_list) = refs {
-            let cleaned: Vec<serde_json::Value> = ref_list
-                .into_iter()
-                .map(|r| r.trim().to_string())
-                .filter(|r| !r.is_empty())
-                .map(serde_json::Value::String)
-                .collect();
-            if !cleaned.is_empty() {
-                memory.metadata.insert(
-                    mnemo_core::MNEMO_META_REFS.into(),
-                    serde_json::Value::Array(cleaned),
-                );
-            }
-        }
-        let confirm_opts = if confirm {
-            let mut co = mnemo_core::ConfirmOpts::via("cli");
-            if let Some(by) = confirmed_by {
-                co = co.by(by);
-            }
-            Some(co)
-        } else {
-            None
-        };
+        let confirm_opts =
+            apply_provenance_opts(&mut memory, refs, epistemic, confirm, confirmed_by)?;
         let supersedes = parse_supersedes(&key, supersedes)?;
         match key {
             None => {
@@ -1184,7 +1342,7 @@ impl Mnemo {
                         None => db.remember_keyed(memory, &k)?,
                     };
                     if let Some(co) = confirm_opts {
-                        db.confirm_memory(&id.to_string(), co)?;
+                        confirm_keyed_if_needed(db, &id, outcome, co)?;
                     }
                     Ok((id, outcome))
                 })?;
@@ -1311,7 +1469,7 @@ impl Mnemo {
                         importance=None, session_id=None, ttl_secs=None,
                         shared=false, metadata=None, key=None, supersedes=None,
                         visibility=None, review_by=None, as_of=None,
-                        refs=None, confirm=false, confirmed_by=None))]
+                        refs=None, epistemic=None, confirm=false, confirmed_by=None))]
     #[allow(clippy::too_many_arguments)]
     fn remember_text(
         slf: Py<Self>,
@@ -1330,6 +1488,7 @@ impl Mnemo {
         review_by: Option<i64>,
         as_of: Option<i64>,
         refs: Option<Vec<String>>,
+        epistemic: Option<String>,
         confirm: bool,
         confirmed_by: Option<String>,
     ) -> PyResult<PyObject> {
@@ -1380,29 +1539,8 @@ impl Mnemo {
                     .insert(k.extract::<String>()?, py_to_json(&v)?);
             }
         }
-        if let Some(ref_list) = refs {
-            let cleaned: Vec<serde_json::Value> = ref_list
-                .into_iter()
-                .map(|r| r.trim().to_string())
-                .filter(|r| !r.is_empty())
-                .map(serde_json::Value::String)
-                .collect();
-            if !cleaned.is_empty() {
-                memory.metadata.insert(
-                    mnemo_core::MNEMO_META_REFS.into(),
-                    serde_json::Value::Array(cleaned),
-                );
-            }
-        }
-        let confirm_opts = if confirm {
-            let mut co = mnemo_core::ConfirmOpts::via("cli");
-            if let Some(by) = confirmed_by {
-                co = co.by(by);
-            }
-            Some(co)
-        } else {
-            None
-        };
+        let confirm_opts =
+            apply_provenance_opts(&mut memory, refs, epistemic, confirm, confirmed_by)?;
         let supersedes = parse_supersedes(&key, supersedes)?;
         let mut s = slf.borrow_mut(py);
         match key {
@@ -1423,7 +1561,7 @@ impl Mnemo {
                         None => db.remember_keyed(memory, &k)?,
                     };
                     if let Some(co) = confirm_opts {
-                        db.confirm_memory(&id.to_string(), co)?;
+                        confirm_keyed_if_needed(db, &id, outcome, co)?;
                     }
                     Ok((id, outcome))
                 })?;
@@ -2126,38 +2264,8 @@ impl Mnemo {
         if let Some(ref dir) = workdir {
             opts = opts.workdir(std::path::PathBuf::from(dir));
         }
-        let mut report = self.rd_nogil(py, |db| db.why(&opts))?;
-        // Sanitize all emitted strings for secrets & home paths (REV-033.4 parity).
-        let san = mnemo_core::redact::sanitize_for_share;
-        report.target = san(&report.target);
-        for bucket in [
-            &mut report.facts,
-            &mut report.unconfirmed,
-            &mut report.hypotheses,
-            &mut report.history,
-        ] {
-            for e in bucket.iter_mut() {
-                e.content = san(&e.content);
-                e.badge = san(&e.badge);
-                if let Some(ref mut k) = e.key {
-                    *k = san(k);
-                }
-                for r in &mut e.refs {
-                    *r = san(r);
-                }
-                for l in &mut e.links {
-                    *l = san(l);
-                }
-            }
-        }
-        let (rendered, trunc) = report.render_text(budget_bytes);
-        report.truncated = report.truncated || trunc;
-        let mut val = serde_json::to_value(&report)
-            .map_err(|e| PyRuntimeError::new_err(format!("serialize WhyReport: {e}")))?;
-        if let Some(obj) = val.as_object_mut() {
-            obj.insert("rendered".into(), serde_json::Value::String(rendered));
-        }
-        json_to_py(py, &val)
+        let report = self.rd_nogil(py, |db| db.why(&opts))?;
+        why_report_to_py(py, report, budget_bytes)
     }
 
     /// v0.26.0 / v0.27.0: generate a strictly read-only, privacy-safe Markdown
@@ -4784,7 +4892,7 @@ impl PyBrainSet {
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (query, top_k=10, *, max_bytes=None, brain=None,
                         memory_types=None, agent_id=None, filter=None,
-                        keywords=None, visibility=None))]
+                        keywords=None, visibility=None, confirmed_only=false))]
     fn recall_text(
         slf: Py<Self>,
         py: Python<'_>,
@@ -4797,6 +4905,7 @@ impl PyBrainSet {
         filter: Option<Bound<'_, PyDict>>,
         keywords: Option<String>,
         visibility: Option<Vec<String>>,
+        confirmed_only: bool,
     ) -> PyResult<PyObject> {
         let has_embedder = {
             let s = slf.borrow(py);
@@ -4814,6 +4923,9 @@ impl PyBrainSet {
             .text(query)
             .top_k(top_k)
             .track_access(false);
+        if confirmed_only {
+            req = req.confirmed_only(true);
+        }
         if let Some(k) = keywords {
             req = req.keywords(k);
         } else if !has_embedder {
@@ -4848,7 +4960,7 @@ impl PyBrainSet {
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (vector, top_k=10, *, max_bytes=None, brain=None,
                         memory_types=None, agent_id=None, filter=None,
-                        keywords=None, visibility=None))]
+                        keywords=None, visibility=None, confirmed_only=false))]
     fn recall(
         slf: Py<Self>,
         py: Python<'_>,
@@ -4861,12 +4973,16 @@ impl PyBrainSet {
         filter: Option<Bound<'_, PyDict>>,
         keywords: Option<String>,
         visibility: Option<Vec<String>>,
+        confirmed_only: bool,
     ) -> PyResult<PyObject> {
         let vis = vis_arg(visibility)?;
         let mut req = RecallRequest::new(vector)
             .visibility(vis)
             .top_k(top_k)
             .track_access(false);
+        if confirmed_only {
+            req = req.confirmed_only(true);
+        }
         if let Some(k) = keywords {
             req = req.keywords(k);
         }
@@ -4902,7 +5018,8 @@ impl PyBrainSet {
     #[pyo3(signature = (text, kind="semantic", *, brain=None, vector=None,
                         agent_id=None, importance=None, session_id=None,
                         ttl_secs=None, shared=false, metadata=None,
-                        key=None, visibility=None))]
+                        key=None, visibility=None, refs=None,
+                        epistemic=None, confirm=false, confirmed_by=None))]
     fn remember_text(
         slf: Py<Self>,
         py: Python<'_>,
@@ -4918,6 +5035,10 @@ impl PyBrainSet {
         metadata: Option<Bound<'_, PyDict>>,
         key: Option<String>,
         visibility: Option<String>,
+        refs: Option<Vec<String>>,
+        epistemic: Option<String>,
+        confirm: bool,
+        confirmed_by: Option<String>,
     ) -> PyResult<PyObject> {
         let mt = parse_type(kind)?;
         let fresh = fresh_keys(visibility, None, None)?;
@@ -4965,6 +5086,8 @@ impl PyBrainSet {
                     .insert(k.extract::<String>()?, py_to_json(&v)?);
             }
         }
+        let confirm_opts =
+            apply_provenance_opts(&mut memory, refs, epistemic, confirm, confirmed_by)?;
         let mut s = slf.borrow_mut(py);
         let target = s.set_mut()?.write_target(brain.as_deref()).map_err(to_py)?;
         match key {
@@ -4974,7 +5097,11 @@ impl PyBrainSet {
                         if let Some(ref eid) = emb_identity {
                             db.ensure_embedder_identity(eid)?;
                         }
-                        db.remember(memory)
+                        let id = db.remember(memory)?;
+                        if let Some(co) = confirm_opts {
+                            db.confirm_memory(&id.to_string(), co)?;
+                        }
+                        Ok(id)
                     })
                     .map_err(to_py)?;
                 Ok(id.to_string().into_py(py))
@@ -4985,7 +5112,11 @@ impl PyBrainSet {
                         if let Some(ref eid) = emb_identity {
                             db.ensure_embedder_identity(eid)?;
                         }
-                        db.remember_keyed(memory, &k)
+                        let (id, outcome) = db.remember_keyed(memory, &k)?;
+                        if let Some(co) = confirm_opts {
+                            confirm_keyed_if_needed(db, &id, outcome, co)?;
+                        }
+                        Ok((id, outcome))
                     })
                     .map_err(to_py)?;
                 let out = PyDict::new_bound(py);
@@ -4994,6 +5125,43 @@ impl PyBrainSet {
                 Ok(out.into_any().unbind())
             }
         }
+    }
+
+    /// v0.27.0 (`RB-027.4`): federated Decision Provenance (`why`) across
+    /// primary + healthy attached brains, enforcing `VisibilitySet::DEFAULT`,
+    /// the strict `[Unknown]` gate, and full secret/home-path redaction.
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (target, *, as_of=None, between=None, budget_bytes=6144,
+                        brain=None, workdir=None))]
+    fn why(
+        slf: Py<Self>,
+        py: Python<'_>,
+        target: &str,
+        as_of: Option<i64>,
+        between: Option<String>,
+        budget_bytes: usize,
+        brain: Option<String>,
+        workdir: Option<String>,
+    ) -> PyResult<PyObject> {
+        let mut opts = mnemo_core::WhyOptions::new(target).budget(budget_bytes);
+        if let Some(ts) = as_of {
+            opts = opts.as_of(ts);
+        }
+        if let Some(ref b) = between {
+            let (s, e) = mnemo_core::parse_between(b).map_err(to_py)?;
+            opts = opts.between(s, e);
+        }
+        if let Some(ref b) = brain {
+            opts = opts.brain(b.clone());
+        }
+        if let Some(ref dir) = workdir {
+            opts = opts.workdir(std::path::PathBuf::from(dir));
+        }
+        let mut s = slf.borrow_mut(py);
+        let set = s.set_mut()?;
+        let report = py.allow_threads(|| set.why(&opts)).map_err(to_py)?;
+        drop(s);
+        why_report_to_py(py, report, budget_bytes)
     }
 
     /// Return health, mode, live count, and embedder compatibility status for

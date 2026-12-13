@@ -148,10 +148,47 @@ describe('mnemo-engine/vercel-ai (Vercel AI SDK v5/v6)', () => {
         generateCalls += 1;
         return { text: 'Retries cap at 5 attempts.', usage: { totalTokens: 42 } };
       };
-      const first = await mwV3.wrapGenerate({ doGenerate, params: transformed });
-      const second = await mwV3.wrapGenerate({ doGenerate, params: transformed });
+      const first = await mwV3.wrapGenerate({
+        doGenerate,
+        params: transformed,
+        model: { provider: 'openai', modelId: 'gpt-4o-mini' },
+      });
+      const second = await mwV3.wrapGenerate({
+        doGenerate,
+        params: transformed,
+        model: { provider: 'openai', modelId: 'gpt-4o-mini' },
+      });
       assert.equal(generateCalls, 1);
       assert.deepEqual(second, first);
+
+      // RB-027.3: distinct model.modelId, responseFormat, tools, and toolChoice MUST NOT collide!
+      await mwV3.wrapGenerate({
+        doGenerate,
+        params: transformed,
+        model: { provider: 'anthropic', modelId: 'claude-sonnet-4' },
+      });
+      assert.equal(generateCalls, 2);
+
+      await mwV3.wrapGenerate({
+        doGenerate,
+        params: { ...transformed, responseFormat: { type: 'json', schema: { type: 'object' } } },
+        model: { provider: 'openai', modelId: 'gpt-4o-mini' },
+      });
+      assert.equal(generateCalls, 3);
+
+      await mwV3.wrapGenerate({
+        doGenerate,
+        params: { ...transformed, tools: [{ name: 'recall' }], toolChoice: { type: 'auto' } },
+        model: { provider: 'openai', modelId: 'gpt-4o-mini' },
+      });
+      assert.equal(generateCalls, 4);
+
+      await mwV3.wrapGenerate({
+        doGenerate,
+        params: { ...transformed, tools: [{ name: 'recall' }], toolChoice: { type: 'required' } },
+        model: { provider: 'openai', modelId: 'gpt-4o-mini' },
+      });
+      assert.equal(generateCalls, 5);
     } finally {
       if (db) await db.close().catch(() => {});
       fs.rmSync(dir, { recursive: true, force: true });
@@ -203,10 +240,12 @@ describe('mnemo-engine/langgraph (LangGraph.js BaseStore)', () => {
       assert.ok(u1Query.every((it) => it.namespace[0] === 'user_1'));
       assert.ok(!u1Query.some((it) => it.namespace[0] === 'user_10'));
 
-      // Filter + pagination.
+      // Filter + pagination + RB-027.4 unknown '$' operator returns empty (never passes silently).
       const filtered = await store.search(['user_1'], { filter: { score: { $gte: 8 } } });
       assert.equal(filtered.length, 1);
       assert.equal(filtered[0].key, 'theme');
+      const unknownOp = await store.search(['user_1'], { filter: { score: { $bogus: 1 } } });
+      assert.equal(unknownOp.length, 0);
 
       // listNamespaces with prefix, suffix, maxDepth.
       const u1Ns = await store.listNamespaces({ prefix: ['user_1'] });
@@ -253,6 +292,36 @@ describe('mnemo-engine/langgraph (LangGraph.js BaseStore)', () => {
       assert.equal((await store2.get(['user_3'], 'no_embedder')).value.ok, 123);
     } finally {
       if (db2) await db2.close().catch(() => {});
+      if (db) await db.close().catch(() => {});
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('prevents multi-tenant pre-topK recall starvation (RB-027.4)', async () => {
+    const dir = makeTmpDir();
+    const dbPath = path.join(dir, 'lg-starve.mnemo');
+    let db;
+    try {
+      db = await Mnemo.create(dbPath, 'lg-pw', { dimensions: 4, kdf: 'fast' });
+      db.setEmbedder(deterministicEmbed, { name: 'test-det', dimensions: 4, normalize: true });
+      const bulkStore = new MnemoStore(db, { autoFlush: false });
+      for (let i = 0; i < 110; i++) {
+        await bulkStore.put(['user_noisy', 'notes'], `n${i}`, {
+          note: `quantum flux widget announcement number ${i}`,
+        });
+      }
+      await bulkStore.put(['user_target', 'notes'], 'target_hit', {
+        note: 'quantum flux widget announcement target',
+      });
+      await db.flush();
+      const targetHits = await bulkStore.search(['user_target'], {
+        query: 'quantum flux widget announcement',
+        limit: 5,
+      });
+      assert.equal(targetHits.length, 1);
+      assert.equal(targetHits[0].key, 'target_hit');
+      assert.deepEqual(targetHits[0].namespace, ['user_target', 'notes']);
+    } finally {
       if (db) await db.close().catch(() => {});
       fs.rmSync(dir, { recursive: true, force: true });
     }

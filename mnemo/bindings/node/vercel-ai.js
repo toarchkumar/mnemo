@@ -121,24 +121,56 @@ function canonicalJson(value) {
     return JSON.stringify(value);
   }
   if (Array.isArray(value)) {
-    return `[${value.map(canonicalJson).join(',')}]`;
+    return `[${value.map((v) => (v === undefined ? 'null' : canonicalJson(v))).join(',')}]`;
   }
-  const keys = Object.keys(value).sort();
+  const keys = Object.keys(value)
+    .filter((k) => value[k] !== undefined)
+    .sort();
   return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`).join(',')}}`;
 }
 
+function resolveModelTag(cacheModelTag, model) {
+  if (cacheModelTag !== undefined && cacheModelTag !== null) {
+    return cacheModelTag;
+  }
+  if (typeof model === 'string' && model.length > 0) {
+    return model;
+  }
+  if (model && typeof model === 'object') {
+    const provider = typeof model.provider === 'string' && model.provider ? model.provider : null;
+    const modelId = typeof model.modelId === 'string' && model.modelId ? model.modelId : null;
+    if (provider && modelId) {
+      return `${provider}:${modelId}`;
+    }
+    if (modelId) {
+      return modelId;
+    }
+  }
+  return null;
+}
+
 function defaultCacheKey(params, modelTag) {
+  const p = params && typeof params === 'object' ? params : {};
   const payload = {
     model: modelTag ?? null,
-    prompt: params && params.prompt !== undefined ? params.prompt : null,
-    temperature: params && params.temperature !== undefined ? params.temperature : null,
+    prompt: p.prompt !== undefined ? p.prompt : null,
+    temperature: p.temperature !== undefined ? p.temperature : null,
     maxOutputTokens:
-      params && params.maxOutputTokens !== undefined
-        ? params.maxOutputTokens
-        : params && params.maxTokens !== undefined
-          ? params.maxTokens
+      p.maxOutputTokens !== undefined
+        ? p.maxOutputTokens
+        : p.maxTokens !== undefined
+          ? p.maxTokens
           : null,
-    seed: params && params.seed !== undefined ? params.seed : null,
+    seed: p.seed !== undefined ? p.seed : null,
+    tools: p.tools !== undefined ? p.tools : null,
+    toolChoice: p.toolChoice !== undefined ? p.toolChoice : null,
+    responseFormat: p.responseFormat !== undefined ? p.responseFormat : null,
+    topP: p.topP !== undefined ? p.topP : null,
+    topK: p.topK !== undefined ? p.topK : null,
+    presencePenalty: p.presencePenalty !== undefined ? p.presencePenalty : null,
+    frequencyPenalty: p.frequencyPenalty !== undefined ? p.frequencyPenalty : null,
+    stopSequences: p.stopSequences !== undefined ? p.stopSequences : null,
+    providerOptions: p.providerOptions !== undefined ? p.providerOptions : null,
   };
   return crypto.createHash('sha256').update(canonicalJson(payload)).digest('hex');
 }
@@ -210,11 +242,12 @@ function mnemoMiddleware(db, opts = {}) {
       };
     },
 
-    async wrapGenerate({ doGenerate, params }) {
+    async wrapGenerate({ doGenerate, params, model }) {
       if (!enableCache || typeof db.cacheGet !== 'function' || typeof db.cachePut !== 'function') {
         return doGenerate();
       }
-      const key = cacheKeyFn(params, cacheModelTag);
+      const modelTag = resolveModelTag(cacheModelTag, model);
+      const key = cacheKeyFn(params, modelTag);
       const cached = await db.cacheGet(cacheNamespace, key);
       if (cached && cached.value) {
         try {

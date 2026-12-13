@@ -63,9 +63,9 @@ Handles also implement `Symbol.asyncDispose` and `Symbol.dispose` (`await using 
 
 All heavy and I/O operations run asynchronously on libuv's thread pool via NAPI-RS v3 `AsyncTask` (never blocking the Node.js event loop, with zero Tokio runtime dependency):
 
-- **Lifecycle:** `Mnemo.create`, `Mnemo.open`, `Mnemo.openWithKey`, `Mnemo.openWithKeychain`, `Mnemo.openShared`, `db.flush()`, `db.close()`, `db.compact()`, `db.verify()`, `db.rekey()`, `generateKey()`, `buildInfo()`.
+- **Lifecycle:** `Mnemo.create`, `Mnemo.open` (with passphrase or `{ key }`), `Mnemo.openWithKeychain`, `Mnemo.openShared`, `db.flush()`, `db.close()`, `db.compact()`, `db.verify()`, `generateKey()`, `buildInfo()`.
 - **Memory & Hybrid Recall:** `db.remember` (accepts zero-copy `Float32Array | number[]`), `db.rememberText`, `db.rememberKeyed`, `db.update`, `db.get`, `db.delete` / `db.forget`, `db.history`, `db.memories`, `db.recall`, `db.recallText`, `db.recallTextBudgeted`.
-- **Snapshots & PITR:** `db.snapshots()`, `db.restoreTo(txnId)`, `db.restoreToTime(unixSecs)`.
+- **Snapshots & PITR:** `db.snapshots()`, `db.restore(txnId)`, `db.restoreTo(unixSecs)`.
 - **Threads, Essence & Result Cache:** `db.threadAppend`, `db.threadList`, `db.threadSearch`, `db.threadRead`, `db.essenceAdd`, `db.essenceUpdate`, `db.essenceResolve`, `db.essenceRender`, `db.cachePut`, `db.cacheGet`, `db.cachePutSemantic`, `db.cacheGetSemantic`.
 - **Sync Escape Hatches:** `Mnemo.openSync`, `db.getSync`, `db.recallSync`, `db.cacheGetSync` for short CLI scripts.
 - **Typed Errors:** `MnemoError`, `WrongPassphraseError`, `LockedError`, `ReadOnlyError`, `NotFoundError`, `EmbedderMismatchError`, `UnsupportedError`, and more. Concurrent `Promise.all` calls serialize safely over an internal `Arc<Mutex<Option<...>>>`.

@@ -166,27 +166,45 @@ def _matches_filter(value: dict[str, Any], flt: Optional[dict[str, Any]]) -> boo
             and all(isinstance(k, str) and k.startswith("$") for k in expected)
         ):
             for op, rhs in expected.items():
-                if op == "$eq" and actual != rhs:
-                    return False
-                elif op == "$ne" and actual == rhs:
-                    return False
-                elif op == "$gt" and not (
-                    isinstance(actual, (int, float)) and actual > rhs
-                ):
-                    return False
-                elif op == "$gte" and not (
-                    isinstance(actual, (int, float)) and actual >= rhs
-                ):
-                    return False
-                elif op == "$lt" and not (
-                    isinstance(actual, (int, float)) and actual < rhs
-                ):
-                    return False
-                elif op == "$lte" and not (
-                    isinstance(actual, (int, float)) and actual <= rhs
-                ):
-                    return False
-                elif op == "$in" and not (isinstance(rhs, list) and actual in rhs):
+                if op == "$eq":
+                    if actual != rhs:
+                        return False
+                elif op == "$ne":
+                    if actual == rhs:
+                        return False
+                elif op == "$gt":
+                    if not (
+                        isinstance(actual, (int, float))
+                        and not isinstance(actual, bool)
+                        and actual > rhs
+                    ):
+                        return False
+                elif op == "$gte":
+                    if not (
+                        isinstance(actual, (int, float))
+                        and not isinstance(actual, bool)
+                        and actual >= rhs
+                    ):
+                        return False
+                elif op == "$lt":
+                    if not (
+                        isinstance(actual, (int, float))
+                        and not isinstance(actual, bool)
+                        and actual < rhs
+                    ):
+                        return False
+                elif op == "$lte":
+                    if not (
+                        isinstance(actual, (int, float))
+                        and not isinstance(actual, bool)
+                        and actual <= rhs
+                    ):
+                        return False
+                elif op == "$in":
+                    if not (isinstance(rhs, list) and actual in rhs):
+                        return False
+                else:
+                    # RB-027.4: reject unrecognized '$' operators instead of silently passing.
                     return False
             continue
         if actual != expected:
@@ -344,6 +362,10 @@ class MnemoStore:
             META_CREATED: created_iso,
             META_UPDATED: now_iso,
         }
+        # RB-027.4: stamp per-segment metadata keys (`_lg.s0`, `_lg.s1`, ...) so
+        # `search()` filters tenant namespaces BEFORE topK truncation.
+        for i, seg in enumerate(ns):
+            meta[f"_lg.s{i}"] = seg
         kwargs: dict[str, Any] = {
             "key": slot_key,
             "metadata": meta,
@@ -393,21 +415,26 @@ class MnemoStore:
 
         if q:
             fetch_k = max(100, (limit + offset) * 4)
+            meta_filter: dict[str, Any] = {META_STORE: True}
+            for i, seg in enumerate(prefix):
+                if seg != "*":
+                    meta_filter[f"_lg.s{i}"] = seg
+            recall_kwargs: dict[str, Any] = {
+                "top_k": fetch_k,
+                "visibility": ["public", "team", "private"],
+                "track_access": False,
+                "filter": {"metadata": meta_filter},
+            }
+            if self.agent_id is not None:
+                recall_kwargs["agent_id"] = self.agent_id
             try:
-                hits = self.db.recall_text(
-                    q,
-                    top_k=fetch_k,
-                    visibility=["public", "team", "private"],
-                    track_access=False,
-                )
+                hits = self.db.recall_text(q, **recall_kwargs)
             except Exception as exc:
                 if "embedder" in str(exc).lower():
                     hits = self.db.recall(
                         [],
-                        top_k=fetch_k,
                         keywords=q,
-                        visibility=["public", "team", "private"],
-                        track_access=False,
+                        **recall_kwargs,
                     )
                 else:
                     raise
