@@ -530,6 +530,8 @@ impl JsBrainSet {
                 None => {
                     let id = target
                         .write(|db| {
+                            let mut memory = memory;
+                            db.enforce_write_policy(&mut memory, Some(&effective))?;
                             if let Some(ref eid) = emb_identity {
                                 db.ensure_embedder_identity(eid)?;
                             }
@@ -548,6 +550,8 @@ impl JsBrainSet {
                 Some(k) => {
                     let (id, outcome) = target
                         .write(|db| {
+                            let mut memory = memory;
+                            db.enforce_write_policy(&mut memory, Some(&effective))?;
                             if let Some(ref eid) = emb_identity {
                                 db.ensure_embedder_identity(eid)?;
                             }

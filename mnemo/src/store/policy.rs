@@ -395,7 +395,7 @@ impl Mnemo {
     ///   and user metadata strings in-place to `[redacted: <class>]`.
     /// - Rejects any `_mnemo.refs` path matching `union(brain_policy.ignore,
     ///   workspace_.mnemoignore)` (including symlink targets and `..` escapes).
-    pub(crate) fn enforce_write_policy(
+    pub fn enforce_write_policy(
         &mut self,
         memory: &mut Memory,
         extra: Option<&PrivacyPolicy>,

@@ -176,7 +176,10 @@ pub fn run_link(
                     t.to_string()
                 } else {
                     match std::env::current_dir() {
-                        Ok(cwd) => cwd.join(p).to_string_lossy().into_owned(),
+                        Ok(cwd) => {
+                            let base = std::fs::canonicalize(&cwd).unwrap_or(cwd);
+                            base.join(p).to_string_lossy().into_owned()
+                        }
                         Err(_) => t.to_string(),
                     }
                 }
@@ -287,9 +290,10 @@ fn atomic_write_render_out(
     let dest_abs = if Path::new(trimmed).is_absolute() {
         PathBuf::from(trimmed)
     } else {
-        std::env::current_dir()
-            .map_err(|e| format!("render --out: cannot determine current directory: {e}"))?
-            .join(trimmed)
+        let cwd = std::env::current_dir()
+            .map_err(|e| format!("render --out: cannot determine current directory: {e}"))?;
+        let base = std::fs::canonicalize(&cwd).unwrap_or(cwd);
+        base.join(trimmed)
     };
     let dest_str = dest_abs.to_string_lossy().into_owned();
 

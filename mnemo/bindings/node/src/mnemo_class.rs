@@ -429,6 +429,8 @@ impl JsMnemo {
             let state = guard.as_mut().ok_or_else(|| closed_err("Mnemo"))?;
             let id = match key {
                 None => state.with_write(|db| {
+                    let mut mem = mem;
+                    db.enforce_write_policy(&mut mem, None)?;
                     db.ensure_embedder_identity(&eid)?;
                     let id = db.remember(mem)?;
                     if let Some(co) = confirm_opts {
@@ -437,6 +439,8 @@ impl JsMnemo {
                     Ok(id)
                 })?,
                 Some(k) => state.with_write(|db| {
+                    let mut mem = mem;
+                    db.enforce_write_policy(&mut mem, None)?;
                     db.ensure_embedder_identity(&eid)?;
                     let (id, outcome) = db.remember_keyed(mem, &k)?;
                     if let Some(co) = confirm_opts {
@@ -514,6 +518,8 @@ impl JsMnemo {
             let mut guard = inner.lock().map_err(|_| poisoned_err())?;
             let state = guard.as_mut().ok_or_else(|| closed_err("Mnemo"))?;
             let (id, outcome) = state.with_write(|db| {
+                let mut mem = mem;
+                db.enforce_write_policy(&mut mem, None)?;
                 if let Some(ref e) = eid {
                     db.ensure_embedder_identity(e)?;
                 }

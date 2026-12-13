@@ -725,11 +725,33 @@ pub fn resolve_candidate_paths(repo_root: Option<&Path>, raw_path: &str) -> Reso
     };
     let lex_joined = lexical_normalize(&joined_raw);
     let lex_root = lexical_normalize(root);
-    let raw_rel = lex_joined
+    let mut raw_rel = lex_joined
         .strip_prefix(&lex_root)
         .or_else(|_| lex_joined.strip_prefix(&canon_root))
         .ok()
         .map(|r| r.to_string_lossy().into_owned());
+    // Cross-platform alias prefix check (Windows 8.3 short paths like `RUNNER~1`
+    // vs `runneradmin`, `\\?\` verbatim prefixes, or macOS `/var` -> `/private/var`):
+    // walk shortest-to-longest prefixes of `lex_joined` without descending into
+    // in-repo symlinks; the first prefix whose canonical path equals `canon_root`
+    // yields the exact raw repo-relative tail.
+    if raw_rel.is_none() && p.is_absolute() {
+        let comps: Vec<_> = lex_joined.components().collect();
+        let mut pref = PathBuf::new();
+        for (idx, comp) in comps.iter().enumerate() {
+            pref.push(comp.as_os_str());
+            if let Ok(c) = std::fs::canonicalize(&pref) {
+                if c == canon_root {
+                    let mut tail = PathBuf::new();
+                    for rem in &comps[idx + 1..] {
+                        tail.push(rem.as_os_str());
+                    }
+                    raw_rel = Some(tail.to_string_lossy().into_owned());
+                    break;
+                }
+            }
+        }
+    }
     let raw_escaped = raw_rel.is_none();
     if let Some(rr) = raw_rel {
         push_cand(rr);
