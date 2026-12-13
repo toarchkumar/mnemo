@@ -12,7 +12,7 @@
 //!    and atomic `--out` write with ignore/protect_read_only/symlink/`..` refusal).
 
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 
 use mnemo_engine::{
@@ -903,7 +903,7 @@ fn render_owasp_csv_markdown_redaction_and_atomic_out_guards() {
             "expected render --out through symlinked directory to be refused"
         );
         assert!(
-            !Path::new(&outside_dir.path().join("escape.csv")).exists(),
+            !std::path::Path::new(&outside_dir.path().join("escape.csv")).exists(),
             "symlinked parent escape must not create target file"
         );
     }

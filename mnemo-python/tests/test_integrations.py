@@ -477,14 +477,7 @@ def test_rb027_provenance_idempotency_redaction_and_brainset() -> None:
 def test_v0280_commit_pinned_and_policy_parity() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "v0280.mnemo")
-        with mnemo_engine.open(path, "pw-v0280", dimensions=4, kdf="fast") as db:
-            db.set_embedder(
-                _fake_embed,
-                name="test-det",
-                dimensions=4,
-                normalize=True,
-            )
-
+        with _open_temp_db(path) as db:
             # 1. Read-only policy() inspection + reserved policy.* tamper guard.
             pol = db.policy()
             assert pol["merge_conflict"] is False
