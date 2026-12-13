@@ -4,8 +4,9 @@ One tag, `vX.Y.Z`, releases everything (the mobile packages on the rule
 below):
 
 - **the engine:** the CLI binaries and the Python wheels on the GitHub
-  Release, the `mnemo-engine` crate on crates.io, and `mnemo-engine` on
-  PyPI;
+  Release, the `mnemo-engine` crate on crates.io, `mnemo-engine` on
+  PyPI, and (when `.github/release-npm` is `true`) `mnemo-engine` + its
+  five `@emnemo/mnemo-engine-<target>` native binary packages on npm;
 - **the Swift package:** the XCFramework zip on the GitHub Release, and the
   [`toarchkumar/mnemo-swift`](https://github.com/toarchkumar/mnemo-swift)
   mirror, tagged `X.Y.Z`;
@@ -16,21 +17,25 @@ below):
 
 1. **`version check`:** every manifest agrees, with the tag on a tag run.
 2. **Every build, in parallel:** the CLI binaries, the wheels, the sdist,
-   and (with mobile on) the Swift and Android packages.
-3. **`approve the release (vX.Y.Z, mobile true|false)`: the one human
+   (with npm on) the five native `.node` addons, packed npm tarballs and
+   isolated 5-runner clean-install smoke tests, and (with mobile on) the
+   Swift and Android packages.
+3. **`approve the release (vX.Y.Z, mobile true|false, npm true|false)`: the one human
    approval** (the `release` environment). It appears only once every
    build is green, so a failed build publishes nothing anywhere. Its name
-   shows the version and the mobile mode the run read: check both before
-   approving. Approve it there; nothing else asks. A dry run skips this
-   job, and GitHub doesn't evaluate a skipped job's name, so a dry run
-   shows it raw (`approve the release (v${{ needs.mobile-prepare...`).
+   shows the version, mobile mode, and npm mode the run read: check all
+   three before approving. Approve it there; nothing else asks. A dry run
+   skips this job, and GitHub doesn't evaluate a skipped job's name, so a
+   dry run shows it raw (`approve the release (v${{ needs.mobile-prepare...`).
 4. **The GitHub Release and the engine publishes:** the Release and its
-   assets, crates.io and PyPI.
+   assets, crates.io, PyPI, and (with npm on) npm (five
+   `@emnemo/mnemo-engine-<target>` subpackages strictly first, verified
+   live on `registry.npmjs.org`, then unscoped root `mnemo-engine` last).
 5. **`engine published (gate)`:** the mobile packages publish only after
    every engine publish succeeded (a registry switched off with
-   `ENABLE_CRATES_PUBLISH` or `ENABLE_PYPI_PUBLISH` counts as done). A
-   mobile failure doesn't undo crates.io or PyPI: fix the cause and re-run
-   the failed jobs.
+   `ENABLE_CRATES_PUBLISH`, `ENABLE_PYPI_PUBLISH`, or `.github/release-npm`
+   counts as done). A mobile failure doesn't undo crates.io, PyPI, or npm:
+   fix the cause and re-run the failed jobs.
 6. **The mobile publishes:** `mnemo-swift` and Maven Central, then the
    published-package check.
 
@@ -72,16 +77,28 @@ nothing to flip before or after a tag. Any other value (`off`, `0`, a
 stray space) fails `version check`, on a dry run too, so nothing builds
 until it's fixed.
 
+**The npm packages follow `.github/release-npm`** (from v0.27.0, `REV-033.1`).
+It mirrors `.github/release-mobile`: the committed file says `true` or `false`
+(default `false` until the one-time 6-package `@emnemo` npm OIDC bootstrap
+below is completed, so crates.io, PyPI, and GitHub Releases are never blocked).
+`ENABLE_NPM_PUBLISH` is an optional off-switch repo variable (`false` turns npm
+off for every tag). On a manual dry run, pass `-f npm=true` (or `auto`/`false`)
+to rehearse building all five native `.node` binaries (`darwin-arm64`,
+`darwin-x64`, `linux-x64-gnu` on glibc <= 2.35, `linux-arm64-gnu` via zigbuild
+targeting glibc <= 2.35, `win32-x64-msvc`), packing all six npm tarballs,
+running the isolated 5-runner clean-install smoke test, and rehearsing
+platform-first `npm publish --dry-run` without needing npm credentials.
+
 Every job has a 45-minute limit, and every step a limit of 10 to 20
 minutes, so a hang fails the step instead of running for hours.
 
 **Build and publish are separate jobs.** The jobs that compile (the CLI,
-the wheels, the sdist, the XCFramework, the Android libraries) have a
-read-only token and no secrets, and hand their output to small jobs that
-attach or publish it:
+the wheels, the sdist, the native `.node` addons, the XCFramework, the
+Android libraries) have a read-only token and no secrets, and hand their
+output to small jobs that attach or publish it:
 - `attach engine assets` puts the CLI binaries, wheels and sdist on the
   Release;
-- `publish to crates.io` and `publish to PyPI` upload;
+- `publish to crates.io`, `publish to PyPI`, and `publish to npm` upload;
 - `mobile (Swift publish)` attaches the zip and pushes the mirror;
 - `mobile (Swift verify published)` resolves the published `mnemo-swift`
   version from GitHub and builds against it. It's a job of its own, with no
@@ -90,10 +107,10 @@ attach or publish it:
 - `mobile (Android publish)` signs, uploads to Maven Central and attaches
   the AAR.
 
-The publish jobs run in the environments `crates-io`, `pypi`, `mnemo-swift`
-and `maven-central`, and each secret is visible only to the step that uses
-it. Every publish also waits for `approve the release`. Every action is
-pinned to a commit (Dependabot keeps them current).
+The publish jobs run in the environments `crates-io`, `pypi`, `npm`,
+`mnemo-swift` and `maven-central`, and each secret is visible only to the
+step that uses it. Every publish also waits for `approve the release`.
+Every action is pinned to a commit (Dependabot keeps them current).
 
 ## Before the tag
 
@@ -101,7 +118,9 @@ pinned to a commit (Dependabot keeps them current).
    The workflow refuses a tag that disagrees with them. Set
    `.github/release-mobile` to `true` or `false` by the rule above.
    - the engine and Python manifests and their lockfiles;
-   - Node's `Cargo.toml`;
+   - Node's `mnemo/bindings/node/Cargo.toml` and `mnemo/bindings/node/package.json`
+     (`version` and all five `@emnemo/mnemo-engine-*` `optionalDependencies`
+     entries; `tests/release_names.rs` and `version check` enforce parity);
    - `mnemo-uniffi`;
    - `VERSION_NAME` in `mnemo/bindings/kotlin/gradle.properties`;
    - the root `server.json` (the MCP registry's): its `version` and the
@@ -133,7 +152,7 @@ pinned to a commit (Dependabot keeps them current).
    says, and `version check` warns if the input differs):
 
    ```bash
-   gh workflow run release.yml --ref <release branch> -f dry_run=true -f mobile=true
+   gh workflow run release.yml --ref <release branch> -f dry_run=true -f mobile=true -f npm=true
    ```
 
    It checks:
@@ -143,6 +162,12 @@ pinned to a commit (Dependabot keeps them current).
      crates.io job runs `cargo publish --dry-run`; the PyPI job counts 5
      wheels and 1 sdist. Only the upload steps and `action-gh-release`
      are left out;
+   - **the npm packages (when `npm=true`):** builds all 5 native `.node`
+     addons (strip + LTO, Linux glibc `<= 2.35`, `< 30 MiB`), packs all 5
+     `@emnemo/mnemo-engine-<target>` subpackages + root `mnemo-engine`,
+     runs an isolated clean-install ESM/CJS + subpath smoke test on all 5
+     native runners, and rehearses platform-first `npm publish --dry-run`
+     on all 6 tarballs without credentials;
    - **the Swift package:** builds the XCFramework zip and its checksum,
      then runs an SPM consumer on the iOS simulator against the
      `mnemo-swift` tree, using that zip;
@@ -201,10 +226,13 @@ assembled site (decision.site-publish). Check its run is green and that
 `https://emnemo.com/install.sh` matches the tag's
 `install.sh` (it installs the latest release, so it names no version).
 
-Check all four registries:
+Check all five registries:
 
 - **crates.io:** `cargo search mnemo-engine` shows `X.Y.Z`.
 - **PyPI:** `pip index versions mnemo-engine` lists `X.Y.Z`.
+- **npm** (when `.github/release-npm` is `true`): `npm view mnemo-engine version`
+  shows `X.Y.Z`, and all five `@emnemo/mnemo-engine-<target>` packages
+  resolve `X.Y.Z`.
 - **SPM:** `mnemo-swift` has the tag `X.Y.Z`, and the workflow's
   `mobile (Swift verify published)` job succeeded for it.
 - **Maven Central:** the version is on
@@ -258,6 +286,62 @@ instead of function names. To read one, rebuild the tag without the strip
 cargo build --release --features keychain,embed-candle`), and run the same
 command with `RUST_BACKTRACE=1`.
 
+## One-time npm OIDC Trusted Publishing bootstrap (6 packages)
+
+`mnemo-engine` distributes 1 unscoped root package (`mnemo-engine`, matching
+PyPI and crates.io) plus 5 scoped native binary packages
+(`@emnemo/mnemo-engine-darwin-arm64`, `@emnemo/mnemo-engine-darwin-x64`,
+`@emnemo/mnemo-engine-linux-x64-gnu`, `@emnemo/mnemo-engine-linux-arm64-gnu`,
+`@emnemo/mnemo-engine-win32-x64-msvc`). npm Trusted Publishing (OIDC,
+`--provenance`, zero stored `NPM_TOKEN`) can only be configured on npmjs.com
+**after each of the 6 packages already exists on the registry**. Keep
+`.github/release-npm` at `false` until you complete this one-time bootstrap:
+
+1. **Reserve the free public `@emnemo` npm organization.**
+   Sign in to `https://www.npmjs.com/`, create the free public organization
+   named `emnemo` (scope `@emnemo`), and verify your account has publish
+   rights on `@emnemo`.
+2. **Do the one-time initial publish of all 6 packages (platform subpackages
+   strictly first, root `mnemo-engine` last).**
+   Run a release dry run with `-f npm=true` on the release commit, download
+   all 6 packed `.tgz` artifacts (`npm-subpkg-*` and `npm-root`) from that
+   workflow run, authenticate locally with `npm login` (or a short-lived
+   granular publish token), and publish in order:
+
+   ```bash
+   # Download the 6 packed tarballs from a green release.yml run (dry_run=true, npm=true)
+   d=$(mktemp -d) && gh run download <RUN_ID> -R toarchkumar/mnemo -p 'npm-*' -D "$d"
+
+   # Publish all 5 platform subpackages FIRST
+   for t in darwin-arm64 darwin-x64 linux-x64-gnu linux-arm64-gnu win32-x64-msvc; do
+     npm publish --access public "$d"/npm-subpkg-"$t"/emnemo-mnemo-engine-"$t"-*.tgz
+   done
+
+   # Verify all 5 are live, then publish unscoped root mnemo-engine LAST
+   npm publish --access public "$d"/npm-root/mnemo-engine-*.tgz
+   ```
+
+3. **Configure GitHub Actions Trusted Publisher on all 6 packages on npmjs.com.**
+   For each of the 6 packages (`@emnemo/mnemo-engine-darwin-arm64`,
+   `@emnemo/mnemo-engine-darwin-x64`, `@emnemo/mnemo-engine-linux-x64-gnu`,
+   `@emnemo/mnemo-engine-linux-arm64-gnu`, `@emnemo/mnemo-engine-win32-x64-msvc`,
+   and `mnemo-engine`):
+   - Open the package page on `https://www.npmjs.com/` → **Settings** →
+     **Trusted Publisher** → **GitHub Actions**.
+   - **Organization / user:** `toarchkumar`
+   - **Repository:** `mnemo`
+   - **Workflow filename:** `release.yml`
+   - **Environment name:** `npm` (create the `npm` GitHub environment with
+     deployment rules allowing `v*` tags and `release-*` branches, and no
+     required reviewer — `approve the release` gates real tags).
+   - Save.
+4. **Revoke the temporary token and flip `.github/release-npm` to `true`.**
+   If you created a granular token in step 2, revoke it on npmjs.com (or
+   `npm logout`). Commit `true` in `.github/release-npm` so every subsequent
+   tag publishes all 6 packages automatically via OIDC (`Node >= 22.14.0`,
+   `npm >= 11.5.1`, `id-token: write`, `--provenance --access public`) with
+   zero stored npm secrets.
+
 ## Credentials
 
 They're secrets on `toarchkumar/mnemo`: repository secrets, or secrets of
@@ -273,7 +357,9 @@ fails at its publish step.
 | `MNEMO_SWIFT_TOKEN` | `mnemo-swift` | a GitHub token with write access to `toarchkumar/mnemo-swift`, used only while `MNEMO_SWIFT_DEPLOY_KEY` isn't set | **2027-11**, or delete it once the deploy key is in |
 | `CRATES_IO_TOKEN` | `crates-io` | the crates.io API token, used only while the repository variable `CRATES_TRUSTED_PUBLISHING` isn't `true` | when crates.io says it expires, or delete it once Trusted Publishing is on |
 
-PyPI needs no secret: it uses Trusted Publishing (the `pypi` environment).
+PyPI and npm need no secrets: both use OIDC Trusted Publishing (the `pypi`
+and `npm` environments; npm requires `Node >= 22.14.0`, `npm >= 11.5.1`,
+and `id-token: write`, publishing with `--provenance --access public`).
 crates.io does the same once the trusted publisher is added on crates.io
 (repository `toarchkumar/mnemo`, workflow `release.yml`, environment
 `crates-io`) and the variable `CRATES_TRUSTED_PUBLISHING` is `true`.
@@ -282,11 +368,11 @@ crates.io does the same once the trusted publisher is added on crates.io
 - `release`: the required reviewer (you), and a deployment rule allowing
   only `v*` tags. Only `approve the release` uses it, on a tag, once every
   build is green; every publish waits for it.
-- `crates-io`, `pypi`, `mnemo-swift` and `maven-central`: the secrets (and,
-  for crates.io and PyPI, the Trusted Publishing claim), and deployment
-  rules allowing `v*` tags and the release branches the dry run runs from.
-  **No required reviewer:** the `release` approval covers them, and dry
-  runs don't pause.
+- `crates-io`, `pypi`, `npm`, `mnemo-swift` and `maven-central`: the
+  secrets (and, for crates.io, PyPI, and npm, the Trusted Publishing
+  claim), and deployment rules allowing `v*` tags and the release branches
+  the dry run runs from. **No required reviewer:** the `release` approval
+  covers them, and dry runs don't pause.
 - **The trade-off:** a dry run on a `release-*` branch can use the registry
   secrets without a click. Only your account can push those branches, and
   every real publish still waits for you. An agent never approves a

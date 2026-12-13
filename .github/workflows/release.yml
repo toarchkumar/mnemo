@@ -26,6 +26,14 @@ on:
         description: "Include the mobile packages (a tag uses the commit's .github/release-mobile)"
         type: boolean
         default: true
+      npm:
+        description: "Include the npm packages: auto (follow .github/release-npm), true, or false"
+        type: choice
+        options:
+          - auto
+          - "true"
+          - "false"
+        default: auto
 
 env:
   CARGO_TERM_COLOR: always
@@ -63,8 +71,8 @@ jobs:
   #     their rules but no reviewer, so dry runs never pause.
   approve-release:
     # RB-004.4: the pending approval shows what it releases.
-    name: approve the release (v${{ needs.mobile-prepare.outputs.version }}, mobile ${{ needs.mobile-prepare.outputs.mobile }})
-    needs: [mobile-prepare, build-cli, checksums, build-wheels, check-artifacts, build-sdist, check-sdist, mcp-bundle, mcp-bundle-check, build-swift, build-android]
+    name: approve the release (v${{ needs.mobile-prepare.outputs.version }}, mobile ${{ needs.mobile-prepare.outputs.mobile }}, npm ${{ needs.mobile-prepare.outputs.npm }})
+    needs: [mobile-prepare, build-cli, checksums, build-wheels, check-artifacts, build-sdist, check-sdist, mcp-bundle, mcp-bundle-check, build-swift, build-android, build-node, pack-npm-root, check-npm]
     if: >-
       ${{ !cancelled() && github.event_name == 'push'
       && needs.mobile-prepare.result == 'success'
@@ -77,7 +85,9 @@ jobs:
       && needs.mcp-bundle.result == 'success'
       && needs.mcp-bundle-check.result == 'success'
       && (needs.mobile-prepare.outputs.mobile != 'true'
-          || (needs.build-swift.result == 'success' && needs.build-android.result == 'success')) }}
+          || (needs.build-swift.result == 'success' && needs.build-android.result == 'success'))
+      && (needs.mobile-prepare.outputs.npm != 'true'
+          || (needs.build-node.result == 'success' && needs.pack-npm-root.result == 'success' && needs.check-npm.result == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment:
@@ -88,9 +98,10 @@ jobs:
         env:
           VERSION: ${{ needs.mobile-prepare.outputs.version }}
           MOBILE: ${{ needs.mobile-prepare.outputs.mobile }}
+          NPM: ${{ needs.mobile-prepare.outputs.npm }}
         run: |
-          echo "Approved: MNemo $VERSION (mobile: $MOBILE). Publishing now."
-          echo "Approved MNemo $VERSION (mobile: $MOBILE) after every build passed." >> "$GITHUB_STEP_SUMMARY"
+          echo "Approved: MNemo $VERSION (mobile: $MOBILE, npm: $NPM). Publishing now."
+          echo "Approved MNemo $VERSION (mobile: $MOBILE, npm: $NPM) after every build passed." >> "$GITHUB_STEP_SUMMARY"
 
   # --- Create the GitHub Release once (idempotent on re-runs), after the
   #     approval. The attach and mobile publish jobs add to it by tag name.
@@ -897,7 +908,7 @@ jobs:
   #     failure, so the gate checks each result itself (RB-001.17).
   engine-gate:
     name: engine published (gate)
-    needs: [create-release, attach, publish-crates, publish-pypi]
+    needs: [mobile-prepare, create-release, attach, publish-crates, publish-pypi, publish-npm]
     if: ${{ !cancelled() && github.event_name == 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -909,8 +920,10 @@ jobs:
           ATTACH: ${{ needs.attach.result }}
           PUBLISH_CRATES: ${{ needs.publish-crates.result }}
           PUBLISH_PYPI: ${{ needs.publish-pypi.result }}
+          PUBLISH_NPM: ${{ needs.publish-npm.result }}
           ENABLE_CRATES: ${{ vars.ENABLE_CRATES_PUBLISH }}
           ENABLE_PYPI: ${{ vars.ENABLE_PYPI_PUBLISH }}
+          NPM_ENABLED: ${{ needs.mobile-prepare.outputs.npm }}
         run: |
           bad=0
           check() {   # name, result, what's allowed
@@ -923,6 +936,8 @@ jobs:
           check publish-crates "$PUBLISH_CRATES" "$ok"
           if [ "$ENABLE_PYPI" = true ]; then ok=success; else ok="success skipped"; fi
           check publish-pypi "$PUBLISH_PYPI" "$ok"
+          if [ "$NPM_ENABLED" = true ]; then ok=success; else ok="success skipped"; fi
+          check publish-npm "$PUBLISH_NPM" "$ok"
           [ "$bad" = 0 ] || { echo "::error::an engine job didn't succeed: no mobile release"; exit 1; }
 
   # === The version check, then the mobile packages (MOBILE-1e) ===========
@@ -937,6 +952,7 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       dry_run: ${{ steps.v.outputs.dry_run }}
       mobile: ${{ steps.v.outputs.mobile }}
+      npm: ${{ steps.v.outputs.npm }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 10
@@ -949,21 +965,30 @@ jobs:
         env:
           # Read as a shell variable, like engine-gate's variables.
           MOBILE_OFF_SWITCH: ${{ vars.ENABLE_MOBILE_PUBLISH }}
+          NPM_OFF_SWITCH: ${{ vars.ENABLE_NPM_PUBLISH }}
         run: |
           engine=$(sed -n 's/^version = "\(.*\)"/\1/p' mnemo/Cargo.toml | head -1)
           uniffi=$(sed -n 's/^version = "\(.*\)"/\1/p' mnemo/bindings/uniffi/Cargo.toml | head -1)
           kotlin=$(sed -n 's/^VERSION_NAME=//p' mnemo/bindings/kotlin/gradle.properties)
+          node_crate=$(sed -n 's/^version = "\(.*\)"/\1/p' mnemo/bindings/node/Cargo.toml | head -1)
+          node_pkg=$(jq -r .version mnemo/bindings/node/package.json)
           # v0200-d3: the MCP registry's server.json, its version and its
           # bundle's URL.
           registry=$(jq -r .version server.json)
           bundle=$(jq -r '.packages[] | select(.registryType == "mcpb") | .identifier' server.json)
-          echo "engine $engine, mnemo-uniffi $uniffi, mnemo-android $kotlin, server.json $registry"
+          echo "engine $engine, mnemo-uniffi $uniffi, mnemo-android $kotlin, mnemo-node $node_crate, npm $node_pkg, server.json $registry"
           if [ "$bundle" != "https://github.com/toarchkumar/mnemo/releases/download/v$engine/mnemo-v$engine.mcpb" ]; then
             echo "::error::server.json's bundle URL doesn't name v$engine: $bundle"; exit 1
           fi
-          if [ "$engine" != "$uniffi" ] || [ "$engine" != "$kotlin" ] || [ "$engine" != "$registry" ]; then
+          if [ "$engine" != "$uniffi" ] || [ "$engine" != "$kotlin" ] || [ "$engine" != "$node_crate" ] || [ "$engine" != "$node_pkg" ] || [ "$engine" != "$registry" ]; then
             echo "::error::the manifests disagree on the version"; exit 1
           fi
+          for target in darwin-arm64 darwin-x64 linux-x64-gnu linux-arm64-gnu win32-x64-msvc; do
+            opt_v=$(jq -r --arg k "@emnemo/mnemo-engine-$target" '.optionalDependencies[$k] // ""' mnemo/bindings/node/package.json)
+            if [ "$opt_v" != "$engine" ]; then
+              echo "::error::mnemo/bindings/node/package.json optionalDependencies[\"@emnemo/mnemo-engine-$target\"] is \"$opt_v\", expected \"$engine\""; exit 1
+            fi
+          done
           if [ "${{ github.event_name }}" = push ]; then
             tag="${GITHUB_REF_NAME#v}"
             if [ "$tag" != "$engine" ]; then
@@ -1025,6 +1050,54 @@ jobs:
             echo "Mobile packages skipped in this run ($why)." >> "$GITHUB_STEP_SUMMARY"
           fi
           echo "mobile=$mobile" >> "$GITHUB_OUTPUT"
+
+          # REV-033.1 (v0.27.0): `.github/release-npm` mirrors `.github/release-mobile`
+          # (default `false` until the 1-time 6-package @emnemo OIDC bootstrap is done).
+          # Manual dry runs support `-f npm=auto|true|false` so all 5 native builds,
+          # 6 tarballs, and 5-runner clean-install smoke tests can always be rehearsed.
+          npm_committed=""
+          if [ -f .github/release-npm ]; then npm_committed=$(tr -d '[:space:]' < .github/release-npm); fi
+          case "$npm_committed" in
+            true|false) ;;
+            *) echo "::error::.github/release-npm must say true or false (it says \"$npm_committed\")"; exit 1 ;;
+          esac
+          echo "the commit says npm: $npm_committed"
+          echo "The commit says npm: $npm_committed (\`.github/release-npm\`)." >> "$GITHUB_STEP_SUMMARY"
+          npm_switch=$(printf '%s' "$NPM_OFF_SWITCH" | tr '[:upper:]' '[:lower:]')
+          case "$npm_switch" in
+            ""|true|false) ;;
+            *) echo "::error::the ENABLE_NPM_PUBLISH variable must be true, false or unset"; exit 1 ;;
+          esac
+          if [ "${{ github.event_name }}" = push ]; then
+            npm="$npm_committed"
+            npm_why="the tagged commit's .github/release-npm"
+            if [ "$npm" = true ] && [ "$npm_switch" = false ]; then
+              npm=false
+              npm_why="ENABLE_NPM_PUBLISH=false (the off switch; the commit says true)"
+            fi
+          else
+            npm_input="${{ inputs.npm }}"
+            if [ "$npm_input" = auto ]; then
+              npm="$npm_committed"
+              npm_why="the dry run's \`npm=auto\` input (.github/release-npm=$npm_committed)"
+            else
+              npm="$npm_input"
+              npm_why="the dry run's \`npm\` input"
+              if [ "$npm" != "$npm_committed" ]; then
+                msg="this dry run's npm input ($npm) differs from .github/release-npm ($npm_committed): a tag reads the file, not this input"
+                echo "::warning::$msg"
+                echo "Warning: $msg." >> "$GITHUB_STEP_SUMMARY"
+              fi
+            fi
+          fi
+          if [ "$npm" = true ]; then
+            echo "npm: on ($npm_why)"
+          else
+            npm=false
+            echo "npm: off ($npm_why): the npm build, pack, smoke and publish jobs are skipped"
+            echo "npm packages skipped in this run ($npm_why)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "npm=$npm" >> "$GITHUB_OUTPUT"
 
   # --- REL-1: on a tag that leaves the mobile packages out, say so on the
   #     GitHub Release, with the newest version each one already has. A dry
@@ -1517,3 +1590,363 @@ jobs:
         with:
           name: android-library-dry-run
           path: mnemo/bindings/kotlin/build/mnemo-android-${{ env.VERSION }}.aar
+
+  # === The npm packages (v0.27.0, REV-033.1 & REV-033.2) =================
+  #
+  # Root package: unscoped `mnemo-engine` (matching PyPI and crates.io).
+  # Native binary subpackages: `@emnemo/mnemo-engine-<target>` across 5 targets:
+  #   - darwin-arm64 (macos-latest, aarch64-apple-darwin)
+  #   - darwin-x64 (macos-latest cross-compile, x86_64-apple-darwin)
+  #   - linux-x64-gnu (ubuntu-22.04, glibc <= 2.35)
+  #   - linux-arm64-gnu (ubuntu-22.04 + cargo-zigbuild targeting glibc <= 2.35)
+  #   - win32-x64-msvc (windows-latest, x86_64-pc-windows-msvc)
+  #
+  # Build, pack, and isolated smoke run with read-only permissions and zero
+  # credentials; `publish-npm` runs only after `approve-release` + `attest`
+  # (or in dry-run mode) and strictly publishes all 5 platform subpackages FIRST
+  # before publishing root `mnemo-engine` LAST using OIDC Trusted Publishing
+  # (`Node >= 22.14.0`, `npm >= 11.5.1`, `id-token: write`, `--provenance`).
+
+  build-node:
+    name: npm native (${{ matrix.npm_target }})
+    needs: mobile-prepare
+    if: ${{ !cancelled() && needs.mobile-prepare.result == 'success' && needs.mobile-prepare.outputs.npm == 'true' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - npm_target: darwin-arm64
+            rust_target: aarch64-apple-darwin
+            os: macos-latest
+            lib: libmnemo_node.dylib
+            use_zig: false
+            zig_target: ""
+          - npm_target: darwin-x64
+            rust_target: x86_64-apple-darwin
+            os: macos-latest
+            lib: libmnemo_node.dylib
+            use_zig: false
+            zig_target: ""
+          - npm_target: linux-x64-gnu
+            rust_target: x86_64-unknown-linux-gnu
+            os: ubuntu-22.04
+            lib: libmnemo_node.so
+            use_zig: false
+            zig_target: ""
+          - npm_target: linux-arm64-gnu
+            rust_target: aarch64-unknown-linux-gnu
+            os: ubuntu-22.04
+            lib: libmnemo_node.so
+            use_zig: true
+            zig_target: aarch64-unknown-linux-gnu.2.35
+          - npm_target: win32-x64-msvc
+            rust_target: x86_64-pc-windows-msvc
+            os: windows-latest
+            lib: mnemo_node.dll
+            use_zig: false
+            zig_target: ""
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 10
+        with:
+          persist-credentials: false
+
+      - name: Install Rust stable + target
+        timeout-minutes: 10
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          targets: ${{ matrix.rust_target }}
+
+      - name: Install zigbuild (Linux arm64 glibc <= 2.35 cross)
+        timeout-minutes: 10
+        if: matrix.use_zig
+        run: |
+          pip install ziglang==0.17.1
+          cargo install --locked cargo-zigbuild --version 0.24.1
+
+      - name: Set up Node 22
+        timeout-minutes: 10
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22"
+
+      - name: Build NAPI-RS v3 native addon (strip + LTO)
+        timeout-minutes: 25
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ matrix.use_zig }}" = "true" ]; then
+            cargo zigbuild --manifest-path mnemo/bindings/node/Cargo.toml --locked --release --target "${{ matrix.zig_target }}"
+          else
+            cargo build --manifest-path mnemo/bindings/node/Cargo.toml --locked --release --target "${{ matrix.rust_target }}"
+          fi
+          src="mnemo/target/${{ matrix.rust_target }}/release/${{ matrix.lib }}"
+          ls -lh "$src"
+          if [ "${RUNNER_OS}" = "Linux" ]; then
+            python3 - "$src" <<'PY'
+          import re, subprocess, sys
+          out = subprocess.check_output(["readelf", "--version-info", sys.argv[1]], text=True, errors="replace")
+          vers = sorted({tuple(int(x) for x in m.split(".")) for m in re.findall(r"GLIBC_(\d+\.\d+(?:\.\d+)?)", out)})
+          print("GLIBC versions referenced:", [".".join(map(str, v)) for v in vers])
+          too_new = [v for v in vers if v > (2, 35, 999)]
+          if too_new:
+              sys.exit(f"ELF requires GLIBC > 2.35: {too_new}")
+          PY
+          fi
+
+      - name: Pack platform npm subpackage
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -euo pipefail
+          src="mnemo/target/${{ matrix.rust_target }}/release/${{ matrix.lib }}"
+          node mnemo/bindings/node/scripts/pack-npm.mjs subpackage \
+            --target "${{ matrix.npm_target }}" \
+            --binary "$src" \
+            --out-dir "$RUNNER_TEMP/npm-subpkg"
+          ls -lh "$RUNNER_TEMP/npm-subpkg"
+
+      - name: Upload platform npm tarball
+        timeout-minutes: 10
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-subpkg-${{ matrix.npm_target }}
+          path: ${{ runner.temp }}/npm-subpkg/*.tgz
+
+  pack-npm-root:
+    name: npm root package
+    needs: [mobile-prepare, build-node]
+    if: ${{ !cancelled() && needs.mobile-prepare.result == 'success' && needs.mobile-prepare.outputs.npm == 'true' && needs.build-node.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 10
+        with:
+          persist-credentials: false
+
+      - name: Set up Node 22
+        timeout-minutes: 10
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22"
+
+      - name: Pack root mnemo-engine tarball
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          node mnemo/bindings/node/scripts/pack-npm.mjs root --out-dir "$RUNNER_TEMP/npm-root"
+          ls -lh "$RUNNER_TEMP/npm-root"
+
+      - name: Upload root npm tarball
+        timeout-minutes: 10
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-root
+          path: ${{ runner.temp }}/npm-root/*.tgz
+
+  check-npm:
+    name: npm smoke (${{ matrix.npm_target }})
+    needs: [mobile-prepare, build-node, pack-npm-root]
+    if: >-
+      ${{ !cancelled() && needs.mobile-prepare.result == 'success'
+      && needs.mobile-prepare.outputs.npm == 'true'
+      && needs.build-node.result == 'success'
+      && needs.pack-npm-root.result == 'success' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - npm_target: darwin-arm64
+            os: macos-latest
+          - npm_target: darwin-x64
+            os: macos-15-intel
+          - npm_target: linux-x64-gnu
+            os: ubuntu-22.04
+          - npm_target: linux-arm64-gnu
+            os: ubuntu-24.04-arm
+          - npm_target: win32-x64-msvc
+            os: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 10
+        with:
+          path: repo
+          persist-credentials: false
+
+      - name: Set up Node 22
+        timeout-minutes: 10
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 10
+        with:
+          name: npm-subpkg-${{ matrix.npm_target }}
+          path: ${{ runner.temp }}/npm-tarballs
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 10
+        with:
+          name: npm-root
+          path: ${{ runner.temp }}/npm-tarballs
+
+      - name: Isolated clean-install ESM/CJS + subpath smoke test
+        timeout-minutes: 10
+        shell: bash
+        env:
+          EXPECTED_VERSION: ${{ needs.mobile-prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          smoke_dir="$RUNNER_TEMP/npm-smoke-isolated"
+          rm -rf "$smoke_dir"
+          mkdir -p "$smoke_dir"
+          cp repo/mnemo/bindings/node/scripts/smoke-packed.mjs "$smoke_dir/smoke.mjs"
+          sub_tgz="$(ls "$RUNNER_TEMP/npm-tarballs"/emnemo-mnemo-engine-*.tgz)"
+          root_tgz="$(ls "$RUNNER_TEMP/npm-tarballs"/mnemo-engine-*.tgz)"
+          cd "$smoke_dir"
+          npm init -y >/dev/null
+          npm install --omit=optional --no-audit --no-fund "$sub_tgz" "$root_tgz"
+          node smoke.mjs
+
+  publish-npm:
+    name: publish to npm
+    needs: [mobile-prepare, approve-release, attest, build-node, pack-npm-root, check-npm]
+    if: >-
+      ${{ !cancelled()
+      && needs.mobile-prepare.outputs.npm == 'true'
+      && needs.build-node.result == 'success'
+      && needs.pack-npm-root.result == 'success'
+      && needs.check-npm.result == 'success'
+      && ((needs.approve-release.result == 'success' && needs.attest.result == 'success')
+          || needs.mobile-prepare.outputs.dry_run == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/mnemo-engine
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      VERSION: ${{ needs.mobile-prepare.outputs.version }}
+      DRY_RUN: ${{ needs.mobile-prepare.outputs.dry_run }}
+    steps:
+      - name: Set up Node >= 22.14.0 and npm >= 11.5.1 (OIDC Trusted Publishing)
+        timeout-minutes: 10
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Ensure npm >= 11.5.1 and verify Node/npm minimum versions
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          node -e '
+            const [maj, min] = process.versions.node.split(".").map(Number);
+            if (maj < 22 || (maj === 22 && min < 14)) {
+              console.error(`Node >= 22.14.0 required for npm OIDC, got ${process.versions.node}`);
+              process.exit(1);
+            }
+          '
+          cur_npm=$(npm --version)
+          if ! node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.exit((a>11||(a===11&&b>5)||(a===11&&b===5&&c>=1))?0:1)' "$cur_npm"; then
+            echo "Upgrading npm ($cur_npm -> >= 11.5.1) for OIDC Trusted Publishing..."
+            npm install -g npm@11
+          fi
+          final_npm=$(npm --version)
+          echo "Using Node $(node --version), npm $final_npm"
+          node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); if (!(a>11||(a===11&&b>5)||(a===11&&b===5&&c>=1))) { console.error("npm >= 11.5.1 required, got", process.argv[1]); process.exit(1); }' "$final_npm"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 10
+        with:
+          pattern: "{npm-subpkg-*,npm-root}"
+          path: dist
+          merge-multiple: true
+
+      - name: Verify all 6 packed tarballs are present
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          ls -lh dist/
+          for t in darwin-arm64 darwin-x64 linux-x64-gnu linux-arm64-gnu win32-x64-msvc; do
+            f="dist/emnemo-mnemo-engine-${t}-${VERSION}.tgz"
+            [ -f "$f" ] || { echo "::error::missing platform tarball $f"; exit 1; }
+          done
+          root_f="dist/mnemo-engine-${VERSION}.tgz"
+          [ -f "$root_f" ] || { echo "::error::missing root tarball $root_f"; exit 1; }
+          n=$(ls dist/*.tgz | wc -l)
+          [ "$n" -eq 6 ] || { echo "::error::expected 6 npm tarballs, got $n"; exit 1; }
+
+      - name: Rehearse platform-first npm publish (dry run)
+        timeout-minutes: 10
+        if: env.DRY_RUN == 'true'
+        run: |
+          set -euo pipefail
+          {
+            echo "### npm dry run (v$VERSION)"
+            echo "Publish order: 5 platform subpackages first, root \`mnemo-engine\` last."
+          } >> "$GITHUB_STEP_SUMMARY"
+          for t in darwin-arm64 darwin-x64 linux-x64-gnu linux-arm64-gnu win32-x64-msvc; do
+            f="dist/emnemo-mnemo-engine-${t}-${VERSION}.tgz"
+            echo "==> Dry-run publishing @emnemo/mnemo-engine-${t}@${VERSION}"
+            npm publish --dry-run --access public "$f"
+          done
+          echo "==> Dry-run publishing root mnemo-engine@${VERSION} (LAST)"
+          npm publish --dry-run --access public "dist/mnemo-engine-${VERSION}.tgz"
+
+      - name: Publish 5 platform subpackages first (OIDC --provenance --access public)
+        timeout-minutes: 15
+        if: env.DRY_RUN == 'false'
+        run: |
+          set -euo pipefail
+          for t in darwin-arm64 darwin-x64 linux-x64-gnu linux-arm64-gnu win32-x64-msvc; do
+            pkg="@emnemo/mnemo-engine-${t}"
+            tgz="dist/emnemo-mnemo-engine-${t}-${VERSION}.tgz"
+            if npm view "${pkg}@${VERSION}" version >/dev/null 2>&1; then
+              echo "${pkg}@${VERSION} is already published on npm; skipping"
+            else
+              echo "==> Publishing ${pkg}@${VERSION}"
+              npm publish --provenance --access public "$tgz"
+            fi
+          done
+
+      - name: Verify all 5 platform subpackages are live on registry.npmjs.org
+        timeout-minutes: 10
+        if: env.DRY_RUN == 'false'
+        run: |
+          set -euo pipefail
+          for t in darwin-arm64 darwin-x64 linux-x64-gnu linux-arm64-gnu win32-x64-msvc; do
+            url="https://registry.npmjs.org/@emnemo%2Fmnemo-engine-${t}/${VERSION}"
+            ok=false
+            for attempt in 1 2 3 4 5 6; do
+              if curl -fsS "$url" >/dev/null; then
+                echo "Verified live: @emnemo/mnemo-engine-${t}@${VERSION}"
+                ok=true
+                break
+              fi
+              sleep 10
+            done
+            [ "$ok" = true ] || { echo "::error::@emnemo/mnemo-engine-${t}@${VERSION} not live on registry.npmjs.org after retries"; exit 1; }
+          done
+
+      - name: Publish root mnemo-engine LAST (OIDC --provenance --access public)
+        timeout-minutes: 10
+        if: env.DRY_RUN == 'false'
+        run: |
+          set -euo pipefail
+          if npm view "mnemo-engine@${VERSION}" version >/dev/null 2>&1; then
+            echo "mnemo-engine@${VERSION} is already published on npm; skipping"
+          else
+            echo "==> Publishing mnemo-engine@${VERSION}"
+            npm publish --provenance --access public "dist/mnemo-engine-${VERSION}.tgz"
+          fi
+          curl -fsS "https://registry.npmjs.org/mnemo-engine/${VERSION}" >/dev/null
+          echo "Verified live: mnemo-engine@${VERSION}" | tee -a "$GITHUB_STEP_SUMMARY"

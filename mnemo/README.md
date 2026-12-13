@@ -1,6 +1,6 @@
 This directory is the **Memory Nemo** Rust crate: encrypted single-file storage, the `mnemo` CLI, examples, and tests.
 
-The repository overview and links to the landing page and Python bindings are in the [root README](../README.md).
+The repository overview and links to the landing page, Node.js/TypeScript bindings (`bindings/node/`), Python bindings (`../mnemo-python/`), and framework adapters (`../docs/integrations.md`) are in the [root README](../README.md).
 
 ## Quick start
 

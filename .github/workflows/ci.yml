@@ -486,6 +486,33 @@ jobs:
           npm --prefix "$RUNNER_TEMP/ts-tools" install --no-save --no-audit --no-fund typescript @types/node
           node "$RUNNER_TEMP/ts-tools/node_modules/typescript/bin/tsc" --project tsconfig.json --noEmit --strict --typeRoots "$RUNNER_TEMP/ts-tools/node_modules/@types" --types node
 
+      - name: Isolated npm pack + clean-install smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "${RUNNER_OS}-${RUNNER_ARCH}" in
+            Linux-X64)   npm_target="linux-x64-gnu" ;;
+            macOS-ARM64) npm_target="darwin-arm64" ;;
+            macOS-X64)   npm_target="darwin-x64" ;;
+            Windows-X64) npm_target="win32-x64-msvc" ;;
+            *) echo "::error::unexpected runner ${RUNNER_OS}-${RUNNER_ARCH}"; exit 1 ;;
+          esac
+          rm -rf "$RUNNER_TEMP/ci-npm-pack" "$RUNNER_TEMP/ci-npm-smoke"
+          mkdir -p "$RUNNER_TEMP/ci-npm-pack" "$RUNNER_TEMP/ci-npm-smoke"
+          node mnemo/bindings/node/scripts/pack-npm.mjs subpackage \
+            --target "$npm_target" \
+            --binary mnemo/bindings/node/mnemo_node.node \
+            --out-dir "$RUNNER_TEMP/ci-npm-pack"
+          node mnemo/bindings/node/scripts/pack-npm.mjs root \
+            --out-dir "$RUNNER_TEMP/ci-npm-pack"
+          cp mnemo/bindings/node/scripts/smoke-packed.mjs "$RUNNER_TEMP/ci-npm-smoke/smoke.mjs"
+          sub_tgz="$(ls "$RUNNER_TEMP/ci-npm-pack"/emnemo-mnemo-engine-*.tgz)"
+          root_tgz="$(ls "$RUNNER_TEMP/ci-npm-pack"/mnemo-engine-*.tgz)"
+          cd "$RUNNER_TEMP/ci-npm-smoke"
+          npm init -y >/dev/null
+          npm install --omit=optional --no-audit --no-fund "$sub_tgz" "$root_tgz"
+          node smoke.mjs
+
   # --- Format compatibility (FMT-9f): a v8 file built by the published
   #     v0.10.0 CLI opens read-only under this build (the v8 sunset),
   #     compacts to v9 and recalls the same; v0.10.0 refuses the v9 copy. See
