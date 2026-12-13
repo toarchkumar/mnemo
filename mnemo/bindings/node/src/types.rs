@@ -1103,18 +1103,25 @@ fn sanitize_why_entry(e: &mut WhyEntry) {
     for l in &mut e.links {
         *l = sanitize_for_share(l);
     }
-    if let EpistemicState::Fact {
-        ref mut sources,
-        ref mut confirmed_by,
-        ..
-    } = e.epistemic
-    {
-        for s in sources.iter_mut() {
-            *s = sanitize_for_share(s);
+    match &mut e.epistemic {
+        EpistemicState::Fact {
+            sources,
+            confirmed_by,
+            ..
+        } => {
+            for s in sources.iter_mut() {
+                *s = sanitize_for_share(s);
+            }
+            if let Some(actor) = confirmed_by {
+                *actor = sanitize_for_share(actor);
+            }
         }
-        if let Some(ref mut actor) = confirmed_by {
-            *actor = sanitize_for_share(actor);
+        EpistemicState::Stale { reasons } => {
+            for r in reasons.iter_mut() {
+                *r = sanitize_for_share(r);
+            }
         }
+        _ => {}
     }
 }
 
@@ -1134,12 +1141,14 @@ fn sanitize_why_report(report: &mut WhyReport) {
         sanitize_why_entry(e);
     }
     for t in &mut report.related_tasks {
+        t.slug = sanitize_for_share(&t.slug);
         t.title = sanitize_for_share(&t.title);
         for r in &mut t.refs {
             *r = sanitize_for_share(r);
         }
     }
     for f in &mut report.related_findings {
+        f.id = sanitize_for_share(&f.id);
         f.title = sanitize_for_share(&f.title);
         for r in &mut f.refs {
             *r = sanitize_for_share(r);

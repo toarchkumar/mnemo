@@ -918,24 +918,32 @@ fn sanitize_why_entry(e: &mut mnemo_core::WhyEntry) {
     for l in &mut e.links {
         *l = san(l);
     }
-    if let mnemo_core::EpistemicState::Fact {
-        ref mut sources,
-        ref mut confirmed_by,
-        ..
-    } = e.epistemic
-    {
-        for s in sources.iter_mut() {
-            *s = san(s);
+    match &mut e.epistemic {
+        mnemo_core::EpistemicState::Fact {
+            sources,
+            confirmed_by,
+            ..
+        } => {
+            for s in sources.iter_mut() {
+                *s = san(s);
+            }
+            if let Some(actor) = confirmed_by {
+                *actor = san(actor);
+            }
         }
-        if let Some(ref mut actor) = confirmed_by {
-            *actor = san(actor);
+        mnemo_core::EpistemicState::Stale { reasons } => {
+            for r in reasons.iter_mut() {
+                *r = san(r);
+            }
         }
+        _ => {}
     }
 }
 
 /// Full secret & OS home-path redaction for a [`mnemo_core::WhyReport`] (`RB-027.4`),
-/// covering target, all 4 entry buckets (including `Fact` sources & `confirmed_by`),
-/// `related_tasks`, `related_findings`, `open_questions`, and `degraded`.
+/// covering target, all 4 entry buckets (including `Fact` sources & `confirmed_by`,
+/// `Stale` reasons), `related_tasks` (including auto-generated `slug`), `related_findings`,
+/// `open_questions`, and `degraded`.
 fn sanitize_why_report(report: &mut mnemo_core::WhyReport) {
     let san = mnemo_core::redact::sanitize_for_share;
     report.target = san(&report.target);
@@ -952,12 +960,14 @@ fn sanitize_why_report(report: &mut mnemo_core::WhyReport) {
         sanitize_why_entry(e);
     }
     for t in &mut report.related_tasks {
+        t.slug = san(&t.slug);
         t.title = san(&t.title);
         for r in &mut t.refs {
             *r = san(r);
         }
     }
     for f in &mut report.related_findings {
+        f.id = san(&f.id);
         f.title = san(&f.title);
         for r in &mut f.refs {
             *r = san(r);

@@ -573,9 +573,9 @@ describe('mnemo-engine NAPI-RS v3 core', () => {
 
       // Conflicting { epistemic: 'hypothesis', confirm: true } MUST throw InvalidArgumentError.
       for (const fn of [
-        () => db.remember('bad', [1, 0, 0, 0], { epistemic: 'hypothesis', confirm: true }),
-        () => db.rememberText('bad', { epistemic: 'hypothesis', confirm: true }),
-        () => db.rememberKeyed('k.bad', 'bad', { epistemic: 'hypothesis', confirm: true }),
+        async () => await db.remember('bad', [1, 0, 0, 0], { epistemic: 'hypothesis', confirm: true }),
+        async () => await db.rememberText('bad', { epistemic: 'hypothesis', confirm: true }),
+        async () => await db.rememberKeyed('k.bad', 'bad', { epistemic: 'hypothesis', confirm: true }),
       ]) {
         await assert.rejects(fn, (err) => {
           assert.ok(err instanceof InvalidArgumentError);
@@ -613,7 +613,7 @@ describe('mnemo-engine NAPI-RS v3 core', () => {
       bs = await BrainSet.open(dbPath, 'pw-271');
       bs.setEmbedder(deterministicEmbed, { name: 'test-det', dimensions: 4, normalize: true });
       await assert.rejects(
-        () => bs.rememberText('bad', { key: 'k.bad', epistemic: 'hypothesis', confirm: true }),
+        async () => await bs.rememberText('bad', { key: 'k.bad', epistemic: 'hypothesis', confirm: true }),
         (err) => err instanceof InvalidArgumentError
       );
       const br = await bs.rememberText('Use single-fsync WAL commits', {
