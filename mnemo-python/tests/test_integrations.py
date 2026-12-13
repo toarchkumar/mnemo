@@ -460,10 +460,13 @@ def test_rb027_provenance_idempotency_redaction_and_brainset() -> None:
             assert not any(h["metadata"].get("_mnemo.key") == "note.tls" for h in conf_vec)
 
             # PyBrainSet.why() + mnemo_tools(brains) mnemo_why().
+            # RB-026.3 strict [Unknown] gate: when only an attached brain has a confirmed
+            # fact (primary has 0), status is "unknown_primary_attached_only".
             fed_why = brains.why("file:src/tls.rs")
-            assert fed_why["status"] == "known"
+            assert fed_why["status"] == "unknown_primary_attached_only"
             assert fed_why["federated"] is True
             assert len(fed_why["facts"]) == 1
+            assert fed_why["facts"][0]["brain"] == "team"
 
             _, _, brain_why_fn, _, _ = mnemo_tools(brains)
             tool_why = brain_why_fn("file:src/wal.rs")
