@@ -536,7 +536,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
   <div class="wrap hero-grid">
     <div>
       <div class="pills">
-        <a class="pill" href="https://github.com/toarchkumar/mnemo/blob/main/CHANGELOG.md"><span class="dot"></span>v0.26.0</a>
+        <a class="pill" href="https://github.com/toarchkumar/mnemo/blob/main/CHANGELOG.md"><span class="dot"></span>v0.27.0</a>
         <span class="pill">Free and open source · Apache-2.0</span>
         <span class="pill">Claude Code · Cursor · Antigravity · Codex · VS Code · Devin · Gemini CLI</span>
       </div>
@@ -589,7 +589,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
           <div class="showcase-tabs" role="tablist" aria-label="Product views">
             <button role="tab" aria-selected="true" aria-controls="showcase-watch" data-showcase="watch" data-title="mnemo watch" data-caption="Live terminal dashboard: milestone progress, agent and waiter states, tasks, inbox, and findings in a borderless, phone-friendly layout.">Terminal</button>
             <button role="tab" aria-selected="false" aria-controls="showcase-inspect" data-showcase="inspect" data-title="mnemo inspect · 127.0.0.1" data-caption="Local browser dashboard with live agent/waiter status, epistemic badges, space breakdown, and 1-click decision confirmation (--read-only to disable).">Browser UI</button>
-            <button role="tab" aria-selected="false" aria-controls="showcase-session" data-showcase="session" data-title="~/my-app" data-caption="Multi-editor federated recall &amp; decision provenance in v0.26.0 — one encrypted project brain plus an optional read-only personal brain.">Session flow</button>
+            <button role="tab" aria-selected="false" aria-controls="showcase-session" data-showcase="session" data-title="~/my-app" data-caption="Multi-editor federated recall &amp; decision provenance in v0.27.0 — one encrypted project brain plus an optional read-only personal brain.">Session flow</button>
           </div>
         </div>
         <div class="showcase-panel" id="showcase-watch" role="tabpanel">
@@ -625,20 +625,20 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
     <div class="demo-head">
       <div>
         <p class="eyebrow">See it in action</p>
-        <h2 class="title">Two editors, one encrypted brain</h2>
-        <p class="lead">Claude Code saves a keyed decision into <code>.git/mnemo/project.mnemo</code>; Cursor recalls it and supersedes it without losing history.</p>
+        <h2 class="title">Decision provenance, live in one encrypted file</h2>
+        <p class="lead">Supersede and confirm a decision, trace its full lineage with <code>mnemo why</code>, get an honest <code>[Unknown]</code> when evidence is missing, and verify zero plaintext leaks on disk.</p>
       </div>
     </div>
     <div class="demo-frame">
       <div class="term-bar">
-        <div class="term-dots"><i></i><i></i><i></i><span>Claude Code &rarr; Cursor · shared .mnemo brain</span></div>
+        <div class="term-dots"><i></i><i></i><i></i><span>mnemo · supersede &rarr; why &rarr; [Unknown] &rarr; encrypted on disk</span></div>
       </div>
-      <img src="docs/img/demo.gif" width="1400" height="540" alt="A terminal demo: Claude Code saves a keyed decision into an encrypted .mnemo file, then Cursor recalls it from the same file and saves a refined version, which replaces the old one while its history is kept.">
+      <img src="docs/img/demo.gif" width="1400" height="540" alt="A terminal demo: mnemo supersedes and confirms a keyed decision, traces its full lineage with mnemo why, returns an honest [Unknown] when a topic has no evidence, and confirms grep finds zero plaintext matches in the encrypted .mnemo file.">
     </div>
     <div class="demo-steps">
-      <div><b>1 · Save with provenance</b> — keyed decisions anchor to files, commits, PRs, and session turns.</div>
-      <div><b>2 · Recall across 7 editors</b> — hybrid semantic + exact-identifier search inside one byte budget.</div>
-      <div><b>3 · Supersede, never erase</b> — newer decisions replace old ones in recall while full lineage stays queryable via <code>mnemo why</code>.</div>
+      <div><b>1 · Supersede &amp; confirm</b> — newer decisions replace older ones under a key, anchored to files, commits, and PRs.</div>
+      <div><b>2 · Trace lineage &amp; abstain honestly</b> — <code>mnemo why</code> explains what holds and returns <code>[Unknown]</code> instead of guessing.</div>
+      <div><b>3 · Sealed on disk</b> — every page is encrypted with AES-256-GCM; <code>grep</code> finds zero plaintext in the <code>.mnemo</code> file.</div>
     </div>
   </div>
 </section>
@@ -735,7 +735,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
       <div class="card">
         <div class="icon"><svg><use href="#i-search"/></svg></div>
         <h3>Recall that finds names</h3>
-        <p>Meaning and keywords together, so exact identifiers like <code>snapshot_list</code> or <code>v0.26.0</code> are found, and past sessions stay searchable without polluting fact search.</p>
+        <p>Meaning and keywords together, so exact identifiers like <code>snapshot_list</code> or <code>v0.27.0</code> are found, and past sessions stay searchable without polluting fact search.</p>
       </div>
       <div class="card">
         <div class="icon"><svg><use href="#i-in"/></svg></div>
@@ -881,7 +881,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
     </div>
     <p class="bench-note"><b>Where baselines win:</b> <code>CLAUDE.md</code> is simpler on tiny 1-session repos, <code>ripgrep</code>/<code>FTS5</code> hit 1.000 on unencrypted exact-ID scan, and plaintext float32 <code>SQLite+RRF</code> edges encrypted fp16 <code>mnemo</code> on unversioned <code>LongMemEval-S</code> R@5 (0.900 vs 0.886, while <code>mnemo</code> leads Abstention AUROC by +9.7 pp). <a href="https://github.com/toarchkumar/mnemo/blob/main/docs/benchmarks.md">Full 4-table report &rarr;</a></p>
     <div class="proof" aria-label="Project facts">
-      <span><b>48</b> tagged releases</span>
+      <span><b>49</b> tagged releases</span>
       <span>Memory-safe core, <b>no unsafe code</b></span>
       <span>On <b>PyPI</b>, <b>crates.io</b>, <b>Swift PM</b> and <b>Maven Central</b></span>
       <span>Built using its own memory</span>
@@ -895,16 +895,17 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
     <div class="head">
       <p class="eyebrow">Also a library</p>
       <h2 class="title">Memory and a cache for your own agents</h2>
-      <p class="lead">The same engine runs inside your app, in Python, Rust, Swift and Kotlin, with a result cache for LLM and tool calls. These examples use v0.26.0. Phone guides: <a href="https://github.com/toarchkumar/mnemo/blob/main/mnemo/bindings/swift/README.md">Swift</a> and <a href="https://github.com/toarchkumar/mnemo/blob/main/mnemo/bindings/kotlin/README.md">Android</a>.</p>
+      <p class="lead">The same engine runs inside your app, in Python, TypeScript/Node.js, Rust, Swift and Kotlin, with official LangGraph, Vercel AI SDK, OpenAI Agents, and Mastra adapters plus a result cache for LLM and tool calls. These examples use v0.27.0. Guides: <a href="https://github.com/toarchkumar/mnemo/blob/main/docs/integrations.md">Agent frameworks</a>, <a href="https://github.com/toarchkumar/mnemo/blob/main/mnemo/bindings/node/README.md">Node.js</a>, <a href="https://github.com/toarchkumar/mnemo/blob/main/mnemo/bindings/swift/README.md">Swift</a>, and <a href="https://github.com/toarchkumar/mnemo/blob/main/mnemo/bindings/kotlin/README.md">Android</a>.</p>
       <div class="chips" aria-label="Packages">
         <span class="chip on">pip install mnemo-engine</span><span class="chip on">cargo add mnemo-engine</span>
-        <span class="chip">io.github.toarchkumar:mnemo-android</span><span class="chip">toarchkumar/mnemo-swift</span>
+        <span class="chip">Node.js / TypeScript (NAPI-RS)</span><span class="chip">io.github.toarchkumar:mnemo-android</span><span class="chip">toarchkumar/mnemo-swift</span>
       </div>
     </div>
     <div class="codebox">
       <div class="codebar">
         <div class="tabs" role="tablist" aria-label="Language">
           <button role="tab" aria-selected="true" aria-controls="code-python" data-code="python">Python</button>
+          <button role="tab" aria-selected="false" aria-controls="code-ts" data-code="ts">TypeScript</button>
           <button role="tab" aria-selected="false" aria-controls="code-rust" data-code="rust">Rust</button>
           <button role="tab" aria-selected="false" aria-controls="code-cli" data-code="cli">CLI</button>
         </div>
@@ -920,7 +921,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
         print(round(hit[<span class="s">"score"</span>], <span class="n">3</span>), hit[<span class="s">"content"</span>])
 
     <span class="c"># A fact that changes: the key replaces the old version, history is kept</span>
-    db.remember_text(<span class="s">"the current release is v0.26.0"</span>, <span class="s">"semantic"</span>, key=<span class="s">"current-release"</span>)
+    db.remember_text(<span class="s">"the current release is v0.27.0"</span>, <span class="s">"semantic"</span>, key=<span class="s">"current-release"</span>)
 
     <span class="c"># Cache an expensive call</span>
     prompt = <span class="s">"Summarize the release notes"</span>
@@ -930,6 +931,24 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
         db.cache_put(<span class="s">"llm"</span>, prompt, answer, ttl_secs=<span class="n">3600</span>)
     <span class="k">else</span>:
         answer = hit[<span class="s">"value"</span>].decode()</pre>
+<pre class="code" id="code-ts" role="tabpanel" hidden><span class="k">import</span> { <span class="t">Mnemo</span> } <span class="k">from</span> <span class="s">'mnemo-engine'</span>;
+<span class="k">import</span> { mnemoTools, mnemoMiddleware } <span class="k">from</span> <span class="s">'mnemo-engine/vercel-ai'</span>;
+
+<span class="k">await using</span> db = <span class="k">await</span> <span class="t">Mnemo</span>.open(<span class="s">'agent.mnemo'</span>, process.env.MNEMO_PASSPHRASE!);
+<span class="k">await</span> db.useBuiltinEmbedder();  <span class="c">// async on libuv thread pool — never blocks the event loop</span>
+
+<span class="k">await</span> db.rememberText(<span class="s">'Switch webhook retries to exponential backoff'</span>, {
+  key: <span class="s">'decision.webhook-retry'</span>,
+  refs: [<span class="s">'src/webhooks.ts'</span>],
+  confirm: <span class="k">true</span>,
+});
+
+<span class="k">const</span> why = <span class="k">await</span> db.why(<span class="s">'src/webhooks.ts'</span>);
+console.log(why.rendered);
+
+<span class="c">// Zero-dep adapters for Vercel AI SDK v5/v6, LangGraph, OpenAI Agents &amp; Mastra</span>
+<span class="k">const</span> tools = mnemoTools(db);
+<span class="k">const</span> middleware = mnemoMiddleware(db, { cache: <span class="k">true</span>, topK: <span class="n">5</span> });</pre>
 <pre class="code" id="code-rust" role="tabpanel" hidden><span class="k">use</span> mnemo_engine::{CachePutOpts, EmbedCmd, EmbedderIdentity, MemoryType, Mnemo, MnemoConfig, RecallRequest};
 
 <span class="k">fn</span> <span class="f">main</span>() -&gt; mnemo_engine::<span class="t">Result</span>&lt;()&gt; {
@@ -981,20 +1000,20 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
     </div>
     <div class="grid grid-3 road">
       <div class="card done-col">
-        <h3>Shipped <span class="status done">v0.26.0</span></h3>
+        <h3>Shipped <span class="status done">v0.27.0</span></h3>
         <ul>
           <li><b>7-editor setup &amp; import:</b> <code>mnemo onboard</code> for Claude Code, Cursor, Antigravity, Codex, VS Code, Devin/Windsurf and Gemini CLI, plus <code>mnemo import</code></li>
           <li><b>Decision provenance &amp; guardrails:</b> <code>mnemo why</code>, <code>mnemo brief</code>, <code>mnemo confirm</code>, 4-state epistemic tiers, and advisory two-tier <code>PreToolUse</code> edit guardrails</li>
           <li><b>Attached brains &amp; smarter memory:</b> <code>--attach</code> personal/playbook brains, <code>mnemo doctor</code>, safe <code>mnemo dedupe</code>, marker folding, and zero-API-key consolidation</li>
           <li><b>Multi-agent coordination &amp; folder sync:</b> tasks, inbox, claims, findings, live <code>mnemo watch</code> / <code>mnemo inspect</code>, and Kani-proved E2EE <code>mnemo sync</code></li>
-          <li><b>Public benchmarks &amp; SDKs:</b> reproducible zero-API-key benchmark suite plus Rust, Python, Swift and Android libraries</li>
+          <li><b>SDKs, agent frameworks &amp; benchmarks:</b> Rust, Python, Node.js/TypeScript (NAPI-RS v3), Swift and Android libraries, zero-dep LangGraph / Vercel AI / OpenAI Agents / Mastra adapters, and a reproducible benchmark suite</li>
         </ul>
         <p class="more"><a href="https://github.com/toarchkumar/mnemo/blob/main/CHANGELOG.md">Full release history in CHANGELOG.md</a></p>
       </div>
       <div class="card next-col">
         <h3>Next <span class="status next">up next</span></h3>
         <ul>
-          <li>Node.js package and agent framework integrations</li>
+          <li>Hardened state &amp; privacy boundaries (<code>v0.28.0</code>): structured <code>mnemo commit</code>, enforceable privacy policies &amp; read-only edit guards, pinned invariants, and template-free renders</li>
           <li>Ready-made iOS and Android memory-management screens</li>
         </ul>
       </div>

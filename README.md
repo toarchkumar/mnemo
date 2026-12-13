@@ -53,7 +53,7 @@ mnemo inspect                 # browse memories, history and findings in your br
    - Page-level AES-256-GCM encryption, WAL crash safety, restorable snapshots,
      OS keychain keys with recovery codes, shared multi-process locks, a
      built-in local CPU embedder, and an LLM/tool result cache — at ~1.5 KB per
-     memory, available from Rust, Python, Swift, and Kotlin.
+     memory, available from Rust, Python, Node.js/TypeScript, Swift, and Kotlin.
 
 **When `CLAUDE.md` is enough:** one short session on a small project. MNemo pays
 off once sessions accumulate, decisions evolve across commits, or several agents
@@ -75,6 +75,7 @@ curl -fsSL https://emnemo.com/install.sh | sh
 # Libraries (module/crate identifier: mnemo_engine)
 pip install mnemo-engine
 cargo add mnemo-engine
+# Node.js / TypeScript (NAPI-RS v3): see mnemo/bindings/node/README.md & docs/integrations.md
 ```
 
 The install script checks SHA-256 and GitHub SLSA attestations, installing to
@@ -90,42 +91,40 @@ import mnemo_engine
 with mnemo_engine.open("agent.mnemo") as db:  # key comes from OS keychain
     db.use_builtin_embedder()
     db.remember_text("the user prefers dark mode", "semantic", importance=0.8)
-    db.remember_text("the current release is v0.26.0", "semantic", key="current-release")
+    db.remember_text("the current release is v0.27.0", "semantic", key="current-release")
     for hit in db.recall_text("which theme does the user like?", top_k=5):
         print(round(hit["score"], 3), hit["content"])
 ```
 
-Full API, CLI, cache, format, and security docs live in
-[`mnemo/README.md`](mnemo/README.md) and
-[`mnemo-python/README.md`](mnemo-python/README.md).
+Full API, CLI, integration, format, and security docs live in
+[`mnemo/README.md`](mnemo/README.md),
+[`mnemo-python/README.md`](mnemo-python/README.md),
+[`mnemo/bindings/node/README.md`](mnemo/bindings/node/README.md), and
+[`docs/integrations.md`](docs/integrations.md).
 
-## What's new in v0.26.0: decision provenance
+## What's new in v0.27.0: Node.js/TypeScript & agent framework integrations
 
-- **4-state epistemic provenance & `mnemo confirm`.** Separates confirmed
-  `[Fact | source]` (or `[Fact · confirmed by <actor>]` for policy decisions)
-  from neutral legacy `[Unconfirmed]`, explicit `[Hypothesis]`, `[Stale | drifted]`
-  / `[Superseded]`, and explicit `[Unknown]` evidence gaps with zero file-format
-  change (stays v9). Promotes records via `mnemo confirm` (including opt-in
-  `--from-commit <sha>` `Mnemo-Ref` trailers), MCP `confirm`, or 1-click confirm
-  in `mnemo inspect` (default-on with 5-layer loopback CSRF defense; `--read-only`
-  opt-out), and filters strictly with `mnemo recall --confirmed`.
-- **Chronological lineage & redacted briefs (`mnemo why` & `mnemo brief`).**
-  Trace why any file, commit, PR, doc, or query holds across dates (`--as-of`,
-  `--between`) and read-only attached brains (`BrainSet`) with a strict `>= 0.55`
-  `[Unknown]` gate, or generate privacy-safe PR/status briefs (`--since`, `--pr`,
-  `Mnemo-Ref` trailers) with automatic secret and home-path redaction — zero
-  shadow Git branches and zero committed raw transcripts.
-- **Zero-extra-turn capture-on-finish & default-on edit guardrails.**
-  1-line consolidation nudges on `mnemo task update --status ready|done` and
-  next-turn prompts (with strictly opt-in `MNEMO_STOP_CONSOLIDATE=1`), plus
-  advisory two-tier `PreToolUse` edit guardrails (`[GUARDRAIL]` confirmed facts
-  before `[HEADS-UP]` hypotheses, `<= 600 B`, zero permission-allow bypasses,
-  fast subprocess-free `< 5 ms` no-op, `MNEMO_GUARDRAILS=off`) wired across
-  Claude Code, Cursor, Codex (`apply_patch`), Devin/Windsurf, and Antigravity
-  (`PreInvocation`).
-- **Polish:** added `essence_freshness` check to `mnemo doctor` and allowed
-  explicit `MNEMO_PERSONAL_BRAIN` overrides under symlinked parent directories
-  while preserving symlink refusal on default `~/.mnemo/personal.mnemo`.
+- **Production Node.js / TypeScript package (`mnemo/bindings/node/`).**
+  NAPI-RS v3 async-first `Promise` API on libuv's thread pool (zero Tokio),
+  bringing full v0.26.0 parity (`Mnemo`, `BrainSet`, `confirm`/`why`/`brief`,
+  threads, essence, exact & semantic cache, snapshots, built-in local Candle
+  embedder, and custom async JS embedders), dual ESM/CJS with strict `.d.ts`,
+  `Float32Array` inputs, 19 typed error subclasses, and `Symbol.asyncDispose` /
+  `Symbol.dispose`.
+- **Zero-bloat TypeScript framework adapters.** Subpath exports
+  `mnemo-engine/vercel-ai` (Vercel AI SDK v5/v6 `inputSchema` tools + `v2`/`v3`
+  recall and encrypted response-cache middleware), `mnemo-engine/langgraph`
+  (`MnemoStore` `BaseStore` with airtight namespace-segment isolation), and
+  `mnemo-engine/agents` (OpenAI Agents SDK & Mastra adapters) — zero mandatory
+  framework runtime dependencies.
+- **Python framework adapters & provenance parity.** Zero-dep
+  `mnemo_engine.integrations.langgraph` (`MnemoStore`, sync + async) and
+  `mnemo_engine.integrations.tools` (`mnemo_tools`, `MnemoCache`), plus
+  `confirm()`, `why()`, `brief()`, and `BrainSet` provenance parity on PyPI.
+- **Guides & 5-target npm pipeline.** Complete framework cookbook in
+  [`docs/integrations.md`](docs/integrations.md) (including native
+  `mnemo serve --mcp` for Claude Agent SDK) plus a 5-target OIDC npm release
+  pipeline gated behind `.github/release-npm`.
 
 See **[CHANGELOG.md](CHANGELOG.md)** for the complete release history back to v0.1.
 
@@ -186,7 +185,7 @@ Working on this repository itself? Start at [`AGENTS.md`](AGENTS.md) and
 ## Repository layout & license
 
 ```
-mnemo/         Rust engine, CLI, MCP server, benchmarks, tests
+mnemo/         Rust engine, CLI, MCP server, Node/Swift/Kotlin bindings, benchmarks, tests
 mnemo-python/  Python bindings (PyO3 + maturin), published as mnemo-engine
 docs/          dev-guide, design specs, brain backup, demo assets
 AGENTS.md      multi-agent coordination rules for this repo
