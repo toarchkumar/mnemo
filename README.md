@@ -73,8 +73,9 @@ mnemo inspect                 # browse memories, history and findings in your br
   ([join the waitlist](https://forms.gle/zBrWaECk4L7By4Bc6)).
 - **Preamble budget control:** tune SessionStart injection with
   `mnemo onboard --hook-budget 1500` (benchmarked avg `716 B` injected at an
-  8 KB cap), or wire MCP-only (`mnemo mcp install`, `0 B` added) when you
-  already maintain a curated preamble.
+  8 KB cap), or pass `mnemo onboard --no-start-hook` (or `--hook-budget 0`)
+  for `0 B` SessionStart preamble while keeping MCP tools, passive capture,
+  and edit guardrails wired.
 
 **When `CLAUDE.md` alone is enough:** one short session on a small project.
 MNemo pays off once sessions accumulate, decisions evolve across commits, or
@@ -107,7 +108,7 @@ import mnemo_engine
 with mnemo_engine.open("agent.mnemo") as db:  # key comes from OS keychain
     db.use_builtin_embedder()
     db.remember_text("the user prefers dark mode", "semantic", importance=0.8)
-    db.remember_text("the current release is v0.27.0", "semantic", key="current-release")
+    db.remember_text("the current release is v0.28.0", "semantic", key="current-release")
     for hit in db.recall_text("which theme does the user like?", top_k=5):
         print(round(hit["score"], 3), hit["content"])
 ```
@@ -118,29 +119,31 @@ Full API, CLI, integration, format, and security docs live in
 [`mnemo/bindings/node/README.md`](mnemo/bindings/node/README.md), and
 [`docs/integrations.md`](docs/integrations.md).
 
-## What's new in v0.27.0: Node.js/TypeScript & agent framework integrations
+## What's new in v0.28.0: hardened state & privacy boundaries
 
-- **Production Node.js / TypeScript package (`mnemo/bindings/node/`).**
-  NAPI-RS v3 async-first `Promise` API on libuv's thread pool (zero Tokio),
-  bringing full v0.26.0 parity (`Mnemo`, `BrainSet`, `confirm`/`why`/`brief`,
-  threads, essence, exact & semantic cache, snapshots, built-in local Candle
-  embedder, and custom async JS embedders), dual ESM/CJS with strict `.d.ts`,
-  `Float32Array` inputs, 19 typed error subclasses, and `Symbol.asyncDispose` /
-  `Symbol.dispose`.
-- **Zero-bloat TypeScript framework adapters.** Subpath exports
-  `mnemo-engine/vercel-ai` (Vercel AI SDK v5/v6 `inputSchema` tools + `v2`/`v3`
-  recall and encrypted response-cache middleware), `mnemo-engine/langgraph`
-  (`MnemoStore` `BaseStore` with airtight namespace-segment isolation), and
-  `mnemo-engine/agents` (OpenAI Agents SDK & Mastra adapters) — zero mandatory
-  framework runtime dependencies.
-- **Python framework adapters & provenance parity.** Zero-dep
-  `mnemo_engine.integrations.langgraph` (`MnemoStore`, sync + async) and
-  `mnemo_engine.integrations.tools` (`mnemo_tools`, `MnemoCache`), plus
-  `confirm()`, `why()`, `brief()`, and `BrainSet` provenance parity on PyPI.
-- **Guides & 5-target npm pipeline.** Complete framework cookbook in
-  [`docs/integrations.md`](docs/integrations.md) (including native
-  `mnemo serve --mcp` for Claude Agent SDK) plus a 5-target OIDC npm release
-  pipeline gated behind `.github/release-npm`.
+- **Atomic provenance commits (`mnemo commit --from-json`).** Batch multiple
+  keyed facts, essence updates, and turns in one atomic WAL commit with full
+  provenance (`refs`, `links`, `epistemic`, `confirm`, `as_of`, `review_by`,
+  `expires`, `pinned`), duplicate-key rejection, strict `event_id` replay
+  idempotency, `--dry-run`, and coupled sibling lineage in `mnemo history` and
+  `mnemo why`.
+- **Enforceable inside-brain privacy policy & hard-deny edit guards.** Store
+  tamper-guarded rules (`mnemo policy`, encrypted inside `.mnemo`, TTY-gated
+  downgrades, fail-closed sync) plus workspace `.mnemoignore`: precision-first
+  pure-Rust PII/secret `reject` or `redact` enforcement across writes, imports,
+  and hooks (zero new core `regex` crate), and opt-in `protect.read_only` hard
+  denies in `PreToolUse` across all 5 hook-capable editors.
+- **Zero-omission pinned invariants & canonical links.** Pin hard constraints
+  (`--pin` / `--pin-scope`) with deterministic `mnemo pinned` (loud overflow
+  errors, never silent truncation; graceful `[PINNED OVERFLOW]` banner in
+  `mnemo boot`), and link external Markdown/CSV/SQLite ledgers via
+  `mnemo link --role canonical` (stat-only `< 1 ms` boot, `<= 50 MiB`
+  stream-hash drift checks in `stale`/`doctor`).
+- **Template-free `mnemo render` & zero-preamble onboarding.** Export live
+  prefixed or pinned facts to diff-clean Markdown or OWASP-safe CSV
+  (`VisibilitySet::DEFAULT`, secret/PII/home-path redacted, atomic `--out`),
+  wire zero-preamble sessions with `mnemo onboard --no-start-hook` /
+  `--hook-budget 0`, and inspect the refreshed 27-line [`llms.txt`](llms.txt).
 
 See **[CHANGELOG.md](CHANGELOG.md)** for the complete release history back to v0.1.
 
@@ -187,9 +190,11 @@ Working on this repository itself? Start at [`AGENTS.md`](AGENTS.md) and
 
 ## Known limitations
 
-- **Best-effort secret redaction in saved turns:** hooks strip tool output and
-  redact known secret patterns (`[redacted: <kind>]`), but pasted secrets are
-  best-effort; files are encrypted and `mnemo thread forget` removes threads.
+- **Privacy policy & guardrails are application-layer defenses:** `mnemo policy`
+  enforces secret/PII `reject`/`redact` across writes, imports, and hooks and
+  hard-denies `protect.read_only` file edits in `PreToolUse`, but pasted secrets
+  outside configured patterns remain best-effort and OS permissions (`chmod` /
+  `chflags`) remain the kernel sandbox.
 - **Visibility is a filter, not per-user crypto:** everyone holding a file's
   key can decrypt all records in that file; use separate `.mnemo` files +
   `--attach` for separate trust boundaries.
