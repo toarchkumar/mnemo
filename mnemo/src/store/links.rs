@@ -76,6 +76,9 @@ pub enum CanonicalLinkStatState {
     ChangedStat,
     /// Target file no longer exists on disk.
     Missing,
+    /// Target was replaced by a symlink, escaped workspace root, or matched
+    /// an active `.mnemoignore` / `policy.ignore` rule (`RB-028.2`).
+    Blocked,
 }
 
 impl CanonicalLinkStatState {
@@ -85,6 +88,7 @@ impl CanonicalLinkStatState {
             Self::Ok => "[canonical | ok]",
             Self::ChangedStat => "[canonical | changed (stat)]",
             Self::Missing => "[canonical | MISSING]",
+            Self::Blocked => "[canonical | BLOCKED]",
         }
     }
 }
@@ -121,6 +125,12 @@ pub enum CanonicalLinkVerifyState {
     },
     /// File is missing on disk.
     Missing,
+    /// Target was replaced by a symlink, escaped workspace root, or matched an
+    /// active `.mnemoignore` / `policy.ignore` rule (`RB-028.2`) — NEVER hashed.
+    Blocked {
+        /// Reason the target was refused (never exposes external file contents/hashes).
+        reason: String,
+    },
 }
 
 /// One canonical link paired with its verified status (`mnemo stale` / `doctor`).
@@ -140,6 +150,48 @@ fn mtime_secs(meta: &std::fs::Metadata) -> i64 {
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
+}
+
+/// Return `true` if any component along `rel_path` under `root` (including
+/// intermediate directories and the leaf) is a symlink (`RB-028.2`).
+fn has_symlink_component(root: &Path, rel_path: &str) -> bool {
+    let mut cur = root.to_path_buf();
+    for comp in Path::new(rel_path).components() {
+        match comp {
+            std::path::Component::Normal(seg) => {
+                cur.push(seg);
+                if let Ok(meta) = std::fs::symlink_metadata(&cur) {
+                    if meta.file_type().is_symlink() {
+                        return true;
+                    }
+                }
+            }
+            std::path::Component::CurDir => {}
+            _ => return true,
+        }
+    }
+    false
+}
+
+/// Re-validate containment, non-symlink leaf/ancestors, and ignore rules BEFORE
+/// stating or stream-hashing a canonical link (`RB-028.2`).
+fn check_link_target_safe(
+    root: &Path,
+    rel_path: &str,
+    policy: &crate::policy::PrivacyPolicy,
+    ws_ignore: &MnemoIgnore,
+) -> Option<String> {
+    let resolved = resolve_candidate_paths(Some(root), rel_path);
+    if resolved.escaped_root || resolved.in_root_escaped {
+        return Some("escaped workspace root".into());
+    }
+    if has_symlink_component(root, rel_path) {
+        return Some("symlink swap refused".into());
+    }
+    if let Some(rule) = path_is_ignored(policy, ws_ignore, Some(root), rel_path) {
+        return Some(format!("ignored by {rule}"));
+    }
+    None
 }
 
 /// Stream-hash `path` with SHA-256 in 64 KiB chunks (bounded RAM regardless of file size).
@@ -226,7 +278,7 @@ impl Mnemo {
 
         // 1. Containment: refuse `..` traversal or symlink targets escaping workspace root!
         let resolved = resolve_candidate_paths(Some(&root), trimmed_path);
-        if resolved.escaped_root {
+        if resolved.escaped_root || resolved.in_root_escaped {
             return Err(MnemoError::Invalid(format!(
                 "link refused: path '{trimmed_path}' escapes workspace root via '..' or symlink"
             )));
@@ -236,6 +288,11 @@ impl Mnemo {
                 "link refused: invalid path '{trimmed_path}'"
             )));
         };
+        if has_symlink_component(&root, &rel_path) {
+            return Err(MnemoError::Invalid(format!(
+                "link refused: path '{trimmed_path}' traverses or names a symlink"
+            )));
+        }
 
         // 2. Privacy policy & root-only `.mnemoignore` check (testing BOTH raw & symlink targets).
         let policy = self.privacy_policy()?;
@@ -425,6 +482,11 @@ impl Mnemo {
             .workspace_root
             .clone()
             .or_else(|| std::env::current_dir().ok());
+        let policy = self.privacy_policy()?;
+        let ws_ignore = root
+            .as_deref()
+            .map(MnemoIgnore::load_root)
+            .unwrap_or_default();
         let links = self.load_all_live_canonical_links()?;
         let mut out = Vec::new();
         for (id, link) in links {
@@ -434,16 +496,24 @@ impl Mnemo {
                 }
             }
             let state = match root.as_deref() {
-                Some(r) => match std::fs::metadata(r.join(&link.path)) {
-                    Ok(meta) if meta.is_file() => {
-                        if meta.len() == link.size_bytes && mtime_secs(&meta) == link.mtime_secs {
-                            CanonicalLinkStatState::Ok
-                        } else {
-                            CanonicalLinkStatState::ChangedStat
+                Some(r) => {
+                    if check_link_target_safe(r, &link.path, &policy, &ws_ignore).is_some() {
+                        CanonicalLinkStatState::Blocked
+                    } else {
+                        match std::fs::symlink_metadata(r.join(&link.path)) {
+                            Ok(meta) if meta.is_file() => {
+                                if meta.len() == link.size_bytes
+                                    && mtime_secs(&meta) == link.mtime_secs
+                                {
+                                    CanonicalLinkStatState::Ok
+                                } else {
+                                    CanonicalLinkStatState::ChangedStat
+                                }
+                            }
+                            _ => CanonicalLinkStatState::Missing,
                         }
                     }
-                    _ => CanonicalLinkStatState::Missing,
-                },
+                }
                 None => CanonicalLinkStatState::Missing,
             };
             out.push(CanonicalLinkStatus {
@@ -457,6 +527,7 @@ impl Mnemo {
 
     /// Verified check of canonical external file links for `mnemo stale` and
     /// `mnemo doctor`:
+    /// - Symlink swap / escape / ignored -> `Blocked` (ZERO stat/hashing!)
     /// - Missing -> `Missing`
     /// - `(size, mtime)` unchanged -> `Ok` (ZERO hashing!)
     /// - `(size, mtime)` changed AND `size <= 50 MiB` -> 64 KiB streaming
@@ -468,37 +539,47 @@ impl Mnemo {
             .workspace_root
             .clone()
             .or_else(|| std::env::current_dir().ok());
+        let policy = self.privacy_policy()?;
+        let ws_ignore = root
+            .as_deref()
+            .map(MnemoIgnore::load_root)
+            .unwrap_or_default();
         let links = self.load_all_live_canonical_links()?;
         let mut out = Vec::new();
         for (id, link) in links {
             let state = match root.as_deref() {
                 Some(r) => {
-                    let abs = r.join(&link.path);
-                    match std::fs::metadata(&abs) {
-                        Ok(meta) if meta.is_file() => {
-                            let sz = meta.len();
-                            let mt = mtime_secs(&meta);
-                            if sz == link.size_bytes && mt == link.mtime_secs {
-                                CanonicalLinkVerifyState::Ok
-                            } else if sz > CANONICAL_HASH_MAX_BYTES {
-                                CanonicalLinkVerifyState::StatChangedLarge { size_bytes: sz }
-                            } else {
-                                match stream_sha256_file(&abs) {
-                                    Ok(live_sha) => {
-                                        if link.sha256.as_deref() == Some(live_sha.as_str()) {
-                                            CanonicalLinkVerifyState::Ok
-                                        } else {
-                                            CanonicalLinkVerifyState::ChangedHash {
-                                                old_sha256: link.sha256.clone(),
-                                                new_sha256: live_sha,
+                    if let Some(reason) = check_link_target_safe(r, &link.path, &policy, &ws_ignore)
+                    {
+                        CanonicalLinkVerifyState::Blocked { reason }
+                    } else {
+                        let abs = r.join(&link.path);
+                        match std::fs::symlink_metadata(&abs) {
+                            Ok(meta) if meta.is_file() => {
+                                let sz = meta.len();
+                                let mt = mtime_secs(&meta);
+                                if sz == link.size_bytes && mt == link.mtime_secs {
+                                    CanonicalLinkVerifyState::Ok
+                                } else if sz > CANONICAL_HASH_MAX_BYTES {
+                                    CanonicalLinkVerifyState::StatChangedLarge { size_bytes: sz }
+                                } else {
+                                    match stream_sha256_file(&abs) {
+                                        Ok(live_sha) => {
+                                            if link.sha256.as_deref() == Some(live_sha.as_str()) {
+                                                CanonicalLinkVerifyState::Ok
+                                            } else {
+                                                CanonicalLinkVerifyState::ChangedHash {
+                                                    old_sha256: link.sha256.clone(),
+                                                    new_sha256: live_sha,
+                                                }
                                             }
                                         }
+                                        Err(_) => CanonicalLinkVerifyState::Missing,
                                     }
-                                    Err(_) => CanonicalLinkVerifyState::Missing,
                                 }
                             }
+                            _ => CanonicalLinkVerifyState::Missing,
                         }
-                        _ => CanonicalLinkVerifyState::Missing,
                     }
                 }
                 None => CanonicalLinkVerifyState::Missing,

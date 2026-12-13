@@ -403,6 +403,11 @@ pub fn apply_memory_opts(
         }
         None => None,
     };
+    if pinned == Some(false) && cleaned_scope.is_some() {
+        return Err(invalid_err(
+            "cannot pass both pinned=false and non-empty pinScope",
+        ));
+    }
     if pinned.unwrap_or(false) || cleaned_scope.is_some() {
         mem.metadata
             .insert(MNEMO_META_PINNED.into(), Value::Bool(true));
@@ -555,6 +560,8 @@ pub struct UpdateOptions {
     pub metadata_set: Option<Value>,
     pub metadata_remove: Option<Vec<String>>,
     pub visibility: Option<String>,
+    pub pinned: Option<bool>,
+    pub pin_scope: Option<Either<String, Null>>,
 }
 
 #[napi(object)]
@@ -1471,12 +1478,13 @@ pub struct CommitFactInput {
     pub agent_id: Option<String>,
     pub session_id: Option<String>,
     pub importance: Option<f64>,
-    pub ttl_secs: Option<i64>,
+    pub ttl_secs: Option<Either<i64, String>>,
+    pub expires: Option<Either<i64, String>>,
     pub shared: Option<bool>,
     pub metadata: Option<Value>,
     pub visibility: Option<String>,
-    pub as_of: Option<i64>,
-    pub review_by: Option<i64>,
+    pub as_of: Option<Either<i64, String>>,
+    pub review_by: Option<Either<i64, String>>,
     pub refs: Option<Vec<String>>,
     pub links: Option<Vec<String>>,
     pub epistemic: Option<String>,
@@ -1511,27 +1519,82 @@ pub struct CommitBatchInput {
     pub turn_policy_ttl: Option<i64>,
     pub event_id: Option<String>,
     pub commit_message: Option<String>,
+    pub message: Option<String>,
     pub dry_run: Option<bool>,
+}
+
+fn either_i64_or_string_to_json(v: Either<i64, String>) -> Value {
+    match v {
+        Either::A(n) => Value::Number(n.into()),
+        Either::B(s) => Value::String(s),
+    }
 }
 
 pub fn parse_commit_batch_input(input: CommitBatchInput) -> Result<CommitBatch> {
     let mut batch = CommitBatch::default();
 
     if let Some(facts) = input.facts {
-        for f in facts {
+        for (i, f) in facts.into_iter().enumerate() {
+            let ctx = format!("commitDeltas: facts[{i}]");
             let mt = parse_memory_type(f.memory_type.as_deref().unwrap_or("semantic"))?;
             let vec = extract_opt_vector(f.vector).unwrap_or_default();
+            if f.ttl_secs.is_some() && f.expires.is_some() {
+                return Err(invalid_err(format!(
+                    "{ctx}: cannot set both 'ttlSecs' and 'expires'"
+                )));
+            }
+            let ttl_secs = match (f.ttl_secs, f.expires) {
+                (Some(v), None) => Some(
+                    mnemo_engine::parse_ttl_value(
+                        &ctx,
+                        "ttlSecs",
+                        &either_i64_or_string_to_json(v),
+                    )
+                    .map_err(to_napi)?,
+                ),
+                (None, Some(v)) => Some(
+                    mnemo_engine::parse_ttl_value(
+                        &ctx,
+                        "expires",
+                        &either_i64_or_string_to_json(v),
+                    )
+                    .map_err(to_napi)?,
+                ),
+                _ => None,
+            };
+            let as_of = match f.as_of {
+                Some(v) => Some(
+                    mnemo_engine::parse_timestamp_or_date(
+                        &ctx,
+                        "asOf",
+                        &either_i64_or_string_to_json(v),
+                    )
+                    .map_err(to_napi)?,
+                ),
+                None => None,
+            };
+            let review_by = match f.review_by {
+                Some(v) => Some(
+                    mnemo_engine::parse_timestamp_or_date(
+                        &ctx,
+                        "reviewBy",
+                        &either_i64_or_string_to_json(v),
+                    )
+                    .map_err(to_napi)?,
+                ),
+                None => None,
+            };
             let mut mem = apply_memory_opts(
                 Memory::new(f.content, mt, vec),
                 f.importance,
                 f.agent_id,
                 f.session_id,
-                f.ttl_secs,
+                ttl_secs,
                 f.shared,
                 f.metadata,
                 f.visibility,
-                f.as_of,
-                f.review_by,
+                as_of,
+                review_by,
                 f.refs,
                 f.links,
                 f.epistemic,
@@ -1625,7 +1688,7 @@ pub fn parse_commit_batch_input(input: CommitBatchInput) -> Result<CommitBatch> 
         }
     };
     batch.event_id = input.event_id;
-    batch.commit_message = input.commit_message;
+    batch.commit_message = input.commit_message.or(input.message);
     batch.dry_run = input.dry_run.unwrap_or(false);
     Ok(batch)
 }

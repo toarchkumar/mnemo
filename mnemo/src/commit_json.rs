@@ -14,7 +14,8 @@ use crate::memory::{
 use crate::provenance::parse_date_ymd;
 use crate::Ulid;
 
-fn parse_timestamp_or_date(ctx: &str, field: &str, v: &Value) -> Result<i64> {
+/// Parse a JSON unix timestamp (seconds) or `"YYYY-MM-DD"` date string into unix seconds.
+pub fn parse_timestamp_or_date(ctx: &str, field: &str, v: &Value) -> Result<i64> {
     if let Some(n) = v.as_i64() {
         if n < 0 {
             return Err(MnemoError::Invalid(format!(
@@ -31,7 +32,8 @@ fn parse_timestamp_or_date(ctx: &str, field: &str, v: &Value) -> Result<i64> {
     )))
 }
 
-fn parse_ttl_value(ctx: &str, field: &str, v: &Value) -> Result<i64> {
+/// Parse a JSON positive integer TTL (seconds) or duration string (e.g. `"30d"`, `"24h"`).
+pub fn parse_ttl_value(ctx: &str, field: &str, v: &Value) -> Result<i64> {
     if let Some(n) = v.as_i64() {
         if n <= 0 {
             return Err(MnemoError::Invalid(format!(
@@ -210,15 +212,33 @@ pub fn parse_commit_batch_json(
                     .map_err(|e| MnemoError::Invalid(format!("{ctx}: {e}")))?;
                 mem.metadata.insert(MNEMO_META_VISIBILITY.into(), v.clone());
             }
-            if let Some(v) = obj.get("pinned").filter(|v| !v.is_null()) {
-                check_caller_key(MNEMO_META_PINNED, v)
-                    .map_err(|e| MnemoError::Invalid(format!("{ctx}: {e}")))?;
-                mem.metadata.insert(MNEMO_META_PINNED.into(), v.clone());
+            let pinned_val = match obj.get("pinned").filter(|v| !v.is_null()) {
+                Some(v) => {
+                    check_caller_key(MNEMO_META_PINNED, v)
+                        .map_err(|e| MnemoError::Invalid(format!("{ctx}: {e}")))?;
+                    Some(v.as_bool().unwrap_or(false))
+                }
+                None => None,
+            };
+            let pin_scope_val = match obj.get("pin_scope").filter(|v| !v.is_null()) {
+                Some(v) => {
+                    check_caller_key(MNEMO_META_PIN_SCOPE, v)
+                        .map_err(|e| MnemoError::Invalid(format!("{ctx}: {e}")))?;
+                    Some(v.clone())
+                }
+                None => None,
+            };
+            if pinned_val == Some(false) && pin_scope_val.is_some() {
+                return Err(MnemoError::Invalid(format!(
+                    "{ctx}: cannot set both pinned=false and non-null pin_scope"
+                )));
             }
-            if let Some(v) = obj.get("pin_scope").filter(|v| !v.is_null()) {
-                check_caller_key(MNEMO_META_PIN_SCOPE, v)
-                    .map_err(|e| MnemoError::Invalid(format!("{ctx}: {e}")))?;
-                mem.metadata.insert(MNEMO_META_PIN_SCOPE.into(), v.clone());
+            if pinned_val == Some(true) || pin_scope_val.is_some() {
+                mem.metadata
+                    .insert(MNEMO_META_PINNED.into(), Value::Bool(true));
+                if let Some(scope_v) = pin_scope_val {
+                    mem.metadata.insert(MNEMO_META_PIN_SCOPE.into(), scope_v);
+                }
             }
             let confirm = match obj.get("confirm") {
                 None | Some(Value::Null) => false,

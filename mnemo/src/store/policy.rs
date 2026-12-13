@@ -130,7 +130,7 @@ pub(crate) fn extract_ref_path_for_policy(raw: &str) -> Option<&str> {
     }
 }
 
-fn evaluate_json_strings(
+pub(crate) fn evaluate_json_strings(
     policy: &PrivacyPolicy,
     val: &mut Value,
 ) -> std::result::Result<(), Vec<&'static str>> {
@@ -325,7 +325,7 @@ impl Mnemo {
     /// Enforce text-level privacy policy (`secrets`, `pii`, `custom_patterns`)
     /// on raw content BEFORE embedding (so rejected content is never embedded
     /// and redacted content is embedded post-redaction).
-    pub(super) fn enforce_text_for_write(
+    pub fn enforce_text_for_write(
         &mut self,
         text: &str,
         extra: Option<&PrivacyPolicy>,
@@ -395,7 +395,7 @@ impl Mnemo {
     ///   and user metadata strings in-place to `[redacted: <class>]`.
     /// - Rejects any `_mnemo.refs` path matching `union(brain_policy.ignore,
     ///   workspace_.mnemoignore)` (including symlink targets and `..` escapes).
-    pub(crate) fn enforce_write_policy(
+    pub fn enforce_write_policy(
         &mut self,
         memory: &mut Memory,
         extra: Option<&PrivacyPolicy>,
@@ -444,7 +444,7 @@ impl Mnemo {
 
     /// Public helper for `BrainSet` `:rw` writes enforcing an extra policy
     /// (union-strictest of primary + target brain) on `remember`.
-    pub(crate) fn remember_with_extra_policy(
+    pub fn remember_with_extra_policy(
         &mut self,
         mut memory: Memory,
         extra: &PrivacyPolicy,
@@ -460,7 +460,7 @@ impl Mnemo {
 
     /// Public helper for `BrainSet` `:rw` writes enforcing an extra policy
     /// (union-strictest of primary + target brain) on `remember_keyed`.
-    pub(crate) fn remember_keyed_with_extra_policy(
+    pub fn remember_keyed_with_extra_policy(
         &mut self,
         mut memory: Memory,
         key: &str,
@@ -516,7 +516,13 @@ impl Mnemo {
         let entries: Vec<CatalogEntry> = self
             .catalog
             .iter()
-            .filter(|e| !e.deleted && e.v9.is_none_or(|r| r.kind == super::records::ROW_KIND_FACT))
+            .filter(|e| {
+                !e.deleted
+                    && e.v9.is_none_or(|r| {
+                        r.kind == super::records::ROW_KIND_FACT
+                            || r.kind == super::records::ROW_KIND_ESSENCE
+                    })
+            })
             .cloned()
             .collect();
 
@@ -525,7 +531,8 @@ impl Mnemo {
         for e in entries {
             let m = self.read_memory_meta(&e)?;
             if m.metadata.contains_key(MNEMO_META_SUPERSEDED_BY)
-                || meta_str(&m, MNEMO_META_KIND).is_some()
+                || meta_str(&m, MNEMO_META_KIND)
+                    .is_some_and(|k| k != crate::memory::MNEMO_META_KIND_ESSENCE)
                 || is_manifest(&m)
             {
                 continue;

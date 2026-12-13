@@ -576,6 +576,122 @@ def test_v0280_commit_pinned_and_policy_parity() -> None:
             unlim = db.pinned(budget_bytes=10, unlimited=True)
             assert len(unlim["items"]) == 2
 
+            # 4. RB-028.4: update() pinned/pin_scope unpin + commit_deltas YYYY-MM-DD/expires/message.
+            first_id = all_pin["items"][0]["id"]
+            db.update(first_id, pinned=False)
+            after_unpin = db.pinned()
+            assert [it["key"] for it in after_unpin["items"]] == ["fact.lease-owner"]
+            db.update(first_id, pin_scope="re-pinned")
+            re_pin = db.pinned(scope="re-pinned")
+            assert len(re_pin["items"]) == 1
+
+            date_batch = {
+                "event_id": "evt-py-dates",
+                "message": "Alias message with dates",
+                "facts": [
+                    {
+                        "key": "fact.dated",
+                        "content": "Scheduled review item",
+                        "memory_type": "semantic",
+                        "as_of": "2026-12-01",
+                        "review_by": "2027-01-15",
+                        "expires": "30d",
+                        "pin_scope": "dates",
+                    }
+                ],
+            }
+            drep = db.commit_deltas(date_batch)
+            assert drep["commit_message"] == "Alias message with dates"
+            assert len(db.pinned(scope="dates")["items"]) == 1
+
+            # pinned=False + pin_scope rejected
+            try:
+                db.commit_deltas(
+                    {
+                        "facts": [
+                            {
+                                "key": "fact.bad-pin",
+                                "content": "bad",
+                                "memory_type": "semantic",
+                                "pinned": False,
+                                "pin_scope": "x",
+                            }
+                        ]
+                    }
+                )
+                raise AssertionError("expected pinned=False + pin_scope to fail")
+            except mnemo_engine.InvalidArgumentError:
+                pass
+
+
+def test_rb028_1_pre_embed_and_brainset_union_policy() -> None:
+    if not hasattr(mnemo_engine.Mnemo, "_dev_set_policy"):
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        primary_path = os.path.join(tmp, "primary.mnemo")
+        attached_path = os.path.join(tmp, "attached.mnemo")
+        fake_ssn = "123-45-6789"
+
+        # 1. Pre-embed reject & redact: custom Python embedder MUST NEVER receive raw PII!
+        seen_texts: list[str] = []
+
+        def spy_embed(texts: list[str]) -> list[list[float]]:
+            seen_texts.extend(texts)
+            return _deterministic_embed(texts)
+
+        with mnemo_engine.open_with_key(primary_path, _TEST_KEY, dimensions=4) as db:
+            db.set_embedder(spy_embed, name="spy-det", dimensions=4, normalize=True)
+            db._dev_set_policy(pii="reject")
+            try:
+                db.remember_text(f"Raw SSN {fake_ssn}", "semantic", key="k.pii")
+                raise AssertionError("expected policy reject")
+            except mnemo_engine.InvalidArgumentError as err:
+                assert fake_ssn not in str(err)
+            assert len(seen_texts) == 0, f"embedder was called on rejected PII: {seen_texts}"
+
+            db._dev_set_policy(pii="redact")
+            res = db.remember_text(f"Redact SSN {fake_ssn}", "semantic", key="k.red")
+            assert len(seen_texts) == 1
+            assert fake_ssn not in seen_texts[0]
+            assert "[redacted:" in seen_texts[0]
+            stored = db.get(res["id"])
+            assert fake_ssn not in stored["content"]
+
+            # Put strict reject back on primary for BrainSet :rw union test.
+            db._dev_set_policy(pii="reject", ignore=["taxes/**"])
+            db.flush()
+
+        with mnemo_engine.open_with_key(attached_path, _TEST_KEY, dimensions=4) as adb:
+            adb.flush()
+
+        # 2. BrainSet :rw write to attached brain MUST enforce primary's policy & pre-embed!
+        seen_bs: list[str] = []
+
+        def spy_bs_embed(texts: list[str]) -> list[list[float]]:
+            seen_bs.extend(texts)
+            return _deterministic_embed(texts)
+
+        with mnemo_engine.BrainSet(primary_path, key=_TEST_KEY) as bs:
+            bs.attach("extra", attached_path, mode="rw", key=_TEST_KEY)
+            bs.set_embedder(spy_bs_embed, name="spy-det", dimensions=4, normalize=True)
+            try:
+                bs.remember_text(f"Leaked {fake_ssn}", brain="extra", key="k.leak")
+                raise AssertionError("expected primary policy to block BrainSet :rw write")
+            except mnemo_engine.InvalidArgumentError as err:
+                assert fake_ssn not in str(err)
+            assert len(seen_bs) == 0, f"BrainSet embedder called on rejected PII: {seen_bs}"
+
+            try:
+                bs.remember_text(
+                    "Clean text",
+                    brain="extra",
+                    key="k.ign",
+                    refs=["taxes/2026.csv"],
+                )
+                raise AssertionError("expected primary policy.ignore to block BrainSet :rw ref")
+            except mnemo_engine.InvalidArgumentError:
+                pass
+
 
 def run_all() -> None:
     test_langgraph_store_sync_and_segment_boundary()
@@ -583,7 +699,8 @@ def run_all() -> None:
     test_mnemo_tools_and_cache()
     test_rb027_provenance_idempotency_redaction_and_brainset()
     test_v0280_commit_pinned_and_policy_parity()
-    print("  ok: integrations (LangGraph MnemoStore sync/async + mnemo_tools + MnemoCache + RB-027 + v0.28.0)")
+    test_rb028_1_pre_embed_and_brainset_union_policy()
+    print("  ok: integrations (LangGraph MnemoStore sync/async + mnemo_tools + MnemoCache + RB-027 + v0.28.0 + RB-028)")
 
 
 if __name__ == "__main__":

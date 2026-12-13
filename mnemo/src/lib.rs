@@ -113,7 +113,7 @@ pub use brain_set::{
 };
 #[cfg(feature = "embed-candle")]
 pub use builtin::BuiltinEmbedder;
-pub use commit_json::parse_commit_batch_json;
+pub use commit_json::{parse_commit_batch_json, parse_timestamp_or_date, parse_ttl_value};
 pub use crypto::{KdfParams, SecretKind};
 pub use embed::{Embedder, EmbedderIdentity};
 pub use embed_cmd::{EmbedCmd, DEFAULT_EMBED_TIMEOUT};
@@ -192,9 +192,9 @@ pub use memory::{
     WAKE_COOLDOWN_SECS, WAKE_PER_HOUR,
 };
 pub use policy::{
-    glob_match, is_reserved_policy_key, path_is_ignored, path_is_protected,
-    resolve_candidate_paths, MnemoIgnore, PolicyMode, PolicyPreset, PolicyTextOutcome,
-    PrivacyPolicy, MNEMO_META_KIND_POLICY, POLICY_KEY_PREFIX, POLICY_MAX_GLOBS,
+    detect_workspace_root_from_cwd, glob_match, is_reserved_policy_key, path_is_ignored,
+    path_is_protected, resolve_candidate_paths, MnemoIgnore, PolicyMode, PolicyPreset,
+    PolicyTextOutcome, PrivacyPolicy, MNEMO_META_KIND_POLICY, POLICY_KEY_PREFIX, POLICY_MAX_GLOBS,
     POLICY_MAX_PATTERNS, POLICY_MAX_PATTERN_BYTES, POLICY_PRIVACY_KEY,
 };
 pub use provenance::{

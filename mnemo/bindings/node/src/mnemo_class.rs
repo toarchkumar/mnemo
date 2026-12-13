@@ -7,10 +7,11 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use mnemo_engine::{
-    confirmed_empty_hint, BriefOptions, CachePutOpts, ConfirmOpts, EssenceSection, Memory,
-    MemoryPatch, RecallRequest, SemanticCachePutOpts, ThreadSearchRequest, VisibilitySet,
-    WhyOptions, DEFAULT_BRIEF_BUDGET_BYTES, DEFAULT_SEMANTIC_THRESHOLD, DEFAULT_WHY_BUDGET_BYTES,
-    ESSENCE_DEFAULT_RENDER_BYTES, MNEMO_META_VISIBILITY,
+    confirmed_empty_hint, BriefOptions, CachePutOpts, ConfirmOpts, EssenceOpKind, EssenceSection,
+    Memory, MemoryPatch, RecallRequest, SemanticCachePutOpts, ThreadSearchRequest, TurnPolicy,
+    VisibilitySet, WhyOptions, DEFAULT_BRIEF_BUDGET_BYTES, DEFAULT_SEMANTIC_THRESHOLD,
+    DEFAULT_WHY_BUDGET_BYTES, ESSENCE_DEFAULT_RENDER_BYTES, MNEMO_META_PINNED,
+    MNEMO_META_PIN_SCOPE, MNEMO_META_VISIBILITY,
 };
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
@@ -401,27 +402,35 @@ impl JsMnemo {
         let inner = Arc::clone(&self.inner);
 
         Ok(AsyncWork::spawn(move || {
-            let emb = {
-                let guard = inner.lock().map_err(|_| poisoned_err())?;
-                let state = guard.as_ref().ok_or_else(|| closed_err("Mnemo"))?;
-                state.embedder_arc().ok_or_else(|| {
+            // RB-028.1: enforce active policy.privacy text rules BEFORE calling
+            // the JS embedder so raw PII/secrets never leave the process and
+            // redacted vectors match redacted content.
+            let (emb, clean_text) = {
+                let mut guard = inner.lock().map_err(|_| poisoned_err())?;
+                let state = guard.as_mut().ok_or_else(|| closed_err("Mnemo"))?;
+                let emb = state.embedder_arc().ok_or_else(|| {
                     invalid_err(
                         "rememberText requires setEmbedder(...) or useBuiltinEmbedder() first",
                     )
-                })?
+                })?;
+                let clean = state.with_read(|db| db.enforce_text_for_write(&text, None))?;
+                (emb, clean)
             };
             let eid = emb.identity();
-            let mut vs = emb.embed(&[text.as_str()]).map_err(to_napi)?;
+            let mut vs = emb.embed(&[clean_text.as_str()]).map_err(to_napi)?;
             let v = vs
                 .pop()
                 .ok_or_else(|| invalid_err("embedder returned no vector for input text"))?;
             let mut mem = base;
+            mem.content = clean_text;
             mem.vector = v;
 
             let mut guard = inner.lock().map_err(|_| poisoned_err())?;
             let state = guard.as_mut().ok_or_else(|| closed_err("Mnemo"))?;
             let id = match key {
                 None => state.with_write(|db| {
+                    let mut mem = mem;
+                    db.enforce_write_policy(&mut mem, None)?;
                     db.ensure_embedder_identity(&eid)?;
                     let id = db.remember(mem)?;
                     if let Some(co) = confirm_opts {
@@ -430,6 +439,8 @@ impl JsMnemo {
                     Ok(id)
                 })?,
                 Some(k) => state.with_write(|db| {
+                    let mut mem = mem;
+                    db.enforce_write_policy(&mut mem, None)?;
                     db.ensure_embedder_identity(&eid)?;
                     let (id, outcome) = db.remember_keyed(mem, &k)?;
                     if let Some(co) = confirm_opts {
@@ -477,32 +488,38 @@ impl JsMnemo {
         let inner = Arc::clone(&self.inner);
 
         Ok(AsyncWork::spawn(move || {
-            let (vec, eid) = match explicit_vec {
-                Some(v) => (v, None),
+            let (vec, eid, clean_text) = match explicit_vec {
+                Some(v) => (v, None, text),
                 None => {
-                    let emb = {
-                        let guard = inner.lock().map_err(|_| poisoned_err())?;
-                        let state = guard.as_ref().ok_or_else(|| closed_err("Mnemo"))?;
-                        state.embedder_arc().ok_or_else(|| {
+                    // RB-028.1: enforce policy.privacy text rules BEFORE calling JS embedder.
+                    let (emb, clean) = {
+                        let mut guard = inner.lock().map_err(|_| poisoned_err())?;
+                        let state = guard.as_mut().ok_or_else(|| closed_err("Mnemo"))?;
+                        let emb = state.embedder_arc().ok_or_else(|| {
                             invalid_err(
                                 "rememberKeyed requires setEmbedder(...), useBuiltinEmbedder(), or an explicit vector",
                             )
-                        })?
+                        })?;
+                        let clean = state.with_read(|db| db.enforce_text_for_write(&text, None))?;
+                        (emb, clean)
                     };
                     let id = emb.identity();
-                    let mut vs = emb.embed(&[text.as_str()]).map_err(to_napi)?;
+                    let mut vs = emb.embed(&[clean.as_str()]).map_err(to_napi)?;
                     let v = vs
                         .pop()
                         .ok_or_else(|| invalid_err("embedder returned no vector for input text"))?;
-                    (v, Some(id))
+                    (v, Some(id), clean)
                 }
             };
             let mut mem = base;
+            mem.content = clean_text;
             mem.vector = vec;
 
             let mut guard = inner.lock().map_err(|_| poisoned_err())?;
             let state = guard.as_mut().ok_or_else(|| closed_err("Mnemo"))?;
             let (id, outcome) = state.with_write(|db| {
+                let mut mem = mem;
+                db.enforce_write_policy(&mut mem, None)?;
                 if let Some(ref e) = eid {
                     db.ensure_embedder_identity(e)?;
                 }
@@ -543,38 +560,78 @@ impl JsMnemo {
             None => None,
         };
         let metadata_remove = opts.metadata_remove;
-        let caller_keys = match opts.visibility {
-            Some(vis) => {
-                let valid = validate_visibility(&vis)?;
-                let mut m = Map::new();
-                m.insert(MNEMO_META_VISIBILITY.into(), Value::String(valid));
-                Some(m)
+        let mut caller_keys_map = Map::new();
+        if let Some(vis) = opts.visibility {
+            let valid = validate_visibility(&vis)?;
+            caller_keys_map.insert(MNEMO_META_VISIBILITY.into(), Value::String(valid));
+        }
+        // RB-028.4: pinned / pinScope (including pinned: false or pinScope: null to unpin/clear).
+        match (opts.pinned, opts.pin_scope) {
+            (Some(false), Some(Either::A(ref s))) if !s.trim().is_empty() => {
+                return Err(invalid_err(
+                    "update: cannot pass both pinned=false and non-empty pinScope",
+                ));
             }
-            None => None,
-        };
+            (Some(false), _) => {
+                caller_keys_map.insert(MNEMO_META_PINNED.into(), Value::Null);
+                caller_keys_map.insert(MNEMO_META_PIN_SCOPE.into(), Value::Null);
+            }
+            (pinned_opt, Some(Either::B(_))) => {
+                caller_keys_map.insert(MNEMO_META_PIN_SCOPE.into(), Value::Null);
+                if pinned_opt == Some(true) {
+                    caller_keys_map.insert(MNEMO_META_PINNED.into(), Value::Bool(true));
+                }
+            }
+            (pinned_opt, Some(Either::A(raw))) => {
+                let trimmed = raw.trim().to_string();
+                if trimmed.is_empty() {
+                    caller_keys_map.insert(MNEMO_META_PIN_SCOPE.into(), Value::Null);
+                    if pinned_opt == Some(true) {
+                        caller_keys_map.insert(MNEMO_META_PINNED.into(), Value::Bool(true));
+                    }
+                } else {
+                    mnemo_engine::check_caller_key(
+                        MNEMO_META_PIN_SCOPE,
+                        &Value::String(trimmed.clone()),
+                    )
+                    .map_err(invalid_err)?;
+                    caller_keys_map.insert(MNEMO_META_PINNED.into(), Value::Bool(true));
+                    caller_keys_map.insert(MNEMO_META_PIN_SCOPE.into(), Value::String(trimmed));
+                }
+            }
+            (Some(true), None) => {
+                caller_keys_map.insert(MNEMO_META_PINNED.into(), Value::Bool(true));
+            }
+            (None, None) => {}
+        }
+        let caller_keys = (!caller_keys_map.is_empty()).then_some(caller_keys_map);
         let inner = Arc::clone(&self.inner);
 
         Ok(AsyncWork::spawn(move || {
-            // Re-embed outside handle lock if content changed without an explicit vector.
-            let vector = match (&content, explicit_vec) {
-                (_, Some(v)) => Some(v),
-                (Some(ref new_text), None) => {
-                    let emb = {
-                        let guard = inner.lock().map_err(|_| poisoned_err())?;
-                        let state = guard.as_ref().ok_or_else(|| closed_err("Mnemo"))?;
-                        state.embedder_arc().ok_or_else(|| {
+            // Re-embed outside handle lock if content changed without an explicit vector,
+            // enforcing policy.privacy text rules BEFORE calling JS embedder (`RB-028.1`).
+            let (content, vector) = match (content, explicit_vec) {
+                (c, Some(v)) => (c, Some(v)),
+                (Some(new_text), None) => {
+                    let (emb, clean) = {
+                        let mut guard = inner.lock().map_err(|_| poisoned_err())?;
+                        let state = guard.as_mut().ok_or_else(|| closed_err("Mnemo"))?;
+                        let emb = state.embedder_arc().ok_or_else(|| {
                             invalid_err(
                                 "update with content requires an explicit vector or a registered embedder",
                             )
-                        })?
+                        })?;
+                        let clean =
+                            state.with_read(|db| db.enforce_text_for_write(&new_text, None))?;
+                        (emb, clean)
                     };
-                    let mut vs = emb.embed(&[new_text.as_str()]).map_err(to_napi)?;
+                    let mut vs = emb.embed(&[clean.as_str()]).map_err(to_napi)?;
                     let v = vs.pop().ok_or_else(|| {
                         invalid_err("embedder returned no vector for updated content")
                     })?;
-                    Some(v)
+                    (Some(clean), Some(v))
                 }
-                (None, None) => None,
+                (None, None) => (None, None),
             };
 
             let mut guard = inner.lock().map_err(|_| poisoned_err())?;
@@ -1418,39 +1475,190 @@ impl JsMnemo {
         let inner = Arc::clone(&self.inner);
 
         Ok(AsyncWork::spawn(move || {
-            // Pre-embed text-only facts outside the handle mutex so a custom JS
-            // embedder callback cannot deadlock on `inner.lock()`.
-            let needs_fact_embed: Vec<usize> = parsed
-                .facts
-                .iter()
-                .enumerate()
-                .filter(|(_, f)| f.memory.vector.is_empty())
-                .map(|(i, _)| i)
-                .collect();
-            let mut emb_identity = None;
-            if !needs_fact_embed.is_empty() && !is_dry_run {
-                let emb = {
-                    let guard = inner.lock().map_err(|_| poisoned_err())?;
-                    let state = guard.as_ref().ok_or_else(|| closed_err("Mnemo"))?;
-                    state.embedder_arc()
-                };
-                if let Some(embedder) = emb {
-                    let texts: Vec<&str> = needs_fact_embed
-                        .iter()
-                        .map(|&i| parsed.facts[i].memory.content.as_str())
-                        .collect();
-                    let eid = embedder.identity();
-                    let vecs = embedder.embed(&texts).map_err(to_napi)?;
-                    if vecs.len() != needs_fact_embed.len() {
-                        return Err(invalid_err(format!(
-                            "embedder returned {} vectors for {} facts",
-                            vecs.len(),
-                            needs_fact_embed.len()
+            // RB-028.1 + RB-028.3:
+            // 1. Read active policy & registered embedder (and planned turn texts
+            //    when archiving turns on live runs) under a brief lock.
+            // 2. Enforce policy.privacy text reject/redact BEFORE calling JS
+            //    embedder so raw PII/secrets never leave the process.
+            // 3. Pre-embed text-only facts, essence_ops (Add/AppendTimeline),
+            //    and turns OUTSIDE `inner.lock()` into separate vector arrays
+            //    (NEVER mutating `parsed.facts[i].memory.vector` before Step 1
+            //    so `canonical_commit_digest` is 100% invariant across CLI, MCP,
+            //    Python, Node dryRun:true, Node dryRun:false, and SharedMnemo!).
+            let (policy, emb) = {
+                let mut guard = inner.lock().map_err(|_| poisoned_err())?;
+                let state = guard.as_mut().ok_or_else(|| closed_err("Mnemo"))?;
+                let pol = state.with_read(|db| db.privacy_policy())?;
+                let emb = state.embedder_arc();
+                (pol, emb)
+            };
+
+            if policy.has_text_rules() {
+                if let Some(ref msg) = parsed.commit_message {
+                    let t = msg.trim();
+                    if !t.is_empty() {
+                        let out = policy.evaluate_text(t);
+                        if !out.rejected_classes.is_empty() {
+                            return Err(to_napi(mnemo_engine::PrivacyPolicy::format_reject_error(
+                                &out.rejected_classes,
+                            )));
+                        }
+                        if out.redacted_count > 0 {
+                            parsed.commit_message = Some(out.text);
+                        }
+                    }
+                }
+                for f in &mut parsed.facts {
+                    let out = policy.evaluate_text(&f.memory.content);
+                    if !out.rejected_classes.is_empty() {
+                        return Err(to_napi(mnemo_engine::PrivacyPolicy::format_reject_error(
+                            &out.rejected_classes,
                         )));
                     }
-                    for (idx, v) in needs_fact_embed.into_iter().zip(vecs) {
-                        parsed.facts[idx].memory.vector = v;
+                    if out.redacted_count > 0 {
+                        f.memory.content = out.text;
                     }
+                    for (mk, mv) in f.memory.metadata.iter_mut() {
+                        if mk.starts_with(mnemo_engine::MNEMO_META_NS) {
+                            continue;
+                        }
+                        fn check_meta_val(
+                            pol: &mnemo_engine::PrivacyPolicy,
+                            v: &mut Value,
+                        ) -> std::result::Result<(), Vec<&'static str>> {
+                            match v {
+                                Value::String(s) => {
+                                    let o = pol.evaluate_text(s);
+                                    if !o.rejected_classes.is_empty() {
+                                        return Err(o.rejected_classes);
+                                    }
+                                    if o.redacted_count > 0 {
+                                        *s = o.text;
+                                    }
+                                    Ok(())
+                                }
+                                Value::Array(arr) => {
+                                    for item in arr {
+                                        check_meta_val(pol, item)?;
+                                    }
+                                    Ok(())
+                                }
+                                Value::Object(map) => {
+                                    for (_, val) in map.iter_mut() {
+                                        check_meta_val(pol, val)?;
+                                    }
+                                    Ok(())
+                                }
+                                _ => Ok(()),
+                            }
+                        }
+                        if let Err(classes) = check_meta_val(&policy, mv) {
+                            return Err(to_napi(mnemo_engine::PrivacyPolicy::format_reject_error(
+                                &classes,
+                            )));
+                        }
+                    }
+                }
+                for op in &mut parsed.essence_ops {
+                    if let Some(ref mut text) = op.text {
+                        let out = policy.evaluate_text(text);
+                        if !out.rejected_classes.is_empty() {
+                            return Err(to_napi(mnemo_engine::PrivacyPolicy::format_reject_error(
+                                &out.rejected_classes,
+                            )));
+                        }
+                        if out.redacted_count > 0 {
+                            *text = out.text;
+                        }
+                    }
+                }
+                for t in &mut parsed.turns {
+                    let out = policy.evaluate_text(&t.content);
+                    if !out.rejected_classes.is_empty() {
+                        return Err(to_napi(mnemo_engine::PrivacyPolicy::format_reject_error(
+                            &out.rejected_classes,
+                        )));
+                    }
+                    if out.redacted_count > 0 {
+                        t.content = out.text;
+                    }
+                }
+            }
+
+            let has_external_embedder = emb.is_some();
+            let mut pre_fact_vecs: Vec<Option<Vec<f32>>> = vec![None; parsed.facts.len()];
+            let mut pre_essence_vecs: Vec<Option<Vec<f32>>> = vec![None; parsed.essence_ops.len()];
+            let mut pre_turn_vecs: Vec<Vec<f32>> = Vec::new();
+            let mut emb_identity = None;
+
+            if let Some(embedder) = emb {
+                let needs_fact_embed: Vec<usize> = parsed
+                    .facts
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, f)| f.memory.vector.is_empty() && !f.memory.content.is_empty())
+                    .map(|(i, _)| i)
+                    .collect();
+                let needs_essence_embed: Vec<usize> = if is_dry_run {
+                    Vec::new()
+                } else {
+                    parsed
+                        .essence_ops
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, op)| {
+                            matches!(op.kind, EssenceOpKind::Add | EssenceOpKind::AppendTimeline)
+                                && op.text.as_deref().is_some_and(|s| !s.is_empty())
+                        })
+                        .map(|(i, _)| i)
+                        .collect()
+                };
+                let turn_texts: Vec<String> = if !is_dry_run
+                    && !parsed.turns.is_empty()
+                    && !matches!(parsed.turn_policy, TurnPolicy::Drop)
+                {
+                    if let Some(ref tid) = parsed.thread_id {
+                        let mut guard = inner.lock().map_err(|_| poisoned_err())?;
+                        let state = guard.as_mut().ok_or_else(|| closed_err("Mnemo"))?;
+                        state.with_read(|db| db.ingest_thread_texts(tid, &parsed.turns))?
+                    } else {
+                        Vec::new()
+                    }
+                } else {
+                    Vec::new()
+                };
+
+                let mut batch_texts: Vec<&str> = Vec::with_capacity(
+                    needs_fact_embed.len() + needs_essence_embed.len() + turn_texts.len(),
+                );
+                for &i in &needs_fact_embed {
+                    batch_texts.push(parsed.facts[i].memory.content.as_str());
+                }
+                for &i in &needs_essence_embed {
+                    batch_texts.push(parsed.essence_ops[i].text.as_deref().unwrap_or(""));
+                }
+                for tt in &turn_texts {
+                    batch_texts.push(tt.as_str());
+                }
+
+                if !batch_texts.is_empty() {
+                    let eid = embedder.identity();
+                    let all_vecs = embedder.embed(&batch_texts).map_err(to_napi)?;
+                    if all_vecs.len() != batch_texts.len() {
+                        return Err(invalid_err(format!(
+                            "embedder returned {} vectors for {} texts",
+                            all_vecs.len(),
+                            batch_texts.len()
+                        )));
+                    }
+                    let mut it = all_vecs.into_iter();
+                    for idx in needs_fact_embed {
+                        pre_fact_vecs[idx] = Some(it.next().expect("checked length"));
+                    }
+                    for idx in needs_essence_embed {
+                        pre_essence_vecs[idx] = Some(it.next().expect("checked length"));
+                    }
+                    pre_turn_vecs = it.collect();
                     emb_identity = Some(eid);
                 }
             }
@@ -1458,13 +1666,27 @@ impl JsMnemo {
             let mut guard = inner.lock().map_err(|_| poisoned_err())?;
             let state = guard.as_mut().ok_or_else(|| closed_err("Mnemo"))?;
             let report = if is_dry_run {
-                state.with_read(|db| db.commit_deltas(parsed))?
+                state.with_read(|db| {
+                    db.commit_deltas_with_preembedded(
+                        parsed,
+                        pre_fact_vecs,
+                        pre_essence_vecs,
+                        pre_turn_vecs,
+                        has_external_embedder,
+                    )
+                })?
             } else {
                 state.with_write(|db| {
                     if let Some(ref eid) = emb_identity {
                         db.ensure_embedder_identity(eid)?;
                     }
-                    db.commit_deltas(parsed)
+                    db.commit_deltas_with_preembedded(
+                        parsed,
+                        pre_fact_vecs,
+                        pre_essence_vecs,
+                        pre_turn_vecs,
+                        has_external_embedder,
+                    )
                 })?
             };
             Ok(report.into())

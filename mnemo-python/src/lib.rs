@@ -385,8 +385,27 @@ fn parse_commit_batch(py: Python<'_>, batch: &Bound<'_, PyDict>) -> PyResult<Com
             if let Some(v) = d.get_item("importance")? {
                 mem = mem.with_importance(v.extract::<f32>()?);
             }
+            let has_ttl = d.get_item("ttl_secs")?.is_some_and(|v| !v.is_none());
+            let has_expires = d.get_item("expires")?.is_some_and(|v| !v.is_none());
+            if has_ttl && has_expires {
+                return Err(exc::InvalidArgumentError::new_err(format!(
+                    "facts[{i}]: cannot set both 'ttl_secs' and 'expires'"
+                )));
+            }
             if let Some(v) = d.get_item("ttl_secs")? {
-                mem = mem.with_ttl(v.extract::<i64>()?);
+                if !v.is_none() {
+                    let jv = py_to_json(&v)?;
+                    let ttl = mnemo_core::parse_ttl_value(&format!("facts[{i}]"), "ttl_secs", &jv)
+                        .map_err(to_py)?;
+                    mem = mem.with_ttl(ttl);
+                }
+            } else if let Some(v) = d.get_item("expires")? {
+                if !v.is_none() {
+                    let jv = py_to_json(&v)?;
+                    let ttl = mnemo_core::parse_ttl_value(&format!("facts[{i}]"), "expires", &jv)
+                        .map_err(to_py)?;
+                    mem = mem.with_ttl(ttl);
+                }
             }
             if let Some(v) = d.get_item("shared")? {
                 if v.extract::<bool>()? {
@@ -409,7 +428,13 @@ fn parse_commit_batch(py: Python<'_>, batch: &Bound<'_, PyDict>) -> PyResult<Com
             }
             if let Some(v) = d.get_item("review_by")? {
                 if !v.is_none() {
-                    let rb: i64 = v.extract()?;
+                    let jv = py_to_json(&v)?;
+                    let rb = mnemo_core::parse_timestamp_or_date(
+                        &format!("facts[{i}]"),
+                        "review_by",
+                        &jv,
+                    )
+                    .map_err(to_py)?;
                     mem.metadata.insert(
                         mnemo_core::MNEMO_META_REVIEW_BY.into(),
                         serde_json::json!(rb),
@@ -418,7 +443,10 @@ fn parse_commit_batch(py: Python<'_>, batch: &Bound<'_, PyDict>) -> PyResult<Com
             }
             if let Some(v) = d.get_item("as_of")? {
                 if !v.is_none() {
-                    let ao: i64 = v.extract()?;
+                    let jv = py_to_json(&v)?;
+                    let ao =
+                        mnemo_core::parse_timestamp_or_date(&format!("facts[{i}]"), "as_of", &jv)
+                            .map_err(to_py)?;
                     mem.metadata
                         .insert(mnemo_core::MNEMO_META_AS_OF.into(), serde_json::json!(ao));
                 }
@@ -492,18 +520,22 @@ fn parse_commit_batch(py: Python<'_>, batch: &Bound<'_, PyDict>) -> PyResult<Com
                     }
                 }
             }
-            let pinned_val = d
+            let pinned_opt = d
                 .get_item("pinned")?
                 .and_then(|v| if v.is_none() { None } else { Some(v) })
                 .map(|v| v.extract::<bool>())
-                .transpose()?
-                .unwrap_or(false);
+                .transpose()?;
             let pin_scope_val = d
                 .get_item("pin_scope")?
                 .and_then(|v| if v.is_none() { None } else { Some(v) })
                 .map(|v| v.extract::<String>())
                 .transpose()?;
-            apply_pin_opts(&mut mem, pinned_val, pin_scope_val)?;
+            if pinned_opt == Some(false) && pin_scope_val.is_some() {
+                return Err(exc::InvalidArgumentError::new_err(format!(
+                    "facts[{i}]: cannot set both pinned=False and non-null pin_scope"
+                )));
+            }
+            apply_pin_opts(&mut mem, pinned_opt.unwrap_or(false), pin_scope_val)?;
             let key = d
                 .get_item("key")?
                 .and_then(|v| if v.is_none() { None } else { Some(v) })
@@ -676,11 +708,18 @@ fn parse_commit_batch(py: Python<'_>, batch: &Bound<'_, PyDict>) -> PyResult<Com
         .and_then(|v| if v.is_none() { None } else { Some(v) })
         .map(|v| v.extract::<String>())
         .transpose()?;
-    out.commit_message = batch
-        .get_item("commit_message")?
-        .and_then(|v| if v.is_none() { None } else { Some(v) })
-        .map(|v| v.extract::<String>())
-        .transpose()?;
+    out.commit_message =
+        match batch
+            .get_item("commit_message")?
+            .and_then(|v| if v.is_none() { None } else { Some(v) })
+        {
+            Some(v) => Some(v.extract::<String>()?),
+            None => batch
+                .get_item("message")?
+                .and_then(|v| if v.is_none() { None } else { Some(v) })
+                .map(|v| v.extract::<String>())
+                .transpose()?,
+        };
     out.dry_run = batch
         .get_item("dry_run")?
         .and_then(|v| if v.is_none() { None } else { Some(v) })
@@ -1065,6 +1104,68 @@ fn apply_pin_opts(memory: &mut Memory, pinned: bool, pin_scope: Option<String>) 
         }
     }
     Ok(())
+}
+
+/// Build `_mnemo.pinned` / `_mnemo.pin_scope` caller keys for `update`/`update_text` (`RB-028.4`).
+fn pin_update_keys(
+    pinned: Option<bool>,
+    pin_scope: Option<String>,
+) -> PyResult<serde_json::Map<String, serde_json::Value>> {
+    let mut out = serde_json::Map::new();
+    match (pinned, pin_scope) {
+        (Some(false), Some(ref s)) if !s.trim().is_empty() => {
+            return Err(exc::InvalidArgumentError::new_err(
+                "update: cannot pass both pinned=False and non-empty pin_scope",
+            ));
+        }
+        (Some(false), _) => {
+            out.insert(
+                mnemo_core::MNEMO_META_PINNED.into(),
+                serde_json::Value::Null,
+            );
+            out.insert(
+                mnemo_core::MNEMO_META_PIN_SCOPE.into(),
+                serde_json::Value::Null,
+            );
+        }
+        (pinned_opt, Some(raw)) => {
+            let trimmed = raw.trim().to_string();
+            if trimmed.is_empty() {
+                out.insert(
+                    mnemo_core::MNEMO_META_PIN_SCOPE.into(),
+                    serde_json::Value::Null,
+                );
+                if pinned_opt == Some(true) {
+                    out.insert(
+                        mnemo_core::MNEMO_META_PINNED.into(),
+                        serde_json::Value::Bool(true),
+                    );
+                }
+            } else {
+                mnemo_core::check_caller_key(
+                    mnemo_core::MNEMO_META_PIN_SCOPE,
+                    &serde_json::Value::String(trimmed.clone()),
+                )
+                .map_err(exc::InvalidArgumentError::new_err)?;
+                out.insert(
+                    mnemo_core::MNEMO_META_PINNED.into(),
+                    serde_json::Value::Bool(true),
+                );
+                out.insert(
+                    mnemo_core::MNEMO_META_PIN_SCOPE.into(),
+                    serde_json::Value::String(trimmed),
+                );
+            }
+        }
+        (Some(true), None) => {
+            out.insert(
+                mnemo_core::MNEMO_META_PINNED.into(),
+                serde_json::Value::Bool(true),
+            );
+        }
+        (None, None) => {}
+    }
+    Ok(out)
 }
 
 /// Confirm a keyed upsert inside the same write lock, preserving
@@ -1708,10 +1809,15 @@ impl Mnemo {
         // `&mut self` receiver kept the Python-level mutable borrow
         // alive for the whole call, and the re-entrant call raised
         // "Already mutably borrowed".
-        let embedder = {
-            let s = slf.borrow(py);
-            s.embedder()?
-        }; // PyRef drops here
+        // RB-028.1: enforce active policy.privacy text rules BEFORE calling the
+        // Python embedder so raw PII/secrets never leave the process and
+        // redacted vectors match redacted content.
+        let (embedder, content) = {
+            let mut s = slf.borrow_mut(py);
+            let emb = s.embedder()?;
+            let clean = s.rd(|db| db.enforce_text_for_write(&content, None))?;
+            (emb, clean)
+        }; // PyRefMut drops here before calling Python embedder
         let vector = {
             let mut vs = embedder.embed(&[content.as_str()]).map_err(to_py)?;
             vs.pop().ok_or_else(|| {
@@ -1793,7 +1899,8 @@ impl Mnemo {
     /// * pass `clear_ttl=True` to drop any TTL.
     #[pyo3(signature = (id, *, content=None, vector=None, importance=None,
                         metadata=None, memory_type=None, ttl_secs=None, clear_ttl=false,
-                        visibility=None, review_by=None, as_of=None))]
+                        visibility=None, review_by=None, as_of=None,
+                        pinned=None, pin_scope=None))]
     #[allow(clippy::too_many_arguments)]
     fn update(
         &mut self,
@@ -1809,10 +1916,13 @@ impl Mnemo {
         visibility: Option<String>,
         review_by: Option<i64>,
         as_of: Option<i64>,
+        pinned: Option<bool>,
+        pin_scope: Option<String>,
     ) -> PyResult<PyObject> {
         let ulid = Ulid::from_string(id)
             .map_err(|_| PyValueError::new_err(format!("invalid ULID '{id}'")))?;
-        let fresh = fresh_keys(visibility, review_by, as_of)?;
+        let mut fresh = fresh_keys(visibility, review_by, as_of)?;
+        fresh.extend(pin_update_keys(pinned, pin_scope)?);
         let mut patch = MemoryPatch {
             content,
             vector,
@@ -1846,7 +1956,8 @@ impl Mnemo {
     /// Other kwargs behave as in [`Mnemo::update`].
     #[pyo3(signature = (id, new_text, *, importance=None, metadata=None,
                         memory_type=None, ttl_secs=None, clear_ttl=false,
-                        visibility=None, review_by=None, as_of=None))]
+                        visibility=None, review_by=None, as_of=None,
+                        pinned=None, pin_scope=None))]
     #[allow(clippy::too_many_arguments)]
     fn update_text(
         slf: Py<Self>,
@@ -1861,15 +1972,20 @@ impl Mnemo {
         visibility: Option<String>,
         review_by: Option<i64>,
         as_of: Option<i64>,
+        pinned: Option<bool>,
+        pin_scope: Option<String>,
     ) -> PyResult<PyObject> {
         let ulid = Ulid::from_string(id)
             .map_err(|_| PyValueError::new_err(format!("invalid ULID '{id}'")))?;
-        let fresh = fresh_keys(visibility, review_by, as_of)?;
-        // PY-1 (R-001.11): clone embedder Arc under a short PyRef, drop
-        // the borrow, then take a fresh PyRefMut for the update call.
-        let embedder = {
-            let s = slf.borrow(py);
-            s.embedder()?
+        let mut fresh = fresh_keys(visibility, review_by, as_of)?;
+        fresh.extend(pin_update_keys(pinned, pin_scope)?);
+        // PY-1 (R-001.11) + RB-028.1: enforce policy text rules & clone
+        // embedder Arc under a short borrow, drop borrow, then embed.
+        let (embedder, new_text) = {
+            let mut s = slf.borrow_mut(py);
+            let emb = s.embedder()?;
+            let clean = s.rd(|db| db.enforce_text_for_write(&new_text, None))?;
+            (emb, clean)
         };
         let vector = {
             let mut vs = embedder.embed(&[new_text.as_str()]).map_err(to_py)?;
@@ -2202,6 +2318,30 @@ impl Mnemo {
         out.set_item("policy", json_to_py(py, &pval)?)?;
         out.set_item("merge_conflict", merge_conflict)?;
         Ok(out.into_any().unbind())
+    }
+
+    /// Test-only (`dev-hooks` feature, never shipped in release wheels): set
+    /// inside-brain `policy.privacy` for Python pre-embed and BrainSet `:rw`
+    /// union-strictest tests (`RB-028.1`).
+    #[cfg(feature = "dev-hooks")]
+    #[pyo3(signature = (*, secrets="off", pii="off", ignore=None))]
+    fn _dev_set_policy(
+        &mut self,
+        secrets: &str,
+        pii: &str,
+        ignore: Option<Vec<String>>,
+    ) -> PyResult<()> {
+        let pol = mnemo_core::PrivacyPolicy {
+            secrets: mnemo_core::PolicyMode::parse(secrets).map_err(to_py)?,
+            pii: mnemo_core::PolicyMode::parse(pii).map_err(to_py)?,
+            ignore: ignore.unwrap_or_default(),
+            ..Default::default()
+        };
+        self.wr(|db| {
+            db.set_policy(pol)?;
+            db.flush()?;
+            Ok(())
+        })
     }
 
     /// Embed `query` with the registered embedder and run `recall`
@@ -4429,6 +4569,8 @@ fn open(
             e.write_unraisable_bound(py, None);
         }
     }
+    let mut inner = inner;
+    inner.set_workspace_root(mnemo_core::detect_workspace_root_from_cwd());
     Ok(Mnemo {
         inner: Some(Handle::Plain(inner)),
         path: path.to_string(),
@@ -4511,6 +4653,8 @@ fn open_through_chain(
     for n in inner.notices() {
         warn_user(py, &format!("mnemo: {n}"));
     }
+    let mut inner = inner;
+    inner.set_workspace_root(mnemo_core::detect_workspace_root_from_cwd());
     Ok(Mnemo {
         inner: Some(Handle::Plain(inner)),
         path: path.to_string(),
@@ -4557,6 +4701,8 @@ fn shared_handle(py: Python<'_>, path: &str, s: SharedMnemo) -> PyResult<Mnemo> 
             e.write_unraisable_bound(py, None);
         }
     }
+    let mut s = s;
+    s.set_workspace_root(mnemo_core::detect_workspace_root_from_cwd());
     Ok(Mnemo {
         inner: Some(Handle::Shared(s)),
         path: path.to_string(),
@@ -4630,6 +4776,8 @@ fn open_with_key(
             }
         })
         .map_err(to_py)?;
+    let mut inner = inner;
+    inner.set_workspace_root(mnemo_core::detect_workspace_root_from_cwd());
     Ok(Mnemo {
         inner: Some(Handle::Plain(inner)),
         path: path.to_string(),
@@ -5025,7 +5173,8 @@ impl PyBrainSet {
             }
             None => None,
         };
-        let inner = mnemo_core::BrainSet::new(primary).map_err(to_py)?;
+        let mut inner = mnemo_core::BrainSet::new(primary).map_err(to_py)?;
+        inner.set_workspace_root(mnemo_core::detect_workspace_root_from_cwd());
         Ok(Self {
             inner: Some(inner),
             embedder: None,
@@ -5283,18 +5432,39 @@ impl PyBrainSet {
     ) -> PyResult<PyObject> {
         let mt = parse_type(kind)?;
         let fresh = fresh_keys(visibility, None, None)?;
-        let (vec, emb_identity) = match vector {
-            Some(v) => (v, None),
-            None => {
-                let emb = {
-                    let s = slf.borrow(py);
-                    let _ = s.set()?;
-                    s.embedder.clone().ok_or_else(|| {
-                        exc::InvalidArgumentError::new_err(
-                            "remember_text requires set_embedder(...) or explicit vector=...",
-                        )
-                    })?
-                };
+        // RB-028.1: compute BrainSet union-strictest policy (primary + target)
+        // and evaluate text reject/redact BEFORE invoking the Python embedder!
+        let (effective, text, emb_opt) = {
+            let mut s = slf.borrow_mut(py);
+            let effective = s
+                .set_mut()?
+                .effective_write_policy(brain.as_deref())
+                .map_err(to_py)?;
+            let clean_text = if effective.has_text_rules() {
+                let out = effective.evaluate_text(&text);
+                if !out.rejected_classes.is_empty() {
+                    return Err(to_py(mnemo_core::PrivacyPolicy::format_reject_error(
+                        &out.rejected_classes,
+                    )));
+                }
+                out.text
+            } else {
+                text
+            };
+            let emb = if vector.is_none() {
+                Some(s.embedder.clone().ok_or_else(|| {
+                    exc::InvalidArgumentError::new_err(
+                        "remember_text requires set_embedder(...) or explicit vector=...",
+                    )
+                })?)
+            } else {
+                None
+            };
+            (effective, clean_text, emb)
+        }; // PyRefMut drops before calling Python embedder
+        let (vec, emb_identity) = match (vector, emb_opt) {
+            (Some(v), _) => (v, None),
+            (None, Some(emb)) => {
                 let eid = emb.identity();
                 let mut vs = emb.embed(&[text.as_str()]).map_err(to_py)?;
                 let v = vs.pop().ok_or_else(|| {
@@ -5302,6 +5472,7 @@ impl PyBrainSet {
                 })?;
                 (v, Some(eid))
             }
+            (None, None) => unreachable!(),
         };
         let mut memory = Memory::new(text, mt, vec);
         memory.metadata.extend(fresh);
@@ -5335,10 +5506,12 @@ impl PyBrainSet {
             None => {
                 let id = target
                     .write(|db| {
+                        let mut memory = memory;
+                        db.enforce_write_policy(&mut memory, Some(&effective))?;
                         if let Some(ref eid) = emb_identity {
                             db.ensure_embedder_identity(eid)?;
                         }
-                        let id = db.remember(memory)?;
+                        let id = db.remember_with_extra_policy(memory, &effective)?;
                         if let Some(co) = confirm_opts {
                             db.confirm_memory(&id.to_string(), co)?;
                         }
@@ -5350,10 +5523,13 @@ impl PyBrainSet {
             Some(k) => {
                 let (id, outcome) = target
                     .write(|db| {
+                        let mut memory = memory;
+                        db.enforce_write_policy(&mut memory, Some(&effective))?;
                         if let Some(ref eid) = emb_identity {
                             db.ensure_embedder_identity(eid)?;
                         }
-                        let (id, outcome) = db.remember_keyed(memory, &k)?;
+                        let (id, outcome) =
+                            db.remember_keyed_with_extra_policy(memory, &k, &effective)?;
                         if let Some(co) = confirm_opts {
                             confirm_keyed_if_needed(db, &id, outcome, co)?;
                         }

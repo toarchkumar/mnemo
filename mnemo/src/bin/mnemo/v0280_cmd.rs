@@ -161,14 +161,32 @@ pub fn run_link(
             Ok(())
         }
         None => {
-            let target = raw_path.ok_or_else(|| {
+            let target_raw = raw_path.ok_or_else(|| {
                 "usage: `mnemo link <PATH> --role canonical [--scope <NAME>] [--note <TEXT>]`, \
                  `mnemo link list`, or `mnemo link remove <PATH|ID>`"
                     .to_string()
             })?;
+            // RB-028.2: resolve relative CLI path against current_dir() FIRST
+            // so linking from a subdirectory targets and validates the exact
+            // cwd-relative file rather than silently re-anchoring at ws_root.
+            let target_resolved = {
+                let t = target_raw.trim();
+                let p = Path::new(t);
+                if t.is_empty() || p.is_absolute() {
+                    t.to_string()
+                } else {
+                    match std::env::current_dir() {
+                        Ok(cwd) => {
+                            let base = std::fs::canonicalize(&cwd).unwrap_or(cwd);
+                            base.join(p).to_string_lossy().into_owned()
+                        }
+                        Err(_) => t.to_string(),
+                    }
+                }
+            };
             let mut db = open_w(brain_path, secret, "link").map_err(fmt)?;
             let (id, rec) = db
-                .link_canonical(&target, &role, scope.as_deref(), note.as_deref())
+                .link_canonical(&target_resolved, &role, scope.as_deref(), note.as_deref())
                 .map_err(fmt)?;
             db.flush_noting()?;
             let hash_note = match &rec.sha256 {
@@ -264,53 +282,64 @@ fn atomic_write_render_out(
         return Err("render: --out path must not be empty".into());
     }
 
-    // 1. Refuse symlink or `..` traversal escaping workspace root.
+    // RB-028.2: resolve relative `--out` paths against `std::env::current_dir()`
+    // FIRST so the exact destination path written is the exact path checked
+    // against `resolve_candidate_paths(ws_root, ...)`, `symlink_metadata`,
+    // `path_is_ignored`, and `path_is_protected` (eliminating subdirectory
+    // cwd vs ws_root bypasses!).
+    let dest_abs = if Path::new(trimmed).is_absolute() {
+        PathBuf::from(trimmed)
+    } else {
+        let cwd = std::env::current_dir()
+            .map_err(|e| format!("render --out: cannot determine current directory: {e}"))?;
+        let base = std::fs::canonicalize(&cwd).unwrap_or(cwd);
+        base.join(trimmed)
+    };
+    let dest_str = dest_abs.to_string_lossy().into_owned();
+
+    // Refuse writing directly through a symlink leaf (in all cases).
+    if let Ok(meta) = std::fs::symlink_metadata(&dest_abs) {
+        if meta.file_type().is_symlink() {
+            return Err(format!(
+                "render --out refused: target '{trimmed}' is a symlink"
+            ));
+        }
+    }
+
+    // 1. Refuse symlink or `..` traversal escaping workspace root, plus ignore & protect_read_only.
     if let Some(root) = ws_root {
-        let resolved = resolve_candidate_paths(Some(root), trimmed);
-        if resolved.escaped_root {
+        let resolved = resolve_candidate_paths(Some(root), &dest_str);
+        if resolved.escaped_root || resolved.in_root_escaped {
             return Err(format!(
                 "render --out refused: target '{trimmed}' escapes workspace root via '..' or symlink"
             ));
         }
-        // Also refuse writing directly through a symlink leaf!
-        let candidate_abs = if Path::new(trimmed).is_absolute() {
-            PathBuf::from(trimmed)
-        } else {
-            root.join(trimmed)
-        };
-        if let Ok(meta) = std::fs::symlink_metadata(&candidate_abs) {
-            if meta.file_type().is_symlink() {
-                return Err(format!(
-                    "render --out refused: target '{trimmed}' is a symlink"
-                ));
-            }
-        }
         let ws_ignore = MnemoIgnore::load_root(root);
-        if let Some(rule) = path_is_ignored(policy, &ws_ignore, Some(root), trimmed) {
+        if let Some(rule) = path_is_ignored(policy, &ws_ignore, Some(root), &dest_str) {
             return Err(format!(
                 "render --out refused by privacy policy: target '{trimmed}' matches ignored path rule ({rule})"
             ));
         }
-        if let Some(rule) = path_is_protected(&policy.protect_read_only, Some(root), trimmed) {
+        if let Some(rule) = path_is_protected(&policy.protect_read_only, Some(root), &dest_str) {
             return Err(format!(
                 "render --out refused by privacy policy: target '{trimmed}' matches protect.read_only rule ({rule})"
             ));
         }
     } else {
         let ws_ignore = MnemoIgnore::default();
-        if let Some(rule) = path_is_ignored(policy, &ws_ignore, None, trimmed) {
+        if let Some(rule) = path_is_ignored(policy, &ws_ignore, None, &dest_str) {
             return Err(format!(
                 "render --out refused by privacy policy: target '{trimmed}' matches ignored path rule ({rule})"
             ));
         }
-        if let Some(rule) = path_is_protected(&policy.protect_read_only, None, trimmed) {
+        if let Some(rule) = path_is_protected(&policy.protect_read_only, None, &dest_str) {
             return Err(format!(
                 "render --out refused by privacy policy: target '{trimmed}' matches protect.read_only rule ({rule})"
             ));
         }
     }
 
-    let dest = Path::new(trimmed);
+    let dest = dest_abs.as_path();
     let parent = dest
         .parent()
         .filter(|p| !p.as_os_str().is_empty())

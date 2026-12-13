@@ -788,6 +788,68 @@ describe('mnemo-engine NAPI-RS v3 core', () => {
 
       const unlim = await db.pinned({ budgetBytes: 10, unlimited: true });
       assert.equal(unlim.items.length, 2);
+
+      // 4. RB-028.4: update() pinned: false / pinScope: null / pinScope: 'rescoped'
+      const firstId = allPin.items[0].id;
+      await db.update(firstId, { pinned: false });
+      assert.equal((await db.pinned()).items.length, 1);
+      await db.update(firstId, { pinScope: 'rescoped' });
+      assert.equal((await db.pinned({ scope: 'rescoped' })).items.length, 1);
+      await db.update(firstId, { pinScope: null });
+      assert.equal((await db.pinned({ scope: 'rescoped' })).items.length, 0);
+      assert.equal((await db.pinned()).items.length, 2);
+
+      // 5. RB-028.3 & RB-028.4: cross-surface eventDigest invariance (dryRun:true == dryRun:false),
+      // YYYY-MM-DD asOf/reviewBy, expires duration, message alias, and SharedMnemo commitDeltas with turns+essence!
+      const dateBatch = {
+        eventId: 'evt-node-dates-001',
+        message: 'Node date & expires batch',
+        facts: [
+          {
+            key: 'fact.dated',
+            content: 'Dated fact with expires string',
+            asOf: '2026-12-01',
+            reviewBy: '2027-01-15',
+            expires: '30d',
+            pinScope: 'dates',
+          },
+        ],
+        essenceOps: [
+          { kind: 'add', project: true, section: 'next', text: 'Verify SharedMnemo essence' },
+        ],
+        threadId: 'th-shared-1',
+        turns: [{ turnId: 'u1', role: 'user', content: 'Hello shared commitDeltas' }],
+      };
+      const dryDates = await db.commitDeltas({ ...dateBatch, dryRun: true });
+      assert.equal(dryDates.dryRun, true);
+      assert.equal(dryDates.commitMessage, 'Node date & expires batch');
+
+      await db.flush();
+      await db.close();
+      db = undefined;
+
+      // Reopen in SharedMnemo mode and run BOTH dryRun:true and live commitDeltas with turns + essence!
+      const sh = await Mnemo.openShared(dbPath, 'pw-280');
+      try {
+        sh.setEmbedder(deterministicEmbed, { name: 'test-det', dimensions: 4, normalize: true });
+        const shDry = await sh.commitDeltas({ ...dateBatch, dryRun: true });
+        assert.equal(shDry.dryRun, true);
+        assert.equal(shDry.eventDigest, dryDates.eventDigest);
+
+        const shLive = await sh.commitDeltas({ ...dateBatch, dryRun: false });
+        assert.equal(shLive.dryRun, false);
+        assert.equal(shLive.alreadyApplied, false);
+        assert.equal(shLive.eventDigest, shDry.eventDigest);
+        assert.equal(shLive.factsAdded, 1);
+        assert.equal(shLive.essenceOpsApplied, 1);
+        assert.equal(shLive.turnsAdded, 1);
+
+        const shReplay = await sh.commitDeltas({ ...dateBatch, dryRun: false });
+        assert.equal(shReplay.alreadyApplied, true);
+        assert.equal(shReplay.eventDigest, shLive.eventDigest);
+      } finally {
+        await sh.close();
+      }
     } finally {
       if (db) await db.close().catch(() => {});
       fs.rmSync(dir, { recursive: true, force: true });

@@ -111,6 +111,8 @@ export interface UpdateOptions {
   metadataSet?: JsonObject;
   metadataRemove?: string[];
   visibility?: VisibilityLevel;
+  pinned?: boolean;
+  pinScope?: string | null;
 }
 
 export interface RecallOptions {
@@ -556,12 +558,13 @@ export interface CommitFactInput {
   agentId?: string;
   sessionId?: string;
   importance?: number;
-  ttlSecs?: number;
+  ttlSecs?: number | string;
+  expires?: number | string;
   shared?: boolean;
   metadata?: JsonObject;
   visibility?: VisibilityLevel;
-  asOf?: number;
-  reviewBy?: number;
+  asOf?: number | string;
+  reviewBy?: number | string;
   refs?: string[];
   links?: string[];
   epistemic?: 'fact' | 'hypothesis';
@@ -593,6 +596,7 @@ export interface CommitBatchInput {
   turnPolicyTtl?: number;
   eventId?: string;
   commitMessage?: string;
+  message?: string;
   dryRun?: boolean;
 }
 

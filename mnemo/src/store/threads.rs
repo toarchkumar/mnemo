@@ -188,11 +188,39 @@ impl Mnemo {
     /// with the sentinel vector, and `recall` never returns it.
     ///
     /// Call `self.flush()` after a successful ingest to persist.
+    /// Enforce active inside-brain `policy.privacy` text rules (`secrets`,
+    /// `pii`, `custom_patterns`) across incoming thread turns BEFORE planning
+    /// or embedding (`RB-028.1`).
+    fn enforce_turns_for_write(&mut self, turns: &[ThreadTurn]) -> Result<Vec<ThreadTurn>> {
+        let policy = self.privacy_policy()?;
+        if !policy.has_text_rules() {
+            return Ok(turns.to_vec());
+        }
+        let mut cleaned = Vec::with_capacity(turns.len());
+        for t in turns {
+            let out = policy.evaluate_text(&t.content);
+            if !out.rejected_classes.is_empty() {
+                return Err(crate::PrivacyPolicy::format_reject_error(
+                    &out.rejected_classes,
+                ));
+            }
+            let mut copy = t.clone();
+            if out.redacted_count > 0 {
+                copy.content = out.text;
+            }
+            cleaned.push(copy);
+        }
+        Ok(cleaned)
+    }
+
+    /// Ingest raw conversation turns into `thread_id`, enforcing active privacy
+    /// policy text rules before planning and batch-embedding all new chunks.
     pub fn ingest_thread(&mut self, thread_id: &str, turns: &[ThreadTurn]) -> Result<IngestReport> {
         if self.read_only {
             return Err(MnemoError::ReadOnly);
         }
-        let plan = self.plan_ingest(thread_id, turns)?;
+        let turns = self.enforce_turns_for_write(turns)?;
+        let plan = self.plan_ingest(thread_id, &turns)?;
         if plan.pending.is_empty() {
             return Ok(plan.report);
         }
@@ -238,7 +266,8 @@ impl Mnemo {
         thread_id: &str,
         turns: &[ThreadTurn],
     ) -> Result<Vec<String>> {
-        let plan = self.plan_ingest(thread_id, turns)?;
+        let turns = self.enforce_turns_for_write(turns)?;
+        let plan = self.plan_ingest(thread_id, &turns)?;
         Ok(plan.texts().into_iter().map(str::to_string).collect())
     }
 
@@ -258,7 +287,8 @@ impl Mnemo {
         if self.read_only {
             return Err(MnemoError::ReadOnly);
         }
-        let plan = self.plan_ingest(thread_id, turns)?;
+        let turns = self.enforce_turns_for_write(turns)?;
+        let plan = self.plan_ingest(thread_id, &turns)?;
         if plan.pending.is_empty() && vectors.is_empty() {
             return Ok(plan.report);
         }

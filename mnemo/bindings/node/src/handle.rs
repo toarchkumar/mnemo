@@ -175,6 +175,7 @@ pub fn compact_handle_slot(slot: &mut Option<HandleState>) -> Result<CompactRepo
 
             match (compact_res, reopen_res) {
                 (Ok(report), Ok(mut reopened)) => {
+                    reopened.set_workspace_root(mnemo_engine::detect_workspace_root_from_cwd());
                     if let Some(emb) = saved_embedder {
                         // Re-attach the previously registered embedder via Arc wrapper.
                         reopened.set_embedder(ArcEmbedder(emb)).map_err(to_napi)?;
@@ -189,6 +190,7 @@ pub fn compact_handle_slot(slot: &mut Option<HandleState>) -> Result<CompactRepo
                     Ok(report)
                 }
                 (Err(compact_err), Ok(mut reopened)) => {
+                    reopened.set_workspace_root(mnemo_engine::detect_workspace_root_from_cwd());
                     // RB-027.2: restore the exclusive handle on compaction failure
                     // so the caller's handle does not become permanently closed.
                     if let Some(emb) = saved_embedder {
@@ -287,11 +289,12 @@ pub fn create_handle(
         kdf,
         ..Default::default()
     };
-    let db = match &secret {
+    let mut db = match &secret {
         SecretMaterial::Passphrase(pp) => Mnemo::create(&path, pp.as_str(), cfg),
         SecretMaterial::Key(k) => Mnemo::create_with_key(&path, k, cfg),
     }
     .map_err(to_napi)?;
+    db.set_workspace_root(mnemo_engine::detect_workspace_root_from_cwd());
     Ok(HandleState {
         handle: DbHandle::Exclusive(Box::new(db)),
         path,
@@ -324,13 +327,14 @@ pub fn open_handle(
                 "cannot combine shared: true with readOnly: true; use openShared or open({ readOnly: true })",
             ));
         }
-        let sh = match &secret {
+        let mut sh = match &secret {
             SecretMaterial::Passphrase(pp) => {
                 Mnemo::open_shared(p, pp.as_str(), shared_opts.clone())
             }
             SecretMaterial::Key(k) => Mnemo::open_shared_with_key(p, k, shared_opts.clone()),
         }
         .map_err(to_napi)?;
+        sh.set_workspace_root(mnemo_engine::detect_workspace_root_from_cwd());
         return Ok(HandleState {
             handle: DbHandle::Shared(Box::new(sh)),
             path,
@@ -340,7 +344,7 @@ pub fn open_handle(
         });
     }
 
-    let db = if read_only {
+    let mut db = if read_only {
         match &secret {
             SecretMaterial::Passphrase(pp) => Mnemo::open_read_only(&path, pp.as_str()),
             SecretMaterial::Key(k) => Mnemo::open_read_only_with_key(&path, k),
@@ -352,6 +356,7 @@ pub fn open_handle(
         }
     }
     .map_err(to_napi)?;
+    db.set_workspace_root(mnemo_engine::detect_workspace_root_from_cwd());
 
     Ok(HandleState {
         handle: DbHandle::Exclusive(Box::new(db)),

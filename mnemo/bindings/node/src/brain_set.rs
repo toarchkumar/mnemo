@@ -57,7 +57,8 @@ fn open_brain_set_state(
         }
         _ => None,
     };
-    let set = BrainSet::new(primary).map_err(to_napi)?;
+    let mut set = BrainSet::new(primary).map_err(to_napi)?;
+    set.set_workspace_root(mnemo_engine::detect_workspace_root_from_cwd());
     Ok(BrainSetState {
         set,
         embedder: None,
@@ -471,29 +472,54 @@ impl JsBrainSet {
         let inner = Arc::clone(&self.inner);
 
         Ok(AsyncWork::spawn(move || {
+            // RB-028.1: compute union-strictest BrainSet write policy (primary + target)
+            // and evaluate text reject/redact BEFORE calling JS embedder!
+            let (effective, clean_text, emb_opt) = {
+                let mut guard = inner.lock().map_err(|_| poisoned_err())?;
+                let state = guard.as_mut().ok_or_else(|| closed_err("BrainSet"))?;
+                let effective = state
+                    .set
+                    .effective_write_policy(brain.as_deref())
+                    .map_err(to_napi)?;
+                let clean = if effective.has_text_rules() {
+                    let out = effective.evaluate_text(&text);
+                    if !out.rejected_classes.is_empty() {
+                        return Err(to_napi(mnemo_engine::PrivacyPolicy::format_reject_error(
+                            &out.rejected_classes,
+                        )));
+                    }
+                    out.text
+                } else {
+                    text
+                };
+                let emb = if explicit_vec.is_none() {
+                    Some(state.embedder.clone().ok_or_else(|| {
+                        invalid_err(
+                            "rememberText requires setEmbedder(...), useBuiltinEmbedder(), or an explicit vector",
+                        )
+                    })?)
+                } else {
+                    None
+                };
+                (effective, clean, emb)
+            };
+
             // Embed outside the BrainSet write lock if using a registered embedder.
-            let (vec, emb_identity) = match explicit_vec {
-                Some(v) => (v, None),
-                None => {
-                    let emb = {
-                        let guard = inner.lock().map_err(|_| poisoned_err())?;
-                        let state = guard.as_ref().ok_or_else(|| closed_err("BrainSet"))?;
-                        state.embedder.clone().ok_or_else(|| {
-                            invalid_err(
-                                "rememberText requires setEmbedder(...), useBuiltinEmbedder(), or an explicit vector",
-                            )
-                        })?
-                    };
+            let (vec, emb_identity) = match (explicit_vec, emb_opt) {
+                (Some(v), _) => (v, None),
+                (None, Some(emb)) => {
                     let eid = emb.identity();
-                    let mut vs = emb.embed(&[text.as_str()]).map_err(to_napi)?;
+                    let mut vs = emb.embed(&[clean_text.as_str()]).map_err(to_napi)?;
                     let v = vs
                         .pop()
                         .ok_or_else(|| invalid_err("embedder returned no vector for input text"))?;
                     (v, Some(eid))
                 }
+                (None, None) => unreachable!(),
             };
 
             let mut memory = base_mem;
+            memory.content = clean_text;
             memory.vector = vec;
 
             let mut guard = inner.lock().map_err(|_| poisoned_err())?;
@@ -504,10 +530,12 @@ impl JsBrainSet {
                 None => {
                     let id = target
                         .write(|db| {
+                            let mut memory = memory;
+                            db.enforce_write_policy(&mut memory, Some(&effective))?;
                             if let Some(ref eid) = emb_identity {
                                 db.ensure_embedder_identity(eid)?;
                             }
-                            let id = db.remember(memory)?;
+                            let id = db.remember_with_extra_policy(memory, &effective)?;
                             if let Some(co) = confirm_opts {
                                 db.confirm_memory(&id.to_string(), co)?;
                             }
@@ -522,10 +550,13 @@ impl JsBrainSet {
                 Some(k) => {
                     let (id, outcome) = target
                         .write(|db| {
+                            let mut memory = memory;
+                            db.enforce_write_policy(&mut memory, Some(&effective))?;
                             if let Some(ref eid) = emb_identity {
                                 db.ensure_embedder_identity(eid)?;
                             }
-                            let (id, outcome) = db.remember_keyed(memory, &k)?;
+                            let (id, outcome) =
+                                db.remember_keyed_with_extra_policy(memory, &k, &effective)?;
                             if let Some(co) = confirm_opts {
                                 confirm_keyed_if_needed(db, &id, outcome, co)?;
                             }

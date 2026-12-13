@@ -298,6 +298,22 @@ impl Mnemo {
     ///    ops, archive turns, optional durable `commit_event` marker, then
     ///    exactly one `flush()`.
     pub fn commit_deltas(&mut self, batch: CommitBatch) -> Result<CommitReport> {
+        self.commit_deltas_with_preembedded(batch, Vec::new(), Vec::new(), Vec::new(), false)
+    }
+
+    /// Execute [`Mnemo::commit_deltas`] with optional externally pre-embedded
+    /// vectors (used by async bindings like Node.js so `JsEmbedder` runs
+    /// outside handle locks while keeping Step 1 `canonical_commit_digest`
+    /// 100% invariant across CLI, MCP, Python, Node `dryRun: true`, and Node
+    /// `dryRun: false`, `RB-028.3`).
+    pub fn commit_deltas_with_preembedded(
+        &mut self,
+        batch: CommitBatch,
+        mut pre_fact_vectors: Vec<Option<Vec<f32>>>,
+        mut pre_essence_vectors: Vec<Option<Vec<f32>>>,
+        pre_turn_vectors: Vec<Vec<f32>>,
+        has_external_embedder: bool,
+    ) -> Result<CommitReport> {
         let CommitBatch {
             mut facts,
             mut essence_ops,
@@ -311,7 +327,7 @@ impl Mnemo {
         if self.read_only && !dry_run {
             return Err(MnemoError::ReadOnly);
         }
-        let has_embedder = self.embedder.is_some();
+        let has_embedder = self.embedder.is_some() || has_external_embedder;
         let in_ctx = |ctx: &str, e: MnemoError| MnemoError::Invalid(format!("{ctx}: {e}"));
 
         // --- 1. Structural, provenance & event_id checks (reads only) ---
@@ -332,13 +348,19 @@ impl Mnemo {
                 let t = msg.trim();
                 if t.is_empty() {
                     None
-                } else if t.len() > 512 {
-                    return Err(MnemoError::Invalid(format!(
-                        "commit_deltas: 'commit_message' must be <= 512 bytes; got {}",
-                        t.len()
-                    )));
                 } else {
-                    Some(t.to_string())
+                    // RB-028.1: enforce inside-brain privacy policy on commit_message
+                    // before storing into `_mnemo.commit_message` or `marker.content`.
+                    let clean = self
+                        .enforce_text_for_write(t, None)
+                        .map_err(|e| in_ctx("commit_deltas: commit_message", e))?;
+                    if clean.len() > 512 {
+                        return Err(MnemoError::Invalid(format!(
+                            "commit_deltas: 'commit_message' must be <= 512 bytes; got {}",
+                            clean.len()
+                        )));
+                    }
+                    Some(clean)
                 }
             }
             None => None,
@@ -347,15 +369,21 @@ impl Mnemo {
         let mut seen_keys: std::collections::HashSet<String> = std::collections::HashSet::new();
         for (i, f) in facts.iter_mut().enumerate() {
             if let Some(k) = &f.key {
-                if k.is_empty() {
+                // RB-028.3: trim-check and dedupe trimmed keys in Step 1 so
+                // whitespace-only keys never pass Step 1 + Step 2 embedding.
+                let trimmed = k.trim();
+                if trimmed.is_empty() {
                     return Err(MnemoError::Invalid(format!(
                         "commit_deltas: facts[{i}] key is empty"
                     )));
                 }
-                if !seen_keys.insert(k.clone()) {
+                if !seen_keys.insert(trimmed.to_string()) {
                     return Err(MnemoError::Invalid(format!(
-                        "commit_deltas: duplicate key '{k}' at facts[{i}] within the same batch"
+                        "commit_deltas: duplicate key '{trimmed}' at facts[{i}] within the same batch"
                     )));
+                }
+                if trimmed.len() != k.len() {
+                    f.key = Some(trimmed.to_string());
                 }
             }
             super::policy::check_not_policy_record(
@@ -409,12 +437,13 @@ impl Mnemo {
                 }
             }
             if f.memory.vector.is_empty() {
+                let has_pre = pre_fact_vectors.get(i).and_then(|o| o.as_ref()).is_some();
                 if f.memory.content.is_empty() {
                     return Err(MnemoError::Invalid(format!(
                         "commit_deltas: facts[{i}] has neither a vector nor content to embed"
                     )));
                 }
-                if !has_embedder {
+                if !has_pre && !has_embedder {
                     return Err(MnemoError::Invalid(format!(
                         "commit_deltas: facts[{i}] has no vector and no embedder is registered \
                          on this handle; pass a vector or call set_embedder first"
@@ -477,6 +506,9 @@ impl Mnemo {
             std::collections::HashSet::new();
         for (i, op) in essence_ops.iter_mut().enumerate() {
             let ctx = format!("commit_deltas: essence_ops[{i}]");
+            if let Some(ref r) = op.refs {
+                self.enforce_refs_ignore(r).map_err(|e| in_ctx(&ctx, e))?;
+            }
             if let Some(text) = op.text.as_mut() {
                 let clean = self
                     .enforce_text_for_write(text, None)
@@ -578,37 +610,69 @@ impl Mnemo {
         };
 
         // --- 2. One batched embed -----------------------------------
-        let embeds_essence = |op: &EssenceOp| {
-            has_embedder && matches!(op.kind, EssenceOpKind::Add | EssenceOpKind::AppendTimeline)
-        };
+        // Pre-embedded vectors (from async bindings) bypass in-handle embedding
+        // so `JsEmbedder` never runs under `inner.lock()` and `SharedMnemo` works
+        // identically for facts, essence_ops, and turns (`RB-028.3`).
+        let has_pre_fact: Vec<bool> = (0..facts.len())
+            .map(|i| pre_fact_vectors.get(i).and_then(|o| o.as_ref()).is_some())
+            .collect();
+        let embeds_essence_here: Vec<bool> = essence_ops
+            .iter()
+            .enumerate()
+            .map(|(i, op)| {
+                pre_essence_vectors
+                    .get(i)
+                    .and_then(|o| o.as_ref())
+                    .is_none()
+                    && self.embedder.is_some()
+                    && matches!(op.kind, EssenceOpKind::Add | EssenceOpKind::AppendTimeline)
+            })
+            .collect();
+        let use_pre_turns = !pre_turn_vectors.is_empty();
+        let need_turn_embed_here =
+            !use_pre_turns && !dry_run && plan.as_ref().is_some_and(|p| !p.texts().is_empty());
+
         let (vectors, n_texts) = {
             let mut texts: Vec<&str> = Vec::new();
-            for f in &facts {
-                if f.memory.vector.is_empty() {
+            for (i, f) in facts.iter().enumerate() {
+                if f.memory.vector.is_empty() && !has_pre_fact[i] {
                     texts.push(f.memory.content.as_str());
                 }
             }
-            for op in essence_ops.iter().filter(|op| embeds_essence(op)) {
-                texts.push(op.text.as_deref().expect("checked in step 1"));
+            for (i, op) in essence_ops.iter().enumerate() {
+                if embeds_essence_here[i] {
+                    texts.push(op.text.as_deref().expect("checked in step 1"));
+                }
             }
-            if let Some(p) = &plan {
-                texts.extend(p.texts());
+            if need_turn_embed_here {
+                if let Some(p) = &plan {
+                    texts.extend(p.texts());
+                }
             }
             let vectors = match (texts.is_empty(), self.embedder.as_ref()) {
                 (true, _) => Vec::new(),
                 (false, Some(e)) => e.embed(&texts)?,
-                (false, None) => unreachable!("texts need an embedder; checked in step 1"),
+                (false, None) => {
+                    return Err(MnemoError::Invalid(
+                        "commit_deltas: missing pre-embedded vectors and no embedder is registered on this handle".into(),
+                    ));
+                }
             };
             (vectors, texts.len())
         };
 
         // --- 3. Vector checks ---------------------------------------
         self.check_vectors("commit_deltas", &vectors, n_texts)?;
-        for (i, f) in facts.iter().enumerate() {
-            let v = &f.memory.vector;
-            if v.is_empty() {
-                continue;
+        let mut vectors = vectors.into_iter();
+        for (i, f) in facts.iter_mut().enumerate() {
+            if f.memory.vector.is_empty() {
+                if let Some(pv) = pre_fact_vectors.get_mut(i).and_then(Option::take) {
+                    f.memory.vector = pv;
+                } else {
+                    f.memory.vector = vectors.next().expect("one vector per text");
+                }
             }
+            let v = &f.memory.vector;
             if v.len() != self.dimensions {
                 return Err(MnemoError::Invalid(format!(
                     "commit_deltas: facts[{i}] vector has {} dims; this file is {}",
@@ -618,15 +682,6 @@ impl Mnemo {
             }
             let ctx = format!("commit_deltas: facts[{i}]");
             self.check_vector(&ctx, v)?;
-        }
-
-        // Hand the embedded vectors back out, in the order they were
-        // requested: facts, then essence ops, then turn chunks.
-        let mut vectors = vectors.into_iter();
-        for f in facts.iter_mut() {
-            if f.memory.vector.is_empty() {
-                f.memory.vector = vectors.next().expect("one vector per text");
-            }
             // RB-027.1 parity: pre-stamp `_mnemo.epistemic = "fact"` before
             // keyed equality checks / remember_keyed whenever `confirm=true`.
             if f.confirm {
@@ -636,11 +691,25 @@ impl Mnemo {
                 );
             }
         }
-        let essence_vectors: Vec<Option<Vec<f32>>> = essence_ops
-            .iter()
-            .map(|op| embeds_essence(op).then(|| vectors.next().expect("one vector per text")))
-            .collect();
-        let turn_vectors: Vec<Vec<f32>> = vectors.collect();
+        let mut essence_vectors: Vec<Option<Vec<f32>>> = Vec::with_capacity(essence_ops.len());
+        for (i, _op) in essence_ops.iter().enumerate() {
+            if let Some(pv) = pre_essence_vectors.get_mut(i).and_then(Option::take) {
+                self.check_vector(&format!("commit_deltas: essence_ops[{i}]"), &pv)?;
+                essence_vectors.push(Some(pv));
+            } else if embeds_essence_here[i] {
+                essence_vectors.push(Some(vectors.next().expect("one vector per text")));
+            } else {
+                essence_vectors.push(None);
+            }
+        }
+        let turn_vectors: Vec<Vec<f32>> = if use_pre_turns {
+            if let Some(ref p) = plan {
+                self.check_vectors("commit_deltas", &pre_turn_vectors, p.text_count())?;
+            }
+            pre_turn_vectors
+        } else {
+            vectors.collect()
+        };
 
         // --- 3b. Dry-run short-circuit (zero disk writes) -----------
         if dry_run {
