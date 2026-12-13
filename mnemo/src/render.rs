@@ -234,6 +234,38 @@ pub fn render(db: &mut Mnemo, opts: &RenderOptions) -> Result<RenderResult> {
 
     let now = crate::memory::now_secs();
     let vis = VisibilitySet::DEFAULT;
+    // RB-028.4: also apply active `policy.privacy` PII and custom-pattern
+    // redaction alongside `redact::sanitize_for_share` so pre-policy memories
+    // cannot leak PII/custom patterns through `mnemo render`.
+    let active_pol = db.privacy_policy()?;
+    let redact_pol = crate::PrivacyPolicy {
+        secrets: if active_pol.secrets != crate::PolicyMode::Off {
+            crate::PolicyMode::Redact
+        } else {
+            crate::PolicyMode::Off
+        },
+        pii: if active_pol.pii != crate::PolicyMode::Off {
+            crate::PolicyMode::Redact
+        } else {
+            crate::PolicyMode::Off
+        },
+        custom_mode: if active_pol.custom_mode != crate::PolicyMode::Off {
+            crate::PolicyMode::Redact
+        } else {
+            crate::PolicyMode::Off
+        },
+        custom_patterns: active_pol.custom_patterns,
+        ignore: Vec::new(),
+        protect_read_only: Vec::new(),
+    };
+    let sanitize_cell = |s: &str| -> String {
+        let base = redact::sanitize_for_share(s);
+        if redact_pol.has_text_rules() {
+            redact_pol.evaluate_text(&base).text
+        } else {
+            base
+        }
+    };
     let mems = db.memories()?;
 
     struct Row {
@@ -299,7 +331,7 @@ pub fn render(db: &mut Mnemo, opts: &RenderOptions) -> Result<RenderResult> {
             .map(|arr| {
                 arr.iter()
                     .filter_map(Value::as_str)
-                    .map(redact::sanitize_for_share)
+                    .map(&sanitize_cell)
                     .collect::<Vec<_>>()
                     .join("; ")
             })
@@ -323,14 +355,14 @@ pub fn render(db: &mut Mnemo, opts: &RenderOptions) -> Result<RenderResult> {
             sort_key: key_opt.unwrap_or_default(),
             sort_id: m.id,
             id: m.id.to_string(),
-            key: redact::sanitize_for_share(&raw_key),
+            key: sanitize_cell(&raw_key),
             epistemic,
-            content: redact::sanitize_for_share(&m.content),
+            content: sanitize_cell(&m.content),
             refs: refs_joined,
             updated_at,
             pin_scope: pin_scope_opt
                 .as_deref()
-                .map(redact::sanitize_for_share)
+                .map(&sanitize_cell)
                 .unwrap_or_default(),
             mem_type: m.memory_type.as_str().to_string(),
         });

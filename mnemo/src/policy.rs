@@ -650,6 +650,28 @@ pub struct ResolvedPathCandidates {
     pub candidates: Vec<String>,
     /// `true` if `raw_path` escaped outside `repo_root` via `..` or symlink.
     pub escaped_root: bool,
+    /// `true` if the raw path itself resides inside `repo_root` (`!raw_escaped`),
+    /// but symlink resolution escaped outside `repo_root` (`sym_escaped`).
+    /// Blocks absolute in-repo symlinks (e.g. `/abs/repo/link` -> `/etc/passwd`)
+    /// passed by editor `PreToolUse` hooks (`RB-028.2`).
+    pub in_root_escaped: bool,
+}
+
+/// Discover the workspace root (nearest ancestor containing `.git`, falling
+/// back to `std::env::current_dir()`). Used by Python and Node bindings on
+/// open/create so root `.mnemoignore` applies uniformly (`RB-028.1`).
+pub fn detect_workspace_root_from_cwd() -> Option<PathBuf> {
+    let cwd = std::env::current_dir().ok()?;
+    let mut cur = cwd.as_path();
+    loop {
+        if cur.join(".git").exists() {
+            return Some(cur.to_path_buf());
+        }
+        match cur.parent() {
+            Some(p) => cur = p,
+            None => return Some(cwd),
+        }
+    }
 }
 
 /// Resolve BOTH raw repo-relative and symlink-resolved candidate paths
@@ -665,6 +687,7 @@ pub fn resolve_candidate_paths(repo_root: Option<&Path>, raw_path: &str) -> Reso
         return ResolvedPathCandidates {
             candidates: Vec::new(),
             escaped_root: false,
+            in_root_escaped: false,
         };
     }
 
@@ -689,6 +712,7 @@ pub fn resolve_candidate_paths(repo_root: Option<&Path>, raw_path: &str) -> Reso
         return ResolvedPathCandidates {
             candidates,
             escaped_root: escaped,
+            in_root_escaped: false,
         };
     };
 
@@ -732,6 +756,7 @@ pub fn resolve_candidate_paths(repo_root: Option<&Path>, raw_path: &str) -> Reso
     ResolvedPathCandidates {
         candidates,
         escaped_root: raw_escaped || sym_escaped,
+        in_root_escaped: !raw_escaped && sym_escaped,
     }
 }
 
@@ -756,7 +781,7 @@ pub fn path_is_ignored(
         .trim_matches('\'')
         .strip_prefix("file:")
         .unwrap_or(raw_path.trim().trim_matches('"').trim_matches('\''));
-    if !Path::new(trimmed).is_absolute() && resolved.escaped_root {
+    if (!Path::new(trimmed).is_absolute() && resolved.escaped_root) || resolved.in_root_escaped {
         return Some("outside-root".to_string());
     }
     for cand in &resolved.candidates {
@@ -790,7 +815,7 @@ pub fn path_is_protected(
         .trim_matches('\'')
         .strip_prefix("file:")
         .unwrap_or(raw_path.trim().trim_matches('"').trim_matches('\''));
-    if !Path::new(trimmed).is_absolute() && resolved.escaped_root {
+    if (!Path::new(trimmed).is_absolute() && resolved.escaped_root) || resolved.in_root_escaped {
         return Some("outside-root".to_string());
     }
     for cand in &resolved.candidates {

@@ -2854,6 +2854,9 @@ impl Mnemo {
                         chk.link.path, size_bytes
                     )
                 }
+                super::links::CanonicalLinkVerifyState::Blocked { reason } => {
+                    format!("{} [canonical | BLOCKED: {}]", chk.link.path, reason)
+                }
             };
             out.push(Stale {
                 id: ulid,

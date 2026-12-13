@@ -563,6 +563,7 @@ impl Mnemo {
             let mut missing = 0usize;
             let mut changed_hash = 0usize;
             let mut changed_large = 0usize;
+            let mut blocked = 0usize;
             for c in &checks {
                 match c.state {
                     super::links::CanonicalLinkVerifyState::Ok => {}
@@ -571,11 +572,15 @@ impl Mnemo {
                     super::links::CanonicalLinkVerifyState::StatChangedLarge { .. } => {
                         changed_large += 1
                     }
+                    super::links::CanonicalLinkVerifyState::Blocked { .. } => blocked += 1,
                 }
             }
-            let drifted = missing + changed_hash + changed_large;
+            let drifted = missing + changed_hash + changed_large + blocked;
             if drifted > 0 {
                 let mut parts = Vec::new();
+                if blocked > 0 {
+                    parts.push(format!("{blocked} blocked (symlink/ignored/escaped)"));
+                }
                 if missing > 0 {
                     parts.push(format!("{missing} missing"));
                 }
@@ -587,7 +592,11 @@ impl Mnemo {
                 }
                 return Ok(DoctorCheck {
                     id: "canonical_links".into(),
-                    status: DoctorStatus::Warn,
+                    status: if blocked > 0 {
+                        DoctorStatus::Issue
+                    } else {
+                        DoctorStatus::Warn
+                    },
                     count: drifted,
                     summary: format!(
                         "{drifted}/{} canonical external link(s) drifted: {}",

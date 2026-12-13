@@ -185,7 +185,12 @@ impl Mnemo {
             return Err(MnemoError::ReadOnly);
         }
         Self::check_essence_add(section, text)?;
-        self.essence_add_with(scope, section, text, refs, None)
+        if let Some(ref r) = refs {
+            self.enforce_refs_ignore(r)?;
+        }
+        let clean = self.enforce_text_for_write(text, None)?;
+        Self::check_essence_add(section, &clean)?;
+        self.essence_add_with(scope, section, &clean, refs, None)
     }
 
     /// [`Mnemo::essence_add`] with the item's vector supplied by the
@@ -204,7 +209,12 @@ impl Mnemo {
             return Err(MnemoError::ReadOnly);
         }
         Self::check_essence_add(section, text)?;
-        self.essence_add_with(scope, section, text, refs, Some(vector))
+        if let Some(ref r) = refs {
+            self.enforce_refs_ignore(r)?;
+        }
+        let clean = self.enforce_text_for_write(text, None)?;
+        Self::check_essence_add(section, &clean)?;
+        self.essence_add_with(scope, section, &clean, refs, Some(vector))
     }
 
     /// Validation shared by [`Mnemo::essence_add`] and `commit_deltas`.
@@ -258,7 +268,12 @@ impl Mnemo {
             return Err(MnemoError::ReadOnly);
         }
         Self::check_essence_append(text)?;
-        self.essence_append_with(scope, text, refs, None)
+        if let Some(ref r) = refs {
+            self.enforce_refs_ignore(r)?;
+        }
+        let clean = self.enforce_text_for_write(text, None)?;
+        Self::check_essence_append(&clean)?;
+        self.essence_append_with(scope, &clean, refs, None)
     }
 
     /// [`Mnemo::essence_append_timeline`] with a caller-supplied vector
@@ -274,7 +289,12 @@ impl Mnemo {
             return Err(MnemoError::ReadOnly);
         }
         Self::check_essence_append(text)?;
-        self.essence_append_with(scope, text, refs, Some(vector))
+        if let Some(ref r) = refs {
+            self.enforce_refs_ignore(r)?;
+        }
+        let clean = self.enforce_text_for_write(text, None)?;
+        Self::check_essence_append(&clean)?;
+        self.essence_append_with(scope, &clean, refs, Some(vector))
     }
 
     /// Validation shared by [`Mnemo::essence_append_timeline`] and
@@ -334,16 +354,20 @@ impl Mnemo {
                 "essence_update: text must not be empty".into(),
             ));
         }
-        if text.len() > section.item_max_bytes() {
+        if let Some(ref r) = refs {
+            self.enforce_refs_ignore(r)?;
+        }
+        let clean = self.enforce_text_for_write(text, None)?;
+        if clean.len() > section.item_max_bytes() {
             return Err(MnemoError::Invalid(format!(
                 "essence_update: '{}' items must be <= {} bytes; got {}",
                 section.as_str(),
                 section.item_max_bytes(),
-                text.len()
+                clean.len()
             )));
         }
         let mut patch = MemoryPatch {
-            content: Some(text.to_string()),
+            content: Some(clean),
             ..Default::default()
         };
         // We don't have a usable embedder-free path for an in-place

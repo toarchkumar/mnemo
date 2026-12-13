@@ -2026,11 +2026,13 @@ fn plan_antigravity_hooks(ctx: &Ctx, path: &Path, undo: bool, items: &mut Vec<It
         Ok(m) => m,
         Err(e) => return items.push(Item::Failed(format!("{lbl}: {e}"))),
     };
-    let (has_any_ours, has_start_hook, has_pre_tool_use) =
-        old_mnemo.as_ref().map_or((false, false, false), |h| {
+    let (has_any_ours, has_start_hook, has_pre_tool_use, has_user_prompt) = old_mnemo
+        .as_ref()
+        .map_or((false, false, false, false), |h| {
             let mut any = false;
             let mut start = false;
             let mut ptu = false;
+            let mut up = false;
             let mut walk = vec![h];
             while let Some(v) = walk.pop() {
                 match v {
@@ -2044,6 +2046,9 @@ fn plan_antigravity_hooks(ctx: &Ctx, path: &Path, undo: bool, items: &mut Vec<It
                                 if hook_subcmd(c).is_some_and(|s| s.starts_with("pre-tool-use")) {
                                     ptu = true;
                                 }
+                                if hook_subcmd(c).is_some_and(|s| s.starts_with("user-prompt")) {
+                                    up = true;
+                                }
                             }
                         }
                         walk.extend(o.values());
@@ -2052,7 +2057,7 @@ fn plan_antigravity_hooks(ctx: &Ctx, path: &Path, undo: bool, items: &mut Vec<It
                     _ => {}
                 }
             }
-            (any, start, ptu)
+            (any, start, ptu, up)
         });
     let include_start_hook = match ctx.start_hook {
         Some(b) => b,
@@ -2064,11 +2069,15 @@ fn plan_antigravity_hooks(ctx: &Ctx, path: &Path, undo: bool, items: &mut Vec<It
             }
         }
     };
+    // RB-028.2: on bare upgrade re-runs of v0.23.0-v0.27.0 Antigravity repos
+    // (which had `PreInvocation` (`user-prompt`) but no `PreToolUse`), enable
+    // `PreToolUse` whenever `PreInvocation` is present unless the user
+    // explicitly passed `--no-guardrails`.
     let include_guardrails = match ctx.guardrails {
         Some(b) => b,
         None => {
             if has_any_ours {
-                has_pre_tool_use
+                has_pre_tool_use || has_user_prompt
             } else {
                 true
             }

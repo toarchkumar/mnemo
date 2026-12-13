@@ -5958,6 +5958,23 @@ fn apply_primary_policy_to_mcp_args(
             *content = out.text;
         }
     }
+    // RB-028.1: also check/redact string values inside `metadata` (remember)
+    // and `metadata_set` (update), skipping `_mnemo.*` engine keys.
+    for meta_field in ["metadata", "metadata_set"] {
+        if let Some(Value::Object(map)) = args.get_mut(meta_field) {
+            for (k, v) in map.iter_mut() {
+                if k.starts_with(crate::MNEMO_META_NS) {
+                    continue;
+                }
+                if let Err(classes) = crate::store::policy::evaluate_json_strings(policy, v) {
+                    return Err(RpcError::new(
+                        INVALID_PARAMS,
+                        crate::PrivacyPolicy::format_reject_error(&classes).to_string(),
+                    ));
+                }
+            }
+        }
+    }
     Ok(())
 }
 
