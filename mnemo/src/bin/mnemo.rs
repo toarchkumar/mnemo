@@ -19,6 +19,8 @@ mod inspect;
 mod mcp_install;
 #[path = "mnemo/onboard.rs"]
 mod onboard;
+#[path = "mnemo/policy_cmd.rs"]
+mod policy_cmd;
 #[path = "mnemo/project.rs"]
 mod project;
 #[path = "mnemo/sync_cmd.rs"]
@@ -151,6 +153,7 @@ fn brain_arg(cmd: &mut Command) -> Option<&mut String> {
                 | EssenceCmd::Resolve { path, .. }
                 | EssenceCmd::Remove { path, .. },
         } => Some(path),
+        Command::Policy { cmd, .. } => Some(cmd.path_mut()),
         _ => None,
     }
 }
@@ -1348,6 +1351,19 @@ enum Command {
             hide_default_value = true
         )]
         brain: String,
+        #[arg(long, global = true)]
+        passphrase: Option<String>,
+    },
+    /// v0.28.0: manage and inspect the inside-brain `policy.privacy` record
+    /// (`show`, `set`, `add`, `remove`, `check`, `reset`) and workspace
+    /// `.mnemoignore`. Weakening, removing, or resetting rules requires an
+    /// interactive TTY.
+    Policy {
+        #[command(subcommand)]
+        cmd: policy_cmd::PolicyCmd,
+        /// Read the 32-byte key from this file (hex, raw bytes, or recovery code).
+        #[arg(long, global = true, value_name = "KEY_FILE")]
+        key_file: Option<String>,
         #[arg(long, global = true)]
         passphrase: Option<String>,
     },
@@ -3320,6 +3336,13 @@ fn builtin_identity() -> Option<mnemo_engine::EmbedderIdentity> {
     }
 }
 
+/// Detect the workspace root for root-only `.mnemoignore` and symlink
+/// containment (`REV-036.2`): git toplevel of cwd if inside a git repo, else cwd.
+pub(crate) fn detect_workspace_root() -> Option<std::path::PathBuf> {
+    let cwd = std::env::current_dir().ok()?;
+    Some(project::toplevel(&cwd).unwrap_or(cwd))
+}
+
 /// A read-only open with either secret (waiting, as [`open_r`]).
 fn open_ro(path: &str, s: &inspect::Secret) -> mnemo_engine::Result<Mnemo> {
     match s {
@@ -3327,6 +3350,10 @@ fn open_ro(path: &str, s: &inspect::Secret) -> mnemo_engine::Result<Mnemo> {
         inspect::Secret::Key(k) => Mnemo::open_read_only_waiting_with_key(path, k, wait_opts()),
     }
     .map(warn_notices)
+    .map(|mut db| {
+        db.set_workspace_root(detect_workspace_root());
+        db
+    })
 }
 
 /// 12.3: say what the handle has to tell its owner (a passphrase on raw-key
@@ -3736,6 +3763,8 @@ fn open_rw(path: &str, s: &inspect::Secret, op: &str) -> mnemo_engine::Result<Mn
     .map(|mut db| {
         // 13a: what this command writes carries its agent's name.
         db.set_author(env_identity().0);
+        // v0.28.0 (`REV-036.2`): attach workspace root for `.mnemoignore` + symlink containment.
+        db.set_workspace_root(detect_workspace_root());
         db
     })
 }
@@ -5262,7 +5291,10 @@ fn run() -> std::result::Result<(), String> {
             None => {}
         }
         let _ = MODEL_DIR.set(a.model_dir.clone());
-        hook::run_args(a);
+        let code = hook::run_args(a);
+        if code != 0 {
+            std::process::exit(code);
+        }
         return Ok(());
     }
     let mut cli = Cli::parse();
@@ -7392,6 +7424,16 @@ fn run() -> std::result::Result<(), String> {
                 }
             }
         }
+        Command::Policy {
+            cmd,
+            key_file,
+            passphrase,
+        } => {
+            let code = policy_cmd::run(cmd, |p| secret_for(p, &passphrase, &key_file))?;
+            if code != 0 {
+                std::process::exit(code);
+            }
+        }
         Command::Doctor {
             path,
             verify,
@@ -9309,13 +9351,18 @@ fn run() -> std::result::Result<(), String> {
             client,
             budget,
             attach,
-        } => hook::run(hook::Opts {
-            event,
-            client,
-            budget,
-            moved,
-            attach,
-        }),
+        } => {
+            let code = hook::run(hook::Opts {
+                event,
+                client,
+                budget,
+                moved,
+                attach,
+            });
+            if code != 0 {
+                std::process::exit(code);
+            }
+        }
         Command::Embedder { cmd } => run_embedder(cmd)?,
         Command::Cache { op } => run_cache_op(op)?,
         Command::Mcp {

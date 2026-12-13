@@ -300,8 +300,8 @@ impl Mnemo {
     pub fn commit_deltas(&mut self, batch: CommitBatch) -> Result<CommitReport> {
         let CommitBatch {
             mut facts,
-            essence_ops,
-            turns,
+            mut essence_ops,
+            mut turns,
             thread_id,
             turn_policy,
             event_id,
@@ -345,7 +345,7 @@ impl Mnemo {
         };
 
         let mut seen_keys: std::collections::HashSet<String> = std::collections::HashSet::new();
-        for (i, f) in facts.iter().enumerate() {
+        for (i, f) in facts.iter_mut().enumerate() {
             if let Some(k) = &f.key {
                 if k.is_empty() {
                     return Err(MnemoError::Invalid(format!(
@@ -358,9 +358,18 @@ impl Mnemo {
                     )));
                 }
             }
+            super::policy::check_not_policy_record(
+                &f.memory,
+                f.key.as_deref(),
+                &format!("commit_deltas: facts[{i}]"),
+            )?;
             // Validate caller-reserved `_mnemo.*` metadata upfront so nothing
             // can fail mid-Step 4 (and raw metadata can never forge confirmed_at/event_id).
             check_caller_reserved(&f.memory.metadata)
+                .map_err(|e| in_ctx(&format!("commit_deltas: facts[{i}]"), e))?;
+            // v0.28.0 (`REV-036.2`): enforce inside-brain privacy policy and
+            // workspace `.mnemoignore` BEFORE Step 2 embedding and on `--dry-run`.
+            self.enforce_write_policy(&mut f.memory, None)
                 .map_err(|e| in_ctx(&format!("commit_deltas: facts[{i}]"), e))?;
             if let Some(ttl) = f.memory.ttl_secs {
                 if ttl <= 0 {
@@ -466,8 +475,14 @@ impl Mnemo {
 
         let mut removed_in_batch: std::collections::HashSet<u128> =
             std::collections::HashSet::new();
-        for (i, op) in essence_ops.iter().enumerate() {
+        for (i, op) in essence_ops.iter_mut().enumerate() {
             let ctx = format!("commit_deltas: essence_ops[{i}]");
+            if let Some(text) = op.text.as_mut() {
+                let clean = self
+                    .enforce_text_for_write(text, None)
+                    .map_err(|e| in_ctx(&ctx, e))?;
+                *text = clean;
+            }
             match op.kind {
                 EssenceOpKind::Add => {
                     if op.scope.is_none() {
@@ -542,6 +557,12 @@ impl Mnemo {
             return Err(MnemoError::Invalid(
                 "commit_deltas: 'turns' non-empty but 'thread_id' missing".into(),
             ));
+        }
+        for (i, t) in turns.iter_mut().enumerate() {
+            let clean = self
+                .enforce_text_for_write(&t.content, None)
+                .map_err(|e| in_ctx(&format!("commit_deltas: turns[{i}]"), e))?;
+            t.content = clean;
         }
         let archive_turns = !turns.is_empty() && !matches!(turn_policy, TurnPolicy::Drop);
         if archive_turns && !has_embedder {

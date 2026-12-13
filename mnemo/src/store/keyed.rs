@@ -203,11 +203,13 @@ impl Mnemo {
                 "remember_keyed: 'key' must not be empty".into(),
             ));
         }
+        super::policy::check_not_policy_record(&memory, Some(key), "remember_keyed")?;
         // RB-001.24: a keyed write is always a new record, so no caller
         // `_mnemo.*` key is accepted (the engine sets `_mnemo.key` below).
         // 13a: visibility and freshness are the caller's (checked); no other
         // `_mnemo.*` key is.
         check_caller_reserved(&memory.metadata)?;
+        self.enforce_write_policy(&mut memory, None)?;
         self.ensure_key_caches()?;
         let slot = Self::key_slot_for(&memory, key);
         let existing = self.key_index.as_ref().and_then(|k| k.get(&slot).copied());
@@ -315,9 +317,11 @@ impl Mnemo {
                 "remember_keyed_superseding: 'key' must not be empty".into(),
             ));
         }
+        super::policy::check_not_policy_record(&memory, Some(key), "remember_keyed_superseding")?;
         // 13a: visibility and freshness are the caller's (checked); no other
         // `_mnemo.*` key is.
         check_caller_reserved(&memory.metadata)?;
+        self.enforce_write_policy(&mut memory, None)?;
         self.ensure_key_caches()?;
         let slot = Self::key_slot_for(&memory, key);
         if self
@@ -415,12 +419,20 @@ impl Mnemo {
         if self.read_only {
             return Err(MnemoError::ReadOnly);
         }
+        if crate::policy::is_reserved_policy_key(key) {
+            return Err(MnemoError::Invalid(
+                "remember_keyed_text_superseding: key namespace 'policy.*' is reserved for \
+                 inside-brain privacy policy; use `mnemo policy` (or Mnemo::set_policy) instead"
+                    .into(),
+            ));
+        }
+        let clean = self.enforce_text_for_write(content, None)?;
         let embedder = self.embedder.as_ref().ok_or_else(|| {
             MnemoError::Invalid(
                 "no embedder registered on this handle; call set_embedder first".into(),
             )
         })?;
-        let mut vectors = embedder.embed(&[content])?;
+        let mut vectors = embedder.embed(&[clean.as_str()])?;
         let vector = vectors.pop().ok_or_else(|| {
             MnemoError::Invalid("embedder returned no vector for the input text".into())
         })?;
@@ -430,7 +442,7 @@ impl Mnemo {
                 got: vector.len(),
             });
         }
-        let memory = Memory::new(content.to_string(), memory_type, vector);
+        let memory = Memory::new(clean, memory_type, vector);
         self.remember_keyed_superseding(memory, key, supersedes)
     }
 
@@ -445,12 +457,20 @@ impl Mnemo {
         if self.read_only {
             return Err(MnemoError::ReadOnly);
         }
+        if crate::policy::is_reserved_policy_key(key) {
+            return Err(MnemoError::Invalid(
+                "remember_keyed_text: key namespace 'policy.*' is reserved for inside-brain \
+                 privacy policy; use `mnemo policy` (or Mnemo::set_policy) instead"
+                    .into(),
+            ));
+        }
+        let clean = self.enforce_text_for_write(content, None)?;
         let embedder = self.embedder.as_ref().ok_or_else(|| {
             MnemoError::Invalid(
                 "no embedder registered on this handle; call set_embedder first".into(),
             )
         })?;
-        let mut vectors = embedder.embed(&[content])?;
+        let mut vectors = embedder.embed(&[clean.as_str()])?;
         let vector = vectors.pop().ok_or_else(|| {
             MnemoError::Invalid("embedder returned no vector for the input text".into())
         })?;
@@ -460,7 +480,7 @@ impl Mnemo {
                 got: vector.len(),
             });
         }
-        let memory = Memory::new(content.to_string(), memory_type, vector);
+        let memory = Memory::new(clean, memory_type, vector);
         self.remember_keyed(memory, key)
     }
 
@@ -526,6 +546,7 @@ impl Mnemo {
         if super::findings::is_finding(&existing) {
             return Err(super::findings::finding_write_refused("updated"));
         }
+        super::policy::check_not_policy_record(&existing, None, "update")?;
         // RB-026.1: refuse writing epistemic metadata onto tombstones,
         // superseded records, or non-fact system records (tasks, turns, essence).
         let touches_epistemic = patch
@@ -599,6 +620,7 @@ impl Mnemo {
         if let Some(ttl) = patch.ttl_secs {
             cand.ttl_secs = ttl;
         }
+        self.enforce_write_policy(&mut cand, None)?;
 
         // No-op detection: compare all user-visible fields.
         if cand.content == existing.content
@@ -634,12 +656,13 @@ impl Mnemo {
         if self.read_only {
             return Err(MnemoError::ReadOnly);
         }
+        let clean = self.enforce_text_for_write(new_text, None)?;
         let embedder = self.embedder.as_ref().ok_or_else(|| {
             MnemoError::Invalid(
                 "no embedder registered on this handle; call set_embedder first".into(),
             )
         })?;
-        let mut vectors = embedder.embed(&[new_text])?;
+        let mut vectors = embedder.embed(&[clean.as_str()])?;
         let vector = vectors.pop().ok_or_else(|| {
             MnemoError::Invalid("embedder returned no vector for the input text".into())
         })?;
@@ -649,7 +672,7 @@ impl Mnemo {
                 got: vector.len(),
             });
         }
-        patch.content = Some(new_text.to_string());
+        patch.content = Some(clean);
         patch.vector = Some(vector);
         self.update(id, patch)
     }
@@ -734,7 +757,7 @@ impl Mnemo {
     /// and then takes a new one, with `created_at` from the same clock
     /// read. A merge reads a deleted version's creation from its id, so the
     /// two must name the same second.
-    fn fresh_id(&self, memory: &mut Memory) {
+    pub(super) fn fresh_id(&self, memory: &mut Memory) {
         if memory.id == Ulid::nil() || self.index.get(memory.id.0, &self.catalog).is_some() {
             memory.id = Ulid::new();
             let s = (memory.id.timestamp_ms() / 1000) as i64;

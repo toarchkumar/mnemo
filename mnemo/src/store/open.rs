@@ -460,6 +460,7 @@ impl Mnemo {
             index_delta_ops: None,
             snapshot_cap_explicit: config.max_snapshots != DEFAULT_MAX_SNAPSHOTS,
             vector_cache_budget: DEFAULT_VECTOR_CACHE_BUDGET,
+            workspace_root: None,
         })
     }
 
@@ -955,6 +956,7 @@ impl Mnemo {
             index_delta_ops: None,
             snapshot_cap_explicit: false,
             vector_cache_budget: DEFAULT_VECTOR_CACHE_BUDGET,
+            workspace_root: None,
         })
     }
 
@@ -1301,6 +1303,7 @@ impl Mnemo {
             index_delta_ops: None,
             snapshot_cap_explicit: false,
             vector_cache_budget: DEFAULT_VECTOR_CACHE_BUDGET,
+            workspace_root: None,
         })
     }
 

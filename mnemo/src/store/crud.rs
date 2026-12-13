@@ -324,12 +324,13 @@ impl Mnemo {
         if self.read_only {
             return Err(MnemoError::ReadOnly);
         }
+        let clean = self.enforce_text_for_write(content, None)?;
         let embedder = self.embedder.as_ref().ok_or_else(|| {
             MnemoError::Invalid(
                 "no embedder registered on this handle; call set_embedder first".into(),
             )
         })?;
-        let mut vectors = embedder.embed(&[content])?;
+        let mut vectors = embedder.embed(&[clean.as_str()])?;
         let vector = vectors.pop().ok_or_else(|| {
             MnemoError::Invalid("embedder returned no vector for the input text".into())
         })?;
@@ -339,7 +340,7 @@ impl Mnemo {
                 got: vector.len(),
             });
         }
-        let memory = Memory::new(content.to_string(), memory_type, vector);
+        let memory = Memory::new(clean, memory_type, vector);
         self.remember(memory)
     }
 
@@ -351,11 +352,13 @@ impl Mnemo {
     /// [`MnemoError::Invalid`]. An in-place overwrite may carry the stored
     /// record's own `_mnemo.*` keys through unchanged (the usual `get`,
     /// change a field, `remember`), but can't add, change or drop one.
-    pub fn remember(&mut self, memory: Memory) -> Result<Ulid> {
+    pub fn remember(&mut self, mut memory: Memory) -> Result<Ulid> {
         if self.read_only {
             return Err(MnemoError::ReadOnly);
         }
+        super::policy::check_not_policy_record(&memory, None, "remember")?;
         self.check_caller_metadata(&memory)?;
+        self.enforce_write_policy(&mut memory, None)?;
         self.put(memory)
     }
 
@@ -387,6 +390,9 @@ impl Mnemo {
         };
         // RB-026.1: refuse writing epistemic metadata onto tombstones,
         // superseded records, or non-fact system records (`_mnemo.kind` present).
+        if let Some(old) = stored.as_ref() {
+            super::policy::check_not_policy_record(old, None, "remember")?;
+        }
         if memory.metadata.contains_key(MNEMO_META_EPISTEMIC) {
             if let Some(old) = stored.as_ref() {
                 if old.metadata.get(MNEMO_META_EPISTEMIC)
@@ -462,10 +468,12 @@ impl Mnemo {
         // being deleted (one decrypt) so the key slot, superseded set and
         // thread layers drop exactly what it contributed.
         let entry = self.catalog[idx].clone();
-        // RB-014: a finding's row is a coordination row, or a fact row when
-        // an older build compacted the file; only those are read for it.
+        // RB-014 / v0.28.0: a finding's row is a coordination row, a policy
+        // row is a thread-link row, or a fact row when an older build compacted
+        // the file; only those are read for tamper checks.
         let maybe_finding = entry.v9.is_none_or(|r| {
             r.kind == super::records::ROW_KIND_COORDINATION
+                || r.kind == super::records::ROW_KIND_THREAD_LINK
                 || r.kind == super::records::ROW_KIND_FACT
         });
         // v0.21.0: a keyed record is read for its key slot, which its
@@ -492,6 +500,7 @@ impl Mnemo {
             if super::findings::is_finding(&old) {
                 return Err(super::findings::finding_write_refused("deleted"));
             }
+            super::policy::check_not_policy_record(&old, None, "delete")?;
             if is_tombstone(&old) {
                 return Err(MnemoError::Invalid(format!(
                     "{id} is a tombstone: it records a delete for a merge, and stays"

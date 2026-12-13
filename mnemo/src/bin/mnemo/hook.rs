@@ -245,7 +245,10 @@ pub fn parse_args(argv: &[std::ffi::OsString]) -> Option<Args> {
 /// Run the hook from [`parse_args`]'s result: `-C`, then the event. Without
 /// an event or a client it does nothing but say why. Every outcome is exit
 /// 0.
-pub fn run_args(a: Args) {
+/// Run a parsed `mnemo hook ...` invocation. Returns `0` normally, or `2` ONLY
+/// when inside-brain `protect.read_only` hard-denies a file-mutation tool on
+/// Claude Code / Cursor / Codex / Devin.
+pub fn run_args(a: Args) -> i32 {
     quiet_panics();
     for n in &a.notes {
         eprintln!("mnemo: hook: {n}");
@@ -258,7 +261,7 @@ pub fn run_args(a: Args) {
         if a.client == Some(Client::Antigravity) {
             println!("{{}}");
         }
-        return;
+        return 0;
     };
     if let Some(d) = &a.dir {
         if let Err(e) = std::env::set_current_dir(d) {
@@ -266,7 +269,7 @@ pub fn run_args(a: Args) {
             if client == Client::Antigravity {
                 println!("{{}}");
             }
-            return;
+            return 0;
         }
     }
     run(Opts {
@@ -275,7 +278,7 @@ pub fn run_args(a: Args) {
         budget: a.budget,
         moved: a.dir.is_some(),
         attach: a.attach,
-    });
+    })
 }
 
 /// A panic's line names where it happened, never what it was about: the
@@ -302,15 +305,19 @@ pub struct Opts {
     pub attach: Vec<String>,
 }
 
-/// Run the hook. It never fails: every problem is a one-line note, and a
-/// panic is caught and noted, so the client always sees exit 0.
-pub fn run(o: Opts) {
+/// Run the hook. It never fails on errors or panics (exit 0); returns `2` ONLY
+/// on an explicit `protect.read_only` hard deny in `PreToolUse` on editors
+/// whose hook contract expects exit 2.
+pub fn run(o: Opts) -> i32 {
     let input = read_input();
-    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| event(&o, &input)));
-    if r.is_err() {
-        eprintln!("mnemo: the hook stopped on an internal error; the session goes on");
-        if o.client == Client::Antigravity {
-            println!("{{}}");
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| event(&o, &input))) {
+        Ok(code) => code,
+        Err(_) => {
+            eprintln!("mnemo: the hook stopped on an internal error; the session goes on");
+            if o.client == Client::Antigravity {
+                println!("{{}}");
+            }
+            0
         }
     }
 }
@@ -327,12 +334,13 @@ fn read_input() -> Value {
     serde_json::from_slice(&buf).unwrap_or_else(|_| json!({}))
 }
 
-/// One event, start to end.
-pub fn event(o: &Opts, input: &Value) {
+/// One event, start to end. Returns `0` normally, or `2` on hard-deny
+/// `protect.read_only` match (Claude Code / Cursor / Codex / Devin).
+pub fn event(o: &Opts, input: &Value) -> i32 {
     // Cursor runs Claude Code's hooks too ("all matching hooks from every
     // source run"): the Claude Code one stands aside when Cursor runs it.
     if o.client == Client::ClaudeCode && input.get("cursor_version").is_some() {
-        return;
+        return 0;
     }
     match o.event {
         Event::SessionStart => {
@@ -344,13 +352,20 @@ pub fn event(o: &Opts, input: &Value) {
                 if o.client == Client::Antigravity {
                     println!("{{}}");
                 }
-                return;
+                return 0;
             }
             let text = session_start(o, input);
             print_context(o.client, &text);
+            0
         }
-        Event::UserPrompt => user_prompt(o, input),
-        Event::Stop => stop(o, input),
+        Event::UserPrompt => {
+            user_prompt(o, input);
+            0
+        }
+        Event::Stop => {
+            stop(o, input);
+            0
+        }
         Event::PreToolUse => pre_tool_use(o, input),
         Event::PreCompact | Event::SessionEnd => {
             let id = session_id(o.client, input);
@@ -366,6 +381,7 @@ pub fn event(o: &Opts, input: &Value) {
                 }
             }
             save_transcript(o, input, id.as_deref());
+            0
         }
     }
 }
@@ -2025,9 +2041,10 @@ fn save_transcript_antigravity_tail(
     // Decide the bounded batch (`<= SAVE_BATCH`) to ingest on this synchronous
     // Stop. When no sidecar exists yet, skip already-ingested prefix batches
     // cleanly via `first_new_batch`.
-    let (identity, slice_range) = match open_read(path, &s) {
+    let (identity, policy, slice_range) = match open_read(path, &s) {
         Ok(mut db) => {
             let id_opt = db.embedder_identity().ok().flatten();
+            let pol = db.privacy_policy().ok().unwrap_or_default();
             let range = if last_saved.is_some() {
                 let end = new_turns.len().min(SAVE_BATCH);
                 match db.ingest_thread_new_turns(&thread, &new_turns[..end]) {
@@ -2038,7 +2055,7 @@ fn save_transcript_antigravity_tail(
                 first_new_batch(&mut db, &thread, &new_turns)
                     .map(|end| end.saturating_sub(SAVE_BATCH)..end)
             };
-            (id_opt, range)
+            (id_opt, pol, range)
         }
         Err(note) => {
             eprintln!("{note}");
@@ -2057,7 +2074,7 @@ fn save_transcript_antigravity_tail(
     };
     let mut batch = new_turns[range].to_vec();
     let max_step = batch.iter().filter_map(step_index_of).max();
-    let counts = redact_turns(&mut batch);
+    let counts = redact_turns_with_policy(&mut batch, &policy);
     if let Some(line) = redaction_note(&counts) {
         eprintln!("{line}");
     }
@@ -2151,25 +2168,42 @@ fn save_transcript(o: &Opts, input: &Value, id: Option<&str>) {
         }
         return;
     }
-    let counts = redact_turns(&mut turns);
-    if let Some(line) = redaction_note(&counts) {
-        eprintln!("{line}");
-    }
     let s = match secret(&path) {
         Ok(s) => s,
         Err(note) => return eprintln!("{note}"),
     };
     let thread = thread_id(o.client, id);
     let p = path.to_string_lossy().into_owned();
-    // The brain's identity, to pick the embedder, and the first batch with
+    // The brain's identity, privacy policy, and the first batch with
     // a new turn in it (a short read).
-    let (identity, first) = match open_read(&path, &s) {
-        Ok(mut db) => (
-            db.embedder_identity().ok().flatten(),
-            first_new_batch(&mut db, &thread, &turns),
-        ),
+    let (identity, policy, first) = match open_read(&path, &s) {
+        Ok(mut db) => {
+            let pol = db.privacy_policy().ok().unwrap_or_default();
+            let id_opt = db.embedder_identity().ok().flatten();
+            let counts = redact_turns_with_policy(&mut turns, &pol);
+            if let Some(line) = redaction_note(&counts) {
+                eprintln!("{line}");
+            }
+            let first = first_new_batch(&mut db, &thread, &turns);
+            (id_opt, pol, first)
+        }
         Err(note) => return eprintln!("{note}"),
     };
+    // Skip saving if the transcript source file itself is ignored by policy or `.mnemoignore`.
+    if let Some(tp) = input.get("transcript_path").and_then(Value::as_str) {
+        let ws_root = start_dir(o, input).and_then(|d| {
+            project::toplevel_fast(&d)
+                .or_else(|| project::toplevel(&d).ok())
+                .or(Some(d))
+        });
+        let ws_ignore = ws_root
+            .as_deref()
+            .map(mnemo_engine::MnemoIgnore::load_root)
+            .unwrap_or_default();
+        if mnemo_engine::path_is_ignored(&policy, &ws_ignore, ws_root.as_deref(), tp).is_some() {
+            return;
+        }
+    }
     let Some(first) = first else {
         return;
     };
@@ -2320,12 +2354,37 @@ fn open_nonblocking(path: &Path) -> std::io::Result<std::fs::File> {
 
 /// Redact every turn's content alone; the counts by kind.
 pub fn redact_turns(turns: &mut [ThreadTurn]) -> Vec<(&'static str, usize)> {
+    redact_turns_with_policy(turns, &mnemo_engine::PrivacyPolicy::default())
+}
+
+/// Redact built-in secrets plus (when active in inside-brain `policy.privacy`)
+/// precision-first PII and custom patterns across hook transcript turns so
+/// background hooks never store raw PII or custom secrets.
+pub fn redact_turns_with_policy(
+    turns: &mut [ThreadTurn],
+    policy: &mnemo_engine::PrivacyPolicy,
+) -> Vec<(&'static str, usize)> {
+    use mnemo_engine::PolicyMode;
     let mut all = Vec::new();
     for t in turns.iter_mut() {
         let r = redact::secrets(&t.content);
         if r.total() > 0 {
             redact::add_counts(&mut all, &r.counts);
             t.content = r.text.into_owned();
+        }
+        if policy.pii != PolicyMode::Off {
+            let r = redact::pii(&t.content);
+            if r.total() > 0 {
+                redact::add_counts(&mut all, &r.counts);
+                t.content = r.text.into_owned();
+            }
+        }
+        if policy.custom_mode != PolicyMode::Off && !policy.custom_patterns.is_empty() {
+            let r = redact::custom_patterns(&t.content, &policy.custom_patterns);
+            if r.total() > 0 {
+                redact::add_counts(&mut all, &r.counts);
+                t.content = r.text.into_owned();
+            }
         }
     }
     all
@@ -2415,6 +2474,9 @@ fn extract_pre_tool_paths(client: Client, input: &Value) -> Vec<String> {
             "path",
             "target_file",
             "filePath",
+            "TargetFile",
+            "AbsolutePath",
+            "Path",
         ] {
             if let Some(s) = obj.get(key).and_then(Value::as_str) {
                 push(s);
@@ -2917,27 +2979,208 @@ fn build_guardrail_block(
     Some(block)
 }
 
-/// v0.26.0 (`REV-030.3`, `REV-031.2`): `mnemo hook pre-tool-use --client <c>`.
-/// Strictly advisory (exit 0, NEVER blocks edits, NEVER emits
-/// `permissionDecision`/`permission`/`decision`/`updatedInput`).
-fn pre_tool_use(o: &Opts, input: &Value) {
+const POLICY_PROTECT_NOTE: &str = "hook.policy-protect";
+
+fn read_policy_protect_cache(brain_path: &Path, cur_stamp: &str) -> Option<Vec<String>> {
+    let raw = mnemo_engine::sidecar_notes::read(brain_path, POLICY_PROTECT_NOTE)?;
+    let mut lines = raw.lines();
+    let header = lines.next()?.trim();
+    let rest = header.strip_prefix("v1 ")?;
+    if rest != cur_stamp {
+        return None;
+    }
+    let globs: Vec<String> = lines
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from)
+        .collect();
+    Some(globs)
+}
+
+fn write_policy_protect_cache(brain_path: &Path, cur_stamp: &str, globs: &[String]) {
+    let mut body = format!("v1 {cur_stamp}");
+    for g in globs {
+        body.push('\n');
+        body.push_str(g);
+    }
+    let _ = mnemo_engine::sidecar_notes::write(brain_path, POLICY_PROTECT_NOTE, &body);
+}
+
+/// Load `protect.read_only` globs via the `<1ms` sidecar cache keyed by
+/// `Mnemo::file_stamp`, falling back to a single read-only brain open on miss.
+fn load_protect_read_only_globs(brain_path: &Path) -> Vec<String> {
+    let stamp = Mnemo::file_stamp(brain_path);
+    if let Some(ref st) = stamp {
+        if let Some(cached) = read_policy_protect_cache(brain_path, st) {
+            return cached;
+        }
+    }
+    let Ok(s) = secret(brain_path) else {
+        return Vec::new();
+    };
+    let Ok(mut db) = open_read_within(brain_path, &s, Duration::from_millis(500)) else {
+        return Vec::new();
+    };
+    let globs = db
+        .privacy_policy()
+        .map(|p| p.protect_read_only)
+        .unwrap_or_default();
+    if let Some(ref st) = stamp {
+        write_policy_protect_cache(brain_path, st, &globs);
+    }
+    globs
+}
+
+/// Strictly match file-mutation tools across all 5 hook editors (`REV-036.2`).
+/// Never regex-parses arbitrary Bash / shell / python / sed commands.
+fn is_file_mutation_tool(client: Client, input: &Value) -> bool {
+    let tool_name = input
+        .get("tool_name")
+        .or_else(|| input.get("toolName"))
+        .or_else(|| input.get("tool"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let Some(name) = tool_name else {
+        // Minimal payloads omitting `tool_name` (tests or wrappers): only treat
+        // as file-mutation if structured file-target keys or apply_patch markers exist.
+        return true;
+    };
+    match client {
+        Client::ClaudeCode => matches!(name, "Edit" | "Write" | "MultiEdit" | "NotebookEdit"),
+        Client::Cursor => matches!(name, "Write" | "Edit" | "StrReplace" | "MultiEdit"),
+        Client::Codex => matches!(name, "apply_patch" | "Edit" | "Write"),
+        Client::Devin => {
+            matches!(name, "edit" | "write" | "Edit" | "Write") || name.starts_with("str_replace")
+        }
+        Client::Antigravity => matches!(
+            name,
+            "write_to_file"
+                | "replace_file_content"
+                | "multi_replace_file_content"
+                | "edit_file"
+                | "write_file"
+                | "Edit"
+                | "Write"
+                | "MultiEdit"
+        ),
+    }
+}
+
+/// Check `protect.read_only` globs BEFORE `MNEMO_GUARDRAILS=off`, BEFORE empty
+/// `hook.guardrail-refs` short-circuit, and with ZERO per-session dedupe.
+/// Returns `Some((matched_path, matched_rule))` if any target path matches.
+fn check_protect_read_only(
+    o: &Opts,
+    input: &Value,
+    brain_path: &Path,
+    raw_paths: &[String],
+) -> Option<(String, String)> {
+    if raw_paths.is_empty() || !is_file_mutation_tool(o.client, input) {
+        return None;
+    }
+    let globs = load_protect_read_only_globs(brain_path);
+    if globs.is_empty() {
+        return None;
+    }
+    let repo_root = start_dir(o, input).and_then(|d| {
+        project::toplevel_fast(&d)
+            .or_else(|| project::toplevel(&d).ok())
+            .or(Some(d))
+    });
+    for raw in raw_paths {
+        if let Some(rule) = mnemo_engine::path_is_protected(&globs, repo_root.as_deref(), raw) {
+            return Some((raw.clone(), rule));
+        }
+    }
+    None
+}
+
+/// v0.26.0 + v0.28.0 (`REV-030.3`, `REV-031.2`, `REV-036.2`):
+/// `mnemo hook pre-tool-use --client <c>`.
+///
+/// 1. Evaluates opt-in `protect.read_only` FIRST on file-mutation tools across
+///    all 5 editors — BEFORE `MNEMO_GUARDRAILS=off`, BEFORE empty
+///    `hook.guardrail-refs` short-circuit, and with ZERO per-session dedupe.
+///    On match: hard-denies with editor-specific deny payload (exit 2 on
+///    Claude Code / Cursor / Codex / Devin; exit 0 with `{"decision":"deny",...}`
+///    on Antigravity).
+/// 2. On non-match on Antigravity: prints `{}` (NEVER `"decision":"allow"`) and
+///    exits 0 (Antigravity advisory edit guardrails stay on `PreInvocation`).
+/// 3. On non-match on Claude Code / Cursor / Codex / Devin: proceeds to
+///    advisory `build_guardrail_block` (respecting `MNEMO_GUARDRAILS=off` and
+///    per-session dedupe) and exits 0.
+fn pre_tool_use(o: &Opts, input: &Value) -> i32 {
+    use std::io::Write;
+    let raw_paths = extract_pre_tool_paths(o.client, input);
+    if !raw_paths.is_empty() {
+        if let Ok(path) = brain_fast(o, input) {
+            if let Some((matched_path, rule)) = check_protect_read_only(o, input, &path, &raw_paths)
+            {
+                let reason = format!(
+                    "blocked by inside-brain privacy policy (protect.read_only rule '{rule}'): \
+                     file mutation to '{matched_path}' is denied. protect.read_only is an agent \
+                     PreToolUse guardrail; use OS permissions (chmod 444 / chflags uchg) for \
+                     kernel-level write protection."
+                );
+                match o.client {
+                    Client::Antigravity => {
+                        let v = json!({
+                            "decision": "deny",
+                            "reason": reason,
+                        });
+                        println!("{v}");
+                        let _ = std::io::stdout().flush();
+                        return 0;
+                    }
+                    Client::Cursor => {
+                        let v = json!({
+                            "permission": "deny",
+                            "user_message": reason,
+                            "agent_message": reason,
+                        });
+                        println!("{v}");
+                        let _ = std::io::stdout().flush();
+                        eprintln!("mnemo: {reason}");
+                        return 2;
+                    }
+                    Client::ClaudeCode | Client::Codex | Client::Devin => {
+                        let v = json!({
+                            "hookSpecificOutput": {
+                                "hookEventName": "PreToolUse",
+                                "permissionDecision": "deny",
+                                "permissionDecisionReason": reason,
+                            },
+                            "decision": "block",
+                            "reason": reason,
+                        });
+                        println!("{v}");
+                        let _ = std::io::stdout().flush();
+                        eprintln!("mnemo: {reason}");
+                        return 2;
+                    }
+                }
+            }
+        }
+    }
+
     if o.client == Client::Antigravity {
-        // Antigravity edit guardrails run via `PreInvocation`, never `PreToolUse`.
+        // Non-protected path on Antigravity: ALWAYS emit `{}` (NEVER `"decision":"allow"`).
         println!("{{}}");
-        return;
+        let _ = std::io::stdout().flush();
+        return 0;
     }
     if guardrails_disabled() {
-        return;
+        return 0;
     }
-    let raw_paths = extract_pre_tool_paths(o.client, input);
     if raw_paths.is_empty() {
-        return;
+        return 0;
     }
     let Ok(path) = brain_fast(o, input) else {
-        return;
+        return 0;
     };
     let Some(block) = build_guardrail_block(o, input, &path, &raw_paths) else {
-        return;
+        return 0;
     };
     let v = match o.client {
         Client::ClaudeCode | Client::Codex | Client::Devin => json!({
@@ -2950,8 +3193,8 @@ fn pre_tool_use(o: &Opts, input: &Value) {
         Client::Antigravity => unreachable!(),
     };
     println!("{v}");
-    use std::io::Write;
     let _ = std::io::stdout().flush();
+    0
 }
 
 /// Read current git HEAD `(full_sha, commit_unix_ts)` in `dir`.

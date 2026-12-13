@@ -141,14 +141,17 @@ const CURSOR_EVENTS: [(&str, &str); 6] = [
     ("pre-tool-use", "preToolUse"),
     ("stop", "stop"),
 ];
-/// v0.23.0 (REV-026.1): Antigravity's hook events and timeouts in
-/// `.agents/plugins/mnemo/hooks.json`. `Stop` is always included because
-/// Antigravity has no `SessionEnd`/`PreCompact` and `Stop` runs fast
-/// incremental tail saves in addition to wake checks. Antigravity NEVER wires
-/// `PreToolUse` (v0.26.0 `REV-031.2`: edit guardrails run via `PreInvocation`).
-const ANTIGRAVITY_EVENTS: [(&str, &str, u64); 3] = [
+/// v0.23.0 (REV-026.1) + v0.28.0 (`REV-036.2`): Antigravity's hook events and
+/// timeouts in `.agents/plugins/mnemo/hooks.json`. `Stop` is always included
+/// because Antigravity has no `SessionEnd`/`PreCompact` and `Stop` runs fast
+/// incremental tail saves in addition to wake checks. Advisory edit guardrails
+/// run via `PreInvocation`; v0.28.0 adds grouped `PreToolUse` strictly on file
+/// mutation tools to enforce opt-in `protect.read_only` (`{}` on non-protected
+/// paths, NEVER `"decision":"allow"`).
+const ANTIGRAVITY_EVENTS: [(&str, &str, u64); 4] = [
     ("session-start", "SessionStart", 15),
     ("user-prompt", "PreInvocation", 10),
+    ("pre-tool-use", "PreToolUse", 5),
     ("stop", "Stop", 30),
 ];
 /// v0.23.0 (REV-026.2): OpenAI Codex `.codex/hooks.json` top-level events
@@ -172,15 +175,17 @@ const DEVIN_EVENTS: [(&str, &str, u64); 6] = [
     ("stop", "Stop", 10),
 ];
 
-/// v0.26.0 (`REV-031.2`): exact editor-specific `PreToolUse` / `preToolUse`
-/// matchers. Antigravity has none (uses `PreInvocation`).
+/// v0.26.0 (`REV-031.2`) + v0.28.0 (`REV-036.2`): exact editor-specific
+/// `PreToolUse` / `preToolUse` file-mutation matchers across all 5 hook editors.
 fn guardrail_matcher(client: Client) -> Option<&'static str> {
     match client {
         Client::ClaudeCode => Some("Edit|Write|MultiEdit|NotebookEdit"),
         Client::Cursor => Some("Write|Edit|StrReplace|MultiEdit"),
         Client::Codex => Some("apply_patch|Edit|Write"),
         Client::Devin => Some("edit|write|Edit|Write|str_replace.*"),
-        Client::Antigravity => None,
+        Client::Antigravity => Some(
+            "write_to_file|replace_file_content|multi_replace_file_content|edit_file|write_file|Edit|Write|MultiEdit",
+        ),
     }
 }
 
@@ -886,7 +891,15 @@ fn antigravity_hooks(hooks: Option<Value>, add: &[(String, String, u64)]) -> Val
             .or_insert_with(|| json!([]))
             .as_array_mut()
         {
-            a.push(json!({"type": "command", "command": cmd, "timeout": timeout}));
+            if event == "PreToolUse" {
+                let matcher = guardrail_matcher(Client::Antigravity).unwrap_or("");
+                a.push(json!({
+                    "matcher": matcher,
+                    "hooks": [{"type": "command", "command": cmd, "timeout": timeout}],
+                }));
+            } else {
+                a.push(json!({"type": "command", "command": cmd, "timeout": timeout}));
+            }
         }
     }
     Value::Object(obj)
@@ -2013,34 +2026,49 @@ fn plan_antigravity_hooks(ctx: &Ctx, path: &Path, undo: bool, items: &mut Vec<It
         Ok(m) => m,
         Err(e) => return items.push(Item::Failed(format!("{lbl}: {e}"))),
     };
-    let (has_any_ours, has_start_hook) = old_mnemo.as_ref().map_or((false, false), |h| {
-        let mut any = false;
-        let mut start = false;
-        let mut walk = vec![h];
-        while let Some(v) = walk.pop() {
-            match v {
-                Value::Object(o) => {
-                    if let Some(c) = o.get("command").and_then(Value::as_str) {
-                        if is_our_hook(c) {
-                            any = true;
-                            if hook_subcmd(c).is_some_and(|s| s.starts_with("session-start")) {
-                                start = true;
+    let (has_any_ours, has_start_hook, has_pre_tool_use) =
+        old_mnemo.as_ref().map_or((false, false, false), |h| {
+            let mut any = false;
+            let mut start = false;
+            let mut ptu = false;
+            let mut walk = vec![h];
+            while let Some(v) = walk.pop() {
+                match v {
+                    Value::Object(o) => {
+                        if let Some(c) = o.get("command").and_then(Value::as_str) {
+                            if is_our_hook(c) {
+                                any = true;
+                                if hook_subcmd(c).is_some_and(|s| s.starts_with("session-start")) {
+                                    start = true;
+                                }
+                                if hook_subcmd(c).is_some_and(|s| s.starts_with("pre-tool-use")) {
+                                    ptu = true;
+                                }
                             }
                         }
+                        walk.extend(o.values());
                     }
-                    walk.extend(o.values());
+                    Value::Array(a) => walk.extend(a.iter()),
+                    _ => {}
                 }
-                Value::Array(a) => walk.extend(a.iter()),
-                _ => {}
             }
-        }
-        (any, start)
-    });
+            (any, start, ptu)
+        });
     let include_start_hook = match ctx.start_hook {
         Some(b) => b,
         None => {
             if has_any_ours {
                 has_start_hook
+            } else {
+                true
+            }
+        }
+    };
+    let include_guardrails = match ctx.guardrails {
+        Some(b) => b,
+        None => {
+            if has_any_ours {
+                has_pre_tool_use
             } else {
                 true
             }
@@ -2052,6 +2080,7 @@ fn plan_antigravity_hooks(ctx: &Ctx, path: &Path, undo: bool, items: &mut Vec<It
         ANTIGRAVITY_EVENTS
             .iter()
             .filter(|(event, _, _)| *event != "session-start" || include_start_hook)
+            .filter(|(event, _, _)| *event != "pre-tool-use" || include_guardrails)
             .map(|(event, agy_event, timeout)| {
                 (
                     (*agy_event).to_string(),

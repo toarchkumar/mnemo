@@ -390,6 +390,10 @@ impl Mnemo {
         // >14 days old while newer live facts or tasks exist.
         checks.push(self.check_essence_freshness()?);
 
+        // (f3) v0.28.0 (`REV-036.2`): inside-brain privacy policy conflict and
+        // live-memory audit (never echoing matched secrets/PII).
+        checks.push(self.check_privacy_policy(opts.workdir.as_deref())?);
+
         // (g) Git security hygiene: warn when sensitive local files are tracked.
         checks.push(check_git_hygiene(opts.workdir.as_deref()));
 
@@ -412,6 +416,71 @@ impl Mnemo {
             verified_records,
             checks,
         })
+    }
+
+    /// v0.28.0 (`REV-036.2`): inspect inside-brain `policy.privacy`, flag any
+    /// unresolved sync/merge conflict as `Issue` (fail-closed strictest union
+    /// active), and audit existing live memories against active policy/ignore
+    /// rules (never echoing matched secret/PII text).
+    fn check_privacy_policy(&mut self, workdir: Option<&Path>) -> Result<DoctorCheck> {
+        let prev_root = self.workspace_root.clone();
+        if self.workspace_root.is_none() {
+            if let Some(wd) = workdir {
+                self.workspace_root = Some(wd.to_path_buf());
+            }
+        }
+        let res = (|| -> Result<DoctorCheck> {
+            let (policy, has_conflict) = self.privacy_policy_report()?;
+            let ws_ignore = match self.workspace_root.as_deref() {
+                Some(root) => crate::policy::MnemoIgnore::load_root(root),
+                None => crate::policy::MnemoIgnore::default(),
+            };
+            if has_conflict {
+                return Ok(DoctorCheck {
+                    id: "policy".into(),
+                    status: DoctorStatus::Issue,
+                    count: 1,
+                    summary: "unresolved sync/merge conflict on policy.privacy (enforcing fail-closed strictest union until resolved)".into(),
+                    action: Some("mnemo policy show && mnemo policy set ...".into()),
+                });
+            }
+            let (text_hits, ignore_hits) = self.audit_policy_violations(&policy)?;
+            let total_hits = text_hits + ignore_hits;
+            if total_hits > 0 {
+                return Ok(DoctorCheck {
+                    id: "policy".into(),
+                    status: DoctorStatus::Warn,
+                    count: total_hits,
+                    summary: format!(
+                        "{text_hits} live memory record(s) match active secret/PII/pattern rules and {ignore_hits} reference ignored paths (run `mnemo policy show` to review)"
+                    ),
+                    action: Some("mnemo policy show".into()),
+                });
+            }
+            let summary = if policy.is_empty() && ws_ignore.is_empty() {
+                "no inside-brain privacy policy or workspace .mnemoignore active".into()
+            } else {
+                format!(
+                    "secrets={}, pii={}, custom={} ({}), ignore={} (+{} workspace), protect.read_only={}; 0 live audit hits",
+                    policy.secrets.as_str(),
+                    policy.pii.as_str(),
+                    policy.custom_mode.as_str(),
+                    policy.custom_patterns.len(),
+                    policy.ignore.len(),
+                    ws_ignore.rules.len(),
+                    policy.protect_read_only.len(),
+                )
+            };
+            Ok(DoctorCheck {
+                id: "policy".into(),
+                status: DoctorStatus::Ok,
+                count: 0,
+                summary,
+                action: None,
+            })
+        })();
+        self.workspace_root = prev_root;
+        res
     }
 
     fn count_merge_conflicts(&mut self) -> Result<usize> {

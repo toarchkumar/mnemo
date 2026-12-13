@@ -982,7 +982,28 @@ fn resolve(a: &Memory, b: &Memory) -> Resolved {
             let v = since(a).zip(since(b)).map(|(x, y)| Value::from(x.max(y)));
             set_or_remove(&mut body, MNEMO_META_HLC_SINCE, v);
         }
-        Kind::Turn | Kind::Local | Kind::Tombstone | Kind::Engine => {}
+        Kind::Turn | Kind::Local | Kind::Tombstone => {}
+        Kind::Engine => {
+            // v0.28.0 (`REV-036.2`): same-id policy record divergence fails
+            // closed to the strictest union and sets `_mnemo.merge_conflict`.
+            if meta_str(a, MNEMO_META_KIND) == Some(crate::policy::MNEMO_META_KIND_POLICY)
+                && meta_str(b, MNEMO_META_KIND) == Some(crate::policy::MNEMO_META_KIND_POLICY)
+            {
+                let pa = serde_json::from_str::<crate::policy::PrivacyPolicy>(&a.content)
+                    .unwrap_or_else(|_| crate::policy::PolicyPreset::Strict.build());
+                let pb = serde_json::from_str::<crate::policy::PrivacyPolicy>(&b.content)
+                    .unwrap_or_else(|_| crate::policy::PolicyPreset::Strict.build());
+                if pa != pb {
+                    let merged = pa.merge_strictest(&pb);
+                    if let Ok(json) = serde_json::to_string(&merged) {
+                        body.content = json;
+                    }
+                    body.metadata
+                        .insert(MNEMO_META_MERGE_CONFLICT.into(), Value::Bool(true));
+                    conflict = Some("policy");
+                }
+            }
+        }
     }
     // The concurrent versions this one combines. An essence item's, a
     // task's or a finding's flag follows them: set while two hold different
@@ -1361,6 +1382,7 @@ pub(crate) fn merge_core(a: MergeInput, b: MergeInput, now_ms: u64) -> (Vec<Memo
         .map(Ulid)
         .collect();
     relink_slots(&mut out, &sides, &mut conflicts, &mut conflict_ids);
+    merge_policy_records(&mut out, &mut conflicts, &mut conflict_ids);
     report.renamed = rename_names(&mut out, &sides, &mut conflict_ids);
     report.after_cycles = after_cycles(&out);
     keep_one_turn_copy(&mut out);
@@ -1790,6 +1812,95 @@ fn relink_slots(
         if !new_flags.is_empty() {
             *conflicts.entry("key".into()).or_default() += 1;
             conflict_ids.extend(new_flags);
+        }
+    }
+}
+
+/// v0.28.0 (`REV-036.2`): fail-closed merge of concurrent live `policy.privacy`
+/// records. When two replicas independently mutated `policy.privacy` (producing
+/// distinct live ULIDs), combine all live policies via
+/// [`crate::policy::PrivacyPolicy::merge_strictest`], deterministically pick
+/// the winning record (`(number, content_hash, id)` so `merge(a, b) == merge(b, a)`),
+/// supersede the others, and stamp `_mnemo.merge_conflict = true` whenever the
+/// live policies disagreed.
+fn merge_policy_records(
+    out: &mut BTreeMap<u128, Memory>,
+    conflicts: &mut BTreeMap<String, usize>,
+    conflict_ids: &mut BTreeSet<u128>,
+) {
+    let mut live_ids: Vec<u128> = out
+        .iter()
+        .filter(|(_, m)| {
+            meta_str(m, MNEMO_META_KIND) == Some(crate::policy::MNEMO_META_KIND_POLICY)
+                && meta_str(m, MNEMO_META_KEY) == Some(crate::policy::POLICY_PRIVACY_KEY)
+                && !m.metadata.contains_key(MNEMO_META_SUPERSEDED_BY)
+        })
+        .map(|(&id, _)| id)
+        .collect();
+    if live_ids.len() < 2 {
+        return;
+    }
+
+    // Parse every live policy (failing closed to Strict if malformed).
+    let mut parsed: Vec<(u128, crate::policy::PrivacyPolicy, bool)> =
+        Vec::with_capacity(live_ids.len());
+    for &id in &live_ids {
+        let m = &out[&id];
+        let had_flag = m.metadata.contains_key(MNEMO_META_MERGE_CONFLICT);
+        let pol = serde_json::from_str::<crate::policy::PrivacyPolicy>(&m.content)
+            .unwrap_or_else(|_| crate::policy::PolicyPreset::Strict.build());
+        parsed.push((id, pol, had_flag));
+    }
+
+    let first_pol = &parsed[0].1;
+    let differ = parsed.iter().skip(1).any(|(_, p, _)| p != first_pol);
+    let any_flagged = parsed.iter().any(|(_, _, f)| *f);
+
+    let mut merged = first_pol.clone();
+    for (_, p, _) in parsed.iter().skip(1) {
+        merged = merged.merge_strictest(p);
+    }
+
+    // Deterministic winner order (commutative & idempotent).
+    live_ids.sort_by(|a, b| {
+        let ma = &out[a];
+        let mb = &out[b];
+        number(ma)
+            .cmp(&number(mb))
+            .then_with(|| content_hash(ma).cmp(&content_hash(mb)))
+            .then_with(|| a.cmp(b))
+    });
+    let winner_id = *live_ids.last().expect("at least two live policy records");
+    let winner_created = out[&winner_id].created_at;
+    let winner_str = Ulid(winner_id).to_string();
+
+    for &id in &live_ids {
+        if id == winner_id {
+            continue;
+        }
+        if let Some(loser) = out.get_mut(&id) {
+            loser.metadata.insert(
+                MNEMO_META_SUPERSEDED_BY.into(),
+                Value::String(winner_str.clone()),
+            );
+            loser
+                .metadata
+                .insert(MNEMO_META_INVALID_AT.into(), Value::from(winner_created));
+        }
+    }
+
+    if let Some(winner) = out.get_mut(&winner_id) {
+        if differ || any_flagged {
+            if let Ok(json) = serde_json::to_string(&merged) {
+                winner.content = json;
+            }
+            winner
+                .metadata
+                .insert(MNEMO_META_MERGE_CONFLICT.into(), Value::Bool(true));
+        }
+        if differ {
+            *conflicts.entry("policy".into()).or_default() += 1;
+            conflict_ids.insert(winner_id);
         }
     }
 }

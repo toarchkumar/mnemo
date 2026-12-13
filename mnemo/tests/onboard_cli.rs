@@ -1747,7 +1747,17 @@ fn antigravity_mcp_server_and_rule() {
         let hooks_doc: Value = serde_json::from_str(&e.read(AG_PLUGIN_HOOKS)).unwrap();
         assert!(hooks_doc.get("hooks").is_none(), "{hooks_doc}");
         let mnemo_hooks = hooks_doc["mnemo"].as_object().expect("top-level mnemo key");
-        assert_eq!(mnemo_hooks.len(), 3, "{hooks_doc}");
+        assert_eq!(mnemo_hooks.len(), 4, "{hooks_doc}");
+        let ptu_arr = mnemo_hooks["PreToolUse"].as_array().expect("PreToolUse");
+        assert_eq!(ptu_arr.len(), 1, "PreToolUse: {hooks_doc}");
+        assert_eq!(
+            ptu_arr[0]["matcher"],
+            "write_to_file|replace_file_content|multi_replace_file_content|edit_file|write_file|Edit|Write|MultiEdit"
+        );
+        assert!(ptu_arr[0]["hooks"][0]["command"]
+            .as_str()
+            .unwrap()
+            .ends_with(" hook pre-tool-use --client antigravity"));
         for (event, subcmd, timeout) in [
             ("SessionStart", "session-start", 15u64),
             ("PreInvocation", "user-prompt", 10u64),
@@ -1950,7 +1960,7 @@ fn antigravity_at_a_terminal() {
     for want in [
         "[ ADDED ] Antigravity: the plugin manifest (.agents/plugins/mnemo/plugin.json)",
         "[ ADDED ] Antigravity: the MCP server (.agents/plugins/mnemo/mcp_config.json)",
-        "[ ADDED ] Antigravity: the SessionStart, PreInvocation and Stop hooks (.agents/plugins/mnemo/hooks.json)",
+        "[ ADDED ] Antigravity: the SessionStart, PreInvocation, PreToolUse and Stop hooks (.agents/plugins/mnemo/hooks.json)",
         "[ ADDED ] Antigravity: the rule (.agents/rules/mnemo.md)",
         "[ ADDED ] Antigravity: allow rules for mnemo wait, inbox, ack and its MCP tools (~/.gemini/antigravity-cli/settings.json)",
         "Next: 1. Restart Antigravity (or start a new session) so it loads the changes.",

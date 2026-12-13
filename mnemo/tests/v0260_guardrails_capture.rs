@@ -893,14 +893,25 @@ fn onboard_five_editor_guardrails_wiring_preservation_and_undo() {
         .unwrap()
         .contains("hook pre-tool-use --client devin"));
 
-    // Antigravity: .agents/plugins/mnemo/hooks.json MUST NOT wire PreToolUse!
+    // Antigravity: v0.28.0 (`REV-036.2`) wires grouped `PreToolUse` on file-mutation
+    // tools for opt-in `protect.read_only` hard-deny while keeping `PreInvocation`
+    // for advisory edit guardrails.
     let agy_text =
         std::fs::read_to_string(h.repo.join(".agents/plugins/mnemo/hooks.json")).unwrap();
-    assert!(!agy_text.contains("PreToolUse"), "{agy_text}");
-    assert!(!agy_text.contains("pre-tool-use"), "{agy_text}");
+    let agy_json: Value = serde_json::from_str(&agy_text).unwrap();
+    let agy_ptu = agy_json["mnemo"]["PreToolUse"].as_array().unwrap();
+    assert_eq!(agy_ptu.len(), 1);
+    assert_eq!(
+        agy_ptu[0]["matcher"],
+        "write_to_file|replace_file_content|multi_replace_file_content|edit_file|write_file|Edit|Write|MultiEdit"
+    );
+    assert!(agy_ptu[0]["hooks"][0]["command"]
+        .as_str()
+        .unwrap()
+        .contains("hook pre-tool-use --client antigravity"));
     assert!(agy_text.contains("PreInvocation"), "{agy_text}");
 
-    // 2) `--no-guardrails` removes PreToolUse/preToolUse from all 4 configs.
+    // 2) `--no-guardrails` removes PreToolUse/preToolUse from all 5 configs.
     let no_g = h.mnemo(
         &[
             "onboard",
@@ -908,7 +919,7 @@ fn onboard_five_editor_guardrails_wiring_preservation_and_undo() {
             "--no-model",
             "--no-guardrails",
             "--client",
-            "claude-code,cursor,codex,devin",
+            "claude-code,cursor,codex,devin,antigravity",
         ],
         &[],
         None,
@@ -919,6 +930,7 @@ fn onboard_five_editor_guardrails_wiring_preservation_and_undo() {
         (".cursor/hooks.json", "preToolUse"),
         (".codex/hooks.json", "PreToolUse"),
         (".devin/hooks.v1.json", "PreToolUse"),
+        (".agents/plugins/mnemo/hooks.json", "PreToolUse"),
     ] {
         let text = std::fs::read_to_string(h.repo.join(rel)).unwrap();
         assert!(!text.contains(key), "{rel} still contained {key}: {text}");

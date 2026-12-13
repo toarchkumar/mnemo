@@ -569,6 +569,7 @@ pub struct BrainSet {
     primary_dimensions: Option<usize>,
     attached: Vec<AttachedBrain>,
     embedder: Option<Arc<dyn Embedder>>,
+    workspace_root: Option<PathBuf>,
 }
 
 impl std::fmt::Debug for BrainSet {
@@ -610,6 +611,7 @@ impl BrainSet {
             primary_dimensions,
             attached: Vec::new(),
             embedder,
+            workspace_root: None,
         })
     }
 
@@ -618,6 +620,71 @@ impl BrainSet {
     /// brain's embedder if not set here).
     pub fn set_embedder(&mut self, embedder: Arc<dyn Embedder>) {
         self.embedder = Some(embedder);
+    }
+
+    /// Attach the workspace/repository root to this [`BrainSet`], propagating
+    /// it to the primary brain and all currently or subsequently attached
+    /// brains so `:rw` writes enforce `union(policy.ignore, <root>/.mnemoignore)`
+    /// (`REV-036.2`).
+    pub fn set_workspace_root(&mut self, root: Option<PathBuf>) {
+        if let Some(p) = self.primary.as_mut() {
+            p.set_workspace_root(root.clone());
+        }
+        for a in &mut self.attached {
+            if let Some(h) = a.handle.as_mut() {
+                h.set_workspace_root(root.clone());
+            }
+        }
+        self.workspace_root = root;
+    }
+
+    /// Compute the effective union-strictest [`crate::policy::PrivacyPolicy`]
+    /// for writes targeting `alias` (`None` or `Some("primary")` = primary;
+    /// `Some(name)` = union-strictest of primary + target `:rw` brain policy).
+    pub fn effective_write_policy(
+        &mut self,
+        alias: Option<&str>,
+    ) -> Result<crate::policy::PrivacyPolicy> {
+        let mut policy = match self.primary.as_mut() {
+            Some(p) => p.read(|db| db.privacy_policy())?,
+            None => crate::policy::PrivacyPolicy::default(),
+        };
+        let normalized = alias.map(|s| s.trim().to_ascii_lowercase());
+        if let Some(name) = normalized.as_deref() {
+            if name != PRIMARY_ALIAS {
+                let target = self.write_target(Some(name))?;
+                let target_pol = target.read(|db| db.privacy_policy())?;
+                policy = policy.merge_strictest(&target_pol);
+            }
+        }
+        Ok(policy)
+    }
+
+    /// Store a memory into `alias` (primary or `:rw` attached brain), enforcing
+    /// the union-strictest privacy policy of primary + target brain plus
+    /// workspace `.mnemoignore` (`REV-036.2`).
+    pub fn remember_in(
+        &mut self,
+        alias: Option<&str>,
+        memory: crate::Memory,
+    ) -> Result<ulid::Ulid> {
+        let effective = self.effective_write_policy(alias)?;
+        let target = self.write_target(alias)?;
+        target.write(|db| db.remember_with_extra_policy(memory, &effective))
+    }
+
+    /// Store a keyed memory into `alias` (primary or `:rw` attached brain),
+    /// enforcing the union-strictest privacy policy of primary + target brain
+    /// plus workspace `.mnemoignore` (`REV-036.2`).
+    pub fn remember_keyed_in(
+        &mut self,
+        alias: Option<&str>,
+        memory: crate::Memory,
+        key: &str,
+    ) -> Result<(ulid::Ulid, crate::WriteOutcome)> {
+        let effective = self.effective_write_policy(alias)?;
+        let target = self.write_target(alias)?;
+        target.write(|db| db.remember_keyed_with_extra_policy(memory, key, &effective))
     }
 
     /// Borrow the primary [`SharedMnemo`] handle, if bound.
@@ -859,6 +926,9 @@ impl BrainSet {
             }
         };
 
+        if let Some(root) = self.workspace_root.clone() {
+            handle.set_workspace_root(Some(root));
+        }
         let probe = handle.read(|db| {
             let summary = db.stats_summary();
             let dims = db.dimensions();
@@ -960,6 +1030,9 @@ impl BrainSet {
                 spec.alias,
                 spec.path.display()
             )));
+        }
+        if let Some(root) = self.workspace_root.clone() {
+            handle.set_workspace_root(Some(root));
         }
         let probe = handle.read(|db| {
             let summary = db.stats_summary();

@@ -421,7 +421,7 @@ def test_rb027_provenance_idempotency_redaction_and_brainset() -> None:
             team_db.remember_text(
                 "Team TLS 1.3 policy",
                 "semantic",
-                key="policy.tls",
+                key="standard.tls",
                 refs=["file:src/tls.rs"],
                 confirm=True,
             )
@@ -451,12 +451,12 @@ def test_rb027_provenance_idempotency_redaction_and_brainset() -> None:
 
             # confirmed_only=True on PyBrainSet.recall_text & recall.
             conf_hits = brains.recall_text("TLS policy note", top_k=10, confirmed_only=True)
-            assert any(h["metadata"].get("_mnemo.key") == "policy.tls" for h in conf_hits)
+            assert any(h["metadata"].get("_mnemo.key") == "standard.tls" for h in conf_hits)
             assert not any(h["metadata"].get("_mnemo.key") == "note.tls" for h in conf_hits)
 
             vec = _deterministic_embed(["TLS policy note"])[0]
             conf_vec = brains.recall(vec, top_k=10, confirmed_only=True)
-            assert any(h["metadata"].get("_mnemo.key") == "policy.tls" for h in conf_vec)
+            assert any(h["metadata"].get("_mnemo.key") == "standard.tls" for h in conf_vec)
             assert not any(h["metadata"].get("_mnemo.key") == "note.tls" for h in conf_vec)
 
             # PyBrainSet.why() + mnemo_tools(brains) mnemo_why().

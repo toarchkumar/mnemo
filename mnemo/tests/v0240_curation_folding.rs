@@ -808,9 +808,7 @@ fn dedupe_safety_guards_and_non_destructive_apply() {
             vec![0.0, 0.999, 0.04, 0.0],
         );
         b_keyed.created_at = 1_700_000_200; // older than unkeyed, STILL must survive because keyed!
-        let (b_keyed_id, _) = db
-            .remember_keyed(b_keyed, "policy.backup-retention")
-            .unwrap();
+        let (b_keyed_id, _) = db.remember_keyed(b_keyed, "rule.backup-retention").unwrap();
 
         // Guard 1 (MUST NOT MERGE): version difference `v0.21.0` vs `v0.22.0` even with cosine=1.0!
         let v1 = Memory::new(
