@@ -478,7 +478,7 @@ describe('mnemo-engine NAPI-RS v3 core', () => {
       // Seed 3 brains.
       for (const [p, pw, content, key, ref] of [
         [primaryPath, 'p-pw', 'Primary auth uses OAuth2 PKCE', 'decision.auth', 'file:src/auth.rs'],
-        [roPath, 'ro-pw', 'Team standard requires TLS 1.3 everywhere', 'policy.tls', 'file:src/tls.rs'],
+        [roPath, 'ro-pw', 'Team standard requires TLS 1.3 everywhere', 'standard.tls', 'file:src/tls.rs'],
         [rwPath, 'rw-pw', 'Personal preference: verbose error messages', 'pref.errors', 'file:src/errors.rs'],
       ]) {
         const db = await Mnemo.create(p, pw, { dimensions: 4, kdf: 'fast' });
