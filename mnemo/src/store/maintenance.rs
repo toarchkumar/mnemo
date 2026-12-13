@@ -1309,8 +1309,10 @@ impl Mnemo {
         // R-008.3: a manifest and a thread link carry a sentinel vector, not
         // an embedding of their text.
         let is_link = |m: &Memory| {
-            m.metadata.get(MNEMO_META_KIND).and_then(|v| v.as_str())
-                == Some(MNEMO_META_KIND_THREAD_LINK)
+            matches!(
+                m.metadata.get(MNEMO_META_KIND).and_then(|v| v.as_str()),
+                Some(MNEMO_META_KIND_THREAD_LINK | MNEMO_META_KIND_COMMIT_EVENT)
+            )
         };
         let to_embed: Vec<usize> = (0..live.len())
             .filter(|&i| !is_manifest(&live[i]) && !is_link(&live[i]))

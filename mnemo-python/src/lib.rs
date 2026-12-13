@@ -404,7 +404,7 @@ fn parse_commit_batch(py: Python<'_>, batch: &Bound<'_, PyDict>) -> PyResult<Com
                 .get_item("key")?
                 .map(|v| v.extract::<String>())
                 .transpose()?;
-            out.facts.push(KeyedMemory { memory: mem, key });
+            out.facts.push(KeyedMemory::new(mem, key));
         }
     }
 
@@ -917,6 +917,15 @@ fn sanitize_why_entry(e: &mut mnemo_core::WhyEntry) {
     }
     for l in &mut e.links {
         *l = san(l);
+    }
+    if let Some(ref mut eid) = e.event_id {
+        *eid = san(eid);
+    }
+    if let Some(ref mut msg) = e.commit_message {
+        *msg = san(msg);
+    }
+    for ck in &mut e.coupled_keys {
+        *ck = san(ck);
     }
     match &mut e.epistemic {
         mnemo_core::EpistemicState::Fact {

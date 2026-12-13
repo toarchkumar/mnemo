@@ -336,6 +336,16 @@ pub fn event(o: &Opts, input: &Value) {
     }
     match o.event {
         Event::SessionStart => {
+            // v0.28.0 (`REV-035.2`, `REV-036.1`): short-circuit `--budget 0`
+            // BEFORE `brain()` / keychain / file open (<1ms): print `{}` on
+            // Antigravity (so its hook protocol succeeds cleanly), empty stdout
+            // on every other editor.
+            if o.budget == Some(0) {
+                if o.client == Client::Antigravity {
+                    println!("{{}}");
+                }
+                return;
+            }
             let text = session_start(o, input);
             print_context(o.client, &text);
         }
@@ -809,6 +819,9 @@ pub const YOUR_WORK_MAX: usize = 600;
 pub fn session_start(o: &Opts, input: &Value) -> String {
     let started = Instant::now();
     let budget = o.budget.unwrap_or(BUDGET_DEFAULT).min(BUDGET_MAX);
+    if budget == 0 {
+        return String::new();
+    }
     let path = match brain(o, input) {
         Ok(p) => p,
         Err(note) => {

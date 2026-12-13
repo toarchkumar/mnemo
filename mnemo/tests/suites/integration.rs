@@ -4235,14 +4235,8 @@ fn commit_deltas_validates_everything_before_staging() {
     let bad = Memory::new("wrong-dim", MemoryType::Semantic, vec![1.0, 0.0]);
     let batch = CommitBatch {
         facts: vec![
-            KeyedMemory {
-                memory: good,
-                key: None,
-            },
-            KeyedMemory {
-                memory: bad,
-                key: None,
-            },
+            KeyedMemory::new(good, None),
+            KeyedMemory::new(bad, None),
         ],
         ..Default::default()
     };
@@ -4284,14 +4278,12 @@ fn commit_deltas_applies_facts_essence_and_turns_in_one_call() {
         timestamp: None,
     };
     let batch = CommitBatch {
-        facts: vec![KeyedMemory {
-            memory: fact,
-            key: None,
-        }],
+        facts: vec![KeyedMemory::new(fact, None)],
         essence_ops: vec![op],
         turns: vec![turn],
         thread_id: Some("tA".into()),
         turn_policy: TurnPolicy::Archive,
+        ..Default::default()
     };
     let report = db.commit_deltas(batch).unwrap();
     assert_eq!(report.facts_added, 1);
@@ -4470,10 +4462,10 @@ fn with_counting_embedder(
 }
 
 fn text_fact(content: &str) -> KeyedMemory {
-    KeyedMemory {
-        memory: Memory::new(content, MemoryType::Semantic, Vec::new()),
-        key: None,
-    }
+    KeyedMemory::new(
+        Memory::new(content, MemoryType::Semantic, Vec::new()),
+        None,
+    )
 }
 
 #[test]
@@ -4486,10 +4478,10 @@ fn commit_deltas_embeds_text_only_facts_essence_and_turns_in_one_call() {
         facts: vec![
             text_fact("fact one"),
             text_fact("fact two"),
-            KeyedMemory {
-                memory: Memory::new("fact three", MemoryType::Semantic, vec4(0.0, 1.0, 0.0, 0.0)),
-                key: None,
-            },
+            KeyedMemory::new(
+                Memory::new("fact three", MemoryType::Semantic, vec4(0.0, 1.0, 0.0, 0.0)),
+                None,
+            ),
         ],
         essence_ops: vec![
             EssenceOp {
@@ -4512,6 +4504,7 @@ fn commit_deltas_embeds_text_only_facts_essence_and_turns_in_one_call() {
         turns: vec![tt("u-1", "user", "hello"), tt("u-2", "assistant", "hi")],
         thread_id: Some("tE".into()),
         turn_policy: TurnPolicy::Archive,
+        ..Default::default()
     };
     let report = db.commit_deltas(batch).unwrap();
     assert_eq!(report.facts_added, 3);
@@ -4539,10 +4532,10 @@ fn commit_deltas_embeds_text_only_facts_essence_and_turns_in_one_call() {
     // A batch with nothing to embed makes no call at all.
     let before = calls.load(std::sync::atomic::Ordering::SeqCst);
     let batch = CommitBatch {
-        facts: vec![KeyedMemory {
-            memory: Memory::new("fact four", MemoryType::Semantic, vec4(0.0, 0.0, 1.0, 0.0)),
-            key: None,
-        }],
+        facts: vec![KeyedMemory::new(
+            Memory::new("fact four", MemoryType::Semantic, vec4(0.0, 0.0, 1.0, 0.0)),
+            None,
+        )],
         ..Default::default()
     };
     db.commit_deltas(batch).unwrap();
@@ -4556,14 +4549,14 @@ fn commit_deltas_text_only_fact_without_embedder_writes_nothing() {
     let before = db.stats().unwrap().memories;
     let batch = CommitBatch {
         facts: vec![
-            KeyedMemory {
-                memory: Memory::new(
+            KeyedMemory::new(
+                Memory::new(
                     "has a vector",
                     MemoryType::Semantic,
                     vec4(1.0, 0.0, 0.0, 0.0),
                 ),
-                key: None,
-            },
+                None,
+            ),
             text_fact("needs an embedder"),
         ],
         ..Default::default()
