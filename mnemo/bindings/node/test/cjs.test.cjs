@@ -47,4 +47,21 @@ describe('mnemo-engine CJS & dual-package identity', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('loads all 3 integration subpaths via CJS require() and ESM import() with zero dual-package hazard', async () => {
+    const cjsVercel = require('../vercel-ai.js');
+    const cjsLanggraph = require('../langgraph.js');
+    const cjsAgents = require('../agents.js');
+
+    const esmVercel = await import('../vercel-ai.mjs');
+    const esmLanggraph = await import('../langgraph.mjs');
+    const esmAgents = await import('../agents.mjs');
+
+    assert.strictEqual(cjsVercel.mnemoTools, esmVercel.mnemoTools);
+    assert.strictEqual(cjsVercel.mnemoMiddleware, esmVercel.mnemoMiddleware);
+    assert.strictEqual(cjsLanggraph.MnemoStore, esmLanggraph.MnemoStore);
+    assert.strictEqual(cjsAgents.mnemoToolDefinitions, esmAgents.mnemoToolDefinitions);
+    assert.strictEqual(cjsAgents.toOpenAIAgentsTools, esmAgents.toOpenAIAgentsTools);
+    assert.strictEqual(cjsAgents.toMastraTools, esmAgents.toMastraTools);
+  });
 });

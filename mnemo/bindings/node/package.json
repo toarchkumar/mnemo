@@ -38,6 +38,36 @@
         "types": "./index.d.ts",
         "default": "./index.js"
       }
+    },
+    "./vercel-ai": {
+      "import": {
+        "types": "./vercel-ai.d.mts",
+        "default": "./vercel-ai.mjs"
+      },
+      "require": {
+        "types": "./vercel-ai.d.ts",
+        "default": "./vercel-ai.js"
+      }
+    },
+    "./langgraph": {
+      "import": {
+        "types": "./langgraph.d.mts",
+        "default": "./langgraph.mjs"
+      },
+      "require": {
+        "types": "./langgraph.d.ts",
+        "default": "./langgraph.js"
+      }
+    },
+    "./agents": {
+      "import": {
+        "types": "./agents.d.mts",
+        "default": "./agents.mjs"
+      },
+      "require": {
+        "types": "./agents.d.ts",
+        "default": "./agents.js"
+      }
     }
   },
   "files": [
@@ -45,8 +75,32 @@
     "index.mjs",
     "index.d.ts",
     "index.d.mts",
+    "vercel-ai.js",
+    "vercel-ai.mjs",
+    "vercel-ai.d.ts",
+    "vercel-ai.d.mts",
+    "langgraph.js",
+    "langgraph.mjs",
+    "langgraph.d.ts",
+    "langgraph.d.mts",
+    "agents.js",
+    "agents.mjs",
+    "agents.d.ts",
+    "agents.d.mts",
     "README.md"
   ],
+  "peerDependencies": {
+    "ai": ">=5.0.0",
+    "@langchain/langgraph-checkpoint": ">=0.1.0",
+    "@openai/agents": ">=0.0.1",
+    "@mastra/core": ">=0.1.0"
+  },
+  "peerDependenciesMeta": {
+    "ai": { "optional": true },
+    "@langchain/langgraph-checkpoint": { "optional": true },
+    "@openai/agents": { "optional": true },
+    "@mastra/core": { "optional": true }
+  },
   "os": [
     "darwin",
     "linux",

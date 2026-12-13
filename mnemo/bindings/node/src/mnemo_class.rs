@@ -655,6 +655,18 @@ impl JsMnemo {
         })
     }
 
+    /// Return all live (non-deleted) memories in the database.
+    #[napi]
+    pub fn memories(&self) -> AsyncTask<AsyncWork<Vec<MemoryObject>>> {
+        let inner = Arc::clone(&self.inner);
+        AsyncWork::spawn(move || {
+            let mut guard = inner.lock().map_err(|_| poisoned_err())?;
+            let state = guard.as_mut().ok_or_else(|| closed_err("Mnemo"))?;
+            let list = state.with_read(|db| db.memories())?;
+            Ok(list.into_iter().map(Into::into).collect())
+        })
+    }
+
     /// Multi-signal recall with an explicit query vector (`Float32Array | number[]`).
     #[napi]
     pub fn recall(

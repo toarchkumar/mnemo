@@ -1093,7 +1093,8 @@ impl Mnemo {
     #[pyo3(signature = (content, memory_type, vector, *, agent_id=None,
                         importance=None, session_id=None, ttl_secs=None,
                         shared=false, metadata=None, key=None, supersedes=None,
-                        visibility=None, review_by=None, as_of=None))]
+                        visibility=None, review_by=None, as_of=None,
+                        refs=None, confirm=false, confirmed_by=None))]
     #[allow(clippy::too_many_arguments)]
     fn remember(
         &mut self,
@@ -1112,6 +1113,9 @@ impl Mnemo {
         visibility: Option<String>,
         review_by: Option<i64>,
         as_of: Option<i64>,
+        refs: Option<Vec<String>>,
+        confirm: bool,
+        confirmed_by: Option<String>,
     ) -> PyResult<PyObject> {
         let fresh = fresh_keys(visibility, review_by, as_of)?;
         let mut memory = Memory::new(content, parse_type(memory_type)?, vector);
@@ -1138,16 +1142,51 @@ impl Mnemo {
                     .insert(k.extract::<String>()?, py_to_json(&v)?);
             }
         }
+        if let Some(ref_list) = refs {
+            let cleaned: Vec<serde_json::Value> = ref_list
+                .into_iter()
+                .map(|r| r.trim().to_string())
+                .filter(|r| !r.is_empty())
+                .map(serde_json::Value::String)
+                .collect();
+            if !cleaned.is_empty() {
+                memory.metadata.insert(
+                    mnemo_core::MNEMO_META_REFS.into(),
+                    serde_json::Value::Array(cleaned),
+                );
+            }
+        }
+        let confirm_opts = if confirm {
+            let mut co = mnemo_core::ConfirmOpts::via("cli");
+            if let Some(by) = confirmed_by {
+                co = co.by(by);
+            }
+            Some(co)
+        } else {
+            None
+        };
         let supersedes = parse_supersedes(&key, supersedes)?;
         match key {
             None => {
-                let id = self.wr(|db| db.remember(memory))?;
+                let id = self.wr(|db| {
+                    let id = db.remember(memory)?;
+                    if let Some(co) = confirm_opts {
+                        db.confirm_memory(&id.to_string(), co)?;
+                    }
+                    Ok(id)
+                })?;
                 Ok(id.to_string().into_py(py))
             }
             Some(k) => {
-                let (id, outcome) = self.wr(|db| match &supersedes {
-                    Some(old) => db.remember_keyed_superseding(memory, &k, old),
-                    None => db.remember_keyed(memory, &k),
+                let (id, outcome) = self.wr(|db| {
+                    let (id, outcome) = match &supersedes {
+                        Some(old) => db.remember_keyed_superseding(memory, &k, old)?,
+                        None => db.remember_keyed(memory, &k)?,
+                    };
+                    if let Some(co) = confirm_opts {
+                        db.confirm_memory(&id.to_string(), co)?;
+                    }
+                    Ok((id, outcome))
                 })?;
                 let out = PyDict::new_bound(py);
                 out.set_item("id", id.to_string())?;
@@ -1271,7 +1310,8 @@ impl Mnemo {
     #[pyo3(signature = (content, memory_type, *, agent_id=None,
                         importance=None, session_id=None, ttl_secs=None,
                         shared=false, metadata=None, key=None, supersedes=None,
-                        visibility=None, review_by=None, as_of=None))]
+                        visibility=None, review_by=None, as_of=None,
+                        refs=None, confirm=false, confirmed_by=None))]
     #[allow(clippy::too_many_arguments)]
     fn remember_text(
         slf: Py<Self>,
@@ -1289,6 +1329,9 @@ impl Mnemo {
         visibility: Option<String>,
         review_by: Option<i64>,
         as_of: Option<i64>,
+        refs: Option<Vec<String>>,
+        confirm: bool,
+        confirmed_by: Option<String>,
     ) -> PyResult<PyObject> {
         let mt = parse_type(memory_type)?;
         let fresh = fresh_keys(visibility, review_by, as_of)?;
@@ -1337,17 +1380,52 @@ impl Mnemo {
                     .insert(k.extract::<String>()?, py_to_json(&v)?);
             }
         }
+        if let Some(ref_list) = refs {
+            let cleaned: Vec<serde_json::Value> = ref_list
+                .into_iter()
+                .map(|r| r.trim().to_string())
+                .filter(|r| !r.is_empty())
+                .map(serde_json::Value::String)
+                .collect();
+            if !cleaned.is_empty() {
+                memory.metadata.insert(
+                    mnemo_core::MNEMO_META_REFS.into(),
+                    serde_json::Value::Array(cleaned),
+                );
+            }
+        }
+        let confirm_opts = if confirm {
+            let mut co = mnemo_core::ConfirmOpts::via("cli");
+            if let Some(by) = confirmed_by {
+                co = co.by(by);
+            }
+            Some(co)
+        } else {
+            None
+        };
         let supersedes = parse_supersedes(&key, supersedes)?;
         let mut s = slf.borrow_mut(py);
         match key {
             None => {
-                let id = s.wr(|db| db.remember(memory))?;
+                let id = s.wr(|db| {
+                    let id = db.remember(memory)?;
+                    if let Some(co) = confirm_opts {
+                        db.confirm_memory(&id.to_string(), co)?;
+                    }
+                    Ok(id)
+                })?;
                 Ok(id.to_string().into_py(py))
             }
             Some(k) => {
-                let (id, outcome) = s.wr(|db| match &supersedes {
-                    Some(old) => db.remember_keyed_superseding(memory, &k, old),
-                    None => db.remember_keyed(memory, &k),
+                let (id, outcome) = s.wr(|db| {
+                    let (id, outcome) = match &supersedes {
+                        Some(old) => db.remember_keyed_superseding(memory, &k, old)?,
+                        None => db.remember_keyed(memory, &k)?,
+                    };
+                    if let Some(co) = confirm_opts {
+                        db.confirm_memory(&id.to_string(), co)?;
+                    }
+                    Ok((id, outcome))
                 })?;
                 let out = PyDict::new_bound(py);
                 out.set_item("id", id.to_string())?;
@@ -1773,7 +1851,7 @@ impl Mnemo {
     #[pyo3(signature = (query, top_k=10, memory_types=None, agent_id=None,
                         track_access=true, n_probe=None, n_rerank=None,
                         filter=None, max_bytes=None, keywords=None,
-                        keyword_weight=None, visibility=None))]
+                        keyword_weight=None, visibility=None, confirmed_only=false))]
     fn recall_text(
         slf: Py<Self>,
         py: Python<'_>,
@@ -1789,6 +1867,7 @@ impl Mnemo {
         keywords: Option<String>,
         keyword_weight: Option<f32>,
         visibility: Option<Vec<String>>,
+        confirmed_only: bool,
     ) -> PyResult<PyObject> {
         // PY-1 (R-001.11): take `slf: Py<Self>` so the Python-level
         // borrow drops before the embedder callback runs — same
@@ -1810,6 +1889,9 @@ impl Mnemo {
             .text(query)
             .top_k(top_k)
             .track_access(track_access);
+        if confirmed_only {
+            req = req.confirmed_only(true);
+        }
         if let Some(t) = keywords {
             req = req.keywords(t);
         }
@@ -1894,7 +1976,7 @@ impl Mnemo {
     #[pyo3(signature = (query, top_k=10, memory_types=None, agent_id=None,
                         track_access=true, n_probe=None, n_rerank=None,
                         filter=None, max_bytes=None, keywords=None,
-                        keyword_weight=None, visibility=None))]
+                        keyword_weight=None, visibility=None, confirmed_only=false))]
     fn recall(
         &mut self,
         py: Python<'_>,
@@ -1910,11 +1992,15 @@ impl Mnemo {
         keywords: Option<String>,
         keyword_weight: Option<f32>,
         visibility: Option<Vec<String>>,
+        confirmed_only: bool,
     ) -> PyResult<PyObject> {
         let mut req = RecallRequest::new(query)
             .top_k(top_k)
             .track_access(track_access)
             .visibility(vis_arg(visibility)?);
+        if confirmed_only {
+            req = req.confirmed_only(true);
+        }
         if let Some(t) = keywords {
             req = req.keywords(t);
         }
@@ -1992,6 +2078,122 @@ impl Mnemo {
         let id = parse_id(id)?;
         let m = self.rd(|db| db.get(&id))?;
         memory_to_dict(py, &m)
+    }
+
+    /// v0.26.0 / v0.27.0: promote an `[Unconfirmed]` or `[Hypothesis]` fact
+    /// (by ULID or live key) to an authoritative confirmed `[Fact]`.
+    #[pyo3(signature = (id_or_key, *, refs=None, confirmed_by=None, confirmed_via="cli"))]
+    fn confirm(
+        &mut self,
+        py: Python<'_>,
+        id_or_key: &str,
+        refs: Option<Vec<String>>,
+        confirmed_by: Option<String>,
+        confirmed_via: &str,
+    ) -> PyResult<PyObject> {
+        let mut co = mnemo_core::ConfirmOpts::via(confirmed_via);
+        if let Some(r) = refs {
+            co = co.refs(r);
+        }
+        if let Some(by) = confirmed_by {
+            co = co.by(by);
+        }
+        let m = self.wr(|db| db.confirm_memory(id_or_key, co))?;
+        memory_to_dict(py, &m)
+    }
+
+    /// v0.26.0 / v0.27.0: explain decision provenance & supersession lineage
+    /// for a file ref, key, ULID, or question. Enforces `VisibilitySet::DEFAULT`,
+    /// the strict `[Unknown]` gate, and secret/home-path redaction.
+    #[pyo3(signature = (target, *, as_of=None, between=None, budget_bytes=6144, workdir=None))]
+    fn why(
+        &mut self,
+        py: Python<'_>,
+        target: &str,
+        as_of: Option<i64>,
+        between: Option<String>,
+        budget_bytes: usize,
+        workdir: Option<String>,
+    ) -> PyResult<PyObject> {
+        let mut opts = mnemo_core::WhyOptions::new(target).budget(budget_bytes);
+        if let Some(ts) = as_of {
+            opts = opts.as_of(ts);
+        }
+        if let Some(ref b) = between {
+            let (s, e) = mnemo_core::parse_between(b).map_err(to_py)?;
+            opts = opts.between(s, e);
+        }
+        if let Some(ref dir) = workdir {
+            opts = opts.workdir(std::path::PathBuf::from(dir));
+        }
+        let mut report = self.rd_nogil(py, |db| db.why(&opts))?;
+        // Sanitize all emitted strings for secrets & home paths (REV-033.4 parity).
+        let san = mnemo_core::redact::sanitize_for_share;
+        report.target = san(&report.target);
+        for bucket in [
+            &mut report.facts,
+            &mut report.unconfirmed,
+            &mut report.hypotheses,
+            &mut report.history,
+        ] {
+            for e in bucket.iter_mut() {
+                e.content = san(&e.content);
+                e.badge = san(&e.badge);
+                if let Some(ref mut k) = e.key {
+                    *k = san(k);
+                }
+                for r in &mut e.refs {
+                    *r = san(r);
+                }
+                for l in &mut e.links {
+                    *l = san(l);
+                }
+            }
+        }
+        let (rendered, trunc) = report.render_text(budget_bytes);
+        report.truncated = report.truncated || trunc;
+        let mut val = serde_json::to_value(&report)
+            .map_err(|e| PyRuntimeError::new_err(format!("serialize WhyReport: {e}")))?;
+        if let Some(obj) = val.as_object_mut() {
+            obj.insert("rendered".into(), serde_json::Value::String(rendered));
+        }
+        json_to_py(py, &val)
+    }
+
+    /// v0.26.0 / v0.27.0: generate a strictly read-only, privacy-safe Markdown
+    /// decision brief (`VisibilitySet::DEFAULT`, excludes `private` records and
+    /// raw turns, redacts secrets and home paths).
+    #[pyo3(signature = (*, since=None, ref_prefix=None, pr=false, budget_bytes=8192, workdir=None))]
+    fn brief(
+        &mut self,
+        py: Python<'_>,
+        since: Option<String>,
+        ref_prefix: Option<String>,
+        pr: bool,
+        budget_bytes: usize,
+        workdir: Option<String>,
+    ) -> PyResult<PyObject> {
+        let mut opts = mnemo_core::BriefOptions::default()
+            .pr(pr)
+            .budget(budget_bytes);
+        if let Some(ref s) = since {
+            opts = opts.since(s);
+        }
+        if let Some(ref p) = ref_prefix {
+            opts = opts.ref_prefix(p);
+        }
+        if let Some(ref dir) = workdir {
+            opts = opts.workdir(std::path::PathBuf::from(dir));
+        }
+        let mut report = self.rd_nogil(py, |db| db.brief(&opts))?;
+        let (markdown, trunc) = report.render_markdown(budget_bytes);
+        report.truncated = report.truncated || trunc;
+        let mut val = serde_json::to_value(&report)
+            .map_err(|e| PyRuntimeError::new_err(format!("serialize BriefReport: {e}")))?;
+        if let Some(obj) = val.as_object_mut() {
+            obj.insert("markdown".into(), serde_json::Value::String(markdown));
+        }
+        json_to_py(py, &val)
     }
 
     /// Soft-delete a memory by id.
