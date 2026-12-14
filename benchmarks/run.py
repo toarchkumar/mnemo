@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
-"""Unified CLI for MNemo public repeatable benchmarks (Track A + Track B).
+"""Unified CLI for MNemo public repeatable benchmarks (Track A + Track B + Track C).
 
 Examples:
-  # Fast offline CI smoke check (<15s, zero network, zero model download)
+  # Fast offline CI smoke check (<15s, zero network, zero model download; Track A + Track C)
   python3 benchmarks/run.py --smoke --mnemo-bin mnemo/target/debug/mnemo
 
-  # Full Track A benchmark (built-in 384-dim embedder, zero API keys)
-  python3 benchmarks/run.py --full --output benchmarks/results/v0.26.0-apple-m1-pro.json
+  # Full Track A + Track C benchmark (built-in 384-dim embedder, zero API keys)
+  python3 benchmarks/run.py --full --output benchmarks/results/v0.29.0-apple-m1-pro.json
+
+  # Standalone Track C longitudinal fact-age & competing-value evaluation (zero API keys)
+  python3 benchmarks/run.py --track c --smoke
 
   # Optional Track B public MIT LongMemEval-S retrieval-only evaluation
-  python3 benchmarks/run.py --longmemeval --output benchmarks/results/v0.26.0-longmemeval-apple-m1-pro.json
+  python3 benchmarks/run.py --longmemeval --output benchmarks/results/v0.29.0-longmemeval-apple-m1-pro.json
 """
 
 from __future__ import annotations
@@ -32,6 +35,7 @@ if str(_REPO_ROOT) not in sys.path:
 
 from benchmarks.baselines import _find_mnemo_bin, run_track_a
 from benchmarks.corpus import DEFAULT_SEED, build_track_a_corpus
+from benchmarks.track_c import AGE_BUCKETS, run_track_c
 
 
 def _collect_environment(mnemo_bin: str) -> Dict[str, Any]:
@@ -221,12 +225,51 @@ def _render_markdown(payload: Dict[str, Any]) -> str:
             )
         lines.append("")
 
+    if "track_c" in payload:
+        tc = payload["track_c"]
+        lines.append(
+            f"## Track C: {tc['name']} (`{tc['mode']}`, seed `{tc['seed']}`, {tc['elapsed_secs']}s)"
+        )
+        lines.append("")
+        lines.append(f"> {tc['methodology']}")
+        lines.append("")
+        lines.append(
+            "| Baseline | Single R@1 | Single R@5 | Competing Latest-Truth@1 | Competing R@5 | Competing Stale-Leak | 0-3m Leak | 3-12m Leak | 1-2y Leak | 2y+ Leak |"
+        )
+        lines.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+        order = [
+            "claude_md",
+            "markdown_ripgrep",
+            "sqlite_fts5",
+            "sqlite_cosine",
+            "sqlite_fts5_cosine_rrf",
+            "mnemo",
+        ]
+        for bname in order:
+            b = tc["baselines"][bname]
+            sv = b["overall"]["single_value"]
+            cv = b["overall"]["competing_value"]
+            bb = b["by_age_bucket"]
+            lines.append(
+                f"| `{bname}` "
+                f"| {sv['latest_truth_at_1']:.3f} "
+                f"| {sv['r_at_5']:.3f} "
+                f"| {cv['latest_truth_at_1']:.3f} "
+                f"| {cv['r_at_5']:.3f} "
+                f"| {cv['stale_leak_rate']:.3f} "
+                f"| {bb['0-3m']['competing_value']['stale_leak_rate']:.3f} "
+                f"| {bb['3-12m']['competing_value']['stale_leak_rate']:.3f} "
+                f"| {bb['1-2y']['competing_value']['stale_leak_rate']:.3f} "
+                f"| {bb['2y+']['competing_value']['stale_leak_rate']:.3f} |"
+            )
+        lines.append("")
+
     return "\n".join(lines)
 
 
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="MNemo public repeatable benchmark suite (Track A + Track B)."
+        description="MNemo public repeatable benchmark suite (Track A + Track B + Track C)."
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
@@ -237,7 +280,13 @@ def main(argv: Optional[list[str]] = None) -> int:
     mode.add_argument(
         "--full",
         action="store_true",
-        help="Full Track A benchmark using built-in 384-dim embedder (zero API keys).",
+        help="Full Track A + Track C benchmark using built-in 384-dim embedder (zero API keys).",
+    )
+    parser.add_argument(
+        "--track",
+        choices=("a", "b", "c", "all"),
+        default=None,
+        help="Select benchmark track (`a`, `b`, `c`, or `all` = Track A + Track C; default runs A + C).",
     )
     parser.add_argument(
         "--longmemeval",
@@ -282,9 +331,22 @@ def main(argv: Optional[list[str]] = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    run_a = args.smoke or args.full or (not args.longmemeval)
-    if args.smoke and args.longmemeval:
-        parser.error("--smoke is strictly offline and cannot be combined with --longmemeval")
+    run_b = args.longmemeval or args.track == "b"
+    if args.track == "a":
+        run_a, run_c = True, False
+    elif args.track == "c":
+        run_a, run_c = False, True
+    elif args.track == "b":
+        run_a, run_c = False, False
+    elif args.track == "all":
+        run_a, run_c = True, True
+    else:
+        # Default (including --smoke and --full): run Track A + Track C unless --longmemeval only.
+        run_a = args.smoke or args.full or (not run_b)
+        run_c = args.smoke or args.full or (not run_b)
+
+    if args.smoke and run_b:
+        parser.error("--smoke is strictly offline and cannot be combined with --longmemeval / --track b")
 
     bin_path = _find_mnemo_bin(args.mnemo_bin)
     payload: Dict[str, Any] = {
@@ -310,7 +372,29 @@ def main(argv: Optional[list[str]] = None) -> int:
             f"mnemo falsely abstained on anchored fact: {mnemo_sl['abstention']}"
         )
 
-    if args.longmemeval:
+    if run_c:
+        track_c = run_track_c(seed=args.seed, smoke=args.smoke)
+        payload["track_c"] = track_c
+
+        # Track C sanity invariants (all 6 baselines, all 4 buckets, zero mnemo stale leaks).
+        assert len(track_c["baselines"]) == 6, "expected all 6 baselines in Track C"
+        for bname in (
+            "claude_md",
+            "markdown_ripgrep",
+            "sqlite_fts5",
+            "sqlite_cosine",
+            "sqlite_fts5_cosine_rrf",
+            "mnemo",
+        ):
+            assert bname in track_c["baselines"], f"missing Track C baseline {bname}"
+            for bucket in AGE_BUCKETS:
+                assert bucket in track_c["baselines"][bname]["by_age_bucket"]
+        mnemo_c = track_c["baselines"]["mnemo"]
+        assert mnemo_c["overall"]["competing_value"]["stale_leak_rate"] == 0.0, (
+            f"mnemo leaked superseded values in Track C: {mnemo_c['overall']['competing_value']}"
+        )
+
+    if run_b:
         from benchmarks.longmemeval import run_track_b_longmemeval
 
         payload["track_b"] = run_track_b_longmemeval(

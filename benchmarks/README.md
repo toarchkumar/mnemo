@@ -26,6 +26,16 @@ Evaluates public MIT **LongMemEval-S** (`xiaowu0162/longmemeval-cleaned`, `bench
 
 > Track B never touches the network during `--smoke` or default Track A runs. Pass `--longmemeval` (or `--longmemeval-file <path>`) explicitly to run Track B.
 
+### Track C — Longitudinal Fact-Age & Competing-Value Retrieval Delivery (`--track c`, wired into `--smoke` and `--full`, offline, zero API keys)
+Evaluates a seeded chronological longitudinal corpus (`benchmarks/track_c.py`, `seed=20261210`) across **4 fact-age buckets** (`0-3m`, `3-12m`, `1-2y`, `2y+`) split into:
+
+1. **Single-value stable facts** — facts never superseded over the timeline (`Latest-Truth@1` / `R@1`, `R@5`, `MRR`).
+2. **Competing-value superseded chains** — 3-revision keyed decisions where older values remain in append-only corpora while MNemo's deterministic keyed supersession retires them (`Latest-Truth@1`, `R@5`, `Stale-Leak Rate` per bucket).
+
+All 6 fair local baselines (`claude_md`, `markdown_ripgrep`, `sqlite_fts5`, `sqlite_cosine`, `sqlite_fts5_cosine_rrf` steelman, and `mnemo`) run on identical embeddings (64-dim deterministic hash in `--smoke` completing in `<= 2s`, 384-dim `Snowflake/snowflake-arctic-embed-xs` in `--full`).
+
+> **Scope note:** Track C is a zero-API-key **retrieval delivery & stale-leak** evaluation — NOT an LLM reader QA benchmark. It measures whether the latest authoritative truth lands at Rank 1 / Top-5 and whether superseded competing values leak into the retrieved context window.
+
 ## Prerequisites
 
 - `mnemo` CLI (`v0.26.0+`, e.g. `curl -fsSL https://emnemo.com/install.sh | sh`)
@@ -35,8 +45,11 @@ Evaluates public MIT **LongMemEval-S** (`xiaowu0162/longmemeval-cleaned`, `bench
 ## Commands
 
 ```bash
-# 1. Fast offline CI self-test (<15s, deterministic hash embedder, zero downloads)
+# 1. Fast offline CI self-test (<15s, Track A + Track C, deterministic hash embedder, zero downloads)
 python3 benchmarks/run.py --smoke --mnemo-bin mnemo/target/debug/mnemo
+
+# 1b. Standalone Track C longitudinal slice (<=2s in --smoke)
+python3 benchmarks/run.py --track c --smoke --mnemo-bin mnemo/target/debug/mnemo
 
 # 2. Full Track A run (real 384-dim built-in embedder, zero API keys)
 python3 benchmarks/run.py --full \

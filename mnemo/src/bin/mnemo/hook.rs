@@ -600,6 +600,144 @@ fn resolve_hook_attaches(
     out
 }
 
+/// Default window (seconds) for session-start-anchored recent-fact suppression
+/// in per-turn hook auto-recall (`REV-037.2`, `REV-038.2`). Override via
+/// `MNEMO_RECENT_FACT_WINDOW_SECS` (`0` disables).
+const DEFAULT_RECENT_FACT_WINDOW_SECS: i64 = 300;
+
+/// Strict closed allowlist of trivial acknowledgement phrases (`REV-037.2`,
+/// `REV-038.2`). Zero word-count heuristics: substantive short queries like
+/// `"fix auth.rs"`, `"why recall.rs?"`, `"wash sales"`, `"deploy status"`, or
+/// `"yes, fix auth.rs"` are NEVER matched.
+const TRIVIAL_ACK_ALLOWLIST: &[&str] = &[
+    "yes",
+    "y",
+    "ya",
+    "yep",
+    "yeah",
+    "ok",
+    "okay",
+    "k",
+    "go",
+    "go ahead",
+    "proceed",
+    "continue",
+    "approved",
+    "approve",
+    "agreed",
+    "agree",
+    "confirmed",
+    "confirm",
+    "done",
+    "lgtm",
+    "looks good",
+    "sounds good",
+    "ship it",
+    "thanks",
+    "thank you",
+    "thx",
+    "ty",
+    "got it",
+    "cool",
+    "nice",
+    "great",
+    "perfect",
+    "sgtm",
+    "do it",
+    "please proceed",
+    "always allow",
+    "always allowed",
+];
+
+/// Return `true` iff `prompt` normalizes (lowercase, trim leading/trailing
+/// ASCII whitespace and ASCII punctuation, collapse internal whitespace runs)
+/// to an exact entry in [`TRIVIAL_ACK_ALLOWLIST`] (`REV-037.2`, `REV-038.2`).
+pub(crate) fn is_trivial_ack(prompt: &str) -> bool {
+    let lower = prompt.to_ascii_lowercase();
+    let trimmed = lower.trim_matches(|c: char| c.is_ascii_whitespace() || c.is_ascii_punctuation());
+    if trimmed.is_empty() {
+        return false;
+    }
+    let normalized: String = trimmed.split_whitespace().collect::<Vec<_>>().join(" ");
+    TRIVIAL_ACK_ALLOWLIST.contains(&normalized.as_str())
+}
+
+/// Session-start-anchored filter preventing per-turn hook auto-recall from
+/// re-injecting facts already written during the current session (`REV-037.2`,
+/// `REV-038.2`), while NEVER suppressing pre-session handover facts.
+#[derive(Clone, Debug)]
+pub(crate) struct RecentFactFilter {
+    /// Current session ID from hook payload (`session_id` / `conversation_id`).
+    pub session_id: Option<String>,
+    /// Unix timestamp recorded on `SessionStart` in `hook.session-start.<hash>`.
+    pub session_started_at: Option<i64>,
+    /// Effective suppression window in seconds (`MNEMO_RECENT_FACT_WINDOW_SECS`,
+    /// default `300`; `0` disables suppression).
+    pub window_secs: i64,
+    /// Current `MNEMO_AGENT` env identity (if set).
+    pub agent: Option<String>,
+}
+
+impl RecentFactFilter {
+    fn from_env(
+        session_id: Option<String>,
+        session_started_at: Option<i64>,
+        agent: Option<String>,
+    ) -> Self {
+        let window_secs = match std::env::var("MNEMO_RECENT_FACT_WINDOW_SECS") {
+            Ok(raw) => raw
+                .trim()
+                .parse::<i64>()
+                .map(|n| n.max(0))
+                .unwrap_or(DEFAULT_RECENT_FACT_WINDOW_SECS),
+            Err(_) => DEFAULT_RECENT_FACT_WINDOW_SECS,
+        };
+        Self {
+            session_id,
+            session_started_at,
+            window_secs,
+            agent,
+        }
+    }
+
+    /// Return `true` iff `m` should be suppressed from per-turn auto-recall:
+    /// - Disabled (`false`) whenever `window_secs <= 0`.
+    /// - `(a)` `m.session_id == Some(cur_sid)`, OR
+    /// - `(b)` `session_started_at` is known AND `m.created_at >= session_started_at`
+    ///   AND `(now - m.created_at) <= window_secs` AND agent matches when
+    ///   `MNEMO_AGENT` is set.
+    ///
+    /// Guarantees facts created BEFORE `session_started_at` (pre-session
+    /// handover facts) are NEVER suppressed.
+    pub(crate) fn should_suppress(&self, m: &mnemo_engine::Memory, now: i64) -> bool {
+        if self.window_secs <= 0 {
+            return false;
+        }
+        if let Some(cur_sid) = self.session_id.as_deref() {
+            if !cur_sid.is_empty() && m.session_id.as_deref() == Some(cur_sid) {
+                return true;
+            }
+        }
+        let Some(started_at) = self.session_started_at else {
+            return false;
+        };
+        if m.created_at < started_at {
+            return false;
+        }
+        let age = now.saturating_sub(m.created_at).max(0);
+        if age > self.window_secs {
+            return false;
+        }
+        match self.agent.as_deref() {
+            None => true,
+            Some(want) => {
+                let author = m.metadata.get("_mnemo.author").and_then(Value::as_str);
+                m.agent_id == want || author == Some(want)
+            }
+        }
+    }
+}
+
 /// v0.25.0 (`REV-029.2`, `REV-029.3`): read attached brains strictly read-only
 /// inside a hard `<= 500ms` budget slice, enforcing `VisibilitySet::DEFAULT`
 /// (NEVER injecting `private` attached records!), refusing symlinks on
@@ -618,6 +756,7 @@ fn read_attached_facts(
     max_bytes: usize,
     budget: Duration,
     allow_fallback: bool,
+    recent_filter: Option<&RecentFactFilter>,
 ) -> Vec<String> {
     if specs.is_empty() || max_bytes < 32 {
         return Vec::new();
@@ -631,6 +770,7 @@ fn read_attached_facts(
     }
     let specs_owned = specs.to_vec();
     let query_owned = query.to_string();
+    let filter_owned = recent_filter.cloned();
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let _ = tx.send(read_attached_facts_inner(
@@ -639,6 +779,7 @@ fn read_attached_facts(
             max_bytes,
             cap,
             allow_fallback,
+            filter_owned.as_ref(),
         ));
     });
     rx.recv_timeout(cap).unwrap_or_default()
@@ -650,6 +791,7 @@ fn read_attached_facts_inner(
     max_bytes: usize,
     budget: Duration,
     allow_fallback: bool,
+    recent_filter: Option<&RecentFactFilter>,
 ) -> Vec<String> {
     use mnemo_engine::{MemoryType, VisibilitySet};
     let deadline = Instant::now() + budget;
@@ -703,6 +845,13 @@ fn read_attached_facts_inner(
             // Skip internal turn/essence/coordination records; surface user facts.
             if m.metadata.contains_key("_mnemo.kind") {
                 return false;
+            }
+            // v0.29.0 (`REV-037.2`, `REV-038.2`): suppress in-session / post-session-start
+            // facts within the configured window without ever hiding pre-session handover facts.
+            if let Some(rf) = recent_filter {
+                if rf.should_suppress(m, now) {
+                    return false;
+                }
             }
             true
         };
@@ -850,7 +999,7 @@ pub fn session_start(o: &Opts, input: &Value) -> String {
                     .saturating_sub(started.elapsed())
                     .min(ATTACH_TIME_BUDGET);
                 let attached_lines =
-                    read_attached_facts(&attached_specs, "", 1_600, attach_budget, true);
+                    read_attached_facts(&attached_specs, "", 1_600, attach_budget, true, None);
                 if !attached_lines.is_empty() {
                     let card = guide::card();
                     let out = format!(
@@ -882,6 +1031,18 @@ pub fn session_start(o: &Opts, input: &Value) -> String {
         "hook.stop-consolidate.",
         Duration::from_secs(30 * 86_400),
     );
+    mnemo_engine::sidecar_notes::prune(
+        &path,
+        "hook.session-start.",
+        Duration::from_secs(30 * 86_400),
+    );
+    // v0.29.0 (`REV-038.2`): anchor `session_started_at` in sidecar notes so
+    // per-turn auto-recall can suppress newly written in-session facts while
+    // NEVER hiding pre-session handover facts created before this session began.
+    if let Some(sid) = session_id(o.client, input) {
+        let key = session_start_stamp_name(o.client, &sid);
+        let _ = mnemo_engine::sidecar_notes::write(&path, &key, &format!("v1 {}", now_secs()));
+    }
     let s = match secret(&path) {
         Ok(s) => s,
         Err(note) => return note,
@@ -966,7 +1127,7 @@ pub fn session_start(o: &Opts, input: &Value) -> String {
         let attach_budget = TIME_BUDGET
             .saturating_sub(started.elapsed())
             .min(ATTACH_TIME_BUDGET);
-        read_attached_facts(&attached_specs, &query, 1_200, attach_budget, true)
+        read_attached_facts(&attached_specs, &query, 1_200, attach_budget, true, None)
     } else {
         Vec::new()
     };
@@ -1398,6 +1559,25 @@ fn stamp_name(client: Client, id: &str, agent: Option<&str>, role: Option<&str>)
     format!("hook.turn.{hex}")
 }
 
+/// Sidecar note name storing a session's `SessionStart` unix timestamp
+/// (`REV-038.2`).
+fn session_start_stamp_name(client: Client, id: &str) -> String {
+    use sha2::Digest;
+    let h = sha2::Sha256::digest(format!("{}:{id}", client.word()).as_bytes());
+    let hex: String = h[..8].iter().map(|b| format!("{b:02x}")).collect();
+    format!("hook.session-start.{hex}")
+}
+
+fn read_session_started_at(path: &Path, client: Client, sid: &str) -> Option<i64> {
+    let key = session_start_stamp_name(client, sid);
+    let raw = mnemo_engine::sidecar_notes::read(path, &key)?;
+    let mut it = raw.split_whitespace();
+    if it.next()? != "v1" {
+        return None;
+    }
+    it.next()?.parse().ok()
+}
+
 /// 13a (R-010.6): a session's stamp: when it last checked, when one of its
 /// task claims next needs a warning, and the file's stamp it saw.
 struct TurnStamp {
@@ -1615,8 +1795,23 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
     // never thrash Keychain or re-inject `## Attached brains`. On real prompt
     // hooks, emit ONLY prompt-matched keyword hits (`allow_fallback = false`),
     // reserving the top-3 unconditional fallback strictly for `SessionStart`.
+    // v0.29.0 (`REV-037.2`, `REV-038.2`): also skip attached auto-recall on
+    // strict closed-allowlist trivial acks (`is_trivial_ack`), and filter out
+    // in-session / post-session-start facts within `MNEMO_RECENT_FACT_WINDOW_SECS`
+    // without ever suppressing pre-session handover facts, coordination
+    // notices, Antigravity guardrails, or consolidation nudges.
+    let cur_sid = session_id(o.client, input);
+    let session_started_at = primary_path
+        .as_deref()
+        .zip(cur_sid.as_deref())
+        .and_then(|(p, sid)| read_session_started_at(p, o.client, sid));
+    let recent_filter =
+        RecentFactFilter::from_env(cur_sid.clone(), session_started_at, agent.clone());
     let load_attached_block = || -> String {
-        if o.client == Client::Cursor || attached_specs.is_empty() || prompt_text.trim().is_empty()
+        if o.client == Client::Cursor
+            || attached_specs.is_empty()
+            || prompt_text.trim().is_empty()
+            || is_trivial_ack(prompt_text)
         {
             return String::new();
         }
@@ -1626,6 +1821,7 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
             1_200,
             ATTACH_TIME_BUDGET,
             false,
+            Some(&recent_filter),
         );
         if attached_lines.is_empty() {
             String::new()
@@ -3462,5 +3658,112 @@ mod tests {
         let essence = "# essence — project\n\n## decisions\n- [open] not this\n## next\n- [open] fix the upload test\n- [resolved] ship it\n## open\n- [open] nor this\n";
         let q = recall_query(None, essence);
         assert_eq!(q, "fix the upload test. ship it");
+    }
+
+    #[test]
+    fn trivial_ack_strict_closed_allowlist_matrix() {
+        for &phrase in TRIVIAL_ACK_ALLOWLIST {
+            assert!(is_trivial_ack(phrase), "expected allowlisted {phrase:?}");
+            assert!(
+                is_trivial_ack(&format!("  {}!!  ", phrase.to_ascii_uppercase())),
+                "expected normalized allowlisted {phrase:?}"
+            );
+        }
+        assert!(is_trivial_ack("  Go   Ahead. "));
+        assert!(is_trivial_ack("Always   Allow!"));
+        assert!(is_trivial_ack("...LGTM!!!"));
+
+        let substantive = [
+            "",
+            "   ",
+            "!!!",
+            "fix auth.rs",
+            "why recall.rs?",
+            "wash sales",
+            "deploy status",
+            "yes, fix auth.rs",
+            "ok now run tests",
+            "ship it to staging",
+            "continue with RB-028.1",
+            "thanks, check memory.rs",
+            "no",
+            "stop",
+            "cancel",
+        ];
+        for prompt in substantive {
+            assert!(
+                !is_trivial_ack(prompt),
+                "substantive prompt MUST NOT be treated as trivial ack: {prompt:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn recent_fact_filter_anchors_on_session_start_and_preserves_handover() {
+        use mnemo_engine::{Memory, MemoryType};
+        let now = 1_750_000_500i64;
+        let session_start = now - 120;
+
+        let make_mem = |created_at: i64, sid: Option<&str>, agent: Option<&str>| {
+            let mut m = Memory::new("fact body", MemoryType::Semantic, vec![1.0, 0.0, 0.0, 0.0]);
+            m.created_at = created_at;
+            m.session_id = sid.map(String::from);
+            if let Some(a) = agent {
+                m.agent_id = a.to_string();
+            }
+            m
+        };
+
+        let rf = RecentFactFilter {
+            session_id: Some("sess-2".into()),
+            session_started_at: Some(session_start),
+            window_secs: 300,
+            agent: Some("worker-a".into()),
+        };
+
+        // (a) Same session_id -> suppressed.
+        let same_sid = make_mem(session_start - 10, Some("sess-2"), Some("other"));
+        assert!(rf.should_suppress(&same_sid, now));
+
+        // (b) Created AFTER session_started_at within 300s by same agent -> suppressed.
+        let post_start_same = make_mem(session_start + 30, None, Some("worker-a"));
+        assert!(rf.should_suppress(&post_start_same, now));
+
+        // Created AFTER session_started_at by same `_mnemo.author` (default slot) -> suppressed.
+        let mut post_start_author = make_mem(session_start + 30, None, Some("cursor-agent"));
+        post_start_author
+            .metadata
+            .insert("_mnemo.author".into(), Value::String("worker-a".into()));
+        assert!(rf.should_suppress(&post_start_author, now));
+
+        // Created AFTER session_started_at by DIFFERENT agent -> NOT suppressed.
+        let post_start_other = make_mem(session_start + 30, None, Some("planner-a"));
+        assert!(!rf.should_suppress(&post_start_other, now));
+
+        // Pre-session handover fact created 30s BEFORE session_started_at -> NEVER suppressed!
+        let handover = make_mem(session_start - 30, Some("sess-1"), Some("worker-a"));
+        assert!(!rf.should_suppress(&handover, now));
+        let handover_no_sid = make_mem(session_start - 30, None, Some("worker-a"));
+        assert!(!rf.should_suppress(&handover_no_sid, now));
+
+        // Older than window (now - created_at > 300s) -> NOT suppressed.
+        let rf_long = RecentFactFilter {
+            session_id: Some("sess-2".into()),
+            session_started_at: Some(now - 600),
+            window_secs: 300,
+            agent: None,
+        };
+        let old_in_session = make_mem(now - 400, None, None);
+        assert!(!rf_long.should_suppress(&old_in_session, now));
+
+        // window_secs == 0 disables suppression completely.
+        let rf_disabled = RecentFactFilter {
+            session_id: Some("sess-2".into()),
+            session_started_at: Some(session_start),
+            window_secs: 0,
+            agent: Some("worker-a".into()),
+        };
+        assert!(!rf_disabled.should_suppress(&same_sid, now));
+        assert!(!rf_disabled.should_suppress(&post_start_same, now));
     }
 }
