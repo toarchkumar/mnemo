@@ -8,6 +8,78 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ## [Unreleased]
 
+## [0.29.0] — 2026-12-14
+
+"Small-Model Foraging & Hook Efficiency": bounded preceding-turn context on
+`thread_search` (`--context <0..=3>` / `context_turns`) across Rust, CLI, MCP,
+Python, and Node.js, unmistakable historical-only framing for superseded facts
+in `why` and `brief`, pure zero-IO stale-ref classification for finding IDs
+and brain keys, precision-first per-turn hook noise reduction (closed-allowlist
+trivial-ack skip and session-start-anchored `MNEMO_RECENT_FACT_WINDOW_SECS`
+auto-recall suppression), and a fair all-baselines Track C longitudinal
+retrieval & stale-leak benchmark (`benchmarks/track_c.py`). Strictly
+non-relational, zero new core/mobile dependencies, and no file format or
+encryption change — stays v9. The Swift and Android packages stay at 0.20.0
+(`.github/release-mobile` is `false`), and npm remains gated on
+`.github/release-npm = false`.
+
+### Added
+
+- **Bounded `thread_search` preceding-turn context, explicit superseded framing,
+  and pure `local_repo_file_ref()` stale-ref hygiene**
+  (`v0290-1`, PR #268, `REV-037.1`, `REV-038.1`, `fact.local-repo-file-ref-task-ids`):
+  - Added optional `context_turns` (`0..=3`, default `0`; values `> 3` return
+    `InvalidArgument`) to `ThreadSearchRequest`, CLI
+    `mnemo thread search --context <N>`, MCP `thread_search`, Python
+    `Mnemo.thread_search(..., context_turns=0)`, and Node.js
+    `db.threadSearch(query, { contextTurns })` (`index.d.ts`
+    `ThreadSearchOptions.contextTurns` and `ThreadSearchHit.precedingContext`).
+  - Each preceding-turn snippet is filtered to the same thread, excludes
+    marker-only turns, respects active visibility and expiry, passes through
+    `redact::sanitize_for_share` plus active `policy.privacy` text redaction,
+    is UTF-8-safely capped at `<= 200` bytes, and is budgeted inside
+    `max_bytes` strictly after primary hits (always preserving primary matches).
+    `preceding_context` uses `skip_serializing_if = "Vec::is_empty"`, keeping
+    `context=0` JSON output byte-identical to v0.28.0.
+  - Updated `WhyReport::render_text` / `render_mcp` and
+    `BriefReport::render_markdown` / `render_mcp` to label superseded entries
+    as `[Superseded -- historical only, not current]` under
+    `"History (Superseded / Stale -- historical only, do not use as current):"`
+    so small local models do not act on superseded facts as current state
+    (`EpistemicState::label() == "superseded"` in JSON and compact
+    `inspect`/`render` badges are unchanged).
+  - Hardened stale-ref path detection with pure zero-IO
+    `local_repo_file_ref()`: accepts `file:` prefixes, paths containing `/` or
+    `\`, known extensionless root files (`Dockerfile`, `Makefile`, `Justfile`,
+    etc.), dotfiles (`.gitignore`, `.mnemoignore`, `.env`, etc.), and recognized
+    file extensions including `:line` suffixes (`Cargo.toml:12`,
+    `Dockerfile:10`), while ignoring digit-only finding suffixes (`RB-026.1`,
+    `REV-034.1`), bare hyphenated task slugs (`v0260-6`, `rev-038`), and
+    brain-key namespaces (`spec.*`, `decision.*`, `status.*`, `report.*`,
+    `fact.*`, `policy.*`).
+- **Per-turn hook efficiency & fair all-baselines Track C longitudinal
+  benchmark** (`v0290-2`, PR #269, `REV-037.2`, `REV-038.2`):
+  - Added strict closed-allowlist `is_trivial_ack` (37 phrases; zero word-count
+    heuristics) to `hook.rs` so trivial confirmations (`ok`, `thanks`, `lgtm`,
+    `sounds good`, etc.) suppress **only** attached auto-recall while never
+    suppressing unread coordination notices, edit guardrails, or consolidation
+    nudges, and preserving the Antigravity `{}` empty-hook contract.
+  - Added session-start-anchored recent-fact suppression in `hook.rs` via
+    `hook.session-start.<hash>` sidecar timestamps and
+    `MNEMO_RECENT_FACT_WINDOW_SECS` (default `300`, `0` disables): facts
+    written during the active session within the configured window are omitted
+    from per-turn auto-recall (already in live context), while pre-session
+    handover facts written before the session started are never suppressed.
+  - Added Track C longitudinal benchmark (`benchmarks/track_c.py`, wired into
+    `benchmarks/run.py --track c`, `--smoke`, and `--full`) evaluating 4 age
+    buckets (`0-3m`, `3-12m`, `1-2y`, `2y+`) across `single_value` and
+    `competing_value` queries over all 6 local baselines (including the SQLite
+    FTS5 + cosine RRF steelman) with explicit documentation that it measures
+    zero-API-key retrieval delivery and stale-fact leak rate rather than LLM
+    reader QA.
+  - Synced `mnemo/src/guide.md` and `llms-full.txt` with all v0.29.0
+    foraging and hook controls.
+
 ## [0.28.0] — 2026-12-13
 
 "Hardened State & Privacy Boundaries": atomic multi-key provenance commits

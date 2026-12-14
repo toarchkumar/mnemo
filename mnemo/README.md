@@ -152,7 +152,10 @@ toggle wiring, `mnemo onboard --no-start-hook` / `--start-hook` (or
 `--hook-budget 0`) to eliminate SessionStart preamble, and
 `MNEMO_STOP_CONSOLIDATE=1` to opt into a loop-guarded Stop consolidation turn
 (default off; default capture-on-finish nudges on `task update ready|done` and
-`UserPromptSubmit`/`PreInvocation` cost zero extra LLM turns).
+`UserPromptSubmit`/`PreInvocation` cost zero extra LLM turns), and
+`MNEMO_RECENT_FACT_WINDOW_SECS` (default `300`, `0` disables) to control
+session-start-anchored suppression of just-written facts in per-turn
+auto-recall.
 
 ### Hardened state & privacy boundaries (v0.28)
 
@@ -197,6 +200,39 @@ mnemo render --pinned --format csv --out rules.csv
   (`--prefix` or `--pinned`), `VisibilitySet::DEFAULT`, `sanitize_for_share`,
   unconditional OWASP CSV formula-injection neutralization, and atomic `--out`
   refusing ignored, read-only protected, symlink, and `..` paths.
+
+### Small-model foraging & hook efficiency (v0.29)
+
+Give small local models disambiguated conversation hits and unmistakable
+historical framing without wasting hook tokens (format stays v9; zero new core
+crates):
+
+```sh
+mnemo thread search "rollback plan" --context 2   # 0..=3 sanitized preceding turns (<=200 B each)
+MNEMO_RECENT_FACT_WINDOW_SECS=300                 # default 300s (0 disables); never hides pre-session facts
+```
+
+- **Bounded `thread_search --context <N>` (`context_turns`):** returns `0..=3`
+  same-thread non-marker preceding turns per hit (default `0`, keeping
+  `context=0` JSON byte-identical to v0.28.0), visibility- and expiry-filtered,
+  sanitized via `sanitize_for_share` + active `policy.privacy`, UTF-8-safely
+  capped at `<= 200` bytes per snippet, and budgeted inside `max_bytes` after
+  primary hits across CLI, MCP `thread_search`, Python `Mnemo.thread_search`,
+  and Node.js `db.threadSearch`.
+- **Unmistakable superseded framing:** `mnemo why` and `mnemo brief` (text,
+  Markdown, and MCP renders) label superseded records
+  `[Superseded -- historical only, not current]` under an explicit historical
+  section header so smaller models do not act on stale history as live truth.
+- **Zero-IO stale-ref hygiene (`local_repo_file_ref`):** `mnemo stale` checks
+  real repo file paths (including `:line` suffixes, dotfiles, and extensionless
+  files like `Dockerfile`/`Makefile`) without flagging finding IDs
+  (`RB-026.1`, `REV-034.1`), bare task slugs, or brain keys (`spec.*`,
+  `decision.*`, `report.*`).
+- **Low-noise per-turn hooks:** strict closed-allowlist trivial-ack detection
+  skips attached auto-recall on acknowledgements (`ok`, `thanks`, `lgtm`, ...)
+  without suppressing coordination notices or guardrails, and
+  `MNEMO_RECENT_FACT_WINDOW_SECS` suppresses facts written earlier in the same
+  session while preserving pre-session handover facts.
 
 ### Serve as an MCP server
 
