@@ -855,4 +855,48 @@ describe('mnemo-engine NAPI-RS v3 core', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('supports v0.29.0 threadSearch contextTurns with same-thread non-marker isolation', async () => {
+    const dir = makeTmpDir();
+    const dbPath = path.join(dir, 'v0290.mnemo');
+    let db;
+    try {
+      db = await Mnemo.create(dbPath, 'pw-290', { dimensions: 4, kdf: 'fast' });
+      db.setEmbedder(deterministicEmbed, { name: 'test-det', dimensions: 4, normalize: true });
+
+      await db.ingestThread('th-node-1', [
+        { turnId: 'n0', role: 'user', content: 'Context setup: zero-downtime migration plan.', timestamp: 1700000000 },
+        { turnId: 'n1', role: 'tool', content: '[tool_result ok, 12 bytes]', timestamp: 1700000010 },
+        { turnId: 'n2', role: 'assistant', content: 'Verified canary_v0290_node_token switchover.', timestamp: 1700000020 },
+      ]);
+      await db.ingestThread('th-node-2', [
+        { turnId: 'm0', role: 'user', content: 'Isolated thread canary_v0290_node_token at seq 0.', timestamp: 1700000030 },
+      ]);
+
+      const hits0 = await db.threadSearch('canary_v0290_node_token', { contextTurns: 0 });
+      assert.equal(hits0.length, 2);
+      for (const h of hits0) {
+        assert.equal(h.precedingContext, undefined);
+      }
+
+      const hits2 = await db.threadSearch('canary_v0290_node_token', { contextTurns: 2 });
+      assert.equal(hits2.length, 2);
+      const h1 = hits2.find((h) => h.threadId === 'th-node-1');
+      const h2 = hits2.find((h) => h.threadId === 'th-node-2');
+      assert.ok(h1 && h2);
+      assert.equal(h2.precedingContext, undefined);
+      assert.equal(h1.precedingContext?.length, 1);
+      assert.equal(h1.precedingContext[0].seq, 0);
+      assert.equal(h1.precedingContext[0].role, 'user');
+      assert.ok(h1.precedingContext[0].content.includes('zero-downtime migration'));
+
+      await assert.rejects(
+        () => db.threadSearch('canary_v0290_node_token', { contextTurns: 4 }),
+        (err) => err instanceof InvalidArgumentError && err.code === 'MNEMO_INVALID_ARGUMENT'
+      );
+    } finally {
+      if (db) await db.close().catch(() => {});
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

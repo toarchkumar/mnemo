@@ -252,8 +252,9 @@ pub use store::{
     ConsolidateGather, ConsolidateOptions, ConsolidateOrient, ConsolidatePacket,
     ConsolidateStaleItem, ConsolidateThreadCandidate, DoctorCheck, DoctorOptions, DoctorReport,
     DoctorStatus, SnapshotDiff, SnapshotDiffEntry, SnapshotDiffKind, ThreadReadResult,
-    ThreadReadTurn, ThreadSearchHit, ThreadSearchRequest, ThreadSummary,
-    DEFAULT_CONSOLIDATE_BUDGET_BYTES,
+    ThreadReadTurn, ThreadSearchHit, ThreadSearchRequest, ThreadSummary, TurnContextSnippet,
+    DEFAULT_CONSOLIDATE_BUDGET_BYTES, MAX_THREAD_SEARCH_CONTEXT_TURNS,
+    THREAD_CONTEXT_SNIPPET_MAX_BYTES,
 };
 /// v0.24.0 (`REV-027.3`): safe near-duplicate fact detection & merge.
 pub use store::{

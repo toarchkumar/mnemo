@@ -812,6 +812,12 @@ impl Mnemo {
         use super::records::ROW_KIND_TURN;
         use std::collections::{BTreeMap, HashMap};
 
+        if req.context_turns > MAX_THREAD_SEARCH_CONTEXT_TURNS {
+            return Err(MnemoError::Invalid(format!(
+                "thread_search: context_turns ({}) exceeds maximum of {MAX_THREAD_SEARCH_CONTEXT_TURNS}",
+                req.context_turns
+            )));
+        }
         let query_trimmed = req.query.trim();
         if query_trimmed.is_empty() && req.query_vector.is_none() {
             return Ok(Vec::new());
@@ -984,8 +990,21 @@ impl Mnemo {
         let k1 = 1.2f32;
         let b = 0.75f32;
 
+        // Per-thread ordered turn indices (already sorted by `seq` ascending
+        // because `ready` is built from `BTreeMap<(thread_id, seq), _>` and
+        // already filtered for visibility, expiry, and non-marker content).
+        let mut by_thread: HashMap<&str, Vec<usize>> = HashMap::new();
+        if req.context_turns > 0 {
+            for (idx, doc) in ready.iter().enumerate() {
+                by_thread
+                    .entry(doc.thread_id.as_str())
+                    .or_default()
+                    .push(idx);
+            }
+        }
+
         let mut scored: Vec<ThreadSearchHit> = Vec::new();
-        for doc in ready {
+        for doc in &ready {
             let mut lex = 0.0f32;
             for qt in &query_terms {
                 if let Some(&freq) = doc.tf.get(qt) {
@@ -1018,13 +1037,14 @@ impl Mnemo {
             let score = lex + cos;
             let snippet = build_turn_snippet(&doc.content, &query_terms, &query_idents, 240);
             scored.push(ThreadSearchHit {
-                thread_id: doc.thread_id,
+                thread_id: doc.thread_id.clone(),
                 turn_seq: doc.seq,
-                turn_id: doc.turn_id,
-                role: doc.role,
+                turn_id: doc.turn_id.clone(),
+                role: doc.role.clone(),
                 created_at: doc.created_at,
                 score,
                 snippet,
+                preceding_context: Vec::new(),
             });
         }
 
@@ -1037,8 +1057,10 @@ impl Mnemo {
         });
         scored.truncate(top_k);
 
-        if req.max_bytes > 0 {
-            let mut used = 0usize;
+        // Phase 1: prioritize primary matched hits inside `max_bytes` so
+        // preceding context NEVER displaces a primary hit (`REV-038.1`).
+        let mut used = 0usize;
+        let mut hits = if req.max_bytes > 0 {
             let mut bounded = Vec::with_capacity(scored.len());
             for mut hit in scored {
                 let row_bytes = hit.thread_id.len() + hit.role.len() + hit.snippet.len() + 32;
@@ -1055,10 +1077,81 @@ impl Mnemo {
                 used += hit.thread_id.len() + hit.role.len() + hit.snippet.len() + 32;
                 bounded.push(hit);
             }
-            return Ok(bounded);
+            bounded
+        } else {
+            scored
+        };
+
+        // Phase 2: attach up to `context_turns` preceding same-thread,
+        // non-marker, visibility/expiry-filtered turns within remaining
+        // `max_bytes`, sanitized and UTF-8-clipped to `<= 200` bytes each.
+        if req.context_turns > 0 && !hits.is_empty() {
+            let active_pol = self.privacy_policy()?;
+            let redact_pol = crate::PrivacyPolicy {
+                secrets: if active_pol.secrets != crate::PolicyMode::Off {
+                    crate::PolicyMode::Redact
+                } else {
+                    crate::PolicyMode::Off
+                },
+                pii: if active_pol.pii != crate::PolicyMode::Off {
+                    crate::PolicyMode::Redact
+                } else {
+                    crate::PolicyMode::Off
+                },
+                custom_mode: if active_pol.custom_mode != crate::PolicyMode::Off {
+                    crate::PolicyMode::Redact
+                } else {
+                    crate::PolicyMode::Off
+                },
+                custom_patterns: active_pol.custom_patterns,
+                ignore: Vec::new(),
+                protect_read_only: Vec::new(),
+            };
+            let sanitize_ctx = |raw: &str| -> String {
+                let flat: String = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+                let base = crate::redact::sanitize_for_share(&flat);
+                let clean = if redact_pol.has_text_rules() {
+                    redact_pol.evaluate_text(&base).text
+                } else {
+                    base
+                };
+                clip_utf8_ellipsis(&clean, THREAD_CONTEXT_SNIPPET_MAX_BYTES)
+            };
+
+            for hit in &mut hits {
+                let Some(thread_indices) = by_thread.get(hit.thread_id.as_str()) else {
+                    continue;
+                };
+                // Walk backwards over strictly earlier same-thread turns
+                // (`seq < hit.turn_seq`) so if remaining budget only fits 1
+                // of N context turns we keep the immediately preceding turn.
+                let mut attached: Vec<TurnContextSnippet> = Vec::new();
+                for &idx in thread_indices.iter().rev() {
+                    let prev = &ready[idx];
+                    if prev.seq >= hit.turn_seq {
+                        continue;
+                    }
+                    let content = sanitize_ctx(&prev.content);
+                    let ctx_bytes = prev.role.len() + content.len() + 16;
+                    if req.max_bytes > 0 && used + ctx_bytes > req.max_bytes {
+                        break;
+                    }
+                    used += ctx_bytes;
+                    attached.push(TurnContextSnippet {
+                        seq: prev.seq,
+                        role: prev.role.clone(),
+                        content,
+                    });
+                    if attached.len() >= req.context_turns {
+                        break;
+                    }
+                }
+                attached.reverse();
+                hit.preceding_context = attached;
+            }
         }
 
-        Ok(scored)
+        Ok(hits)
     }
 
     /// v0.24.0 (`REV-021.4`, `REV-027.1`): ranged, byte-budgeted read of a
@@ -1191,6 +1284,26 @@ pub struct ThreadSummary {
     pub essence_preview: Option<String>,
 }
 
+/// Maximum number of preceding context turns allowed in [`ThreadSearchRequest::context_turns`] (`REV-038.1`).
+pub const MAX_THREAD_SEARCH_CONTEXT_TURNS: usize = 3;
+
+/// Maximum UTF-8 byte length for each [`TurnContextSnippet::content`] (`REV-037.1`, `REV-038.1`).
+pub const THREAD_CONTEXT_SNIPPET_MAX_BYTES: usize = 200;
+
+/// v0.29.0 (`REV-037.1`, `REV-038.1`): compact sanitized preceding-turn
+/// context snippet attached to a [`ThreadSearchHit`] when
+/// [`ThreadSearchRequest::context_turns`] is `> 0`.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[non_exhaustive]
+pub struct TurnContextSnippet {
+    /// Turn sequence number (`_mnemo.seq`, strictly `< hit.turn_seq`).
+    pub seq: u64,
+    /// Turn role (`user`, `assistant`, `tool`, etc.).
+    pub role: String,
+    /// Sanitized single-line UTF-8-safe snippet (`<= 200` bytes).
+    pub content: String,
+}
+
 /// v0.24.0 (`REV-021.4`, `REV-027.1`): query parameters for
 /// [`Mnemo::thread_search`].
 #[derive(Clone, Debug)]
@@ -1208,6 +1321,10 @@ pub struct ThreadSearchRequest {
     pub max_bytes: usize,
     /// Visibility filter (defaults to public + team).
     pub visibility: crate::memory::VisibilitySet,
+    /// v0.29.0 (`REV-037.1`, `REV-038.1`): number of immediately preceding
+    /// same-thread, non-marker, visible turns to attach as sanitized `<= 200 B`
+    /// snippets (`0..=3`, default `0`).
+    pub context_turns: usize,
 }
 
 impl ThreadSearchRequest {
@@ -1220,6 +1337,7 @@ impl ThreadSearchRequest {
             top_k: 10,
             max_bytes: 0,
             visibility: crate::memory::VisibilitySet::DEFAULT,
+            context_turns: 0,
         }
     }
 
@@ -1252,6 +1370,13 @@ impl ThreadSearchRequest {
         self.visibility = vis;
         self
     }
+
+    /// Include up to `n` (`0..=3`) immediately preceding same-thread non-marker
+    /// turns as sanitized `<= 200 B` context snippets (`REV-037.1`, `REV-038.1`).
+    pub fn context_turns(mut self, n: usize) -> Self {
+        self.context_turns = n;
+        self
+    }
 }
 
 /// v0.24.0 (`REV-021.4`, `REV-027.1`): one turn match returned by
@@ -1273,6 +1398,11 @@ pub struct ThreadSearchHit {
     pub score: f32,
     /// Compact snippet centered around the first match.
     pub snippet: String,
+    /// v0.29.0 (`REV-037.1`, `REV-038.1`): immediately preceding same-thread
+    /// non-marker turns in chronological (`seq` ascending) order. Omitted from
+    /// JSON when empty so `context_turns == 0` stays byte-identical to v0.28.0.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub preceding_context: Vec<TurnContextSnippet>,
 }
 
 /// v0.24.0 (`REV-021.4`, `REV-027.1`): one ordered turn returned by

@@ -2134,6 +2134,45 @@ impl Mnemo {
         Ok(list.into_any().unbind())
     }
 
+    /// v0.29.0 (`REV-037.1`, `REV-038.1`): lexical / hybrid search over
+    /// non-marker archived thread turns returning compact snippets plus optional
+    /// sanitized preceding-turn context (`context_turns` in `0..=3`, default `0`).
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (query, *, thread=None, top_k=10, max_bytes=0,
+                        visibility=None, context_turns=0, query_vector=None))]
+    fn thread_search(
+        &mut self,
+        py: Python<'_>,
+        query: String,
+        thread: Option<String>,
+        top_k: usize,
+        max_bytes: usize,
+        visibility: Option<Vec<String>>,
+        context_turns: usize,
+        query_vector: Option<Vec<f32>>,
+    ) -> PyResult<PyObject> {
+        let mut req = mnemo_core::ThreadSearchRequest::new(query)
+            .top_k(top_k)
+            .max_bytes(max_bytes)
+            .visibility(vis_arg(visibility)?)
+            .context_turns(context_turns);
+        if let Some(t) = thread {
+            req = req.thread(t);
+        }
+        if let Some(v) = query_vector {
+            req = req.with_vector(v);
+        }
+        let hits = self.rd_nogil(py, |db| db.thread_search(&req))?;
+        let list = PyList::empty_bound(py);
+        for h in &hits {
+            let val = serde_json::to_value(h).map_err(|e| {
+                PyRuntimeError::new_err(format!("thread_search serialize failed: {e}"))
+            })?;
+            list.append(json_to_py(py, &val)?)?;
+        }
+        Ok(list.into_any().unbind())
+    }
+
     /// Phase 12.7a: soft-delete every record in a thread's archive.
     /// Returns the number of records marked deleted. `db.compact()`
     /// (or `mnemo compact`) reclaims the space permanently.

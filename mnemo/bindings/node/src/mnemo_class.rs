@@ -1185,6 +1185,9 @@ impl JsMnemo {
         if let Some(mb) = opts.max_bytes {
             req = req.max_bytes(mb as usize);
         }
+        if let Some(ct) = opts.context_turns {
+            req = req.context_turns(ct as usize);
+        }
         if let Some(v) = explicit_vec {
             req = req.with_vector(v);
         }

@@ -101,6 +101,7 @@ pub use pinned::{
 pub use snapshots::{SnapshotDiff, SnapshotDiffEntry, SnapshotDiffKind};
 pub use threads::{
     ThreadReadResult, ThreadReadTurn, ThreadSearchHit, ThreadSearchRequest, ThreadSummary,
+    TurnContextSnippet, MAX_THREAD_SEARCH_CONTEXT_TURNS, THREAD_CONTEXT_SNIPPET_MAX_BYTES,
 };
 
 mod ann;

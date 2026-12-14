@@ -162,6 +162,7 @@ export interface ThreadSearchOptions {
   maxBytes?: number;
   visibility?: Array<VisibilityLevel | 'all'>;
   vector?: VectorInput;
+  contextTurns?: number;
 }
 
 export interface ThreadReadOptions {
@@ -433,6 +434,12 @@ export interface ThreadSummary {
   essencePreview?: string | null;
 }
 
+export interface TurnContextSnippet {
+  seq: number;
+  role: string;
+  content: string;
+}
+
 export interface ThreadSearchHit {
   threadId: string;
   turnSeq: number;
@@ -441,6 +448,7 @@ export interface ThreadSearchHit {
   snippet: string;
   score: number;
   createdAt: number;
+  precedingContext?: TurnContextSnippet[];
 }
 
 export interface ThreadReadTurn {

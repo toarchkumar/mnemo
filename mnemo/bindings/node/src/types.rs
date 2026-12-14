@@ -7,11 +7,12 @@ use mnemo_engine::{
     CompactReport, ConfirmOpts, EpistemicState, EssenceOp, EssenceOpKind, EssenceScope,
     EssenceSection, Filter, IngestReport, KdfParams, KeyedMemory, Memory, MemoryType, PinnedItem,
     PinnedReport, PinnedScopeSummary, PrivacyPolicy, RecallResult, Scope, SharedOptions,
-    SnapshotInfo, Stats, ThreadReadResult, ThreadSearchHit, ThreadSummary, ThreadTurn, TurnPolicy,
-    Ulid, VerifyReport, VisibilitySet, WhyEntry, WhyOpenQuestion, WhyRelatedFinding,
-    WhyRelatedTask, WhyReport, WriteOutcome, MNEMO_META_AS_OF, MNEMO_META_EPISTEMIC,
-    MNEMO_META_KEY, MNEMO_META_LINKS, MNEMO_META_PINNED, MNEMO_META_PIN_SCOPE, MNEMO_META_REFS,
-    MNEMO_META_REVIEW_BY, MNEMO_META_SOURCE_THREAD, MNEMO_META_SOURCE_TURNS, MNEMO_META_VISIBILITY,
+    SnapshotInfo, Stats, ThreadReadResult, ThreadSearchHit, ThreadSummary, ThreadTurn,
+    TurnContextSnippet, TurnPolicy, Ulid, VerifyReport, VisibilitySet, WhyEntry, WhyOpenQuestion,
+    WhyRelatedFinding, WhyRelatedTask, WhyReport, WriteOutcome, MNEMO_META_AS_OF,
+    MNEMO_META_EPISTEMIC, MNEMO_META_KEY, MNEMO_META_LINKS, MNEMO_META_PINNED,
+    MNEMO_META_PIN_SCOPE, MNEMO_META_REFS, MNEMO_META_REVIEW_BY, MNEMO_META_SOURCE_THREAD,
+    MNEMO_META_SOURCE_TURNS, MNEMO_META_VISIBILITY,
 };
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
@@ -634,6 +635,9 @@ pub struct ThreadSearchOptions {
     pub max_bytes: Option<u32>,
     pub visibility: Option<Vec<String>>,
     pub vector: Option<VectorInput>,
+    /// Optional number of immediately preceding same-thread non-marker turns
+    /// (`0..=3`, default `0`) to attach as sanitized `<= 200 B` snippets.
+    pub context_turns: Option<u32>,
 }
 
 #[napi(object)]
@@ -1289,6 +1293,23 @@ impl From<ThreadSummary> for ThreadSummaryObj {
 }
 
 #[napi(object)]
+pub struct TurnContextSnippetObj {
+    pub seq: u32,
+    pub role: String,
+    pub content: String,
+}
+
+impl From<TurnContextSnippet> for TurnContextSnippetObj {
+    fn from(c: TurnContextSnippet) -> Self {
+        TurnContextSnippetObj {
+            seq: c.seq as u32,
+            role: c.role,
+            content: c.content,
+        }
+    }
+}
+
+#[napi(object)]
 pub struct ThreadSearchHitObj {
     pub thread_id: String,
     pub turn_seq: u32,
@@ -1297,10 +1318,16 @@ pub struct ThreadSearchHitObj {
     pub snippet: String,
     pub score: f64,
     pub created_at: i64,
+    pub preceding_context: Option<Vec<TurnContextSnippetObj>>,
 }
 
 impl From<ThreadSearchHit> for ThreadSearchHitObj {
     fn from(h: ThreadSearchHit) -> Self {
+        let preceding_context = if h.preceding_context.is_empty() {
+            None
+        } else {
+            Some(h.preceding_context.into_iter().map(Into::into).collect())
+        };
         ThreadSearchHitObj {
             thread_id: h.thread_id,
             turn_seq: h.turn_seq as u32,
@@ -1309,6 +1336,7 @@ impl From<ThreadSearchHit> for ThreadSearchHitObj {
             snippet: h.snippet,
             score: f64::from(h.score),
             created_at: h.created_at,
+            preceding_context,
         }
     }
 }
