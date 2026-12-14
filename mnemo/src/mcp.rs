@@ -3774,7 +3774,8 @@ fn tools_list() -> Value {
                         "text": { "type": "string", "description": "Alias for `query`." },
                         "thread": { "type": "string", "description": "Optional thread id filter." },
                         "top_k": { "type": "integer", "minimum": 1, "default": 10 },
-                        "max_bytes": { "type": "integer", "minimum": 0, "default": 6144 }
+                        "max_bytes": { "type": "integer", "minimum": 0, "default": 6144 },
+                        "context_turns": { "type": "integer", "minimum": 0, "maximum": 3, "default": 0, "description": "Optional number of immediately preceding same-thread non-marker turns (0..=3, default 0) to include as sanitized <=200 B context snippets." }
                     },
                     "additionalProperties": false
                 }
@@ -4567,9 +4568,31 @@ fn tool_thread_search(db: &mut Mnemo, args: &Value) -> std::result::Result<Strin
         .get("max_bytes")
         .and_then(|v| v.as_u64())
         .unwrap_or(6144) as usize;
+    let context_turns = match args.get("context_turns") {
+        None | Some(Value::Null) => 0usize,
+        Some(v) => {
+            let n = v.as_u64().ok_or_else(|| {
+                RpcError::new(
+                    INVALID_PARAMS,
+                    "thread_search: 'context_turns' must be an integer between 0 and 3",
+                )
+            })? as usize;
+            if n > crate::MAX_THREAD_SEARCH_CONTEXT_TURNS {
+                return Err(RpcError::new(
+                    INVALID_PARAMS,
+                    format!(
+                        "thread_search: 'context_turns' ({n}) exceeds maximum of {}",
+                        crate::MAX_THREAD_SEARCH_CONTEXT_TURNS
+                    ),
+                ));
+            }
+            n
+        }
+    };
     let mut req = crate::ThreadSearchRequest::new(query)
         .top_k(top_k)
-        .max_bytes(max_bytes);
+        .max_bytes(max_bytes)
+        .context_turns(context_turns);
     if let Some(t) = args.get("thread").and_then(|v| v.as_str()) {
         if !t.is_empty() {
             req = req.thread(t);

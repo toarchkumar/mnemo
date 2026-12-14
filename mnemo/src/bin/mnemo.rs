@@ -2829,6 +2829,10 @@ enum ThreadCmd {
         /// Byte budget across returned snippets (default 6144; 0 = unbounded).
         #[arg(long, default_value_t = 6144)]
         max_bytes: usize,
+        /// Number of immediately preceding same-thread non-marker turns to
+        /// include as sanitized <=200 B context snippets (0..=3, default 0).
+        #[arg(long, default_value_t = 0)]
+        context: usize,
         /// Output format (`text`/`table`, `json`, or `jsonl`).
         #[arg(long, value_enum, default_value_t = OutputFormat::Table)]
         format: OutputFormat,
@@ -10019,6 +10023,7 @@ fn handle_thread_cmd(cmd: ThreadCmd) -> std::result::Result<(), String> {
             thread,
             top_k,
             max_bytes,
+            context,
             format,
             passphrase: pp,
         } => {
@@ -10026,7 +10031,8 @@ fn handle_thread_cmd(cmd: ThreadCmd) -> std::result::Result<(), String> {
             let mut db = open_r(&path, &pp).map_err(fmt)?;
             let mut req = mnemo_engine::ThreadSearchRequest::new(query)
                 .top_k(top_k)
-                .max_bytes(max_bytes);
+                .max_bytes(max_bytes)
+                .context_turns(context);
             if let Some(t) = thread {
                 req = req.thread(t);
             }
@@ -10057,6 +10063,9 @@ fn handle_thread_cmd(cmd: ThreadCmd) -> std::result::Result<(), String> {
                                 mnemo_engine::date_of(h.created_at),
                                 h.snippet
                             );
+                            for ctx in &h.preceding_context {
+                                println!("  context #{} [{}]: {}", ctx.seq, ctx.role, ctx.content);
+                            }
                         }
                     }
                 }

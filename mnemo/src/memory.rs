@@ -637,16 +637,204 @@ pub fn parse_duration_secs(s: &str) -> std::result::Result<i64, String> {
     n.checked_mul(mult).ok_or_else(bad)
 }
 
-/// v0.24.0 (`REV-027.3`, `REV-028.1`, `RB-024.3`): extract a local repo-relative
-/// file path from an artifact-agnostic `_mnemo.refs` entry, or `None` for
-/// non-file refs (`git:<sha>`, `pr:<n>`, `doc:<name>[@<ver>]`, `campaign:<slug>`,
-/// `url:<url>`, `http://…`, `https://…`, `ticket:<id>`, etc.), git pathspec
-/// magic (`:...`), and unsafe/absolute paths.
+/// v0.24.0 (`REV-027.3`, `REV-028.1`, `RB-024.3`), refined v0.29.0
+/// (`fact.local-repo-file-ref-task-ids`, `REV-038.1`): pure zero-IO extraction
+/// of a local repo-relative file path from an artifact-agnostic `_mnemo.refs`
+/// entry, or `None` for non-file refs (`git:<sha>`, `pr:<n>`, `doc:<name>`,
+/// `campaign:<slug>`, `url:<url>`, `http://…`, `https://…`, `ticket:<id>`),
+/// bare task/finding/brain-key slugs (`v0260-6`, `rev-038`, `RB-026.1`,
+/// `REV-034.1`, `spec.v0280`, `decision.foo`, `status.*`, `report.*`,
+/// `fact.*`, `policy.*`), git pathspec magic (`:...`), and unsafe/absolute paths.
+///
+/// Accepts:
+/// 1. Explicit `file:` scheme (after safety checks).
+/// 2. Paths containing `/` or `\`.
+/// 3. Known extensionless root filenames (`Dockerfile`, `Makefile`,
+///    `GNUmakefile`, `Justfile`, `Rakefile`, `Gemfile`, `Podfile`, `Procfile`,
+///    `Brewfile`, `Vagrantfile`, `LICENSE`, `NOTICE`, `CHANGELOG`, `README`,
+///    `AUTHORS`, `CODEOWNERS`, `WORKSPACE`, `BUILD`) and dotfiles (`.gitignore`,
+///    `.mnemoignore`, `.env`, `.editorconfig`, etc.).
+/// 4. Bare filenames ending in a recognized code/doc/config file extension
+///    (handling optional `:line` / `:line-end[:col]` suffixes like `Cargo.toml:12`).
 ///
 /// Strips optional `#...` fragment anchors (`#L10-L20`), trailing
 /// `:<line>[-<end>][:<col>]` line/column suffixes, and `@<rev>` suffixes on
 /// `file:<path>@<commit>` refs.
 pub fn local_repo_file_ref(raw: &str) -> Option<&str> {
+    const KNOWN_ROOT_FILENAMES: &[&str] = &[
+        "Dockerfile",
+        "Makefile",
+        "GNUmakefile",
+        "Justfile",
+        "Rakefile",
+        "Gemfile",
+        "Podfile",
+        "Procfile",
+        "Brewfile",
+        "Vagrantfile",
+        "LICENSE",
+        "NOTICE",
+        "CHANGELOG",
+        "README",
+        "AUTHORS",
+        "CODEOWNERS",
+        "WORKSPACE",
+        "BUILD",
+        "dockerfile",
+        "makefile",
+        "justfile",
+    ];
+
+    const BRAIN_KEY_NAMESPACES: &[&str] = &[
+        "spec.",
+        "decision.",
+        "status.",
+        "report.",
+        "fact.",
+        "policy.",
+    ];
+
+    const RECOGNIZED_EXTENSIONS: &[&str] = &[
+        // Languages
+        "rs",
+        "py",
+        "pyi",
+        "js",
+        "mjs",
+        "cjs",
+        "jsx",
+        "ts",
+        "mts",
+        "cts",
+        "tsx",
+        "go",
+        "c",
+        "h",
+        "cc",
+        "cpp",
+        "cxx",
+        "hpp",
+        "hh",
+        "java",
+        "kt",
+        "kts",
+        "swift",
+        "m",
+        "mm",
+        "rb",
+        "php",
+        "cs",
+        "fs",
+        "scala",
+        "zig",
+        "nim",
+        "lua",
+        "pl",
+        "pm",
+        "r",
+        "jl",
+        "ex",
+        "exs",
+        "erl",
+        "hs",
+        "ml",
+        "mli",
+        "clj",
+        "cljs",
+        "dart",
+        "v",
+        "sv",
+        "sol",
+        "wasm",
+        "wat",
+        // Shell & scripts
+        "sh",
+        "bash",
+        "zsh",
+        "fish",
+        "ps1",
+        "bat",
+        "cmd",
+        "awk",
+        "sed",
+        // Docs & web
+        "md",
+        "mdx",
+        "markdown",
+        "rst",
+        "txt",
+        "adoc",
+        "org",
+        "tex",
+        "html",
+        "htm",
+        "css",
+        "scss",
+        "sass",
+        "less",
+        "svg",
+        "xml",
+        "xsl",
+        // Config, data, build & schemas
+        "json",
+        "jsonc",
+        "json5",
+        "jsonl",
+        "ndjson",
+        "yaml",
+        "yml",
+        "toml",
+        "ini",
+        "cfg",
+        "conf",
+        "env",
+        "properties",
+        "plist",
+        "lock",
+        "csv",
+        "tsv",
+        "sql",
+        "sqlite",
+        "db",
+        "graphql",
+        "gql",
+        "proto",
+        "thrift",
+        "avsc",
+        "tf",
+        "tfvars",
+        "hcl",
+        "nix",
+        "cmake",
+        "mk",
+        "gradle",
+        "sbt",
+        "gemspec",
+        "podspec",
+        "csproj",
+        "sln",
+        "pbxproj",
+        "dockerfile",
+        "containerfile",
+        // Packages, artifacts & assets
+        "mnemo",
+        "mcpb",
+        "whl",
+        "gz",
+        "zip",
+        "tar",
+        "pdf",
+        "png",
+        "jpg",
+        "jpeg",
+        "webp",
+        "gif",
+        "ico",
+        "patch",
+        "diff",
+        "log",
+    ];
+
     fn is_digits(s: &str) -> bool {
         !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
     }
@@ -688,6 +876,36 @@ pub fn local_repo_file_ref(raw: &str) -> Option<&str> {
         s
     }
 
+    fn is_known_root_filename(name: &str) -> bool {
+        KNOWN_ROOT_FILENAMES.contains(&name)
+    }
+
+    fn is_dotfile(name: &str) -> bool {
+        name.starts_with('.')
+            && name.len() >= 2
+            && !name.starts_with("..")
+            && !name.chars().any(char::is_whitespace)
+            && name[1..].bytes().any(|b| b.is_ascii_alphabetic())
+    }
+
+    fn is_brain_key_namespace(name: &str) -> bool {
+        let lower = name.to_ascii_lowercase();
+        BRAIN_KEY_NAMESPACES
+            .iter()
+            .any(|pfx| lower.starts_with(pfx))
+    }
+
+    fn has_recognized_extension(name: &str) -> bool {
+        let Some((stem, ext)) = name.rsplit_once('.') else {
+            return false;
+        };
+        if stem.is_empty() || ext.is_empty() || is_digits(ext) {
+            return false;
+        }
+        let lower = ext.to_ascii_lowercase();
+        RECOGNIZED_EXTENSIONS.contains(&lower.as_str())
+    }
+
     let r = raw.trim();
     if r.is_empty() || r.starts_with(':') {
         return None;
@@ -698,13 +916,15 @@ pub fn local_repo_file_ref(raw: &str) -> Option<&str> {
         // Any `<scheme>:` prefix (git:, pr:, doc:, campaign:, url:, http:,
         // https:, ticket:, Windows drive `C:`, etc.) is not a bare relative path.
         // Exception: a root-level filename carrying a `:line[:col]` suffix
-        // (e.g. `Cargo.toml:12` or `lib.rs:10-20`), which contains `.` in the
-        // head and a pure line/range/col suffix after `:`.
+        // (e.g. `Cargo.toml:12`, `lib.rs:10-20`, or `Dockerfile:10`), which has
+        // `.` or a known root filename in the head and a pure line/range/col
+        // suffix after `:`.
         let looks_like_scheme = !scheme.is_empty()
             && scheme
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'+' | b'.' | b'_'));
-        let root_file_with_line = scheme.contains('.') && is_line_col_suffix(after);
+        let root_file_with_line =
+            (scheme.contains('.') || is_known_root_filename(scheme)) && is_line_col_suffix(after);
         if looks_like_scheme && !root_file_with_line {
             return None;
         }
@@ -740,6 +960,22 @@ pub fn local_repo_file_ref(raw: &str) -> Option<&str> {
             return None;
         }
     }
+
+    // Pure zero-IO bare-token filter (`REV-038.1`, `fact.local-repo-file-ref-task-ids`):
+    // accept explicit `file:` scheme and any path with `/` or `\`; for bare
+    // single-segment tokens, reject brain-key namespaces (`spec.*`, `decision.*`,
+    // `status.*`, `report.*`, `fact.*`, `policy.*`), digit-only suffixes
+    // (`RB-026.1`, `REV-034.1`), and bare slugs (`v0260-6`, `rev-038`), accepting
+    // only known extensionless root filenames, dotfiles, or recognized file extensions.
+    if !is_file_scheme && !path.contains('/') && !path.contains('\\') {
+        if is_brain_key_namespace(path) {
+            return None;
+        }
+        if !is_known_root_filename(path) && !is_dotfile(path) && !has_recognized_extension(path) {
+            return None;
+        }
+    }
+
     Some(path)
 }
 

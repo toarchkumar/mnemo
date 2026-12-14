@@ -683,7 +683,7 @@ impl WhyReport {
             }
             format!(
                 "- {} [{}]{}{} {}: {}{}\n",
-                esc(&e.badge),
+                esc(narrative_badge(e)),
                 date_part,
                 brain_part,
                 key_part,
@@ -760,7 +760,7 @@ impl WhyReport {
             && !self.history.is_empty()
             && push_line(
                 &mut out,
-                "\nHistory (Stale / Superseded):\n",
+                "\nHistory (Superseded / Stale -- historical only, do not use as current):\n",
                 &mut truncated,
             )
         {
@@ -977,7 +977,7 @@ impl BriefReport {
             let content = one_line_trim(&esc(&e.content), 280);
             format!(
                 "- {} [{}]{}: {}\n",
-                esc(&e.badge),
+                esc(narrative_badge(e)),
                 date_of(e.created_at),
                 key_part,
                 content
@@ -1013,7 +1013,11 @@ impl BriefReport {
 
         if !truncated
             && !self.superseded_or_stale.is_empty()
-            && push_line(&mut out, "\n## Superseded & Stale\n", &mut truncated)
+            && push_line(
+                &mut out,
+                "\n## History (Superseded / Stale -- historical only, do not use as current)\n",
+                &mut truncated,
+            )
         {
             for e in &self.superseded_or_stale {
                 if !push_line(&mut out, &fmt_entry(e), &mut truncated) {
@@ -1051,6 +1055,19 @@ impl BriefReport {
             out.push_str("\n*(truncated to budget; rerun with a larger --budget)*\n");
         }
         (out, truncated)
+    }
+}
+
+/// Render-only narrative badge override for `WhyReport::render_text` and
+/// `BriefReport::render_markdown` (`REV-037.1`, `REV-038.1`): frames
+/// superseded entries unmistakably as historical-only while keeping
+/// `EpistemicState::label() == "superseded"` and compact `inspect`/`render`
+/// badges (`"[Superseded]"`) unchanged.
+fn narrative_badge(e: &WhyEntry) -> &str {
+    if matches!(e.epistemic, EpistemicState::Superseded { .. }) {
+        "[Superseded -- historical only, not current]"
+    } else {
+        &e.badge
     }
 }
 

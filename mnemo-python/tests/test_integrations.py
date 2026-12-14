@@ -693,6 +693,71 @@ def test_rb028_1_pre_embed_and_brainset_union_policy() -> None:
                 pass
 
 
+def test_v0290_thread_search_context() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "v0290.mnemo")
+        with mnemo_engine.open_with_key(path, _TEST_KEY, dimensions=4) as db:
+            db.set_embedder(_deterministic_embed, name="test-det", dimensions=4, normalize=True)
+            db.ingest_thread(
+                "th-py-1",
+                [
+                    {
+                        "turn_id": "t0",
+                        "role": "user",
+                        "content": "Initial topic: blue-green deploy plan.",
+                        "timestamp": 1_700_000_000,
+                    },
+                    {
+                        "turn_id": "t1",
+                        "role": "tool",
+                        "content": "[tool_result ok, 18 bytes]",
+                        "timestamp": 1_700_000_010,
+                    },
+                    {
+                        "turn_id": "t2",
+                        "role": "assistant",
+                        "content": "Confirmed rollback_marker_v0290 ready.",
+                        "timestamp": 1_700_000_020,
+                    },
+                ],
+            )
+            db.ingest_thread(
+                "th-py-2",
+                [
+                    {
+                        "turn_id": "u0",
+                        "role": "user",
+                        "content": "Other thread rollback_marker_v0290 at seq 0.",
+                        "timestamp": 1_700_000_030,
+                    }
+                ],
+            )
+
+            # context_turns=0 omits preceding_context
+            hits0 = db.thread_search("rollback_marker_v0290", context_turns=0)
+            assert len(hits0) == 2
+            assert all("preceding_context" not in h for h in hits0)
+
+            # context_turns=2 skips marker-only t1 and returns t0 for th-py-1,
+            # and never bleeds into th-py-2 seq 0.
+            hits2 = db.thread_search("rollback_marker_v0290", context_turns=2)
+            by_t = {h["thread_id"]: h for h in hits2}
+            assert "preceding_context" not in by_t["th-py-2"]
+            ctx = by_t["th-py-1"]["preceding_context"]
+            assert len(ctx) == 1
+            assert ctx[0]["seq"] == 0
+            assert ctx[0]["role"] == "user"
+            assert "blue-green deploy" in ctx[0]["content"]
+            assert len(ctx[0]["content"].encode("utf-8")) <= 200
+
+            # context_turns > 3 rejected
+            try:
+                db.thread_search("rollback_marker_v0290", context_turns=4)
+                raise AssertionError("expected context_turns=4 to fail")
+            except mnemo_engine.InvalidArgumentError:
+                pass
+
+
 def run_all() -> None:
     test_langgraph_store_sync_and_segment_boundary()
     test_langgraph_store_async_and_segment_boundary()
@@ -700,7 +765,8 @@ def run_all() -> None:
     test_rb027_provenance_idempotency_redaction_and_brainset()
     test_v0280_commit_pinned_and_policy_parity()
     test_rb028_1_pre_embed_and_brainset_union_policy()
-    print("  ok: integrations (LangGraph MnemoStore sync/async + mnemo_tools + MnemoCache + RB-027 + v0.28.0 + RB-028)")
+    test_v0290_thread_search_context()
+    print("  ok: integrations (LangGraph MnemoStore sync/async + mnemo_tools + MnemoCache + RB-027 + v0.28.0 + RB-028 + v0.29.0)")
 
 
 if __name__ == "__main__":
