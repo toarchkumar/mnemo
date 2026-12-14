@@ -22,11 +22,23 @@ at `~/.mnemo/personal.mnemo`), encrypted locally and free under Apache-2.0.
 
 ```sh
 curl -fsSL https://emnemo.com/install.sh | sh
-mnemo onboard                 # wires all detected editors; shows the plan, asks once
-mnemo onboard --with-personal # also attaches ~/.mnemo/personal.mnemo read-only
+mnemo onboard                 # in any git repo (run `git init` first for a new folder)
+mnemo onboard --with-personal # optional: also attach ~/.mnemo/personal.mnemo read-only
 mnemo watch                   # live terminal view of your agents, tasks and brain
-mnemo inspect                 # browse memories, history and findings in your browser
+mnemo inspect                 # browse memories, lineage, history and findings in your browser
 ```
+
+**Or point any coding agent at this repo** (Claude Code, Cursor, Antigravity,
+Codex, VS Code, Devin/Windsurf, Gemini CLI) — both paths produce the exact same
+setup and immediate Session 1 value (see [For AI agents](#for-ai-agents)):
+
+- **Existing project:** after `mnemo onboard`, preview prior Claude notes
+  (`mnemo import --from claude-memory --dry-run`) or Markdown docs
+  (`mnemo import --from markdown <path> --dry-run`), or seed 3–5 confirmed
+  `decision.*` facts + a 1-line `intent` essence item.
+- **New project:** run `git init` → `mnemo onboard` → add your project's
+  `intent` (`mnemo essence add --project --section intent --text "…"`) and
+  initial stack decision (`mnemo remember --key decision.stack --confirm --text "…"`).
 
 ![mnemo watch on a demo brain: the emnemo sealed-file padlock mark, milestone progress bar, aligned live agent and waiter statuses, active and queued tasks, and unread inbox and findings summary.](docs/img/watch.png)
 
@@ -109,7 +121,7 @@ import mnemo_engine
 with mnemo_engine.open("agent.mnemo") as db:  # key comes from OS keychain
     db.use_builtin_embedder()
     db.remember_text("the user prefers dark mode", "semantic", importance=0.8)
-    db.remember_text("the current release is v0.29.0", "semantic", key="current-release")
+    db.remember_text("the current release is v0.29.1", "semantic", key="current-release")
     for hit in db.recall_text("which theme does the user like?", top_k=5):
         print(round(hit["score"], 3), hit["content"])
 ```
@@ -120,8 +132,15 @@ Full API, CLI, integration, format, and security docs live in
 [`mnemo/bindings/node/README.md`](mnemo/bindings/node/README.md), and
 [`docs/integrations.md`](docs/integrations.md).
 
-## What's new in v0.29.0: small-model foraging & hook efficiency
+## What's new in v0.29.1: unified onboarding & small-model foraging
 
+- **Unified human & agent onboarding (`v0.29.1`).** `mnemo onboard --yes`
+  (non-TTY agent runs) now prints the exact same restart and editor-scoped
+  workspace-trust `human step:` lines as interactive runs, emits passive
+  first-60s import/seed hints on newly created brains (Claude auto-memory,
+  existing docs, or brand-new repos), and adds a 3-line Quick Onboard block to
+  [`llms.txt`](llms.txt). Automated zero-secret npm OIDC publishing is enabled
+  (`npm install mnemo-engine`).
 - **Preceding-turn snippets on `thread search` (`--context <N>`).** Attach up
   to 3 preceding same-thread non-marker turns (`<= 200 B` each, redacted via
   `sanitize_for_share` + active `policy.privacy`, prioritizing primary hits
@@ -132,16 +151,11 @@ Full API, CLI, integration, format, and security docs live in
   not current]` so small local models never confuse past values with live truth,
   and `local_repo_file_ref()` stops flagging bare task/finding/fact-key IDs
   (`v0280-6`, `RB-028.1`, `spec.v0280`) as missing repo files.
-- **Smarter per-turn hooks.** A strict closed-allowlist ack filter suppresses
-  attached auto-recall on trivial follow-ups (`ok`, `go`, `approved`, `lgtm`)
-  without dropping coordination notices or guardrails, and
-  `session_started_at`-anchored recent-fact suppression
+- **Smarter per-turn hooks & Track C benchmark.** Closed-allowlist ack filtering
+  plus `session_started_at`-anchored recent-fact suppression
   (`MNEMO_RECENT_FACT_WINDOW_SECS`, working even under `--no-start-hook` and
-  `--hook-budget 0`) avoids repeating just-saved facts while keeping pre-session
-  handover facts intact.
-- **Track C longitudinal benchmark.** Added a zero-API-key 4-age-bucket
-  single-value vs competing-value slice across all 6 local baselines (including
-  `SQLite FTS5 + cosine RRF`) in [`benchmarks/`](benchmarks/README.md).
+  `--hook-budget 0`), and a zero-API-key 4-age-bucket longitudinal benchmark
+  across all 6 local baselines in [`benchmarks/`](benchmarks/README.md).
 
 See **[CHANGELOG.md](CHANGELOG.md)** for the complete release history back to v0.1.
 
@@ -181,10 +195,18 @@ baselines win.
 
 ## For AI agents
 
+**To onboard a user's project into MNemo** (new or existing git repo — yields
+the exact same result as running `mnemo onboard` interactively):
+
+```text
+Install mnemo with `curl -fsSL https://emnemo.com/install.sh | sh`, then run `mnemo onboard --yes` (using `~/.local/bin/mnemo` if not yet on PATH) in this git repository. If this is an existing project, preview `mnemo import --from claude-memory --dry-run` (ask before importing existing notes) and seed 3-5 confirmed `decision.*` facts plus a 1-line project `intent` essence item from the repo so memory is useful on Session 1; for a new project, record the project's initial `intent` and stack decision. Pass on every `human step:` line word for word.
+```
+
 Every `.mnemo` file is self-describing — run `mnemo about <file>` (or
-`db.about()` in Python) to inspect its embedder, conventions, and counts.
-Working on this repository itself? Start at [`AGENTS.md`](AGENTS.md) and
-[`docs/dev-guide.md`](docs/dev-guide.md).
+`db.about()` in Python / `await db.about()` in Node.js) to inspect its embedder,
+conventions, and counts. Machine-readable guide: [`llms.txt`](llms.txt) and
+[`llms-full.txt`](llms-full.txt). Working on this repository itself? Start at
+[`AGENTS.md`](AGENTS.md) and [`docs/dev-guide.md`](docs/dev-guide.md).
 
 ## Known limitations
 
