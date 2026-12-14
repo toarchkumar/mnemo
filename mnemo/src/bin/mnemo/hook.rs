@@ -348,7 +348,17 @@ pub fn event(o: &Opts, input: &Value) -> i32 {
             // BEFORE `brain()` / keychain / file open (<1ms): print `{}` on
             // Antigravity (so its hook protocol succeeds cleanly), empty stdout
             // on every other editor.
+            // v0.29.0 (`RB-029.2`): still anchor `hook.session-start.<hash>` via
+            // zero-open sidecar notes when a session id is present so per-turn
+            // recent-fact suppression works under `--hook-budget 0`.
             if o.budget == Some(0) {
+                if let Some(sid) = session_id(o.client, input) {
+                    let primary = brain_fast(o, input).ok();
+                    let attached = resolve_hook_attaches(&o.attach, primary.as_deref());
+                    if let Some(anchor) = session_start_anchor(primary.as_deref(), &attached) {
+                        record_session_started_at(anchor, o.client, &sid, now_secs());
+                    }
+                }
                 if o.client == Client::Antigravity {
                     println!("{{}}");
                 }
@@ -703,12 +713,16 @@ impl RecentFactFilter {
     /// Return `true` iff `m` should be suppressed from per-turn auto-recall:
     /// - Disabled (`false`) whenever `window_secs <= 0`.
     /// - `(a)` `m.session_id == Some(cur_sid)`, OR
-    /// - `(b)` `session_started_at` is known AND `m.created_at >= session_started_at`
+    /// - `(b)` `session_started_at` is known AND `m.created_at > session_started_at`
     ///   AND `(now - m.created_at) <= window_secs` AND agent matches when
     ///   `MNEMO_AGENT` is set.
     ///
-    /// Guarantees facts created BEFORE `session_started_at` (pre-session
-    /// handover facts) are NEVER suppressed.
+    /// Strictly `>` (not `>=`) at 1-second unix timestamp granularity so facts
+    /// created just before `SessionStart` / Turn 1 in the same integer second
+    /// (pre-session handover / setup facts) are NEVER falsely suppressed, while
+    /// explicit `session_id` matches still suppress immediately via `(a)` and
+    /// real LLM tool writes after `SessionStart`/Turn 1 always occur strictly
+    /// later (`created_at > session_started_at`).
     pub(crate) fn should_suppress(&self, m: &mnemo_engine::Memory, now: i64) -> bool {
         if self.window_secs <= 0 {
             return false;
@@ -721,7 +735,7 @@ impl RecentFactFilter {
         let Some(started_at) = self.session_started_at else {
             return false;
         };
-        if m.created_at < started_at {
+        if m.created_at <= started_at {
             return false;
         }
         let age = now.saturating_sub(m.created_at).max(0);
@@ -995,6 +1009,16 @@ pub fn session_start(o: &Opts, input: &Value) -> String {
             // facts enforcing `VisibilitySet::DEFAULT`.
             let attached_specs = resolve_hook_attaches(&o.attach, None);
             if !attached_specs.is_empty() {
+                if let Some(anchor) = session_start_anchor(None, &attached_specs) {
+                    mnemo_engine::sidecar_notes::prune(
+                        anchor,
+                        "hook.session-start.",
+                        Duration::from_secs(30 * 86_400),
+                    );
+                    if let Some(sid) = session_id(o.client, input) {
+                        record_session_started_at(anchor, o.client, &sid, now_secs());
+                    }
+                }
                 let attach_budget = TIME_BUDGET
                     .saturating_sub(started.elapsed())
                     .min(ATTACH_TIME_BUDGET);
@@ -1040,8 +1064,7 @@ pub fn session_start(o: &Opts, input: &Value) -> String {
     // per-turn auto-recall can suppress newly written in-session facts while
     // NEVER hiding pre-session handover facts created before this session began.
     if let Some(sid) = session_id(o.client, input) {
-        let key = session_start_stamp_name(o.client, &sid);
-        let _ = mnemo_engine::sidecar_notes::write(&path, &key, &format!("v1 {}", now_secs()));
+        record_session_started_at(&path, o.client, &sid, now_secs());
     }
     let s = match secret(&path) {
         Ok(s) => s,
@@ -1568,6 +1591,22 @@ fn session_start_stamp_name(client: Client, id: &str) -> String {
     format!("hook.session-start.{hex}")
 }
 
+/// Anchor path for `hook.session-start.<hash>` sidecar notes (`REV-038.2`,
+/// `RB-029.2`): prefers the primary project brain when present, falling back to
+/// the first configured attached brain so attached-only repos also anchor
+/// per-session recent-fact suppression without opening any brain or keychain.
+fn session_start_anchor<'a>(
+    primary: Option<&'a Path>,
+    attached: &'a [mnemo_engine::AttachSpec],
+) -> Option<&'a Path> {
+    primary.or_else(|| attached.first().map(|s| s.path.as_path()))
+}
+
+fn record_session_started_at(anchor: &Path, client: Client, sid: &str, now: i64) {
+    let key = session_start_stamp_name(client, sid);
+    let _ = mnemo_engine::sidecar_notes::write(anchor, &key, &format!("v1 {now}"));
+}
+
 fn read_session_started_at(path: &Path, client: Client, sid: &str) -> Option<i64> {
     let key = session_start_stamp_name(client, sid);
     let raw = mnemo_engine::sidecar_notes::read(path, &key)?;
@@ -1801,10 +1840,23 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
     // without ever suppressing pre-session handover facts, coordination
     // notices, Antigravity guardrails, or consolidation nudges.
     let cur_sid = session_id(o.client, input);
-    let session_started_at = primary_path
-        .as_deref()
-        .zip(cur_sid.as_deref())
-        .and_then(|(p, sid)| read_session_started_at(p, o.client, sid));
+    let session_anchor = session_start_anchor(primary_path.as_deref(), &attached_specs);
+    let session_started_at = match (session_anchor, cur_sid.as_deref()) {
+        (Some(anchor), Some(sid)) => match read_session_started_at(anchor, o.client, sid) {
+            Some(ts) => Some(ts),
+            None => {
+                // RB-029.2: `--no-start-hook` (or a missed SessionStart) never wrote
+                // `hook.session-start.<hash>`. Lazily persist `now` for Turn 2+ while
+                // keeping `session_started_at = None` on Turn 1 itself so 100% of
+                // pre-session handover facts surface on Turn 1, and facts written
+                // during Turn 1+ (`created_at >= turn_1_now`) are suppressed on
+                // Turns 2+ within `MNEMO_RECENT_FACT_WINDOW_SECS`.
+                record_session_started_at(anchor, o.client, sid, now_secs());
+                None
+            }
+        },
+        _ => None,
+    };
     let recent_filter =
         RecentFactFilter::from_env(cur_sid.clone(), session_started_at, agent.clone());
     let load_attached_block = || -> String {
@@ -3740,11 +3792,16 @@ mod tests {
         let post_start_other = make_mem(session_start + 30, None, Some("planner-a"));
         assert!(!rf.should_suppress(&post_start_other, now));
 
-        // Pre-session handover fact created 30s BEFORE session_started_at -> NEVER suppressed!
+        // Pre-session handover fact created BEFORE (or in the exact same integer
+        // second as) session_started_at -> NEVER falsely suppressed!
         let handover = make_mem(session_start - 30, Some("sess-1"), Some("worker-a"));
         assert!(!rf.should_suppress(&handover, now));
         let handover_no_sid = make_mem(session_start - 30, None, Some("worker-a"));
         assert!(!rf.should_suppress(&handover_no_sid, now));
+        let same_sec_pre = make_mem(session_start, None, Some("worker-a"));
+        assert!(!rf.should_suppress(&same_sec_pre, now));
+        let next_sec_post = make_mem(session_start + 1, None, Some("worker-a"));
+        assert!(rf.should_suppress(&next_sec_post, now));
 
         // Older than window (now - created_at > 300s) -> NOT suppressed.
         let rf_long = RecentFactFilter {

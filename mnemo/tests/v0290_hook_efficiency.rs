@@ -378,3 +378,319 @@ fn session_start_anchored_suppression_preserves_pre_session_handover_facts() {
         "MNEMO_RECENT_FACT_WINDOW_SECS=0 must disable suppression: {out_dis}"
     );
 }
+
+#[test]
+fn rb029_2_no_start_hook_lazy_session_anchor_preserves_turn1_and_suppresses_turn2() {
+    let h = HookHarness::new();
+    let attach_arg = format!("playbook:{}:ro", h.attached.display());
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+
+    // Pre-session handover fact written 30s before Turn 1 (NO SessionStart ever runs!).
+    {
+        let mut adb = Mnemo::open(&h.attached, "pw-hook-290").unwrap();
+        let mut handover = Memory::new(
+            "Handover lynx_no_start_290: pre-session note written before session.",
+            MemoryType::Semantic,
+            vec![1.0, 0.0, 0.0, 0.0],
+        );
+        handover.created_at = now - 30;
+        handover.agent_id = "worker-a".into();
+        adb.remember(handover).unwrap();
+        adb.flush().unwrap();
+    }
+
+    // Turn 1 (`--no-start-hook`: never ran SessionStart):
+    // - MUST surface 100% of pre-session handover facts (session_started_at = None on Turn 1).
+    // - Lazily writes `hook.session-start.<hash>` for Turn 2+.
+    let turn1 = h.run_hook(
+        &[
+            "hook",
+            "user-prompt",
+            "--client",
+            "claude-code",
+            "--attach",
+            &attach_arg,
+        ],
+        &[("MNEMO_AGENT", "worker-a")],
+        &json!({
+            "session_id": "sess-no-start-290",
+            "cwd": h.repo,
+            "prompt": "Check lynx_no_start_290 status"
+        }),
+    );
+    assert!(turn1.status.success());
+    let out1 = String::from_utf8_lossy(&turn1.stdout);
+    assert!(
+        out1.contains("pre-session note written before session"),
+        "RB-029.2 Turn 1 under --no-start-hook must surface handover fact: {out1}"
+    );
+
+    // During Turn 1, agent saves a new fact via MCP (`session_id = None`, `created_at >= turn_1_now`).
+    {
+        let mut adb = Mnemo::open(&h.attached, "pw-hook-290").unwrap();
+        let mut turn1_fact = Memory::new(
+            "Turn1 lynx_no_start_290: newly saved during Turn 1 via MCP.",
+            MemoryType::Semantic,
+            vec![0.0, 1.0, 0.0, 0.0],
+        );
+        turn1_fact.created_at = now + 2;
+        turn1_fact.agent_id = "worker-a".into();
+        adb.remember(turn1_fact).unwrap();
+        adb.flush().unwrap();
+    }
+
+    // Turn 2: pre-session handover fact STILL surfaces, while Turn 1 fact IS suppressed!
+    let turn2 = h.run_hook(
+        &[
+            "hook",
+            "user-prompt",
+            "--client",
+            "claude-code",
+            "--attach",
+            &attach_arg,
+        ],
+        &[("MNEMO_AGENT", "worker-a")],
+        &json!({
+            "session_id": "sess-no-start-290",
+            "cwd": h.repo,
+            "prompt": "Check lynx_no_start_290 status again"
+        }),
+    );
+    assert!(turn2.status.success());
+    let out2 = String::from_utf8_lossy(&turn2.stdout);
+    assert!(
+        out2.contains("pre-session note written before session"),
+        "RB-029.2 Turn 2 must still preserve pre-session handover fact: {out2}"
+    );
+    assert!(
+        !out2.contains("newly saved during Turn 1 via MCP"),
+        "RB-029.2 Turn 2 must suppress fact written during Turn 1 within window: {out2}"
+    );
+}
+
+#[test]
+fn rb029_2_hook_budget_zero_writes_session_stamp_without_opening_brain_or_keychain() {
+    let h = HookHarness::new();
+    let attach_arg = format!("playbook:{}:ro", h.attached.display());
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+
+    // Pre-session handover fact dated 30s before SessionStart.
+    {
+        let mut adb = Mnemo::open(&h.attached, "pw-hook-290").unwrap();
+        let mut handover = Memory::new(
+            "Handover otter_b0_290: pre-session note before budget-0 start.",
+            MemoryType::Semantic,
+            vec![1.0, 0.0, 0.0, 0.0],
+        );
+        handover.created_at = now - 30;
+        handover.agent_id = "worker-a".into();
+        adb.remember(handover).unwrap();
+        adb.flush().unwrap();
+    }
+
+    // Run Antigravity SessionStart with `--budget 0` and NO passphrase / NO keychain
+    // (proving zero brain/keychain open, while preserving exact `{}` output!).
+    let mut cmd = Command::new(mnemo_bin());
+    cmd.args([
+        "hook",
+        "session-start",
+        "--client",
+        "antigravity",
+        "--budget",
+        "0",
+        "--attach",
+        &attach_arg,
+    ])
+    .current_dir(&h.repo)
+    .env("HOME", &h.home)
+    .env("MNEMO_DEV_KEYSTORE", &h.keystore)
+    .env("MNEMO_DEV_NO_KEYCHAIN", "1")
+    .env_remove("MNEMO_PASSPHRASE")
+    .env_remove("MNEMO_KEY")
+    .env_remove("MNEMO_KEY_FILE")
+    .stdin(Stdio::piped())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped());
+    let mut child = cmd.spawn().unwrap();
+    write!(
+        child.stdin.as_mut().unwrap(),
+        "{}",
+        json!({
+            "conversationId": "conv-b0-290",
+            "workspaceRoot": h.repo
+        })
+    )
+    .unwrap();
+    let b0_out = child.wait_with_output().unwrap();
+    assert!(b0_out.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&b0_out.stdout).trim(),
+        "{}",
+        "Antigravity --budget 0 must still emit exact '{{}}'"
+    );
+
+    // Write a post-start fact (`created_at >= session_started_at`).
+    {
+        let mut adb = Mnemo::open(&h.attached, "pw-hook-290").unwrap();
+        let mut post_start = Memory::new(
+            "Post-start otter_b0_290: written right after budget-0 SessionStart.",
+            MemoryType::Semantic,
+            vec![0.0, 1.0, 0.0, 0.0],
+        );
+        post_start.created_at = now + 2;
+        post_start.agent_id = "worker-a".into();
+        adb.remember(post_start).unwrap();
+        adb.flush().unwrap();
+    }
+
+    // Turn 1 on Antigravity PreInvocation: pre-session handover surfaces, post-start suppressed!
+    let turn1 = h.run_hook(
+        &[
+            "hook",
+            "user-prompt",
+            "--client",
+            "antigravity",
+            "--attach",
+            &attach_arg,
+        ],
+        &[("MNEMO_AGENT", "worker-a")],
+        &json!({
+            "conversationId": "conv-b0-290",
+            "invocationNum": 1,
+            "workspaceRoot": h.repo,
+            "lastUserInput": "Check otter_b0_290 details"
+        }),
+    );
+    assert!(turn1.status.success());
+    let out1 = String::from_utf8_lossy(&turn1.stdout);
+    assert!(
+        out1.contains("pre-session note before budget-0 start"),
+        "RB-029.2 --budget 0 must preserve pre-session handover fact: {out1}"
+    );
+    assert!(
+        !out1.contains("written right after budget-0 SessionStart"),
+        "RB-029.2 --budget 0 must suppress post-start recent fact on Turn 1: {out1}"
+    );
+}
+
+#[test]
+fn rb029_2_attached_only_setup_anchors_recent_fact_suppression_without_primary_brain() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("no-primary-repo");
+    let home = tmp.path().join("home");
+    let keystore = tmp.path().join("keystore");
+    std::fs::create_dir_all(&repo).unwrap();
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::create_dir_all(&keystore).unwrap();
+
+    // Intentionally NO primary `.git/mnemo/project.mnemo` — attached brain only!
+    let attached = tmp.path().join("shared_playbook.mnemo");
+    let cfg = MnemoConfig {
+        dimensions: 4,
+        kdf: KdfParams::fast(),
+        ..MnemoConfig::default()
+    };
+    let mut adb = Mnemo::create(&attached, "pw-hook-290", cfg).unwrap();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    let mut handover = Memory::new(
+        "Handover falcon_attached_290: pre-session playbook entry.",
+        MemoryType::Semantic,
+        vec![1.0, 0.0, 0.0, 0.0],
+    );
+    handover.created_at = now - 30;
+    handover.agent_id = "worker-a".into();
+    adb.remember(handover).unwrap();
+    adb.flush().unwrap();
+    drop(adb);
+
+    let attach_arg = format!("playbook:{}:ro", attached.display());
+    let run = |args: &[&str], payload: &Value| -> Output {
+        let mut cmd = Command::new(mnemo_bin());
+        cmd.args(args)
+            .current_dir(&repo)
+            .env("HOME", &home)
+            .env("MNEMO_DEV_KEYSTORE", &keystore)
+            .env("MNEMO_DEV_NO_KEYCHAIN", "1")
+            .env("MNEMO_PASSPHRASE", "pw-hook-290")
+            .env("MNEMO_AGENT", "worker-a")
+            .env_remove("MNEMO_RECENT_FACT_WINDOW_SECS")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = cmd.spawn().unwrap();
+        write!(
+            child.stdin.as_mut().unwrap(),
+            "{}",
+            serde_json::to_string(payload).unwrap()
+        )
+        .unwrap();
+        child.wait_with_output().unwrap()
+    };
+
+    // SessionStart with unbound primary + attached brain anchors sidecar on attached path.
+    let start = run(
+        &[
+            "hook",
+            "session-start",
+            "--client",
+            "claude-code",
+            "--attach",
+            &attach_arg,
+        ],
+        &json!({
+            "session_id": "sess-attached-only-290",
+            "cwd": repo
+        }),
+    );
+    assert!(start.status.success());
+
+    // Write a post-start fact to the attached brain.
+    {
+        let mut adb = Mnemo::open(&attached, "pw-hook-290").unwrap();
+        let mut post_start = Memory::new(
+            "Post-start falcon_attached_290: written during attached-only session.",
+            MemoryType::Semantic,
+            vec![0.0, 1.0, 0.0, 0.0],
+        );
+        post_start.created_at = now + 2;
+        post_start.agent_id = "worker-a".into();
+        adb.remember(post_start).unwrap();
+        adb.flush().unwrap();
+    }
+
+    // Turn 1: pre-session handover fact surfaces, post-start fact is suppressed!
+    let turn1 = run(
+        &[
+            "hook",
+            "user-prompt",
+            "--client",
+            "claude-code",
+            "--attach",
+            &attach_arg,
+        ],
+        &json!({
+            "session_id": "sess-attached-only-290",
+            "cwd": repo,
+            "prompt": "Check falcon_attached_290 guidance"
+        }),
+    );
+    assert!(turn1.status.success());
+    let out1 = String::from_utf8_lossy(&turn1.stdout);
+    assert!(
+        out1.contains("pre-session playbook entry"),
+        "RB-029.2 attached-only must preserve pre-session handover fact: {out1}"
+    );
+    assert!(
+        !out1.contains("written during attached-only session"),
+        "RB-029.2 attached-only must suppress post-start recent fact via attached sidecar anchor: {out1}"
+    );
+}

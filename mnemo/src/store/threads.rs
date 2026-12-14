@@ -1003,6 +1003,41 @@ impl Mnemo {
             }
         }
 
+        // RB-029.1: hoist read-time redaction (`sanitize_for_share` + active
+        // `policy.privacy` text rules coerced to `Redact`) above Phase 1 so
+        // BOTH primary `hit.snippet` and `preceding_context` enforce identical
+        // secret/PII/home-path redaction across Rust, CLI, MCP, Python, and Node.
+        let active_pol = self.privacy_policy()?;
+        let redact_pol = crate::PrivacyPolicy {
+            secrets: if active_pol.secrets != crate::PolicyMode::Off {
+                crate::PolicyMode::Redact
+            } else {
+                crate::PolicyMode::Off
+            },
+            pii: if active_pol.pii != crate::PolicyMode::Off {
+                crate::PolicyMode::Redact
+            } else {
+                crate::PolicyMode::Off
+            },
+            custom_mode: if active_pol.custom_mode != crate::PolicyMode::Off {
+                crate::PolicyMode::Redact
+            } else {
+                crate::PolicyMode::Off
+            },
+            custom_patterns: active_pol.custom_patterns,
+            ignore: Vec::new(),
+            protect_read_only: Vec::new(),
+        };
+        let sanitize_turn = |raw: &str| -> String {
+            let flat: String = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+            let base = crate::redact::sanitize_for_share(&flat);
+            if redact_pol.has_text_rules() {
+                redact_pol.evaluate_text(&base).text
+            } else {
+                base
+            }
+        };
+
         let mut scored: Vec<ThreadSearchHit> = Vec::new();
         for doc in &ready {
             let mut lex = 0.0f32;
@@ -1035,7 +1070,8 @@ impl Mnemo {
                 continue;
             }
             let score = lex + cos;
-            let snippet = build_turn_snippet(&doc.content, &query_terms, &query_idents, 240);
+            let clean = sanitize_turn(&doc.content);
+            let snippet = build_turn_snippet(&clean, &query_terms, &query_idents, 240);
             scored.push(ThreadSearchHit {
                 thread_id: doc.thread_id.clone(),
                 turn_seq: doc.seq,
@@ -1086,36 +1122,8 @@ impl Mnemo {
         // non-marker, visibility/expiry-filtered turns within remaining
         // `max_bytes`, sanitized and UTF-8-clipped to `<= 200` bytes each.
         if req.context_turns > 0 && !hits.is_empty() {
-            let active_pol = self.privacy_policy()?;
-            let redact_pol = crate::PrivacyPolicy {
-                secrets: if active_pol.secrets != crate::PolicyMode::Off {
-                    crate::PolicyMode::Redact
-                } else {
-                    crate::PolicyMode::Off
-                },
-                pii: if active_pol.pii != crate::PolicyMode::Off {
-                    crate::PolicyMode::Redact
-                } else {
-                    crate::PolicyMode::Off
-                },
-                custom_mode: if active_pol.custom_mode != crate::PolicyMode::Off {
-                    crate::PolicyMode::Redact
-                } else {
-                    crate::PolicyMode::Off
-                },
-                custom_patterns: active_pol.custom_patterns,
-                ignore: Vec::new(),
-                protect_read_only: Vec::new(),
-            };
             let sanitize_ctx = |raw: &str| -> String {
-                let flat: String = raw.split_whitespace().collect::<Vec<_>>().join(" ");
-                let base = crate::redact::sanitize_for_share(&flat);
-                let clean = if redact_pol.has_text_rules() {
-                    redact_pol.evaluate_text(&base).text
-                } else {
-                    base
-                };
-                clip_utf8_ellipsis(&clean, THREAD_CONTEXT_SNIPPET_MAX_BYTES)
+                clip_utf8_ellipsis(&sanitize_turn(raw), THREAD_CONTEXT_SNIPPET_MAX_BYTES)
             };
 
             for hit in &mut hits {
