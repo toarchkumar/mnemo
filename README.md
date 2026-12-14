@@ -108,7 +108,7 @@ import mnemo_engine
 with mnemo_engine.open("agent.mnemo") as db:  # key comes from OS keychain
     db.use_builtin_embedder()
     db.remember_text("the user prefers dark mode", "semantic", importance=0.8)
-    db.remember_text("the current release is v0.28.0", "semantic", key="current-release")
+    db.remember_text("the current release is v0.29.0", "semantic", key="current-release")
     for hit in db.recall_text("which theme does the user like?", top_k=5):
         print(round(hit["score"], 3), hit["content"])
 ```
@@ -119,31 +119,28 @@ Full API, CLI, integration, format, and security docs live in
 [`mnemo/bindings/node/README.md`](mnemo/bindings/node/README.md), and
 [`docs/integrations.md`](docs/integrations.md).
 
-## What's new in v0.28.0: hardened state & privacy boundaries
+## What's new in v0.29.0: small-model foraging & hook efficiency
 
-- **Atomic provenance commits (`mnemo commit --from-json`).** Batch multiple
-  keyed facts, essence updates, and turns in one atomic WAL commit with full
-  provenance (`refs`, `links`, `epistemic`, `confirm`, `as_of`, `review_by`,
-  `expires`, `pinned`), duplicate-key rejection, strict `event_id` replay
-  idempotency, `--dry-run`, and coupled sibling lineage in `mnemo history` and
-  `mnemo why`.
-- **Enforceable inside-brain privacy policy & hard-deny edit guards.** Store
-  tamper-guarded rules (`mnemo policy`, encrypted inside `.mnemo`, TTY-gated
-  downgrades, fail-closed sync) plus workspace `.mnemoignore`: precision-first
-  pure-Rust PII/secret `reject` or `redact` enforcement across writes, imports,
-  and hooks (zero new core `regex` crate), and opt-in `protect.read_only` hard
-  denies in `PreToolUse` across all 5 hook-capable editors.
-- **Zero-omission pinned invariants & canonical links.** Pin hard constraints
-  (`--pin` / `--pin-scope`) with deterministic `mnemo pinned` (loud overflow
-  errors, never silent truncation; graceful `[PINNED OVERFLOW]` banner in
-  `mnemo boot`), and link external Markdown/CSV/SQLite ledgers via
-  `mnemo link --role canonical` (stat-only `< 1 ms` boot, `<= 50 MiB`
-  stream-hash drift checks in `stale`/`doctor`).
-- **Template-free `mnemo render` & zero-preamble onboarding.** Export live
-  prefixed or pinned facts to diff-clean Markdown or OWASP-safe CSV
-  (`VisibilitySet::DEFAULT`, secret/PII/home-path redacted, atomic `--out`),
-  wire zero-preamble sessions with `mnemo onboard --no-start-hook` /
-  `--hook-budget 0`, and inspect the refreshed 27-line [`llms.txt`](llms.txt).
+- **Preceding-turn snippets on `thread search` (`--context <N>`).** Attach up
+  to 3 preceding same-thread non-marker turns (`<= 200 B` each, redacted via
+  `sanitize_for_share` + active `policy.privacy`, prioritizing primary hits
+  inside `max_bytes`, byte-identical JSON when `context=0`) across CLI, MCP,
+  Python, and Node.js.
+- **Unmistakable historical framing & clean stale refs.** `mnemo why` and
+  `mnemo brief` separate retired decisions under `[Superseded -- historical only,
+  not current]` so small local models never confuse past values with live truth,
+  and `local_repo_file_ref()` stops flagging bare task/finding/fact-key IDs
+  (`v0280-6`, `RB-028.1`, `spec.v0280`) as missing repo files.
+- **Smarter per-turn hooks.** A strict closed-allowlist ack filter suppresses
+  attached auto-recall on trivial follow-ups (`ok`, `go`, `approved`, `lgtm`)
+  without dropping coordination notices or guardrails, and
+  `session_started_at`-anchored recent-fact suppression
+  (`MNEMO_RECENT_FACT_WINDOW_SECS`, working even under `--no-start-hook` and
+  `--hook-budget 0`) avoids repeating just-saved facts while keeping pre-session
+  handover facts intact.
+- **Track C longitudinal benchmark.** Added a zero-API-key 4-age-bucket
+  single-value vs competing-value slice across all 6 local baselines (including
+  `SQLite FTS5 + cosine RRF`) in [`benchmarks/`](benchmarks/README.md).
 
 See **[CHANGELOG.md](CHANGELOG.md)** for the complete release history back to v0.1.
 
