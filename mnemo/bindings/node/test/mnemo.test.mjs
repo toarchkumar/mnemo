@@ -864,12 +864,12 @@ describe('mnemo-engine NAPI-RS v3 core', () => {
       db = await Mnemo.create(dbPath, 'pw-290', { dimensions: 4, kdf: 'fast' });
       db.setEmbedder(deterministicEmbed, { name: 'test-det', dimensions: 4, normalize: true });
 
-      await db.ingestThread('th-node-1', [
+      await db.threadAppend('th-node-1', [
         { turnId: 'n0', role: 'user', content: 'Context setup: zero-downtime migration plan.', timestamp: 1700000000 },
         { turnId: 'n1', role: 'tool', content: '[tool_result ok, 12 bytes]', timestamp: 1700000010 },
         { turnId: 'n2', role: 'assistant', content: 'Verified canary_v0290_node_token switchover.', timestamp: 1700000020 },
       ]);
-      await db.ingestThread('th-node-2', [
+      await db.threadAppend('th-node-2', [
         { turnId: 'm0', role: 'user', content: 'Isolated thread canary_v0290_node_token at seq 0.', timestamp: 1700000030 },
       ]);
 
