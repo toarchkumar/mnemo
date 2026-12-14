@@ -2408,3 +2408,235 @@ fn rb023_4_codex_and_devin_preserve_wake_off_across_plain_rerun() {
         );
     }
 }
+
+fn encode_claude_dir_for_test(path: &Path) -> String {
+    let raw = path.to_string_lossy();
+    let stripped = raw.strip_prefix(r"\\?\").unwrap_or(&raw);
+    let trimmed = stripped.trim_end_matches(['/', '\\']);
+    trimmed
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect()
+}
+
+#[test]
+fn v0291_non_tty_restart_and_scoped_trust_step_parity() {
+    // 1. Non-Claude/Cursor clients: emit Restart for wired editors, NEVER Claude/Cursor trust step.
+    for (flag, expected_restart) in [
+        (
+            "antigravity",
+            "human step: Restart Antigravity (or start a new session) so it loads the changes.",
+        ),
+        (
+            "codex,gemini-cli",
+            "human step: Restart Codex and Gemini CLI (or start a new session) so they load the changes.",
+        ),
+        (
+            "vscode,devin",
+            "human step: Restart VS Code and Devin (or start a new session) so they load the changes.",
+        ),
+    ] {
+        let e = Env::new();
+        let text = e.ok(&["--client", flag, "--no-model", "--yes"]);
+        assert!(
+            text.contains(expected_restart),
+            "{flag}: missing restart step in:\n{text}"
+        );
+        assert!(
+            !text.contains("trust this folder") && !text.contains("trusted workspace"),
+            "{flag}: must NOT emit Claude/Cursor workspace trust step:\n{text}"
+        );
+        if flag.contains("codex") {
+            assert!(
+                text.contains("human step: In Codex, run /hooks once"),
+                "codex /hooks step missing:\n{text}"
+            );
+        }
+        // Re-run with nothing changed must NOT emit Restart.
+        let rerun = e.ok(&["--client", flag, "--no-model", "--yes"]);
+        assert!(rerun.contains("already set up"), "{rerun}");
+        assert!(
+            !rerun.contains("human step: Restart "),
+            "{flag}: unchanged re-run must omit Restart:\n{rerun}"
+        );
+    }
+
+    // 2. Claude Code alone: Restart + Claude-only trust step (no Cursor).
+    {
+        let e = Env::new();
+        let text = e.ok(&["--client", "claude-code", "--no-model", "--yes"]);
+        assert!(
+            text.contains(
+                "human step: Restart Claude Code (or start a new session) so it loads the changes."
+            ),
+            "{text}"
+        );
+        assert!(
+            text.contains(
+                "human step: If Claude Code asks you to trust this folder, accept: it runs the hooks only in a trusted folder."
+            ),
+            "{text}"
+        );
+        assert!(
+            !text.contains("Claude Code or Cursor"),
+            "Claude-only must not mention Cursor:\n{text}"
+        );
+    }
+
+    // 3. Claude Code + Cursor: Restart both + combined trust step.
+    {
+        let e = Env::new();
+        let text = e.ok(&["--client", "claude-code,cursor", "--no-model", "--yes"]);
+        assert!(
+            text.contains(
+                "human step: Restart Claude Code and Cursor (or start a new session) so they load the changes."
+            ),
+            "{text}"
+        );
+        assert!(
+            text.contains(
+                "human step: If Claude Code or Cursor asks you to trust this folder, accept: they run the hooks only in a trusted folder."
+            ),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn v0291_fresh_brain_first_60s_value_hints_and_quiet_reruns() {
+    // (a) Claude auto-memory present -> Found N Claude memory note(s) in BOTH non-TTY and TTY.
+    {
+        let e = Env::new();
+        let canon = std::fs::canonicalize(e.p("repo")).unwrap();
+        let encoded = encode_claude_dir_for_test(&canon);
+        let mem_dir = e
+            .p("home")
+            .join(".claude")
+            .join("projects")
+            .join(encoded)
+            .join("memory");
+        std::fs::create_dir_all(&mem_dir).unwrap();
+        std::fs::write(mem_dir.join("MEMORY.md"), "# Index\n- prefs.md\n").unwrap();
+        std::fs::write(mem_dir.join("prefs.md"), "Use concise replies.\n").unwrap();
+        std::fs::write(mem_dir.join("ignore.txt"), "not markdown\n").unwrap();
+
+        let text = e.ok(&["--client", "gemini-cli", "--no-model", "--yes"]);
+        assert!(
+            text.contains(
+                "next step: Found 2 Claude memory note(s) — preview import: mnemo import --from claude-memory --dry-run (then re-run without --dry-run to import)."
+            ),
+            "non-TTY missing Claude memory hint:\n{text}"
+        );
+
+        // Bare re-run (even adding another client) on existing brain MUST omit cold-start hints.
+        let rerun = e.ok(&["--client", "gemini-cli,vscode", "--no-model", "--yes"]);
+        assert!(
+            !rerun.contains("next step:") && !rerun.contains("Claude memory note(s)"),
+            "re-run on existing brain must stay quiet:\n{rerun}"
+        );
+    }
+    {
+        let e = Env::new();
+        let canon = std::fs::canonicalize(e.p("repo")).unwrap();
+        let encoded = encode_claude_dir_for_test(&canon);
+        let mem_dir = e
+            .p("home")
+            .join(".claude")
+            .join("projects")
+            .join(encoded)
+            .join("memory");
+        std::fs::create_dir_all(&mem_dir).unwrap();
+        std::fs::write(mem_dir.join("MEMORY.md"), "# Memory\n").unwrap();
+
+        let (t, err, code) = at_tty(
+            &e,
+            &["--client", "gemini-cli", "--no-model", "--yes"],
+            false,
+            &[],
+        );
+        assert_eq!(code, 0, "{err}");
+        let flat = squash(&t);
+        assert!(
+            flat.contains(
+                "Found 1 Claude memory note(s) — preview import: mnemo import --from claude-memory --dry-run"
+            ) && !flat.contains("`mnemo import"),
+            "TTY missing plain-text Claude memory hint:\n{t}"
+        );
+    }
+
+    // (b) Existing repo docs (CLAUDE.md / README.md / docs/) -> Existing repo detected in BOTH modes.
+    for trigger in ["repo/CLAUDE.md", "repo/README.md", "repo/docs"] {
+        let e = Env::new();
+        if trigger.ends_with("docs") {
+            std::fs::create_dir_all(e.p(trigger)).unwrap();
+        } else {
+            std::fs::write(e.p(trigger), "# Existing project\n").unwrap();
+        }
+        let text = e.ok(&["--client", "gemini-cli", "--no-model", "--yes"]);
+        assert!(
+            text.contains(
+                "next step: Existing repo detected — preview Markdown import with mnemo import --from markdown <path> --dry-run"
+            ),
+            "{trigger}: non-TTY missing existing-repo hint:\n{text}"
+        );
+    }
+    {
+        let e = Env::new();
+        std::fs::write(e.p("repo/CLAUDE.md"), "# Rules\n").unwrap();
+        let (t, err, code) = at_tty(
+            &e,
+            &["--client", "gemini-cli", "--no-model", "--yes"],
+            false,
+            &[],
+        );
+        assert_eq!(code, 0, "{err}");
+        let flat = squash(&t);
+        assert!(
+            flat.contains(
+                "Existing repo detected — preview Markdown import with mnemo import --from markdown <path> --dry-run"
+            ) && !flat.contains("`mnemo import"),
+            "TTY missing plain-text existing-repo hint:\n{t}"
+        );
+    }
+
+    // (c) Brand-new empty repo -> New project hint in BOTH modes; re-run and --undo stay quiet.
+    {
+        let e = Env::new();
+        let text = e.ok(&["--client", "gemini-cli", "--no-model", "--yes"]);
+        assert!(
+            text.contains(
+                "next step: New project — add your first project intent (mnemo essence add --project --section intent --text \"...\") and stack decision (mnemo remember --key decision.stack --confirm --text \"...\") so Session 1 recall is immediately useful."
+            ),
+            "non-TTY missing new-project hint:\n{text}"
+        );
+
+        let rerun = e.ok(&["--client", "gemini-cli", "--no-model", "--yes"]);
+        assert!(
+            !rerun.contains("next step:") && !rerun.contains("New project —"),
+            "{rerun}"
+        );
+
+        let undo = e.ok(&["--client", "gemini-cli", "--undo", "--yes"]);
+        assert!(
+            !undo.contains("next step:") && !undo.contains("New project —"),
+            "{undo}"
+        );
+    }
+    {
+        let e = Env::new();
+        let (t, err, code) = at_tty(
+            &e,
+            &["--client", "gemini-cli", "--no-model", "--yes"],
+            false,
+            &[],
+        );
+        assert_eq!(code, 0, "{err}");
+        let flat = squash(&t);
+        assert!(
+            flat.contains(
+                "New project — add your first project intent (mnemo essence add --project --section intent --text \"...\")"
+            ) && !flat.contains("`mnemo essence"),
+            "TTY missing plain-text new-project hint:\n{t}"
+        );
+    }
+}

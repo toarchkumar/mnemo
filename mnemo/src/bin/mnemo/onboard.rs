@@ -3276,6 +3276,7 @@ fn summary_tty(
     human: &[String],
     restart: &[&str],
     clients: &[Target],
+    brain_created: bool,
 ) {
     let n = |k: usize, one: &str, many: &str| format!("{k} {}", if k == 1 { one } else { many });
     let counted: Vec<&Done> = done.iter().filter(|d| !d.plain_only).collect();
@@ -3311,19 +3312,14 @@ fn summary_tty(
         return;
     }
     let mut steps: Vec<String> = Vec::new();
-    if !restart.is_empty() {
-        steps.push(format!(
-            "Restart {} (or start a new session) so {} the changes.",
-            and_list(&restart.iter().map(|s| s.to_string()).collect::<Vec<_>>()),
-            if restart.len() == 1 {
-                "it loads"
-            } else {
-                "they load"
-            }
-        ));
+    if let Some(step) = restart_step(restart) {
+        steps.push(step);
     }
     steps.extend(person_steps(o, human, clients).iter().map(|s| sentence(s)));
     steps.extend(trust_step(ctx, clients));
+    if brain_created {
+        steps.push(first_value_hint(ctx));
+    }
     let pen = crate::term::Pen::new(
         crate::term::ColorTier::Plain,
         crate::term::detect_width(None),
@@ -3691,7 +3687,7 @@ pub fn run(o: Opts) -> Result<(), String> {
         return Ok(());
     }
     let mut human = Vec::new();
-    let done = if changes == 0 {
+    let (done, outcomes) = if changes == 0 {
         println!(
             "{}",
             if o.undo {
@@ -3700,7 +3696,7 @@ pub fn run(o: Opts) -> Result<(), String> {
                 "already set up"
             }
         );
-        Vec::new()
+        (Vec::new(), Vec::new())
     } else {
         if !o.yes {
             if !interactive() {
@@ -3716,16 +3712,18 @@ pub fn run(o: Opts) -> Result<(), String> {
         }
         match apply(&ctx, &items, &mut human) {
             (_, _, Some(e)) => return Err(e),
-            (done, _, None) => done,
+            (done, outcomes, None) => (done, outcomes),
         }
     };
+    let restart = changed_clients(&sections, &items, &outcomes);
+    let brain_created = created_project_brain(&items, &outcomes);
     // The guide first, then the summary, so the output ends with the human
     // steps: an agent that reads only the tail still sees them (v0.16.1).
     if !o.undo {
         print!("{}", mnemo_engine::guide::markdown());
     }
     let done: Vec<String> = done.into_iter().map(|d| d.plain).collect();
-    let steps = summary(&ctx, &o, &done, &human, &clients);
+    let steps = summary(&ctx, &o, &done, &human, &restart, &clients, brain_created);
     if steps > 0 && !interactive() {
         println!(
             "mnemo: the human steps above are for the person you work for: pass them on word for \
@@ -3777,7 +3775,7 @@ fn run_person(v: &View, o: &Opts, changes: usize) -> Result<(), String> {
     if changes == 0 {
         show_tags(&view_lines(ctx, v.items, v.sections, None), v.pen);
         println!();
-        summary_tty(ctx, o, &[], &[], &[], v.clients);
+        summary_tty(ctx, o, &[], &[], &[], v.clients, false);
         return Ok(());
     }
     if o.print || !o.yes {
@@ -3813,12 +3811,28 @@ fn run_person(v: &View, o: &Opts, changes: usize) -> Result<(), String> {
     );
     println!();
     // Restart only the clients whose files were written.
-    let restart: Vec<&str> = v
-        .sections
+    let restart = changed_clients(v.sections, v.items, &outcomes);
+    let brain_created = created_project_brain(v.items, &outcomes);
+    summary_tty(ctx, o, &done, &human, &restart, v.clients, brain_created);
+    match err {
+        // The [FAILED ] line above names it.
+        Some(_) => Err("a change failed, and the ones after it weren't made".into()),
+        None => Ok(()),
+    }
+}
+
+/// Clients whose config files actually changed in this run (shared by TTY and
+/// non-TTY summaries so human and agent runs emit identical restart guidance).
+fn changed_clients(
+    sections: &[(Section, usize)],
+    items: &[Item],
+    outcomes: &[Outcome],
+) -> Vec<&'static str> {
+    sections
         .iter()
         .enumerate()
         .filter(|(i, (sec, start))| {
-            let end = v.sections.get(i + 1).map_or(v.items.len(), |(_, e)| *e);
+            let end = sections.get(i + 1).map_or(items.len(), |(_, e)| *e);
             matches!(
                 sec,
                 Section::ClaudeCode
@@ -3829,20 +3843,76 @@ fn run_person(v: &View, o: &Opts, changes: usize) -> Result<(), String> {
                     | Section::Devin
                     | Section::GeminiCli
             ) && (*start..end)
-                .any(|k| v.items[k].is_change() && matches!(outcomes[k], Outcome::Done))
+                .any(|k| items[k].is_change() && matches!(outcomes.get(k), Some(Outcome::Done)))
         })
         .map(|(_, (sec, _))| sec.title())
-        .collect();
-    summary_tty(ctx, o, &done, &human, &restart, v.clients);
-    match err {
-        // The [FAILED ] line above names it.
-        Some(_) => Err("a change failed, and the ones after it weren't made".into()),
-        None => Ok(()),
+        .collect()
+}
+
+fn restart_step(restart: &[&str]) -> Option<String> {
+    if restart.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "Restart {} (or start a new session) so {} the changes.",
+        and_list(&restart.iter().map(|s| s.to_string()).collect::<Vec<_>>()),
+        if restart.len() == 1 {
+            "it loads"
+        } else {
+            "they load"
+        }
+    ))
+}
+
+/// True iff this onboard run newly created the project brain (false on bare
+/// re-runs over an existing brain or `--undo`).
+fn created_project_brain(items: &[Item], outcomes: &[Outcome]) -> bool {
+    items
+        .iter()
+        .zip(outcomes.iter())
+        .any(|(it, oc)| matches!(it, Item::CreateBrain) && matches!(oc, Outcome::Done))
+}
+
+/// Passive, zero-mutation first-60s value hint emitted ONLY when a project
+/// brain is newly created (`v0.29.1`, identical in TTY and non-TTY output,
+/// plain text with no Markdown backticks per TTY-BACKTICKS).
+fn first_value_hint(ctx: &Ctx) -> String {
+    let claude_notes = super::import_cmd::count_claude_memory_notes(&ctx.home, &ctx.root);
+    if claude_notes > 0 {
+        return format!(
+            "Found {claude_notes} Claude memory note(s) — preview import: mnemo import --from \
+             claude-memory --dry-run (then re-run without --dry-run to import)."
+        );
+    }
+    let existing_docs = ctx.root.join("CLAUDE.md").is_file()
+        || ctx.root.join("AGENTS.md").is_file()
+        || ctx.root.join("README.md").is_file()
+        || ctx.root.join("readme.md").is_file()
+        || ctx.root.join("docs").is_dir();
+    if existing_docs {
+        "Existing repo detected — preview Markdown import with mnemo import --from markdown \
+         <path> --dry-run, or seed 3-5 confirmed decisions (mnemo remember --key \
+         decision.<topic> --confirm --text \"...\") and project intent (mnemo essence add \
+         --project --section intent --text \"...\")."
+            .into()
+    } else {
+        "New project — add your first project intent (mnemo essence add --project --section \
+         intent --text \"...\") and stack decision (mnemo remember --key decision.stack \
+         --confirm --text \"...\") so Session 1 recall is immediately useful."
+            .into()
     }
 }
 
 /// The summary, with the human steps last. Returns how many there were.
-fn summary(ctx: &Ctx, o: &Opts, done: &[String], human: &[String], clients: &[Target]) -> usize {
+fn summary(
+    ctx: &Ctx,
+    o: &Opts,
+    done: &[String],
+    human: &[String],
+    restart: &[&str],
+    clients: &[Target],
+    brain_created: bool,
+) -> usize {
     println!();
     for d in done {
         println!("{d}");
@@ -3859,9 +3929,12 @@ fn summary(ctx: &Ctx, o: &Opts, done: &[String], human: &[String], clients: &[Ta
             println!("to delete the model: remove {}", d.display());
         }
     }
-    let steps = human_steps(o, human, clients);
+    let steps = human_steps(ctx, o, human, restart, clients);
     if let Some(line) = keychain_delete_line(&ctx.brain) {
         println!("to delete this brain's keychain entry: {line}");
+    }
+    if brain_created && !o.undo {
+        println!("next step: {}", first_value_hint(ctx));
     }
     for s in &steps {
         println!("human step: {s}");
@@ -3869,16 +3942,26 @@ fn summary(ctx: &Ctx, o: &Opts, done: &[String], human: &[String], clients: &[Ta
     steps.len()
 }
 
-/// The steps only the person can do, the trust prompt last (an agent's
-/// view; a person's view words the trust step by what's known).
-fn human_steps(o: &Opts, human: &[String], clients: &[Target]) -> Vec<String> {
-    let mut steps = person_steps(o, human, clients);
+/// The steps only the person can do: restart wired editors, recovery/client
+/// steps, and scoped workspace-trust prompt last (matching TTY `summary_tty`).
+fn human_steps(
+    ctx: &Ctx,
+    o: &Opts,
+    human: &[String],
+    restart: &[&str],
+    clients: &[Target],
+) -> Vec<String> {
+    let mut steps = Vec::new();
     if !o.undo {
-        steps.push(
-            "Claude Code and Cursor run hooks only in a trusted workspace: accept the trust \
-             prompt when you open this project"
-                .into(),
-        );
+        if let Some(step) = restart_step(restart) {
+            steps.push(step);
+        }
+    }
+    steps.extend(person_steps(o, human, clients));
+    if !o.undo {
+        if let Some(trust) = trust_step(ctx, clients) {
+            steps.push(trust);
+        }
     }
     steps
 }
