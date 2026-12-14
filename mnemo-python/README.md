@@ -132,6 +132,10 @@ mandatory framework imports in `pyproject.toml`):
   privacy policy (`{"policy": {...}, "merge_conflict": bool}`); writes targeting
   the reserved `policy.*` namespace or violating active `reject` rules raise
   `InvalidArgumentError` without echoing secrets or PII.
+- `db.thread_search(query, *, thread=None, top_k=10, max_bytes=0, visibility=None, context_turns=0, query_vector=None)`
+  (v0.29.0) — lexical/hybrid search over archived thread turns with optional
+  `context_turns` (`0..=3`, default `0`) attaching sanitized `<= 200 B`
+  same-thread preceding-turn snippets (`preceding_context`) inside `max_bytes`.
 See [docs/integrations.md](../docs/integrations.md) for copy-paste recipes
 (including TypeScript adapters in `mnemo/bindings/node/`).
 
@@ -303,6 +307,7 @@ db.notices()  # what the handle warns about (also raised as UserWarning at open)
 | `finding_add(id, category, priority, title, body="", *, refs=None)`, `finding_triage(id, status, text)`, `finding_verify(id, ref)`, `findings(status=None, batch=None, category=None, priority=None)`, `finding_get(id)` | v0.18: review findings as dicts (`id`, `batch`, `category`, `priority`, `title`, `body`, `refs`, `author`, `status`, `triage`, `triaged_by`, `verified_ref`, `verified_by`, `created_at`, `history`); an id is unique, and only the allowed transitions are accepted |
 | `default_agent()`, `set_default_agent(agent)` | v0.17: the agent the manifest names for a write that names none (`_mnemo.default_agent`), or `None`; set it, or clear it with `None` (returns `"updated"` or `"unchanged"`) |
 | `set_turn_compress_after(secs)` | v9 files: compress thread turns once they're older than `secs` (default 7 days; `0` compresses at write). This handle only |
+| `thread_search(query, *, thread=None, top_k=10, max_bytes=0, visibility=None, context_turns=0, query_vector=None)` | v0.29.0: lexical/hybrid search over non-marker archived thread turns; `context_turns` (`0..=3`, default `0`) attaches redacted `<= 200 B` same-thread preceding turns (`preceding_context`) within `max_bytes` |
 | `memories()` | Enumerate every live (non-deleted, non-expired) memory as a list of dicts |
 | `dimensions()` | Embedding dimensionality this database was created with (also on `stats()["dimensions"]`) |
 | `rekey(new_passphrase, fast=False)` | Change the passphrase. Re-derives the KEK and re-wraps the DEK; encrypted pages are not rewritten (O(1) in db size). `fast=True` uses the cheap-Argon2 test params — omit for production. Without it the new passphrase keeps the file's KDF parameters and never gets less than `KdfParams::secure()`, even on a file made with `open_with_key` (v0.15). If it raises, the old passphrase is still in force (the one exception is an error that says the file may open with either). If it returns but couldn't scrub every copy of the old key wrap, it emits a `RuntimeWarning`: the call succeeded and the new passphrase is in force (where warnings are errors, it goes to `sys.unraisablehook` and the call still returns) |

@@ -1,6 +1,6 @@
 [package]
 name = "mnemo-node"
-version = "0.28.0"
+version = "0.29.0"
 edition = "2021"
 # The engine's MSRV (1.94 since v0.15); NAPI-RS v3 needs Rust 1.88+.
 # Distributed on npm as `mnemo-engine` (with `@emnemo/mnemo-engine-<target>`
