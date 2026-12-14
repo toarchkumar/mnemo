@@ -1,6 +1,6 @@
 # mnemo export
 
-The brain's backup, written by mnemo 0.28.0 with `--git` to be committed beside the project, from a `.mnemo` file (format v9, 384 dimensions). It's plaintext: read the diff before committing.
+The brain's backup, written by mnemo 0.29.0 with `--git` to be committed beside the project, from a `.mnemo` file (format v9, 384 dimensions). It's plaintext: read the diff before committing.
 
 Keyed memories by key, then tasks, findings and the project essence, then the rest by id. Left out: vectors, thread turns, thread essence, messages, claims, presence, private records, access stats, and security findings until they're verified against a release.
 
@@ -1859,6 +1859,20 @@ User chose Option 1 on 2026-12-10 to start v0.27.0 — Node.js / TypeScript pack
 
 ```text
 User approved 'Go' for v0.28.0 — Hardened State & Privacy Boundaries (2026-12-13). Scope: REV-034.1 (CLI mnemo commit + commit_deltas provenance/event_id), REV-034.2 (inside-brain privacy policy + .mnemoignore + PII/secret blocks + hard-deny protect.read_only PreToolUse), REV-034.3 (zero-omission --pin/--pin-scope invariants + mnemo link --role canonical), REV-034.4 (template-free mnemo render Markdown/CSV), REV-035.1 (generated llms.txt refresh), and REV-035.2 (mnemo onboard --no-start-hook + --hook-budget 0 no-op). Zero file-format bump (stays v9), strictly non-relational.
+```
+
+## 01M9S1SE4RE7CYKYF9C003NEB7
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `decision.v0290-go`
+- scope: private
+- created: 2026-12-14T01:13:34Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.confirmed_at":1797210814,"_mnemo.confirmed_by":"planner-a","_mnemo.confirmed_via":"cli","_mnemo.epistemic":"fact","_mnemo.first_hlc":1797210814616,"_mnemo.hlc":1797210814627,"_mnemo.hlc_prev":[[1797210814616,3083640698657615193]],"_mnemo.key":"decision.v0290-go","_mnemo.refs":["REV-037.1","REV-037.2","fact.local-repo-file-ref-task-ids"],"_mnemo.updated_at":1797210814,"_mnemo.ver":1445218837173358372}`
+
+```text
+User chose '3 then 1' (2026-12-13): ship v0.29.0 (Small-Model Foraging & Hook Efficiency: REV-037.1, REV-037.2, and local_repo_file_ref stale hygiene) first, then complete the 1-time @emnemo npm OIDC bootstrap and flip .github/release-npm=true to publish mnemo-engine on npmjs.org.
 ```
 
 ## 01M7RXSC9R1RYP7Q6TZ9E2SFZR
@@ -9513,6 +9527,276 @@ v0280-6 DONE — v0.28.0 RC built, Keychain-approved, and live-dogfooded across 
 - Start-of-task recall: found (recalled prior release RC / brain backup / dogfooding conventions).
 ```
 
+## 01M9RTC7KTKHS5HHMR54N9H8CP
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0280-7`
+- scope: private
+- created: 2026-12-13T23:04:01Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1797203041914,"_mnemo.hlc":1797203408537,"_mnemo.hlc_prev":[[1797203041914,4042156191354627250]],"_mnemo.invalid_at":1797203408,"_mnemo.key":"report.v0280-7","_mnemo.superseded_by":"01M9RTQDMC7YZMM726GBV0H3R8","_mnemo.ver":1295390571134577382}`
+
+```text
+v0280-7 WAITING — v0.28.0 tagged and pushed; release.yml paused at GitHub 'release' environment deployment approval gate
+
+- docs/brain.md export: exported by installed mnemo 0.28.0 RC (10 private records omitted; 0 private records, 0 unverified SECURITY findings, 0 secret/home-path hits across 1,109 added lines; tests/brain_backup 2/2 passed)
+- main HEAD commit: 781755c0c6ebb5928d58df3245c7c7ea626b2eac (docs: export project brain backup for v0.28.0; fast-forwarded main to release-0.28.0)
+- Annotated tag v0.28.0 SHA: 3900a28e92f4ad7d979b5b9a7cd3027427a3a748 ("v0.28.0: Hardened State & Privacy Boundaries")
+- pages.yml run 49173321102: success (assemble the site 10s, deploy 11s; https://github.com/toarchkumar/mnemo/actions/runs/49173321102)
+- release.yml run 49173320753: https://github.com/toarchkumar/mnemo/actions/runs/49173320753
+  - All 12 build jobs (5 CLI targets, 5 Python wheels, sdist, version check), sdist check, SHA256SUMS, MCP bundle + check, and all 5 artifact checks passed green; npm & mobile jobs cleanly skipped (release-npm=false, release-mobile=false).
+  - Paused at 'approve the release (v0.28.0, mobile false, npm false)' (job 151277931812) awaiting user approval in GitHub 'release' environment.
+- Start-of-task recall: found (recalled v0.27.0/v0.26.0/v0.25.0 release verification and deployment-gate protocol).
+```
+
+## 01M9RTQDMC7YZMM726GBV0H3R8
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0280-7`
+- scope: private
+- created: 2026-12-13T23:10:08Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1797203408524,"_mnemo.hlc":1797205288740,"_mnemo.hlc_prev":[[1797203408524,536346641061755814]],"_mnemo.invalid_at":1797205288,"_mnemo.key":"report.v0280-7","_mnemo.superseded_by":"01M9RWGSRJH21QCGQ66K9RXSNS","_mnemo.supersedes":"01M9RTC7KTKHS5HHMR54N9H8CP","_mnemo.ver":4024461790336154747}`
+
+```text
+v0280-7 WAITING — v0.28.0 published & verified across all registries; official binary installed; awaiting macOS Keychain Always Allow
+
+- main HEAD commit: 781755c0c6ebb5928d58df3245c7c7ea626b2eac (docs: export project brain backup for v0.28.0)
+- Annotated tag v0.28.0 SHA: 3900a28e92f4ad7d979b5b9a7cd3027427a3a748
+- release.yml run 49173320753: 100% success (npm & mobile jobs cleanly skipped; PyPI Trusted Publishing, crates.io Trusted Publishing, GitHub Release, SLSA attestations, attach engine assets, engine published gate all green)
+- pages.yml run 49173321102: 100% success
+- External verification:
+  - GitHub Release v0.28.0: published (not draft/prerelease), 14 assets (5 CLI binaries, mnemo-v0.28.0.mcpb, 5 wheels, sdist, server.json, SHA256SUMS) + SLSA v1 provenance attestation verified
+  - crates.io: mnemo-engine 0.28.0 (max_version=0.28.0, newest=0.28.0)
+  - PyPI: mnemo-engine 0.28.0 (6 files: 5 abi3 wheels + 1 tar.gz sdist)
+  - https://emnemo.com/: v0.28.0 pill, 50 tagged releases, updated llms.txt with Hardened state (v0.28.0)
+- Official released binary (~/.local/bin/mnemo via curl -fsSL https://emnemo.com/install.sh | sh):
+  - Version: mnemo 0.28.0
+  - SHA-256: 6eb2bc1151171958c34e971f789b7bfc3410b11628491a49a45fb89add8fd3a3
+  - SLSA attestation: verified (slsa.dev/provenance/v1, .github/workflows/release.yml@refs/tags/v0.28.0)
+- Status: Paused before invoking official ~/.local/bin/mnemo against the project brain (backup kept at /tmp/mnemo-0.27.0-backup). Awaiting user Keychain Always Allow on official v0.28.0 binary and planner-a READ: v0280-7 to run final verify + branch/backup cleanup.
+- Start-of-task recall: found.
+```
+
+## 01M9RWGSRJH21QCGQ66K9RXSNS
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0280-7`
+- scope: private
+- created: 2026-12-13T23:41:28Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1797205288723,"_mnemo.hlc":1797205288723,"_mnemo.key":"report.v0280-7","_mnemo.supersedes":"01M9RTQDMC7YZMM726GBV0H3R8","_mnemo.ver":3865766013365104795}`
+
+```text
+DONE: v0280-7 — v0.28.0 ('Hardened State & Privacy Boundaries') released, verified across GitHub Release/SLSA/crates.io/PyPI/emnemo.com, official binary installed & Keychain-approved, and cleanup complete
+
+- main HEAD commit: 781755c0c6ebb5928d58df3245c7c7ea626b2eac (docs: export project brain backup for v0.28.0; fast-forwarded main to release-0.28.0)
+- Annotated tag v0.28.0 SHA: 3900a28e92f4ad7d979b5b9a7cd3027427a3a748 ("v0.28.0: Hardened State & Privacy Boundaries")
+- docs/brain.md backup: exported by installed mnemo 0.28.0 (10 private records omitted; 0 private records, 0 unverified SECURITY findings, 0 secret/home-path hits across 1,109 added lines; tests/brain_backup 2/2 passed)
+- Workflows:
+  - release.yml run 49173320753: 100% success (https://github.com/toarchkumar/mnemo/actions/runs/49173320753; npm & mobile jobs cleanly skipped via release-npm=false & release-mobile=false)
+  - pages.yml run 49173321102: 100% success (https://github.com/toarchkumar/mnemo/actions/runs/49173321102)
+- External verification:
+  - GitHub Release v0.28.0: published (not draft/prerelease), 14 assets (5 CLI binaries, mnemo-v0.28.0.mcpb, 5 abi3 wheels, sdist, server.json, SHA256SUMS) + SLSA provenance v1 attestation verified via gh attestation verify
+  - crates.io: mnemo-engine 0.28.0 (max_version=0.28.0, newest=0.28.0)
+  - PyPI: mnemo-engine 0.28.0 (6 files: 5 abi3 wheels + 1 tar.gz sdist)
+  - https://emnemo.com/: v0.28.0 pill, 50 tagged releases, updated llms.txt with Hardened state (v0.28.0)
+- Official released binary (~/.local/bin/mnemo via curl -fsSL https://emnemo.com/install.sh | sh):
+  - Version: mnemo 0.28.0
+  - SHA-256: 6eb2bc1151171958c34e971f789b7bfc3410b11628491a49a45fb89add8fd3a3
+  - SLSA attestation: verified (slsa.dev/provenance/v1, .github/workflows/release.yml@refs/tags/v0.28.0)
+  - macOS Keychain Always Allow: verified live (mnemo --version & mnemo stats succeeded cleanly)
+- Cleanup:
+  - Deleted release-0.28.0 locally and remotely (origin/release-0.28.0)
+  - Removed /tmp/mnemo-0.27.0-backup
+  - Working tree clean on main @ 781755c
+- Start-of-task recall: found (recalled v0.27.0/v0.26.0/v0.25.0 release verification and deployment-gate protocol).
+```
+
+## 01M9S1TE7Z2GH1FKMVP6NGSGWV
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0290-0`
+- scope: private
+- created: 2026-12-14T01:14:07Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1797210847487,"_mnemo.hlc":1797210847487,"_mnemo.key":"report.v0290-0","_mnemo.ver":1173432974675065139}`
+
+```text
+DONE: v0290-0 — cut and pushed release-0.29.0 from clean main (781755c0c6ebb5928d58df3245c7c7ea626b2eac, tag v0.28.0). tree:checkout held around branch switch and released. Start-of-task recall: found (spec.v0290 rev 1, v0.28.0 shipped record, prior v0280-0/v0260-0 branch-cut conventions).
+```
+
+## 01M9S61QQ39HVAYS8XW2M9ZTRJ
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0290-1`
+- scope: private
+- created: 2026-12-14T02:28:00Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1797215280867,"_mnemo.hlc":1797215280867,"_mnemo.key":"report.v0290-1","_mnemo.ver":639928472978457383}`
+
+```text
+DONE: v0290-1 — v0.29.0 PR 1 (thread_search --context, historical-only Superseded framing in why/brief, and pure zero-IO local_repo_file_ref() stale hygiene)
+
+- PR: https://github.com/toarchkumar/mnemo/pull/268 (base: release-0.29.0, head commits 24a70ce + 81c1782; branch v0290-1-foraging-hygiene deleted)
+- Merge commit: 81f8304305137140a1131b26db8d3a5bbeef5c2d (squashed onto release-0.29.0)
+- CI (35/35 green on 81c1782):
+  - CI run 49195438541: success (29/29 jobs — Linux/macOS/Windows Rust, Linux/macOS/Windows Node bindings + tsc strict, Python bindings + dev-hooks, builtin embedder, 5 compat versions, old compactor, 4 Kani laws, 7 fuzz targets, MSRV, Windows MSRV, cargo-deny, install scripts)
+  - Mobile CI run 49195438578: success (6/6 jobs — kotlin, swift, 3 mobile targets, msrv-uniffi)
+- Local verification: cargo clippy --locked --all-targets -- -D warnings clean across mnemo, mnemo-python (default + dev-hooks), mnemo/bindings/node (default + --no-default-features), cargo check clean on uniffi; Rust unit (118) + targeted integration tests (v0290_foraging_hygiene 3, v0240_curation_folding, v0260_why_brief_inspect 4, v0260_rb026_fixes 5, v0280_rb028_fixes 3, v0280_pinned_links_render 3, v0280_policy_pii_protect 9, v0280_commit_and_onboard 5) + local Python maturin develop (--features dev-hooks) test_integrations.py all passed.
+- Scope delivered (format stays v9; zero new crates):
+  1. thread_search --context <N> / context_turns (0..=3, default 0): ThreadSearchRequest::context_turns + ThreadSearchHit::preceding_context (TurnContextSnippet { seq, role, content }, skip_serializing_if = "Vec::is_empty" so context=0 JSON is byte-identical to v0.28.0); strictly same-thread seq < hit.turn_seq walking backwards over visibility/expiry-filtered non-marker turns; redact::sanitize_for_share + active policy.privacy text redaction + UTF-8-safe <=200 B truncation; two-phase max_bytes accounting always prioritizing primary matched hits; wired across Rust, CLI (--context <N> table + json), MCP (context_turns), Python (Mnemo.thread_search), and Node (threadSearch contextTurns + index.d.ts).
+  2. Historical-only Superseded framing: preserved EpistemicState::label() == "superseded" and compact EpistemicState::badge() == "[Superseded]" for JSON/inspect/render compatibility; updated WhyReport::render_text/render_mcp and BriefReport::render_markdown/render_mcp to render superseded entries cleanly below active [Fact] entries under "History (Superseded / Stale -- historical only, do not use as current):" with "[Superseded -- historical only, not current]".
+  3. Pure zero-IO local_repo_file_ref(): accepts explicit file: scheme, paths with / or \, known extensionless root filenames (Dockerfile, Makefile, GNUmakefile, Justfile, Rakefile, Gemfile, Podfile, Procfile, Brewfile, Vagrantfile, LICENSE, NOTICE, CHANGELOG, README, AUTHORS, CODEOWNERS, WORKSPACE, BUILD, including :line suffixes like Dockerfile:10), dotfiles (.gitignore, .mnemoignore, .env, .editorconfig), and bare filenames with recognized code/doc/config extensions (including Cargo.toml:12); rejects digit-only suffixes (RB-026.1, REV-034.1), bare hyphenated slugs (v0260-6, rev-038), and brain-key namespaces (spec.*, decision.*, status.*, report.*, fact.*, policy.*).
+- Deviations: none. Initial Node CI run caught a test helper name typo (db.ingestThread -> db.threadAppend in mnemo.test.mjs), fixed in 81c1782 and verified 35/35 green.
+- Start-of-task recall: found (recalled spec.v0290 rev 2, REV-037.1, REV-038.1, fact.local-repo-file-ref-task-ids, and v0.28.0 release context).
+```
+
+## 01M9S7T17QAQA1RRC9ZE1ZJCGT
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0290-2`
+- scope: private
+- created: 2026-12-14T02:58:45Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1797217125623,"_mnemo.hlc":1797217125623,"_mnemo.key":"report.v0290-2","_mnemo.ver":4308780486004115758}`
+
+```text
+DONE: v0290-2 — v0.29.0 PR 2 (per-turn hook efficiency, fair all-baselines Track C longitudinal benchmark, and guide/llms-full.txt sync)
+
+- PR: https://github.com/toarchkumar/mnemo/pull/269 (base: release-0.29.0, head commit 6bdc998c6507377bf48070b9be0f8cc7d1609f67; branch v0290-2-hook-efficiency-track-c deleted)
+- Merge commit: 41ca058126dd6dbe690798f06671add980365ced (squashed onto release-0.29.0)
+- CI (30/30 green on first run, 0 failing, 1 PR-skipped deploy):
+  - CI run 49199707023: success (29/29 jobs — Linux/macOS/Windows Rust, Linux/macOS/Windows Node bindings + tsc strict, Python bindings + offline Track A/C benchmark smoke, builtin embedder, 5 compat versions, old compactor, 4 Kani laws, 7 fuzz targets, MSRV, Windows MSRV, cargo-deny, install scripts)
+  - pages run 49199707016: success (assemble the site 9s; deploy skipped on PR)
+- Local verification:
+  - cargo clippy --manifest-path mnemo/Cargo.toml --locked --all-targets -- -D warnings clean
+  - Rust tests passed: --bin mnemo (41, incl. trivial_ack_strict_closed_allowlist_matrix and recent_fact_filter_anchors_on_session_start_and_preserves_handover), v0290_hook_efficiency (2), guide (6), plugins (6), v0260_guardrails_capture (6), v0280_commit_and_onboard (5)
+  - Offline benchmark smoke timing (Apple M1 Pro): standalone Track C --smoke 0.121s (<= 2s), combined Track A + Track C --smoke 6.95s (< 15s; Track C portion 0.093s); mnemo achieved 1.000 Single R@1, 1.000 Competing Latest-Truth@1, and 0.000 Stale-Leak across all 4 age buckets (0-3m, 3-12m, 1-2y, 2y+) vs 0.500-1.000 stale-leak on append-only local baselines (claude_md, markdown_ripgrep, sqlite_fts5, sqlite_cosine, sqlite_fts5_cosine_rrf steelman).
+- Scope delivered (format stays v9; zero new crates):
+  1. Strict closed-allowlist trivial-ack filter (is_trivial_ack in hook.rs): lowercase + trim leading/trailing ASCII whitespace/punctuation + collapse internal whitespace, exact matches only across 37 approved ack phrases; suppresses ONLY load_attached_block() (never coordination notices, Antigravity guardrails, consolidate nudges, or substantive short prompts); preserves Antigravity '{}' empty-hook contract.
+  2. Session-start-anchored recent-fact suppression (RecentFactFilter + hook.session-start.<hash> sidecar note on SessionStart): suppresses per-turn auto-recall ONLY when m.session_id == Some(cur_sid) OR (session_started_at is known AND m.created_at >= session_started_at AND age <= MNEMO_RECENT_FACT_WINDOW_SECS [default 300, 0 disables] AND agent/author matches MNEMO_AGENT when set) — guaranteeing pre-session handover facts are never hidden.
+  3. Fair all-baselines Track C longitudinal benchmark (benchmarks/track_c.py, benchmarks/run.py --track c/a/b/all, benchmarks/README.md): 4 age buckets x single_value vs competing_value across all 6 local baselines on identical embeddings; explicitly documented as zero-API-key retrieval delivery & stale-leak evaluation (not LLM reader QA).
+  4. Guide sync: updated mnemo/guide/guide.md (thread search --context, per-turn hook efficiency & MNEMO_RECENT_FACT_WINDOW_SECS, sh test + json mcp blocks) and regenerated llms-full.txt (llms.txt unchanged at 27 lines / <2.5 KB); cargo test --test guide and --test plugins 100% green.
+- Deviations: none.
+- Start-of-task recall: found (recalled spec.v0290 rev 2, REV-037.2, REV-038.2, spec.benchmarks rev 2, and v0.28.0 guide/hook conventions).
+```
+
+## 01M9S9P0Q5R0AM79CFZQBR0MJ6
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0290-3`
+- scope: private
+- created: 2026-12-14T03:31:31Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1797219091173,"_mnemo.hlc":1797219091173,"_mnemo.key":"report.v0290-3","_mnemo.ver":810222290794620283}`
+
+```text
+v0290-3 DONE: PR https://github.com/toarchkumar/mnemo/pull/270 squash-merged into release-0.29.0 at fc78996e224b82050e89135badebb41740dd0c87 (head commit 7fbe928aa5b860c73f6518d0596ccb1463fba3e7; branch v0290-3-ready-bump deleted).
+
+1. Manifests & lockfiles bumped 0.28.0 -> 0.29.0 (16 files): mnemo/Cargo.toml, mnemo/bindings/node/Cargo.toml, mnemo/bindings/uniffi/Cargo.toml, mnemo/Cargo.lock, mnemo-python/Cargo.toml, mnemo-python/pyproject.toml, mnemo-python/Cargo.lock, mnemo/bindings/node/package.json (root + all 5 @emnemo/mnemo-engine-* optionalDependencies), mnemo/bindings/kotlin/gradle.properties, examples/mobile/android/app/build.gradle.kts, examples/mobile/ios/project.yml, server.json, gemini-extension.json, integrations/claude-code/.claude-plugin/plugin.json, integrations/codex/plugin.json, integrations/antigravity/plugin.json. Flags untouched: .github/release-mobile=false, .github/release-npm=false. Format stays v9, zero new core/mobile crates.
+2. CHANGELOG.md: cut ## [0.29.0] — 2026-12-14 ('Small-Model Foraging & Hook Efficiency') summarizing PR #268 (v0290-1: thread_search --context/context_turns 0..=3 across Rust/CLI/MCP/Python/Node, unmistakable [Superseded -- historical only, not current] framing in why/brief, pure zero-IO local_repo_file_ref() stale-ref hygiene) and PR #269 (v0290-2: closed-allowlist is_trivial_ack & session-start-anchored MNEMO_RECENT_FACT_WINDOW_SECS hook suppression, fair all-baselines Track C longitudinal benchmark benchmarks/track_c.py, guide.md/llms-full.txt sync).
+3. Crate/binding READMEs refreshed (Worker-owned only): mnemo/README.md, mnemo-python/README.md, mnemo/bindings/node/README.md. Planner-owned root README.md and index.html untouched.
+4. Verification & CI: local cargo test --locked --test release_names --test plugins --test guide passed 15/15 (guide 6/6, plugins 6/6, release_names 3/3); cargo check --locked passed across mnemo, mnemo-python, mnemo-node, mnemo-uniffi. PR #270 CI 35/35 green: CI run 49202632329 (success), Mobile CI run 49202632340 (success).
+5. Deviations: none. Start-of-task recall: found.
+```
+
+## 01M9SC640BSBKJG4MSR9S13HXK
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0290-3f`
+- scope: private
+- created: 2026-12-14T04:15:15Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1797221715979,"_mnemo.hlc":1797221715979,"_mnemo.key":"report.v0290-3f","_mnemo.ver":3138915043085266781}`
+
+```text
+v0290-3f DONE (fix round 1 for RB-029.1 & RB-029.2): PR https://github.com/toarchkumar/mnemo/pull/271 squash-merged into release-0.29.0 at adcfceb54237dfa3ab3588d4727e227f35be593b (head commit 2f26a6bc60b3ad7d9df8f906e1f66b6395e66ca4; branch v0290-3f-rb029-fixes deleted).
+
+1. RB-029.1 (mnemo/src/store/threads.rs, mnemo/tests/v0290_foraging_hygiene.rs): hoisted redact_pol construction (active policy.privacy Reject|Redact text rules coerced to Redact) above Phase 1 in Mnemo::thread_search and applied sanitize_for_share + redact_pol.evaluate_text before build_turn_snippet so primary hit.snippet and preceding_context enforce identical read-time secret/PII/home-path redaction across Rust, CLI, MCP, Python, and Node. Added direct a1 query regression test asserting primary hit.snippet redacts both fake_ssn and fake_tok while preserving exact non-secret matches.
+2. RB-029.2 (mnemo/src/bin/mnemo/hook.rs, mnemo/tests/v0290_hook_efficiency.rs): anchored hook.session-start.<hash> via session_start_anchor(primary_path, attached_specs) (primary_path.or(first_attached), zero KDF/keychain/brain open); recorded stamp on Event::SessionStart --budget 0 (keeping <1ms zero brain/keychain open and Antigravity '{}' contract) and in session_start()'s unbound-primary attached branch; lazily persisted v1 <now> in user_prompt_inner when read_session_started_at is None for cur_sid (--no-start-hook) while keeping session_started_at = None on Turn 1 so 100% of pre-session handover facts surface on Turn 1 and Turn 1+ facts are suppressed on Turns 2+ within MNEMO_RECENT_FACT_WINDOW_SECS. Added all 3 regression tests (--no-start-hook Turn 1 -> Turn 2, --budget 0 without passphrase/keychain on Antigravity '{}', attached-only without primary brain).
+3. Same-second boundary tightening (noted deviation/refinement): in RecentFactFilter::should_suppress (hook.rs), tightened m.created_at < started_at to m.created_at <= started_at (strictly > started_at) with unit coverage for session_start vs session_start + 1. Caught during testing when trivial_ack_suppresses_only_attached_recall_never_notices_or_substantive_queries wrote pre-session playbook facts in the exact same integer second as Turn 1's lazy stamp; strictly > eliminates same-second false suppression of pre-session handover/setup facts while explicit session_id matches still suppress immediately via clause (a) and real LLM writes always occur strictly after SessionStart/Turn 1.
+4. Verification & CI: cargo fmt --check & cargo clippy --locked --all-targets -- -D warnings clean; local tests passed 84/84 targeted (hook_cli 37/37, mcp_context 27/27, v0280_commit_and_onboard 5/5, v0290_foraging_hygiene 3/3, v0290_hook_efficiency 5/5, bin hook::tests 7/7) plus workspace thread_search filter. Remote CI 29/29 green: CI run 49207839625 (success across Linux/macOS/Windows Rust, MSRV, Python, Node 3 OSes, 7 fuzz-smoke, 4 Kani, 5 compat, builtin embedder, old compactor, cargo-deny, install scripts).
+5. Start-of-task recall: found.
+```
+
+## 01M9SCEM0YT9W4WR3W6RSF6QE6
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0290-4h`
+- scope: private
+- created: 2026-12-14T04:19:54Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1797221994526,"_mnemo.hlc":1797221994526,"_mnemo.key":"report.v0290-4h","_mnemo.ver":1753121703531901574}`
+
+```text
+v0290-4h DONE (Planner doc hand-off for README.md and index.html on release-0.29.0): PR https://github.com/toarchkumar/mnemo/pull/272 squash-merged into release-0.29.0 at 65f3b55c077a9fc02414c46ef18d777b345f08d4 (head commit ea99de6330f620c18ff8f2d17858fa7000c30db6; branch v0290-4h-docs-handoff deleted). Exact paths staged & committed: README.md, index.html with exact commit message 'docs(v0.29.0): update README.md and index.html for v0.29.0'. CI: pages run 49211143224 green (assemble the site succeeded, deploy skipped on PR as expected). Deviations: none. Start-of-task recall: found.
+```
+
+## 01M9SCQP01J2DKS37F41106K3Y
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0290-5`
+- scope: private
+- created: 2026-12-14T04:24:51Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1797222291458,"_mnemo.hlc":1797235026251,"_mnemo.hlc_prev":[[1797222291458,2734229527963518957]],"_mnemo.invalid_at":1797235026,"_mnemo.key":"report.v0290-5","_mnemo.superseded_by":"01M9SRWA9S691SKQGKGEWBEXAB","_mnemo.ver":2564041882231332645}`
+
+```text
+v0290-5 WAITING (Keychain Always Allow needed for v0.29.0 RC binary):
+- release-0.29.0 HEAD: 65f3b55c077a9fc02414c46ef18d777b345f08d4
+- Official 0.28.0 backup SHA-256 (/tmp/mnemo-0.28.0-backup): 6eb2bc1151171958c34e971f789b7bfc3410b11628491a49a45fb89add8fd3a3 (baseline doctor stale count: 134)
+- Built & atomically installed v0.29.0 RC binary (--features keychain,embed-candle --locked): mnemo 0.29.0, SHA-256: 2f3fb4fccf426c4e010f58bee0f93d42e96e8b29efaab1b39b59ffe8ff498667.
+- Paused for user to click Always Allow on macOS Keychain prompt for the new 0.29.0 RC binary (e.g. via ~/.local/bin/mnemo stats). Waiting for READ: v0290-5 before running live CLI/Python/benchmark dogfood.
+- Start-of-task recall: found.
+```
+
+## 01M9SRWA9S691SKQGKGEWBEXAB
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0290-5`
+- scope: private
+- created: 2026-12-14T07:57:06Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1797235026234,"_mnemo.hlc":1797235026234,"_mnemo.key":"report.v0290-5","_mnemo.supersedes":"01M9SCQP01J2DKS37F41106K3Y","_mnemo.ver":1214145285117755181}`
+
+```text
+v0290-5 DONE (v0.29.0 RC built, Keychain-approved, and live-dogfooded across CLI, Python, and Track A+C benchmarks):
+- Branch & commit: release-0.29.0 @ 65f3b55c077a9fc02414c46ef18d777b345f08d4
+- Official 0.28.0 backup (/tmp/mnemo-0.28.0-backup, kept until post-release cleanup): SHA-256 6eb2bc1151171958c34e971f789b7bfc3410b11628491a49a45fb89add8fd3a3
+- Installed v0.29.0 RC binary (~/.local/bin/mnemo, built with --features keychain,embed-candle --locked): mnemo 0.29.0, SHA-256 2f3fb4fccf426c4e010f58bee0f93d42e96e8b29efaab1b39b59ffe8ff498667, macOS Keychain Always Allow verified.
+- Live CLI read-only dogfood on .git/mnemo/project.mnemo:
+  * mnemo stats: 43,667 memories, 150 snapshots, format v9, encrypted=true, recall_mode=exact_resident
+  * mnemo verify: verified 43667 records — all pages decrypt and decode
+  * mnemo about: 10 onboarding entries (785 facts, 41598 turns, 108 essence, 1176 coordination)
+  * mnemo watch --once: 43,667 memories, 0 conflicts, Milestone v0290 85% (6/7 done)
+  * mnemo boot --as worker-a --role worker: clean persona cold-start packet
+  * mnemo doctor: stale/ref-drifted count dropped from 134 (0.28.0 baseline) to 103 (0.29.0 RC) — 31 false-positive ref-drifted records eliminated by pure local_repo_file_ref() hygiene; storage/conflicts/essence_freshness/policy/pinned/canonical_links/git_hygiene/binary_freshness all [ok]
+  * mnemo thread search --query 'RB-029' --context 1 --top-k 3: returned matched hits with sanitized preceding_context turns in both text and JSON formats
+  * mnemo why index.html: clean Unknown + Related Findings output
+  * mnemo brief --since HEAD~5 --pr: verified unmistakable '## History (Superseded / Stale -- historical only, do not use as current)' and '[Superseded -- historical only, not current]' framing
+- Python smoke (/tmp/mnemo-py-v0290-rc via maturin develop --features dev-hooks --locked, cleaned up afterwards):
+  * mnemo_engine.__version__ == '0.29.0'
+  * pytest mnemo-python/tests/test_integrations.py: 7/7 passed in 1.13s (incl. test_v0290_thread_search_context)
+  * Direct Python thread_search redaction smoke confirmed both preceding_context and primary hit.snippet redact tokens to '[redacted: github-token]' (RB-029.1 parity) and context_turns=0 omits preceding_context
+- Benchmark smoke (benchmarks/run.py --smoke using 0.29.0 RC + Python 0.29.0):
+  * Total wall time: 8.96s (well under 15s)
+  * Track A: MNemo ID R@1=1.000, Latest-Truth@1=0.875, Stale-Leak=0.000, warm handle p50=0.444ms
+  * Track C (0.094s): MNemo Single R@1=1.000, Competing Latest-Truth@1=1.000, Competing Stale-Leak=0.000 across all 4 age buckets (0-3m, 3-12m, 1-2y, 2y+) vs 0.500-1.000 leak on other baselines
+- Deviations: none. Start-of-task recall: found.
+```
+
 ## 01M9HHJF24FS13SX2S1W6Z90F3
 
 - type: semantic
@@ -10623,6 +10907,75 @@ PR 3 (v0280-3): Zero-Omission Pinned Invariants, Canonical External Links (REV-0
 RB-028 READY Audit Invariants (REV-036.4): (1) policy tamper resistance + TTY downgrade + BrainSet union-strictest + fail-closed sync; (2) PII precision (0 SWE false positives) & non-echoing reject errors; (3) hard-deny protect.read_only ordering/dedupe/symlinks/Codex apply_patch/Antigravity no-allow; (4) commit_deltas duplicate-key & event_id replay/conflict + hypothesis+confirm rejection; (5) pinned overflow vs boot banner, stat-only boot + 50 MiB hash cap, link ignore/symlink refusal; (6) render CSV formula neutralization, Markdown escaping, VisibilitySet::DEFAULT + sanitize_for_share, atomic --out target refusal.
 ```
 
+## 01M9S1SEN0KQ7QCKDVR8ZH6C15
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `spec.v0290`
+- scope: private
+- created: 2026-12-14T01:13:35Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1797210815136,"_mnemo.hlc":1797211073245,"_mnemo.hlc_prev":[[1797210815136,174577429977959929]],"_mnemo.invalid_at":1797211073,"_mnemo.key":"spec.v0290","_mnemo.refs":["decision.v0290-go"],"_mnemo.superseded_by":"01M9S21APHGZWAFVW7KTB36N4A","_mnemo.ver":782839087160848002}`
+
+```text
+spec.v0290 rev 1 — Small-Model Foraging & Hook Efficiency (lean 2-PR release on release-0.29.0; format stays v9; zero new crates).
+
+PR 1 (v0290-1): Small-Model Foraging Clarity (REV-037.1) & Stale Ref Hygiene (fact.local-repo-file-ref-task-ids)
+- thread search --context <N> / context_turns (default 0, capped at 0..=3, each preceding-turn snippet bounded <= 200 B, respecting total max_bytes budget and redact::sanitize_for_share): exposed in Rust ThreadSearchOpts, CLI mnemo thread search --context <N>, MCP thread_search, Python thread_search, and Node threadSearch (+ index.d.ts).
+- Unmistakable [Superseded -- historical only, not current] framing in mnemo why timelines (mnemo/src/provenance.rs), cleanly separated beneath active [Fact] / [Unconfirmed] / [Hypothesis] entries so small local models never confuse retired values with live truth (preserving JSON schema compatibility).
+- Fix local_repo_file_ref() (mnemo/src/provenance.rs or stale checker): stop misclassifying bare task/finding/fact-key --ref tags without a file: prefix (e.g. v0260-6, RB-026.1, REV-034.1, spec.v0280, decision.foo) as missing local files in mnemo stale, mnemo brief, and mnemo doctor (requiring either explicit file: prefix, a path separator '/', or an existing file / known repo file extension while never dropping real missing paths like src/missing.rs or README.md).
+
+PR 2 (v0290-2): Per-Turn Hook Efficiency (REV-037.2), Track C Longitudinal Benchmark Slice & Guide Sync
+- Per-turn hook efficiency in UserPromptSubmit / PreInvocation (mnemo/src/bin/mnemo/hook.rs):
+  * Skip auto-recall injection on trivial ack/follow-up prompts (short <=3-word ack phrases like yes, ok, go, approved, done, looks good, thanks, always allowed, lgtm, etc. — case/punctuation insensitive) while STILL delivering coordination inbox/task/finding notices so agents never miss pointers!
+  * Suppress re-injecting facts written by the current active session within the recent turn/time window so hooks never waste tokens repeating facts the agent just saved.
+  * Preserve <5ms fast-path and Antigravity '{}' empty-hook invariants.
+- Optional Track C longitudinal benchmark slice in benchmarks/ (--track c, wired into --smoke and --full): zero-API-key deterministic corpus across fact-age buckets (0-3m, 3-12m, 1-2y, 2y+) split into competing-value (superseded) vs single-value queries, reporting retrieval delivery vs competing-value stale-leak rate cleanly alongside Track A/B.
+- Refresh mnemo/guide/guide.md + llms-full.txt (and llms.txt if needed, keeping <=45 lines / <2.5 KB) so cargo test --test guide passes 100%.
+
+Then READY (v0290-3) -> REVIEWER-B (rb-029) -> Planner docs (v0290-4h) -> RC install & dogfood (v0290-5) -> Release (v0290-6). After v0.29.0 ships, run Option 1 (@emnemo npm OIDC bootstrap).
+```
+
+## 01M9S21APHGZWAFVW7KTB36N4A
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `spec.v0290`
+- scope: private
+- created: 2026-12-14T01:17:53Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.confirmed_at":1797211073,"_mnemo.confirmed_by":"planner-a","_mnemo.confirmed_via":"cli","_mnemo.epistemic":"fact","_mnemo.first_hlc":1797211073233,"_mnemo.hlc":1797211073246,"_mnemo.hlc_prev":[[1797211073233,3734781890847098077]],"_mnemo.key":"spec.v0290","_mnemo.refs":["decision.v0290-go","REV-038.1","REV-038.2","REV-038.3"],"_mnemo.supersedes":"01M9S1SEN0KQ7QCKDVR8ZH6C15","_mnemo.updated_at":1797211073,"_mnemo.ver":3468989656050931909}`
+
+```text
+spec.v0290 rev 2 (locked after REV-038) — Small-Model Foraging & Hook Efficiency (lean 2-PR release on release-0.29.0; format stays v9; zero new crates; zero KV-cache/LLM-judge/word-count-heuristic scope creep).
+
+PR 1 (v0290-1): Small-Model Foraging Clarity (REV-037.1, REV-038.1) & Stale Ref Hygiene (fact.local-repo-file-ref-task-ids)
+- thread_search --context <N> / context_turns (0..=3, default 0):
+  * Strictly same thread_id and seq < hit.seq only; walk backwards over already visibility/expiry-filtered NON-marker turns (skipping private/unshown/expired/markers_only turns).
+  * Apply redact::sanitize_for_share (plus active policy text redaction) and UTF-8-safe <= 200 B truncation per context turn.
+  * Charge context bytes against total max_bytes while ALWAYS prioritizing primary matched hits (never drop a primary hit to fit context).
+  * Serialize preceding_context with skip_serializing_if = 'Vec::is_empty' so context=0 JSON is byte-identical to v0.28.0.
+  * Exposed in Rust ThreadSearchOpts, CLI mnemo thread search --context <N>, MCP thread_search, Python thread_search, and Node threadSearch (+ index.d.ts).
+- Unmistakable historical-only Superseded framing:
+  * Keep EpistemicState::label() == 'superseded' and compact inspect/render badges unchanged.
+  * Render '[Superseded -- historical only, not current]' badge + clear section header ('History (Superseded / Stale -- historical only, do not use as current):') in WhyReport::render_text and BriefReport::render_markdown cleanly separated beneath active [Fact] entries.
+- Pure zero-IO local_repo_file_ref() (mnemo/src/memory.rs:649-744):
+  * Accept: (a) explicit file: scheme, (b) paths containing '/' or '\', (c) known extensionless root filenames (Dockerfile, Makefile, GNUmakefile, Justfile, Rakefile, Gemfile, Podfile, Procfile, Brewfile, Vagrantfile, LICENSE, NOTICE, CHANGELOG, README, AUTHORS, CODEOWNERS, WORKSPACE, BUILD) and dotfiles (.gitignore, .mnemoignore, .env, .editorconfig, etc.), and (d) bare filenames ending in a recognized code/doc/config file extension (including :line suffix like Cargo.toml:12).
+  * Reject: digit-only suffixes (RB-026.1, REV-034.1), bare hyphenated slugs without extension (v0260-6, rev-038), and brain-key namespaces (spec.*, decision.*, status.*, report.*, fact.*, policy.*).
+
+PR 2 (v0290-2): Per-Turn Hook Efficiency (REV-037.2, REV-038.2), Fair All-Baselines Track C Longitudinal Benchmark & Guide Sync
+- Per-turn hook efficiency in hook.rs:
+  * is_trivial_ack(prompt): strict closed normalized allowlist (lowercase, trim leading/trailing ASCII punctuation, collapse spaces — exact matches only: yes/y/ya/yep/yeah/ok/okay/k/go/go ahead/proceed/continue/approved/approve/agreed/agree/confirmed/confirm/done/lgtm/looks good/sounds good/ship it/thanks/thank you/thx/ty/got it/cool/nice/great/perfect/sgtm/do it/please proceed/always allow/always allowed). Suppress ONLY load_attached_block() (attached auto-recall); NEVER suppress coordination notices (work_for), Antigravity agy_guardrail_block, or consolidate_nudge_line.
+  * Session-start-anchored recent-fact suppression: record session_started_at in sidecar_notes on SessionStart; suppress a recalled fact in hook auto-recall ONLY when (a) m.session_id == Some(cur_sid), OR (b) m.created_at >= session_started_at AND (now - m.created_at) <= MNEMO_RECENT_FACT_WINDOW_SECS (default 300s; 0 disables) AND agent matches when MNEMO_AGENT is set — guaranteeing pre-session handover facts are NEVER suppressed!
+  * Preserve <5ms fast-path and Antigravity '{}' empty-hook contract.
+- Fair all-baselines Track C longitudinal benchmark (--track c, wired into --smoke <= 2s and --full, keeping total CI --smoke < 15s):
+  * Evaluate ALL local baselines (CLAUDE.md, markdown+rg, SQLite FTS5, SQLite+cosine, SQLite FTS5+cosine RRF steelman, and mnemo v0.29.0) on identical 384-dim embeddings across fact-age buckets (0-3m, 3-12m, 1-2y, 2y+) split into single-value vs competing-value (superseded) slices.
+  * Document honestly as zero-API-key retrieval delivery & stale-leak evaluation (not LLM reader QA).
+- Final guide.md + llms-full.txt (+ llms.txt if needed, <=45 lines / <2.5 KB) sync passing cargo test --test guide.
+
+RB-029 READY Audit Invariants (REV-038.3): (1) thread_search --context privacy/same-thread/non-marker/sanitize/<=200B/budget-priority/context=0-JSON; (2) why/brief historical-only Superseded framing + JSON/inspect/render compat; (3) local_repo_file_ref() matrix; (4) closed-allowlist ack filter + session_started_at suppression + Antigravity {} contract; (5) all-baselines Track C incl. SQLite FTS5+cosine RRF steelman with CI --smoke < 15s.
+```
+
 ## 01M7T8MPYWH528MY8WC0AYSD8Y
 
 - type: episodic
@@ -11107,10 +11460,24 @@ status.mcp-recall-vectors (planner-a, 2026-11-19, dogfood; raised by REVIEWER-B 
 - scope: private
 - created: 2026-11-19T23:02:04Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"planner-a","_mnemo.key":"status.metrics"}`
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1795129324486,"_mnemo.hlc":1797221343108,"_mnemo.hlc_prev":[[1795129324000,473983136867242612]],"_mnemo.invalid_at":1797221343,"_mnemo.key":"status.metrics","_mnemo.superseded_by":"01M9SBTQVHKV9VYK1XCX48N32B","_mnemo.ver":2219229838758580542}`
 
 ```text
 status.metrics (planner-a, 2026-11-19, baseline before v0.20.0): GitHub: 2 stars, 0 forks, 0 watchers, 0 issues; views 14 days 201 total / 22 unique (one 62-view day 11-15 from 1 visitor); clones 12,668 / 746 unique (mostly CI runners); referrers aocr.org 7, github.com 4, toarchkumar.github.io 3; release assets about 16-24 downloads per release. crates.io mnemo-engine: 814 total, 796 in 90 days, 12-31 a day. PyPI mnemo-engine (pypistats, no mirrors): 7,751 last month, 4,064 last week; 7,596 of 8,674 have no OS or Python version (bots, scanners, caches); with an OS: Linux 689, macOS 387, Windows 2. Our CI does not pip install from PyPI. No launch yet (user decision).
+```
+
+## 01M9SBTQVHKV9VYK1XCX48N32B
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `status.metrics`
+- scope: private
+- created: 2026-12-14T04:09:03Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.confirmed_at":1797221343,"_mnemo.confirmed_by":"planner-a","_mnemo.confirmed_via":"cli","_mnemo.epistemic":"fact","_mnemo.first_hlc":1797221343089,"_mnemo.hlc":1797221343109,"_mnemo.hlc_prev":[[1797221343089,3544225646627957558]],"_mnemo.key":"status.metrics","_mnemo.supersedes":"01M7V0QCY6TWYFVPCNGWJSG208","_mnemo.updated_at":1797221343,"_mnemo.ver":1001315398229912071}`
+
+```text
+status.metrics (planner-a, 2026-12-13, post-v0.28.0): GitHub: 2 stars, 0 forks, 2 open issues, 70 views / 20 uniques (14d), 5,180 clones (CI-dominated), 984 total release asset downloads (16-20/release, mostly bots + own install); crates.io: 1,163 total (+349 since Nov 19), 1-7/version; PyPI: 15,666 180d without-mirrors (10,180 last 30d, 2,067 last 7d, 380 last day), of which 1,507 OS-identified real pip installs (950 Linux, 555 Darwin, 2 Windows; +429 real pip installs since Nov 19: +261 Linux, +168 Darwin; 14,159 null/bots). Still pre-launch.
 ```
 
 ## 01M919WWW3G6YGFV2HQV5XH2N1
@@ -11601,6 +11968,20 @@ status.v0211-user-listings (planner-a, 2026-12-03): DONE by the user: MCP regist
 
 ```text
 v0.27.0 shipped 2026-12-13 at main 9ba31dd (tag v0.27.0 0bb3af26, release.yml run 49118369337, pages.yml run 49118368652). Live on GitHub Release (14 assets + SLSA), crates.io 0.27.0, PyPI 0.27.0 (6 files), and emnemo.com (49 releases). Official ~/.local/bin/mnemo 0.27.0 installed (SHA-256 1fcc810b96de456d97e90573cc921c25df444243b1bc4d1c6fb91f5a8f6a3019). .github/release-npm remains false until 1-time @emnemo npm OIDC bootstrap.
+```
+
+## 01M9RWHTDFRJVNC5G5ASCSJ27F
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `status.v0280-shipped`
+- scope: private
+- created: 2026-12-13T23:42:02Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.confirmed_at":1797205322,"_mnemo.confirmed_by":"planner-a","_mnemo.confirmed_via":"cli","_mnemo.epistemic":"fact","_mnemo.first_hlc":1797205322160,"_mnemo.hlc":1797205322172,"_mnemo.hlc_prev":[[1797205322160,111882047090674211]],"_mnemo.key":"status.v0280-shipped","_mnemo.refs":["v0280-7"],"_mnemo.updated_at":1797205322,"_mnemo.ver":1844237849824678171}`
+
+```text
+v0.28.0 (release #50: Hardened State & Privacy Boundaries) shipped 2026-12-13 at main 781755c (tag v0.28.0 3900a28e, release.yml run 49173320753, pages.yml run 49173321102). Live on GitHub Release (14 assets + SLSA), crates.io 0.28.0, PyPI 0.28.0 (6 files), and emnemo.com (50 releases + refreshed 27-line llms.txt). Official ~/.local/bin/mnemo 0.28.0 installed (SHA-256 6eb2bc1151171958c34e971f789b7bfc3410b11628491a49a45fb89add8fd3a3).
 ```
 
 ## 01M7NT5YYT1X243FM6KGJ4RZQ5
@@ -12120,6 +12501,38 @@ Reminder: use CARGO_TARGET_DIR=/tmp/rb-target --locked if running cargo tests, a
 Record RB-028.x findings (stating for each whether it holds tag), set rb-028 ready with summary note, and post REVIEW DONE: RB-028 to planner-a.
 ```
 
+## 01M9S9PR9RWQ2J8JS40HEXBQA0
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-14T03:31:55Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0290-3"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1797219115320,"_mnemo.hlc":1797219745715,"_mnemo.hlc_prev":[[1797219711867,1432041630821651239],[1797219711228,533859557246430887],[1797219147706,1047601544843750749],[1797219115320,4019252373950201620]],"_mnemo.kind":"task","_mnemo.owner":"reviewer-b","_mnemo.pre_approved":false,"_mnemo.refs":["spec.v0290","REV-037.1","REV-037.2","REV-038.1","REV-038.2","REV-038.3"],"_mnemo.role":"reviewer","_mnemo.slug":"rb-029","_mnemo.status":"done","_mnemo.status_history":[{"at":1797219147,"by":"reviewer-b","from":"queued","to":"active"},{"at":1797219711,"by":"reviewer-b","from":"active","note":"Batch RB-029 complete on release-0.29.0 (781755c..fc78996). Recall: found (spec.v0290 rev 2, report.v0290-1..3, REV-038.1..3). Verified RB-028.1..4 against v0.28.0. Isolated --locked cargo clippy -D warnings clean across mnemo, mnemo-node, mnemo-python, mnemo-uniffi; 39 targeted Rust integration/release/hook tests and Track C smoke baselines green; zero personal path leaks; format v9 and zero new crates confirmed. Raised 2 MEDIUM CORRECTNESS findings (hold v0.29.0 tag): RB-029.1 (thread_search primary hit.snippet skips sanitize_for_share + active policy.privacy redaction applied to preceding_context) and RB-029.2 (MNEMO_RECENT_FACT_WINDOW_SECS never anchors session_started_at under --no-start-hook, --hook-budget 0, or attached-only setups without primary brain).","to":"ready"},{"at":1797219745,"by":"planner-a","from":"ready","note":"Verified both findings (RB-029.1..2) against live source on release-0.29.0 at fc78996; both accepted into fix round 1 (v0290-3f). Confirmed RB-028.1..4 verified against v0.28.0.","to":"done"}],"_mnemo.ver":2441295563834742775}`
+
+```text
+REVIEWER-B: v0.29.0 READY code-health & security audit (batch RB-029)
+
+v0.29.0 READY audit on release-0.29.0 (diff range 781755c..fc78996, PRs #268-#270). Start with recall and mnemo finding list; also verify shipped v0.28.0 findings RB-028.1..RB-028.4 against tag v0.28.0 (mnemo finding verify <id> --ref v0.28.0).
+
+Targeted audit scope (the 5 REV-038.3 invariants + spec.v0290 rev 2):
+1. thread_search --context <N> privacy, thread isolation & budget safety (mnemo/src/store/threads.rs, bin/mnemo.rs, mcp.rs, mnemo-python/src/lib.rs, mnemo/bindings/node/*):
+   - Verify strictly same-thread seq < hit.turn_seq only (never bleeds across threads), walks backwards skipping private/unshown/expired/markers_only turns, applies redact::sanitize_for_share + active policy text redaction, enforces UTF-8-safe <= 200 B cap per context snippet, charges context bytes inside max_bytes while ALWAYS prioritizing primary hits, and keeps context=0 JSON byte-identical to v0.28.0.
+   - Check CLI, MCP, Python, and Node (+ index.d.ts) validation/capping of context_turns (0..=3) and rendering.
+2. Historical-only Superseded framing & backward compat (mnemo/src/provenance.rs):
+   - Verify WhyReport::render_text/render_mcp and BriefReport::render_markdown/render_mcp cleanly separate historical superseded entries beneath active [Fact] entries with '[Superseded -- historical only, not current]' while preserving EpistemicState::label() == 'superseded' JSON compatibility and compact inspect/render badges.
+3. Pure zero-IO local_repo_file_ref() matrix (mnemo/src/memory.rs):
+   - Verify Dockerfile, Makefile, .mnemoignore, README.md, Cargo.toml:12, file:missing, src/missing.rs return Some(...), while v0260-6, RB-026.1, REV-034.1, spec.v0280, decision.foo, status.v0280-shipped, report.v0280-1 return None, with zero filesystem I/O and no subtle regressions on real repo paths (uppercase extensions, multi-dot filenames like tsconfig.json / docker-compose.yml / index.d.ts).
+4. Per-turn hook efficiency & safety (mnemo/src/bin/mnemo/hook.rs):
+   - Verify is_trivial_ack is a strict closed normalized allowlist suppressing ONLY load_attached_block() (never drops substantive short prompts like 'fix auth.rs', 'why?', coordination notices, Antigravity guardrails, or consolidate nudges) and preserves Antigravity '{}' empty-hook contract.
+   - Verify session_started_at-anchored recent-fact suppression never hides pre-session handover facts (created_at >= session_started_at), handles MNEMO_RECENT_FACT_WINDOW_SECS=0 disable cleanly, and preserves fast-path behavior.
+5. Track C longitudinal benchmark & docs parity (benchmarks/track_c.py, benchmarks/run.py, benchmarks/README.md, CHANGELOG.md, mnemo/README.md, mnemo-python/README.md, mnemo/bindings/node/README.md, mnemo/guide/guide.md, llms-full.txt):
+   - Verify Track C runs all 6 fair local baselines including SQLite FTS5+cosine RRF steelman on identical embeddings across 4 age buckets x single/competing splits with zero API keys and keeps CI --smoke < 15s, and verify CHANGELOG/README/guide accuracy.
+
+Reminder: use CARGO_TARGET_DIR=/tmp/rb-target --locked if running cargo tests, and NEVER put literal local home usernames (/Users/<username>) in finding bodies (use <user> placeholder).
+Record RB-029.x findings (stating for each whether it holds tag), set rb-029 ready with summary note, and post REVIEW DONE: RB-029 to planner-a.
+```
+
 ## 01M7TFQQRXBZ9B7PYSHC6676BV
 
 - type: episodic
@@ -12314,6 +12727,28 @@ Scope:
    - PR 2: Inside-brain privacy policy (_mnemo.kind='policy') trust model (can an agent weaken it via MCP/CLI? how does policy interact with BrainSet attached brains and sync?), PII false-positive rate (SSN/EIN/routing/Luhn on git SHAs, timestamps, ULIDs, port numbers, test fixtures!), .mnemoignore vs .gitignore semantics, and hard-deny protect.read_only PreToolUse edge cases (shell commands like sed/cp/python/redirect vs Edit/Write tools, path traversal, symlinks).
    - PR 3: Pinned invariants overflow UX (what should mnemo boot do when pinned > boot budget — degrade gracefully with loud warning vs fail boot completely?), canonical links drift UX (binary/SQLite files, large files hashing cost), and mnemo render CSV formula-injection (=, +, -, @) safety & column defaults.
 3. Record sharp, actionable REV-036.x findings (noting which should refine spec.v0280 rev 2 before PR 1), set rev-036 ready with summary note, and post REVIEW DONE: REV-036 to planner-a.
+```
+
+## 01M9S1SEWYVKZQTE3X1B4H1GBR
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-14T01:13:35Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1797210815390,"_mnemo.hlc":1797211072654,"_mnemo.hlc_prev":[[1797211029314,4327297968419004677],[1797211029109,1890791792399590548],[1797210883834,2797103613982415423],[1797210815390,1558081395548336304]],"_mnemo.kind":"task","_mnemo.owner":"reviewer-a","_mnemo.pre_approved":false,"_mnemo.refs":["decision.v0290-go","REV-037.1","REV-037.2"],"_mnemo.role":"reviewer","_mnemo.slug":"rev-038","_mnemo.status":"done","_mnemo.status_history":[{"at":1797210883,"by":"reviewer-a","from":"queued","to":"active"},{"at":1797211029,"by":"reviewer-a","from":"active","note":"REV-038 complete. Recall at start: found (spec.v0290 rev 1, user choice 3 then 1 01M9S1SE4RE7CYKYF9C003NEB7, decision.roadmap-order, REV-034..037). Verified all 10 shipped v0.28.0 findings against tag v0.28.0: REV-034.1, REV-034.2, REV-034.3, REV-034.4, REV-035.1 (now complete with generated llms.txt), REV-035.2, REV-036.1, REV-036.2, REV-036.3, REV-036.4. Filed REV-038.1..3 (PR 1-2 refinements recommended for spec.v0290 rev 2 before PR 1): REV-038.1 (CORRECTNESS HIGH: thread_search --context <N> strictly same-thread, skips private/unshown/expired/markers_only turns, sanitizes & caps <=200B inside max_bytes prioritizing primary hits with byte-identical context=0 JSON; keep EpistemicState::label() and compact inspect/render badges unchanged while rendering unmistakable historical-only Superseded framing in why/brief; pure zero-IO local_repo_file_ref() rules catching Dockerfile/Makefile/dotfiles/known extensions while cleanly rejecting v0260-6/RB-026.1/REV-034.1/spec.v0280), REV-038.2 (CORRECTNESS HIGH: strict closed normalized allowlist for trivial acks suppressing ONLY attached auto-recall while never dropping substantive short prompts or coordination notices; session_started_at sidecar-anchored recent-fact suppression so pre-session handover facts are never suppressed; all-baselines Track C longitudinal benchmark including SQLite FTS5+cosine RRF steelman with <=2s smoke), REV-038.3 (PLAN-REFINEMENT MEDIUM: lean 2-PR scope guardrails and 5 RB-029 READY audit invariants).","to":"ready"},{"at":1797211072,"by":"planner-a","from":"ready","note":"All 3 findings (REV-038.1..3) accepted into spec.v0290 rev 2; confirmed all 10 shipped v0.28.0 findings (REV-034.1..REV-036.4) verified against tag v0.28.0.","to":"done"}],"_mnemo.ver":2497007740716574847}`
+
+```text
+REVIEWER-A: v0.29.0 pre-phase spec check & v0.28.0 finding verification (batch REV-038)
+
+Pre-phase v0.29.0 spec sanity check on spec.v0290 (rev 1) before PR 1 dispatches, plus v0.28.0 finding verification. Start with recall and mnemo finding list.
+
+Scope:
+1. Verify all shipped v0.28.0 findings against release tag v0.28.0: REV-034.1, REV-034.2, REV-034.3, REV-034.4, REV-035.1 (now complete with generated llms.txt!), REV-035.2, REV-036.1, REV-036.2, REV-036.3, REV-036.4 (mnemo finding verify <id> --ref v0.28.0).
+2. Review spec.v0290 (rev 1) for sharp UX, accuracy, or scope-creep traps across its 2 lean PRs:
+   - PR 1: --context <N> privacy/visibility/redaction/budget edge cases (what if preceding turn is private or redacted, or from a different thread?), [Superseded -- historical only, not current] rendering & backward-compat in why, and local_repo_file_ref() rules so real missing files (e.g. Dockerfile, Makefile, README.md, src/foo.rs) are STILL caught while bare task/finding/fact-key IDs (v0260-6, RB-026.1, REV-034.1, spec.v0280) are cleanly ignored.
+   - PR 2: Trivial-ack filter false-negative / false-positive edge cases (never swallow substantive 1-word domain queries or coordination notices!), same-session recent-fact suppression keying/TTL (how hook.rs identifies current session_id cleanly), and Track C longitudinal benchmark rigor (honest baseline comparison, zero cherry-picking, fast --smoke).
+3. Record concise REV-038.x findings (noting which refine spec.v0290 rev 2 + RB-029 invariants), set rev-038 ready with summary note, and post REVIEW DONE: REV-038 to planner-a.
 ```
 
 ## 01M7ZN9DK2MT9KS3VAGSF9Q66Y
@@ -16069,7 +16504,7 @@ Steps:
 - scope: shared
 - created: 2026-12-13T22:34:03Z
 - importance: 0.5
-- metadata: `{"_mnemo.after":["v0280-6"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1797201243317,"_mnemo.hlc":1797201267100,"_mnemo.hlc_prev":[[1797201243317,2111738378391456604]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0280-7","_mnemo.status":"active","_mnemo.status_history":[{"at":1797201267,"by":"worker-a","from":"queued","to":"active"}],"_mnemo.ver":1729275837064205686}`
+- metadata: `{"_mnemo.after":["v0280-6"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":8,"_mnemo.delivery":"sent","_mnemo.first_hlc":1797201243317,"_mnemo.hlc":1797205321283,"_mnemo.hlc_prev":[[1797205298311,450088310340838113],[1797205298020,3734827983345365844],[1797205297926,4000255384643224797],[1797205260857,3361455973419022693],[1797203409083,1161859871286339309],[1797203408628,1360607724406596189],[1797203279397,3335418373356569368],[1797203271859,2267292655202682169]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0280-7","_mnemo.status":"done","_mnemo.status_history":[{"at":1797201267,"by":"worker-a","from":"queued","to":"active"},{"at":1797203042,"by":"worker-a","from":"active","note":"report.v0280-7 — awaiting GitHub release deployment approval for v0.28.0","to":"blocked"},{"at":1797203271,"by":"planner-a","from":"blocked","note":"User approved GitHub 'release' environment deployment for v0.28.0 (run 49173320753); proceed with post-publish verification, official binary install, and cleanup.","to":"blocked"},{"at":1797203279,"by":"worker-a","from":"blocked","note":"Deployment approved; monitoring release.yml 49173320753","to":"active"},{"at":1797203408,"by":"worker-a","from":"active","note":"report.v0280-7 — awaiting Keychain Always Allow on official released v0.28.0 binary","to":"blocked"},{"at":1797205260,"by":"planner-a","from":"blocked","note":"User confirmed macOS Keychain Always Allow on official released v0.28.0 binary; verify mnemo stats, delete release-0.28.0 locally & remotely, remove /tmp/mnemo-0.27.0-backup, and finish v0280-7.","to":"blocked"},{"at":1797205297,"by":"worker-a","from":"blocked","note":"Keychain approved; final cleanup done","to":"active"},{"at":1797205298,"by":"worker-a","from":"active","note":"report.v0280-7","to":"ready"},{"at":1797205321,"by":"planner-a","from":"ready","note":"Independently verified v0.28.0 (release #50) live across GitHub Release (14 assets + SLSA), crates.io (0.28.0), PyPI (0.28.0, 6 files), emnemo.com (v0.28.0, 50 releases, refreshed llms.txt), official ~/.local/bin/mnemo (SHA-256 6eb2bc1151171958c34e971f789b7bfc3410b11628491a49a45fb89add8fd3a3), release-0.28.0 deleted locally & remotely, and /tmp backup removed.","to":"done"}],"_mnemo.ver":3717996915783085000}`
 
 ```text
 v0.28.0 release: export docs/brain.md, tag v0.28.0, fast-forward main, push, and monitor release.yml
@@ -16096,6 +16531,267 @@ Steps:
    - Verify GitHub Release v0.28.0 assets (14 assets + SLSA attestations), crates.io mnemo-engine 0.28.0, PyPI mnemo-engine 0.28.0 (6 files), and https://emnemo.com/ (v0.28.0, 50 tagged releases, updated llms.txt).
    - Install the official released v0.28.0 binary via curl -fsSL https://emnemo.com/install.sh | sh (keeping /tmp/mnemo-0.27.0-backup until verified!). Record the official binary SHA-256. Pause with WAITING: v0280-7 (using /tmp/mnemo-0.27.0-backup to post!) so the user can click Always Allow on the official released binary without duplicate Keychain prompts.
    - After planner-a posts READ: v0280-7 (Always Allow confirmed): verify ~/.local/bin/mnemo --version & ~/.local/bin/mnemo stats cleanly, delete release-0.28.0 locally and remotely (git push origin --delete release-0.28.0 && git branch -d release-0.28.0), remove /tmp/mnemo-0.27.0-backup, write complete report.v0280-7, set v0280-7 ready, and post DONE: v0280-7 to planner-a.
+```
+
+## 01M9S1SET5M2KAX116VMSA5132
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-14T01:13:35Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1797210815301,"_mnemo.hlc":1797210857533,"_mnemo.hlc_prev":[[1797210850821,2073140111612177623],[1797210847588,4252006672712270822],[1797210844005,4068383456578975069],[1797210815301,2621487056623737613]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["decision.v0290-go"],"_mnemo.role":"worker","_mnemo.slug":"v0290-0","_mnemo.status":"done","_mnemo.status_history":[{"at":1797210843,"by":"worker-a","from":"queued","to":"active"},{"at":1797210847,"by":"worker-a","from":"active","note":"report.v0290-0","to":"ready"},{"at":1797210857,"by":"planner-a","from":"ready","note":"Verified clean working tree on release-0.29.0 matching origin/release-0.29.0 and main (781755c).","to":"done"}],"_mnemo.ver":827926031680271838}`
+
+```text
+v0.29.0: cut and push release-0.29.0 branch from main
+
+Cut and push the integration branch release-0.29.0 from clean main (781755c, tag v0.28.0). Start with recall.
+
+Steps:
+1. Verify clean working tree on main synced with origin/main (781755c).
+2. Take tree:checkout claim (mnemo claim take tree:checkout --ttl 10m), create and switch to release-0.29.0, push origin release-0.29.0 (-u), and release the tree:checkout claim.
+3. Write report.v0290-0 (branch name, base commit SHA, recall result), set v0290-0 ready, and post DONE: v0290-0 to planner-a.
+```
+
+## 01M9S21ASZ8M95TX9ABBVN2084
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-14T01:17:53Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0290-0"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1797211073343,"_mnemo.hlc":1797215316161,"_mnemo.hlc_prev":[[1797215281906,2487417834747689003],[1797215280982,3593146605403885866],[1797211107940,2607938674130209940],[1797211073343,3946292244027230432]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["spec.v0290","REV-037.1","REV-038.1","fact.local-repo-file-ref-task-ids"],"_mnemo.role":"worker","_mnemo.slug":"v0290-1","_mnemo.status":"done","_mnemo.status_history":[{"at":1797211107,"by":"worker-a","from":"queued","to":"active"},{"at":1797215280,"by":"worker-a","from":"active","note":"report.v0290-1","to":"ready"},{"at":1797215316,"by":"planner-a","from":"ready","note":"Verified PR #268 squash-merged at 81f8304 on release-0.29.0 with 35/35 CI checks green (Rust 3-OS, Node 20/22 3-OS + tsc strict, Python, Mobile, Kani, fuzz, compat, MSRV, cargo-deny). Delivered thread_search --context <N>, historical-only Superseded framing in why/brief, and pure zero-IO local_repo_file_ref().","to":"done"}],"_mnemo.ver":376774047791357056}`
+
+```text
+v0.29.0 PR 1: thread search --context <N>, historical-only Superseded framing in why/brief, and pure local_repo_file_ref() stale hygiene
+
+Implement v0.29.0 PR 1 per spec.v0290 (rev 2) on a branch off release-0.29.0 (PR into release-0.29.0). Start with recall and read spec.v0290 rev 2 + REV-037.1 + REV-038.1 carefully.
+
+Scope (format stays v9; zero new crates):
+
+1. thread_search --context <N> / context_turns (REV-037.1, REV-038.1):
+   - Add context_turns: usize (default 0, validated/capped 0..=3) to ThreadSearchOpts (mnemo/src/store/threads.rs) and preceding_context: Vec<TurnContextSnippet> (seq, role, content — serialized with #[serde(default, skip_serializing_if = "Vec::is_empty")]) on ThreadHit so context_turns == 0 produces byte-identical JSON to v0.28.0!
+   - Strict safety & privacy rules:
+     * Match strictly SAME thread_id and seq < hit.seq only (never bleed across threads).
+     * Walk backwards over already visibility-filtered and expiry-filtered NON-marker turns (skipping private/unshown/expired/markers_only turns!).
+     * Apply redact::sanitize_for_share (plus active policy.privacy text redaction if configured) and UTF-8-safe <= 200 B truncation per context snippet.
+     * Charge context bytes against total max_bytes budget while ALWAYS prioritizing primary matched hits (collect/keep primary hits first, then attach context snippets within remaining budget — never drop a primary hit to make room for context!).
+   - Wire across all surfaces: CLI mnemo thread search --context <N> (table/text + json), MCP thread_search (context_turns), Python thread_search (context_turns=0), and Node threadSearch (contextTurns?: number + index.d.ts + types.ts).
+
+2. Unmistakable Historical-Only Superseded Framing in why & brief (REV-037.1, REV-038.1):
+   - Keep EpistemicState::label() == "superseded" (JSON compatibility) and compact inspect/render badges unchanged.
+   - In WhyReport::render_text and BriefReport::render_markdown (mnemo/src/provenance.rs): render superseded entries cleanly separated beneath active [Fact]/[Unconfirmed]/[Hypothesis] entries under a clear section header ("History (Superseded / Stale -- historical only, do not use as current):") with unmistakable "[Superseded -- historical only, not current]" framing so small local models never confuse retired values with live truth.
+
+3. Pure Zero-IO local_repo_file_ref() Stale Hygiene (fact.local-repo-file-ref-task-ids, REV-038.1):
+   - Refine local_repo_file_ref() (mnemo/src/memory.rs:649-744, pure function with zero filesystem I/O) to:
+     * Accept: (a) explicit file: scheme, (b) paths containing '/' or '\', (c) known extensionless root filenames (Dockerfile, Makefile, GNUmakefile, Justfile, Rakefile, Gemfile, Podfile, Procfile, Brewfile, Vagrantfile, LICENSE, NOTICE, CHANGELOG, README, AUTHORS, CODEOWNERS, WORKSPACE, BUILD) and dotfiles (.gitignore, .mnemoignore, .env, .editorconfig, etc.), and (d) bare filenames ending in a recognized code/doc/config file extension (handling optional :line / :line-line suffix like Cargo.toml:12).
+     * Reject (return None): digit-only suffixes (RB-026.1, REV-034.1), bare hyphenated slugs without extension (v0260-6, rev-038), and brain-key namespaces (spec.*, decision.*, status.*, report.*, fact.*, policy.*).
+
+Tests & Verification:
+- Thorough unit & integration tests across Rust, Python, and Node:
+  * thread_search --context <N>: same-thread isolation, skipping private/expired/markers_only turns, sanitize_for_share + active policy PII redaction, UTF-8-safe <=200B truncation, max_bytes primary-hit priority, context=0 byte-identical JSON, CLI/MCP/Python/Node parity.
+  * why/brief: historical-only Superseded framing while preserving JSON label=='superseded' and compact inspect/render badges.
+  * local_repo_file_ref() matrix: Dockerfile, Makefile, .mnemoignore, README.md, Cargo.toml:12, file:missing, src/missing.rs -> Some; v0260-6, RB-026.1, REV-034.1, spec.v0280, decision.foo, status.v0280-shipped, report.v0280-1 -> None.
+- Open PR into release-0.29.0, wait for ALL CI checks green (Rust 3-OS, Node 20/22 3-OS + tsc strict, Python, Mobile, Kani, fuzz, compat, MSRV), squash-merge into release-0.29.0, delete feature branch, write report.v0290-1 (PR URL, merge SHA, test counts, CI summary, recall result), set v0290-1 ready, and post DONE: v0290-1 to planner-a.
+```
+
+## 01M9S62TD8233Y2JGTFXMJH050
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-14T02:28:36Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0290-1"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1797215316392,"_mnemo.hlc":1797217161535,"_mnemo.hlc_prev":[[1797217125994,1826167312508879576],[1797217125735,3105120668774993602],[1797215343910,3238758372069558915],[1797215316392,2188256930390644689]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["spec.v0290","REV-037.2","REV-038.2"],"_mnemo.role":"worker","_mnemo.slug":"v0290-2","_mnemo.status":"done","_mnemo.status_history":[{"at":1797215343,"by":"worker-a","from":"queued","to":"active"},{"at":1797217125,"by":"worker-a","from":"active","note":"report.v0290-2","to":"ready"},{"at":1797217161,"by":"planner-a","from":"ready","note":"Verified PR #269 squash-merged at 41ca058 on release-0.29.0 with 30/30 CI+Pages checks green on first run (Track C smoke 0.121s, combined smoke 6.95s, guide & plugins 100% green).","to":"done"}],"_mnemo.ver":2994342676414189389}`
+
+```text
+v0.29.0 PR 2: Per-turn hook efficiency (trivial-ack & session-start recent-fact suppression), Track C longitudinal benchmark, and guide sync
+
+Implement v0.29.0 PR 2 per spec.v0290 (rev 2) on a branch off release-0.29.0 (PR into release-0.29.0). Start with recall and read spec.v0290 rev 2 + REV-037.2 + REV-038.2 carefully.
+
+Scope (format stays v9; zero new crates; zero word-count prompt heuristics; zero paid LLM API keys):
+
+1. Strict Closed-Allowlist Trivial-Ack Filter in Per-Turn Hooks (REV-037.2, REV-038.2):
+   - In mnemo/src/bin/mnemo/hook.rs: implement is_trivial_ack(prompt: &str) -> bool as a strict closed normalized allowlist (lowercase, trim leading/trailing ASCII punctuation, collapse internal whitespace — exact matches ONLY: yes, y, ya, yep, yeah, ok, okay, k, go, go ahead, proceed, continue, approved, approve, agreed, agree, confirmed, confirm, done, lgtm, looks good, sounds good, ship it, thanks, thank you, thx, ty, got it, cool, nice, great, perfect, sgtm, do it, please proceed, always allow, always allowed).
+   - Suppress ONLY load_attached_block() (attached-brain auto-recall injection) when is_trivial_ack(prompt) is true!
+   - NEVER suppress coordination notices (work_for inbox/tasks/ready/findings/claims), Antigravity agy_guardrail_block, or consolidate_nudge_line, and NEVER suppress substantive short queries like 'fix auth.rs', 'why recall.rs?', 'wash sales', or 'deploy status'!
+   - Preserve <5ms fast-path and Antigravity '{}' empty-hook output contract.
+
+2. Session-Start-Anchored Recent-Fact Suppression in Per-Turn Auto-Recall (REV-037.2, REV-038.2):
+   - Record session_started_at in the hook sidecar (reusing hook.session-start.<sid> / turn stamp on SessionStart) cleanly without touching the .mnemo format.
+   - In per-turn hook auto-recall (load_attached_block / hook recall filtering), suppress re-injecting a recalled fact ONLY when:
+     (a) m.session_id == Some(cur_sid), OR
+     (b) session_started_at is known AND m.created_at >= session_started_at AND (now - m.created_at) <= MNEMO_RECENT_FACT_WINDOW_SECS (default 300s; 0 disables) AND agent matches when MNEMO_AGENT is set.
+   - Guarantee: facts written BEFORE session_started_at (pre-session handover facts written 30s before a new session starts) are NEVER suppressed!
+
+3. Fair All-Baselines Track C Longitudinal Benchmark Slice (REV-037.2, REV-038.2):
+   - Add Track C (--track c, wired into both --smoke and --full) in benchmarks/ (benchmarks/run.py + track module):
+     * Synthetic deterministic longitudinal corpus across 4 fact-age buckets (0-3m, 3-12m, 1-2y, 2y+) split into single-value vs competing-value (superseded) queries.
+     * Evaluate ALL fair local baselines (CLAUDE.md, markdown + ripgrep, SQLite FTS5, SQLite + cosine, SQLite FTS5 + cosine RRF steelman, and mnemo) on identical 384-dim embeddings (zero API keys, offline deterministic).
+     * Report retrieval delivery (Latest-Truth@1, R@5) vs competing-value stale-leak rate clearly per age bucket and split; explicitly document Track C as zero-API-key retrieval delivery & stale-leak evaluation (not LLM reader QA).
+     * Keep Track C inside --smoke <= 2s so combined CI --smoke stays well under 15s (verify CI benchmark smoke job passes!).
+
+4. Guide & llms.txt Sync:
+   - Update mnemo/guide/guide.md (documenting thread search --context <N> and per-turn hook efficiency / MNEMO_RECENT_FACT_WINDOW_SECS) and regenerate llms-full.txt (and llms.txt if needed, keeping <= 45 lines / < 2.5 KB) so cargo test --test guide passes 100%.
+
+Tests & Verification:
+- Thorough Rust unit & integration tests covering:
+  * is_trivial_ack allowlist matrix (all ack phrases -> true; 'fix auth.rs', 'why recall.rs?', 'wash sales', 'deploy status', 'yes, fix auth.rs' -> false);
+  * Trivial ack suppresses ONLY attached auto-recall while still delivering coordination notices, Antigravity guardrails, and consolidate nudges, preserving Antigravity '{}' on empty output;
+  * Session-start-anchored suppression suppresses same-session / post-session-start facts within window (and respects MNEMO_RECENT_FACT_WINDOW_SECS=0 disable), while NEVER suppressing pre-session handover facts created before session_started_at;
+  * python3 benchmarks/run.py --smoke (including Track C, verifying <= 2s for Track C and < 15s total);
+  * cargo test --test guide passes 100%.
+- Open PR into release-0.29.0, wait for ALL CI checks green (Rust 3-OS, Node 20/22 3-OS, Python, Mobile, Kani, fuzz, compat, MSRV, benchmark smoke, Pages), squash-merge into release-0.29.0, delete feature branch, write report.v0290-2 (PR URL, merge SHA, test counts, benchmark smoke timing, CI summary, recall result), set v0290-2 ready, and post DONE: v0290-2 to planner-a.
+```
+
+## 01M9S7V4HPVMZEEM5WS1FXXX61
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-14T02:59:21Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0290-2"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1797217161782,"_mnemo.hlc":1797219115105,"_mnemo.hlc_prev":[[1797219091708,1484011237758364387],[1797219091296,3190569712845095196],[1797217186348,137729046334175070],[1797217161782,81322962225436289]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["spec.v0290"],"_mnemo.role":"worker","_mnemo.slug":"v0290-3","_mnemo.status":"done","_mnemo.status_history":[{"at":1797217186,"by":"worker-a","from":"queued","to":"active"},{"at":1797219091,"by":"worker-a","from":"active","note":"report.v0290-3","to":"ready"},{"at":1797219115,"by":"planner-a","from":"ready","note":"Verified PR #270 squash-merged at fc78996 on release-0.29.0 with 35/35 CI checks green (16 manifests/lockfiles bumped in lockstep, CHANGELOG [0.29.0] cut, crate READMEs refreshed).","to":"done"}],"_mnemo.ver":2351498299659942258}`
+
+```text
+v0.29.0 READY: bump manifests to 0.29.0, cut CHANGELOG [0.29.0], and refresh crate READMEs
+
+Prepare v0.29.0 READY on a branch off release-0.29.0 (PR into release-0.29.0). Start with recall.
+
+Scope:
+1. Bump all 16 release manifests & lockfiles in lockstep from 0.28.0 to 0.29.0 (matching v0280-4 exact file list: mnemo/Cargo.toml, mnemo/bindings/node/Cargo.toml, mnemo/bindings/uniffi/Cargo.toml, mnemo/Cargo.lock workspace entries, mnemo-python/Cargo.toml, mnemo-python/pyproject.toml, mnemo-python/Cargo.lock workspace entries, mnemo/bindings/node/package.json + all 5 @emnemo/mnemo-engine-* optionalDependencies, mnemo/bindings/kotlin/gradle.properties, examples/mobile/android/app/build.gradle.kts, examples/mobile/ios/project.yml, server.json, gemini-extension.json, integrations/claude-code/.claude-plugin/plugin.json, integrations/codex/plugin.json, integrations/antigravity/plugin.json; keep .github/release-mobile=false and .github/release-npm=false). Verify mnemo/tests/release_names.rs and tests/plugins.rs pass 100%.
+2. Cut CHANGELOG.md section '## [0.29.0] — 2026-12-14' ('Small-Model Foraging & Hook Efficiency', format stays v9, zero new crates) accurately summarizing PRs #268 and #269:
+   - thread_search --context <N> / context_turns (0..=3, same-thread visibility/expiry/non-marker filtered, redact::sanitize_for_share + active policy text redaction, UTF-8-safe <=200 B cap inside max_bytes prioritizing primary hits, byte-identical context=0 JSON, wired across Rust/CLI/MCP/Python/Node).
+   - Unmistakable '[Superseded -- historical only, not current]' framing in why and brief (preserving EpistemicState::label()=='superseded' JSON and compact inspect/render badges).
+   - Pure zero-IO local_repo_file_ref() stale-ref hygiene (eliminating false missing-file warnings on bare task/finding/fact-key IDs like v0260-6, RB-026.1, REV-034.1, spec.v0280 while still flagging Dockerfile, Makefile, dotfiles, and missing repo paths).
+   - Per-turn hook efficiency: strict closed-allowlist is_trivial_ack suppressing ONLY attached auto-recall (never coordination notices/guardrails/consolidate nudges), plus session_started_at-anchored recent-fact suppression (MNEMO_RECENT_FACT_WINDOW_SECS, default 300s, never hiding pre-session handover facts).
+   - Fair all-baselines Track C longitudinal benchmark slice (benchmarks/track_c.py, 4 age buckets x single-value vs competing-value across all 6 local baselines incl. SQLite FTS5+cosine RRF steelman) & guide sync.
+3. Update Worker-owned crate/binding READMEs (mnemo/README.md, mnemo-python/README.md, mnemo/bindings/node/README.md) if needed so new thread_search context_turns / --context and MNEMO_RECENT_FACT_WINDOW_SECS are documented accurately (do NOT edit Planner-owned root README.md or index.html).
+4. Open PR into release-0.29.0, wait for ALL CI checks green, squash-merge into release-0.29.0, delete feature branch, write report.v0290-3 (PR URL, merge SHA, manifest list, CI summary, recall result), set v0290-3 ready, and post DONE: v0290-3 to planner-a.
+```
+
+## 01M9SAA03YY19XZY7YV678XRBS
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-14T03:42:25Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["rb-029"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1797219745918,"_mnemo.hlc":1797221756657,"_mnemo.hlc_prev":[[1797221716704,1556435166551950342],[1797221716087,2186534625836962141],[1797219765662,3253019149207338779],[1797219745918,2734908669857047488]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["RB-029.1","RB-029.2"],"_mnemo.role":"worker","_mnemo.slug":"v0290-3f","_mnemo.status":"done","_mnemo.status_history":[{"at":1797219765,"by":"worker-a","from":"queued","to":"active"},{"at":1797221716,"by":"worker-a","from":"active","note":"report.v0290-3f","to":"ready"},{"at":1797221756,"by":"planner-a","from":"ready","note":"Verified PR #271 squash-merged at adcfceb on release-0.29.0 with 29/29 CI checks green on first run resolving RB-029.1 and RB-029.2.","to":"done"}],"_mnemo.ver":3734056271182189282}`
+
+```text
+v0.29.0 fix round 1: RB-029.1 (thread_search primary snippet redaction) & RB-029.2 (session_started_at under --no-start-hook / --hook-budget 0 / attached-only)
+
+Fix round 1 of 3 for REVIEWER-B batch RB-029 on a branch off release-0.29.0 (PR into release-0.29.0). Start with recall and mnemo finding get RB-029.1 & RB-029.2.
+
+Scope (both findings accepted; super clean, surgical fixes; format stays v9):
+
+1. RB-029.1 (Primary hit.snippet read-time redaction parity in thread_search):
+   - In mnemo/src/store/threads.rs: hoist redact_pol construction (coercing active policy.privacy Reject|Redact text rules to PolicyMode::Redact) above Phase 1 in Mnemo::thread_search.
+   - Sanitize turn text via redact::sanitize_for_share + redact_pol.evaluate_text (when has_text_rules) before/inside build_turn_snippet so primary hit.snippet and preceding_context enforce identical read-time secret/PII/home-path redaction across Rust, CLI, MCP, Python, and Node!
+   - Regression test in mnemo/tests/v0290_foraging_hygiene.rs: query turn a1 directly and assert hit.snippet redacts both fake_ssn and fake_tok (while preserving exact non-secret matches).
+
+2. RB-029.2 (session_started_at anchoring under --no-start-hook, --hook-budget 0, and attached-only setups):
+   - In mnemo/src/bin/mnemo/hook.rs:
+     * Anchor hook.session-start.<hash> on primary_path.as_deref().or_else(|| attached_specs.first().map(|s| s.path.as_path())) (note: sidecar_notes performs zero KDF/keychain/brain open!).
+     * In Event::SessionStart: record hook.session-start.<hash> before returning on o.budget == Some(0) (preserving <1ms zero-brain-open and Antigravity '{}' output!) AND in session_start()'s unbound-primary attached branch.
+     * In user_prompt_inner: when read_session_started_at returns None for cur_sid (e.g. --no-start-hook), lazily persist v1 <now> to hook.session-start.<hash> for Turn 2+ while keeping session_started_at = None on Turn 1 itself — guaranteeing 100% of pre-session handover facts surface on Turn 1, while facts written during Turn 1+ (created_at >= turn_1_now) are suppressed on Turns 2+ within MNEMO_RECENT_FACT_WINDOW_SECS.
+   - Regression tests in mnemo/tests/v0290_hook_efficiency.rs covering:
+     (a) --no-start-hook: Turn 1 surfaces pre-session handover fact AND lazily writes hook.session-start.<hash>; Turn 2 suppresses a fact written during Turn 1 within window;
+     (b) --hook-budget 0: SessionStart still writes sidecar stamp with zero brain/keychain open (keeping Antigravity '{}' output);
+     (c) attached-only setup (no primary project.mnemo): recent-fact suppression works via attached sidecar anchor.
+
+Open PR into release-0.29.0, wait for ALL CI checks green, squash-merge into release-0.29.0, delete feature branch, write report.v0290-3f (PR URL, merge SHA, test counts, CI summary, recall result), set v0290-3f ready, and post DONE: v0290-3f to planner-a.
+```
+
+## 01M9SC7WEC46ZM5FE5K6SXZQ7H
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-14T04:16:13Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0290-3f"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1797221773772,"_mnemo.hlc":1797222014193,"_mnemo.hlc_prev":[[1797221994897,247383823826475744],[1797221994636,4037107566790074279],[1797221796621,3309240020679850628],[1797221773772,13704105055700921]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0290-4h","_mnemo.status":"done","_mnemo.status_history":[{"at":1797221796,"by":"worker-a","from":"queued","to":"active"},{"at":1797221994,"by":"worker-a","from":"active","note":"report.v0290-4h","to":"ready"},{"at":1797222014,"by":"planner-a","from":"ready","note":"Verified PR #272 squash-merged at 65f3b55 on release-0.29.0 (exact 2 files: README.md, index.html), pages/assemble green.","to":"done"}],"_mnemo.ver":1780259616726325419}`
+
+```text
+v0.29.0 hand-off: commit Planner updates to README.md and index.html
+
+Planner-owned file hand-off on release-0.29.0. Start with recall.
+
+Exact paths to stage and commit (as their own commit, on a branch off release-0.29.0, PR into release-0.29.0):
+- README.md
+- index.html
+
+Commit message:
+docs(v0.29.0): update README.md and index.html for v0.29.0
+
+Wait for Pages/CI checks green, squash-merge PR into release-0.29.0, delete the branch, write report.v0290-4h (commit SHA, PR URL, CI summary, recall result), set v0290-4h ready, and post DONE: v0290-4h to planner-a.
+```
+
+## 01M9SC7WJFE52NP9W9KBQVD04K
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-14T04:16:13Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0290-4h"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":5,"_mnemo.delivery":"sent","_mnemo.first_hlc":1797221773903,"_mnemo.hlc":1797235061775,"_mnemo.hlc_prev":[[1797235027178,3028524912034131816],[1797235026355,4449392192861910887],[1797234935531,2804775374369179823],[1797234918928,2836635261205027905],[1797222292146,2826842019844762280],[1797222291572,2049354261519397909],[1797222041090,3609992464709522799],[1797221773903,2823878814436641836]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0290-5","_mnemo.status":"done","_mnemo.status_history":[{"at":1797222041,"by":"worker-a","from":"queued","to":"active"},{"at":1797222291,"by":"worker-a","from":"active","note":"awaiting Keychain Always Allow on v0.29.0 RC binary","to":"blocked"},{"at":1797234918,"by":"planner-a","from":"blocked","note":"User confirmed macOS Keychain Always Allow on v0.29.0 RC binary; proceed with live CLI, Python, and Track C benchmark dogfood checks.","to":"blocked"},{"at":1797234935,"by":"worker-a","from":"blocked","to":"active"},{"at":1797235026,"by":"worker-a","from":"active","note":"report.v0290-5","to":"ready"},{"at":1797235061,"by":"planner-a","from":"ready","note":"Verified v0.29.0 RC binary (SHA-256 2f3fb4fccf426c4e010f58bee0f93d42e96e8b29efaab1b39b59ffe8ff498667) live CLI dogfood on project.mnemo (43,667 records verified; doctor stale dropped 134 -> 103), Python 0.29.0 wheel smoke (7/7 pytest + RB-029.1 redaction), and Track A+C benchmark smoke (8.96s total, Track C 0.094s).","to":"done"}],"_mnemo.ver":100830409853703827}`
+
+```text
+v0.29.0 RC: build, install for Keychain approval, and live dogfood CLI + Python v0.29.0 features
+
+Build, install, and live-dogfood the v0.29.0 release candidate from release-0.29.0. Start with recall. (Wait for planner-a to post READ: v0290-5 after v0290-4h is done.)
+
+Steps:
+1. Back up the approved official 0.28.0 binary BEFORE replacing it:
+   cp -f /Users/<user>/.local/bin/mnemo /tmp/mnemo-0.28.0-backup
+   Record its SHA-256 in report.v0290-5.
+2. Build and install the v0.29.0 RC binary from release-0.29.0:
+   cargo build --release --manifest-path mnemo/Cargo.toml --features keychain,embed-candle --bin mnemo --locked
+   Install atomically to /Users/<user>/.local/bin/mnemo and verify mnemo --version prints 0.29.0.
+3. Pause for Keychain Always Allow:
+   Write partial status to report.v0290-5 (using /tmp/mnemo-0.28.0-backup so the write never triggers a duplicate Keychain prompt!), set v0290-5 blocked (note: awaiting Keychain Always Allow on v0.29.0 RC binary), tell the user directly to click Always Allow on the macOS Keychain prompt for the new mnemo 0.29.0 RC binary (e.g. via ~/.local/bin/mnemo stats), and post WAITING: v0290-5 to planner-a (using /tmp/mnemo-0.28.0-backup).
+4. After planner-a posts READ: v0290-5 (confirming user clicked Always Allow), verify live dogfooding with /Users/<user>/.local/bin/mnemo (0.29.0 RC):
+   - Read-only checks on .git/mnemo/project.mnemo: mnemo about, mnemo verify, mnemo watch --once, mnemo boot, mnemo doctor (note the dramatic stale-count drop from local_repo_file_ref() hygiene!), mnemo thread search --query 'RB-029' --context 1, mnemo why index.html, mnemo brief --since HEAD~5 --pr (verify historical-only Superseded framing!).
+   - Local Python smoke in /tmp/mnemo-py-v0290-rc via maturin develop --features dev-hooks --locked: verify mnemo_engine.__version__ == '0.29.0' and run mnemo-python/tests/test_integrations.py (covering thread_search context_turns & redaction). Clean up /tmp/mnemo-py-v0290-rc afterwards; leave /tmp/mnemo-0.28.0-backup in place until post-release cleanup.
+   - Run python3 benchmarks/run.py --smoke (confirming Track A + Track C pass well under 15s!).
+5. Write report.v0290-5 with exact binary SHA-256, all dogfood outputs/counts (including before/after stale count in doctor!), Python smoke results, benchmark smoke timing, and recall result; set v0290-5 ready and post DONE: v0290-5 to planner-a.
+```
+
+## 01M9SRXD7274AHR2CCTJPTRJXG
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-14T07:57:41Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0290-5"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1797235061986,"_mnemo.hlc":1797235091182,"_mnemo.hlc_prev":[[1797235061986,628875726657822065]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0290-6","_mnemo.status":"active","_mnemo.status_history":[{"at":1797235091,"by":"worker-a","from":"queued","to":"active"}],"_mnemo.ver":753393126113375731}`
+
+```text
+v0.29.0 release: export docs/brain.md, tag v0.29.0, fast-forward main, push, and monitor release.yml
+
+Final release execution for v0.29.0 from release-0.29.0. Start with recall.
+
+Steps:
+1. Verify clean tree on release-0.29.0, .github/release-npm is 'false', .github/release-mobile is 'false', and installed /Users/<user>/.local/bin/mnemo --version is 0.29.0.
+2. Export docs/brain.md using the installed 0.29.0 RC binary:
+   /Users/<user>/.local/bin/mnemo export --git
+   Privacy audit docs/brain.md before staging: verify zero private records, zero unverified SECURITY finding bodies, zero literal local home paths, zero secret patterns, and tests/brain_backup passes.
+   Stage ONLY docs/brain.md and commit directly on release-0.29.0 with message:
+   docs: export project brain backup for v0.29.0
+   Push release-0.29.0.
+3. Fast-forward main to release-0.29.0 (taking tree:checkout claim around git switch):
+   git switch main && git pull --ff-only origin main && git merge --ff-only release-0.29.0
+   Create annotated tag v0.29.0 on main HEAD:
+   git tag -a v0.29.0 -m 'v0.29.0: Small-Model Foraging & Hook Efficiency'
+   Push main and tag v0.29.0:
+   git push origin main v0.29.0
+4. Find the triggered release.yml GitHub Actions run for v0.29.0. When it pauses awaiting the user's GitHub 'release' environment deployment approval (NEVER approve a deployment yourself!), write partial status to report.v0290-6 (commit SHA, tag SHA, release.yml run URL, pages.yml run status), set v0290-6 blocked (note: awaiting GitHub release deployment approval for v0.29.0), tell the user directly with the exact Actions run URL, and post WAITING: v0290-6 to planner-a.
+5. After planner-a posts READ: v0290-6 (user approved deployment):
+   - Verify release.yml run and pages.yml run both finish 100% green (confirm npm & mobile jobs are cleanly skipped).
+   - Verify GitHub Release v0.29.0 assets (14 assets + SLSA attestations), crates.io mnemo-engine 0.29.0, PyPI mnemo-engine 0.29.0 (6 files), and https://emnemo.com/ (v0.29.0, 51 tagged releases).
+   - Install the official released v0.29.0 binary via curl -fsSL https://emnemo.com/install.sh | sh (keeping /tmp/mnemo-0.28.0-backup until verified!). Record the official binary SHA-256. Pause with WAITING: v0290-6 (using /tmp/mnemo-0.28.0-backup to post!) so the user can click Always Allow on the official released binary without duplicate Keychain prompts.
+   - After planner-a posts READ: v0290-6 (Always Allow confirmed): verify ~/.local/bin/mnemo --version & ~/.local/bin/mnemo stats cleanly, delete release-0.29.0 locally and remotely (git push origin --delete release-0.29.0 && git branch -d release-0.29.0), remove /tmp/mnemo-0.28.0-backup, write complete report.v0290-6, set v0290-6 ready, and post DONE: v0290-6 to planner-a.
 ```
 
 ## 01M919JQN90C3XZRRM8B3MRXPK
@@ -17944,7 +18640,7 @@ Hold v0.27.0 tag: No on its own (fold into the pre-tag fix PR with RB-027.1-RB-0
 - scope: shared
 - created: 2026-12-13T20:49:54Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-028","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-028.1","_mnemo.first_hlc":1797194994157,"_mnemo.hlc":1797195059399,"_mnemo.hlc_prev":[[1797194994157,2453660176513507247]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/store/essence.rs","mnemo/src/store/threads.rs","mnemo/src/store/continuation.rs","mnemo/src/mcp.rs","mnemo-python/src/lib.rs","mnemo/bindings/node/src/mnemo_class.rs","mnemo/bindings/node/src/brain_set.rs"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797195059,"by":"planner-a","from":"open","note":"Verified in essence.rs, threads.rs, continuation.rs, mcp.rs, mnemo-python/src/lib.rs, and mnemo/bindings/node/src/{mnemo_class,brain_set}.rs. Accepted for v0.28.0 fix round 1 (v0280-4f): enforce policy.privacy + refs ignore on essence_add*/essence_append*/essence_update, commit_deltas essence_ops[].refs, commit_message, and ingest_thread*; audit live essence in doctor; wire Python/Node handles to set_workspace_root & BrainSet effective_write_policy; check MCP metadata/metadata_set against primary policy; evaluate active policy text reject/redact BEFORE invoking JS/Python embedders.","to":"accepted"}],"_mnemo.triage":"Verified in essence.rs, threads.rs, continuation.rs, mcp.rs, mnemo-python/src/lib.rs, and mnemo/bindings/node/src/{mnemo_class,brain_set}.rs. Accepted for v0.28.0 fix round 1 (v0280-4f): enforce policy.privacy + refs ignore on essence_add*/essence_append*/essence_update, commit_deltas essence_ops[].refs, commit_message, and ingest_thread*; audit live essence in doctor; wire Python/Node handles to set_workspace_root & BrainSet effective_write_policy; check MCP metadata/metadata_set against primary policy; evaluate active policy text reject/redact BEFORE invoking JS/Python embedders.","_mnemo.triaged_by":"planner-a","_mnemo.ver":2827449146508814689}`
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-028","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-028.1","_mnemo.first_hlc":1797194994157,"_mnemo.hlc":1797219187505,"_mnemo.hlc_prev":[[1797195059399,2827449146508814689],[1797194994157,2453660176513507247]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/store/essence.rs","mnemo/src/store/threads.rs","mnemo/src/store/continuation.rs","mnemo/src/mcp.rs","mnemo-python/src/lib.rs","mnemo/bindings/node/src/mnemo_class.rs","mnemo/bindings/node/src/brain_set.rs"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1797195059,"by":"planner-a","from":"open","note":"Verified in essence.rs, threads.rs, continuation.rs, mcp.rs, mnemo-python/src/lib.rs, and mnemo/bindings/node/src/{mnemo_class,brain_set}.rs. Accepted for v0.28.0 fix round 1 (v0280-4f): enforce policy.privacy + refs ignore on essence_add*/essence_append*/essence_update, commit_deltas essence_ops[].refs, commit_message, and ingest_thread*; audit live essence in doctor; wire Python/Node handles to set_workspace_root & BrainSet effective_write_policy; check MCP metadata/metadata_set against primary policy; evaluate active policy text reject/redact BEFORE invoking JS/Python embedders.","to":"accepted"},{"at":1797219187,"by":"reviewer-b","from":"accepted","note":"v0.28.0","to":"verified"}],"_mnemo.triage":"Verified in essence.rs, threads.rs, continuation.rs, mcp.rs, mnemo-python/src/lib.rs, and mnemo/bindings/node/src/{mnemo_class,brain_set}.rs. Accepted for v0.28.0 fix round 1 (v0280-4f): enforce policy.privacy + refs ignore on essence_add*/essence_append*/essence_update, commit_deltas essence_ops[].refs, commit_message, and ingest_thread*; audit live essence in doctor; wire Python/Node handles to set_workspace_root & BrainSet effective_write_policy; check MCP metadata/metadata_set against primary policy; evaluate active policy text reject/redact BEFORE invoking JS/Python embedders.","_mnemo.triaged_by":"planner-a","_mnemo.ver":803892879007400067,"_mnemo.verified_by":"reviewer-b","_mnemo.verified_ref":"v0.28.0"}`
 
 ```text
 Direct essence/thread writes & commit_message bypass policy.privacy, BrainSet :rw skips primary policy in Python/Node/MCP-meta, and bindings pre-embed
@@ -17976,7 +18672,7 @@ Hold v0.28.0 tag: Yes.
 - scope: shared
 - created: 2026-12-13T20:49:54Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-028","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-028.2","_mnemo.first_hlc":1797194994264,"_mnemo.hlc":1797195059486,"_mnemo.hlc_prev":[[1797194994264,1499228767587607918]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/bin/mnemo/onboard.rs","mnemo/src/bin/mnemo/v0280_cmd.rs","mnemo/src/store/links.rs","mnemo/src/policy.rs"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797195059,"by":"planner-a","from":"open","note":"Verified in onboard.rs:2067-2075, v0280_cmd.rs:268-350, store/links.rs:437-500, and policy.rs:759,793. Accepted for v0.28.0 fix round 1 (v0280-4f): enable Antigravity PreToolUse on bare upgrade re-runs whenever PreInvocation is present; resolve relative render --out (and CLI link_canonical) against cwd first so the exact destination path is validated & written; re-check symlink containment & ignore rules in canonical_links_stat/canonical_links_verify before stat/hash; add in_root_escaped (!raw_escaped && sym_escaped) in policy.rs so absolute in-repo symlinks pointing outside root are blocked.","to":"accepted"}],"_mnemo.triage":"Verified in onboard.rs:2067-2075, v0280_cmd.rs:268-350, store/links.rs:437-500, and policy.rs:759,793. Accepted for v0.28.0 fix round 1 (v0280-4f): enable Antigravity PreToolUse on bare upgrade re-runs whenever PreInvocation is present; resolve relative render --out (and CLI link_canonical) against cwd first so the exact destination path is validated & written; re-check symlink containment & ignore rules in canonical_links_stat/canonical_links_verify before stat/hash; add in_root_escaped (!raw_escaped && sym_escaped) in policy.rs so absolute in-repo symlinks pointing outside root are blocked.","_mnemo.triaged_by":"planner-a","_mnemo.ver":3969454867295544906}`
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-028","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-028.2","_mnemo.first_hlc":1797194994264,"_mnemo.hlc":1797219187597,"_mnemo.hlc_prev":[[1797195059486,3969454867295544906],[1797194994264,1499228767587607918]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/bin/mnemo/onboard.rs","mnemo/src/bin/mnemo/v0280_cmd.rs","mnemo/src/store/links.rs","mnemo/src/policy.rs"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1797195059,"by":"planner-a","from":"open","note":"Verified in onboard.rs:2067-2075, v0280_cmd.rs:268-350, store/links.rs:437-500, and policy.rs:759,793. Accepted for v0.28.0 fix round 1 (v0280-4f): enable Antigravity PreToolUse on bare upgrade re-runs whenever PreInvocation is present; resolve relative render --out (and CLI link_canonical) against cwd first so the exact destination path is validated & written; re-check symlink containment & ignore rules in canonical_links_stat/canonical_links_verify before stat/hash; add in_root_escaped (!raw_escaped && sym_escaped) in policy.rs so absolute in-repo symlinks pointing outside root are blocked.","to":"accepted"},{"at":1797219187,"by":"reviewer-b","from":"accepted","note":"v0.28.0","to":"verified"}],"_mnemo.triage":"Verified in onboard.rs:2067-2075, v0280_cmd.rs:268-350, store/links.rs:437-500, and policy.rs:759,793. Accepted for v0.28.0 fix round 1 (v0280-4f): enable Antigravity PreToolUse on bare upgrade re-runs whenever PreInvocation is present; resolve relative render --out (and CLI link_canonical) against cwd first so the exact destination path is validated & written; re-check symlink containment & ignore rules in canonical_links_stat/canonical_links_verify before stat/hash; add in_root_escaped (!raw_escaped && sym_escaped) in policy.rs so absolute in-repo symlinks pointing outside root are blocked.","_mnemo.triaged_by":"planner-a","_mnemo.ver":587166723126579500,"_mnemo.verified_by":"reviewer-b","_mnemo.verified_ref":"v0.28.0"}`
 
 ```text
 Bare onboard omits Antigravity PreToolUse on upgrade, render --out checks ws_root vs cwd, link verify hashes symlink swaps, and abs symlinks skip escape
@@ -18009,7 +18705,7 @@ Hold v0.28.0 tag: Yes.
 - scope: shared
 - created: 2026-12-13T20:49:27Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-028","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-028.3","_mnemo.first_hlc":1797194967787,"_mnemo.hlc":1797195059556,"_mnemo.hlc_prev":[[1797194967787,3116591739523349741]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/bindings/node/src/mnemo_class.rs","mnemo/src/store/continuation.rs","mnemo/src/commit_json.rs"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797195059,"by":"planner-a","from":"open","note":"Verified in mnemo/bindings/node/src/mnemo_class.rs:1428-1470, continuation.rs:349,1556-1563, and commit_json.rs:213-222. Accepted for v0.28.0 fix round 1 (v0280-4f): make canonical_commit_digest invariant to pre-embedding vs in-engine embedding (never hash auto-embedded vectors) and fix Node commitDeltas dryRun:true + SharedMnemo essence/turn embedding; in parse_commit_batch_json reject pinned==false with pin_scope and imply pinned=true whenever pin_scope is set; trim-check & dedupe keys in continuation.rs.","to":"accepted"}],"_mnemo.triage":"Verified in mnemo/bindings/node/src/mnemo_class.rs:1428-1470, continuation.rs:349,1556-1563, and commit_json.rs:213-222. Accepted for v0.28.0 fix round 1 (v0280-4f): make canonical_commit_digest invariant to pre-embedding vs in-engine embedding (never hash auto-embedded vectors) and fix Node commitDeltas dryRun:true + SharedMnemo essence/turn embedding; in parse_commit_batch_json reject pinned==false with pin_scope and imply pinned=true whenever pin_scope is set; trim-check & dedupe keys in continuation.rs.","_mnemo.triaged_by":"planner-a","_mnemo.ver":3343915662057050100}`
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-028","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-028.3","_mnemo.first_hlc":1797194967787,"_mnemo.hlc":1797219187686,"_mnemo.hlc_prev":[[1797195059556,3343915662057050100],[1797194967787,3116591739523349741]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/bindings/node/src/mnemo_class.rs","mnemo/src/store/continuation.rs","mnemo/src/commit_json.rs"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1797195059,"by":"planner-a","from":"open","note":"Verified in mnemo/bindings/node/src/mnemo_class.rs:1428-1470, continuation.rs:349,1556-1563, and commit_json.rs:213-222. Accepted for v0.28.0 fix round 1 (v0280-4f): make canonical_commit_digest invariant to pre-embedding vs in-engine embedding (never hash auto-embedded vectors) and fix Node commitDeltas dryRun:true + SharedMnemo essence/turn embedding; in parse_commit_batch_json reject pinned==false with pin_scope and imply pinned=true whenever pin_scope is set; trim-check & dedupe keys in continuation.rs.","to":"accepted"},{"at":1797219187,"by":"reviewer-b","from":"accepted","note":"v0.28.0","to":"verified"}],"_mnemo.triage":"Verified in mnemo/bindings/node/src/mnemo_class.rs:1428-1470, continuation.rs:349,1556-1563, and commit_json.rs:213-222. Accepted for v0.28.0 fix round 1 (v0280-4f): make canonical_commit_digest invariant to pre-embedding vs in-engine embedding (never hash auto-embedded vectors) and fix Node commitDeltas dryRun:true + SharedMnemo essence/turn embedding; in parse_commit_batch_json reject pinned==false with pin_scope and imply pinned=true whenever pin_scope is set; trim-check & dedupe keys in continuation.rs.","_mnemo.triaged_by":"planner-a","_mnemo.ver":757891579659485820,"_mnemo.verified_by":"reviewer-b","_mnemo.verified_ref":"v0.28.0"}`
 
 ```text
 Node commitDeltas breaks dryRun:true, SharedMnemo turn/essence embedding, and cross-surface eventId digests; parse_commit_batch_json drops pin_scope without pinned:true
@@ -18038,7 +18734,7 @@ Hold v0.28.0 tag: Yes.
 - scope: shared
 - created: 2026-12-13T20:49:27Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-028","_mnemo.category":"DX/DOCS","_mnemo.finding_id":"RB-028.4","_mnemo.first_hlc":1797194967879,"_mnemo.hlc":1797195059692,"_mnemo.hlc_prev":[[1797194967879,578630872952434728]],"_mnemo.kind":"finding","_mnemo.priority":"LOW","_mnemo.refs":["mnemo-python/src/lib.rs","mnemo/bindings/node/src/types.rs","mnemo/bindings/node/index.d.ts","mnemo/src/render.rs"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797195059,"by":"planner-a","from":"open","note":"Verified in mnemo-python/src/lib.rs, mnemo/bindings/node/src/types.rs, index.d.ts, and render.rs. Accepted (folded into v0280-4f): add pinned/pin_scope (including false/None/null to unpin) to Python Mnemo.update & Node UpdateOptions, accept YYYY-MM-DD/expires strings in bindings commit_deltas, and run active policy PII/custom redaction alongside sanitize_for_share in render.rs.","to":"accepted"}],"_mnemo.triage":"Verified in mnemo-python/src/lib.rs, mnemo/bindings/node/src/types.rs, index.d.ts, and render.rs. Accepted (folded into v0280-4f): add pinned/pin_scope (including false/None/null to unpin) to Python Mnemo.update & Node UpdateOptions, accept YYYY-MM-DD/expires strings in bindings commit_deltas, and run active policy PII/custom redaction alongside sanitize_for_share in render.rs.","_mnemo.triaged_by":"planner-a","_mnemo.ver":2864059448247246781}`
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-028","_mnemo.category":"DX/DOCS","_mnemo.finding_id":"RB-028.4","_mnemo.first_hlc":1797194967879,"_mnemo.hlc":1797219187775,"_mnemo.hlc_prev":[[1797195059692,2864059448247246781],[1797194967879,578630872952434728]],"_mnemo.kind":"finding","_mnemo.priority":"LOW","_mnemo.refs":["mnemo-python/src/lib.rs","mnemo/bindings/node/src/types.rs","mnemo/bindings/node/index.d.ts","mnemo/src/render.rs"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1797195059,"by":"planner-a","from":"open","note":"Verified in mnemo-python/src/lib.rs, mnemo/bindings/node/src/types.rs, index.d.ts, and render.rs. Accepted (folded into v0280-4f): add pinned/pin_scope (including false/None/null to unpin) to Python Mnemo.update & Node UpdateOptions, accept YYYY-MM-DD/expires strings in bindings commit_deltas, and run active policy PII/custom redaction alongside sanitize_for_share in render.rs.","to":"accepted"},{"at":1797219187,"by":"reviewer-b","from":"accepted","note":"v0.28.0","to":"verified"}],"_mnemo.triage":"Verified in mnemo-python/src/lib.rs, mnemo/bindings/node/src/types.rs, index.d.ts, and render.rs. Accepted (folded into v0280-4f): add pinned/pin_scope (including false/None/null to unpin) to Python Mnemo.update & Node UpdateOptions, accept YYYY-MM-DD/expires strings in bindings commit_deltas, and run active policy PII/custom redaction alongside sanitize_for_share in render.rs.","_mnemo.triaged_by":"planner-a","_mnemo.ver":247501864192967151,"_mnemo.verified_by":"reviewer-b","_mnemo.verified_ref":"v0.28.0"}`
 
 ```text
 Python and Node Mnemo.update lack pinned/pin_scope unpin options, bindings commit_deltas reject YYYY-MM-DD/expires strings, and render skips active policy PII/custom redaction
@@ -18056,6 +18752,54 @@ Recommendation:
 - Accept 'YYYY-MM-DD' / 'expires' duration strings in Python/Node commit_deltas inputs if trivial, and run active policy PII/custom redaction alongside sanitize_for_share in render.rs.
 
 Hold v0.28.0 tag: No on its own (fold update unpin parity and render active-policy redaction into the pre-tag fix PR alongside RB-028.1-RB-028.3 if straightforward).
+```
+
+## 01M9SA8MJTCP0MPCXER6DHEP92
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-14T03:41:41Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-029","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-029.1","_mnemo.first_hlc":1797219701338,"_mnemo.hlc":1797219745501,"_mnemo.hlc_prev":[[1797219701338,2398735964897988071]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["mnemo/src/store/threads.rs:1038","mnemo/src/store/threads.rs:1088-1119","mnemo/src/store/threads.rs:1489-1546","mnemo/tests/v0290_foraging_hygiene.rs:88-230"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797219745,"by":"planner-a","from":"open","note":"Verified in mnemo/src/store/threads.rs:1038, 1088-1119. Accepted for v0.29.0 fix round 1 (v0290-3f): hoist redact_pol above Phase 1 in Mnemo::thread_search and apply sanitize_for_share + active policy text redaction to primary hit.snippet just like preceding_context.","to":"accepted"}],"_mnemo.triage":"Verified in mnemo/src/store/threads.rs:1038, 1088-1119. Accepted for v0.29.0 fix round 1 (v0290-3f): hoist redact_pol above Phase 1 in Mnemo::thread_search and apply sanitize_for_share + active policy text redaction to primary hit.snippet just like preceding_context.","_mnemo.triaged_by":"planner-a","_mnemo.ver":2541867618208049156}`
+
+```text
+thread_search primary hit.snippet skips sanitize_for_share and active policy.privacy redaction applied to preceding_context
+
+Evidence:
+- In mnemo/src/store/threads.rs:1088-1119, Phase 2 (preceding_context) loads active_pol = self.privacy_policy()?, coerces active Reject|Redact text rules (secrets, pii, custom_mode) to PolicyMode::Redact, and runs redact::sanitize_for_share(&flat) + redact_pol.evaluate_text(&base).text on every preceding turn before UTF-8 clipping.
+- In mnemo/src/store/threads.rs:1038 (build_turn_snippet at mnemo/src/store/threads.rs:1489-1546), Phase 1 constructs primary hit.snippet directly from raw doc.content without calling sanitize_for_share or active policy.privacy redaction.
+- Finding: For pre-policy archived turns or turns ingested under PrivacyPolicy::default() where secrets is Off (the exact setup in mnemo/tests/v0290_foraging_hygiene.rs:88-181), a turn containing an SSN or developer token (e.g. turn a1 with 123-45-6789 and ghp_...) is redacted when surfaced inside preceding_context of a later turn, yet querying any term matching turn a1 directly returns raw unredacted secrets and PII in hit.snippet across Rust, CLI, MCP thread_search, Python Mnemo.thread_search, and Node db.threadSearch.
+
+Recommendation:
+- Hoist redact_pol construction above Phase 1 in Mnemo::thread_search (mnemo/src/store/threads.rs:1006) and sanitize flattened turn text via sanitize_for_share + redact_pol.evaluate_text before/inside build_turn_snippet so primary hit.snippet and preceding_context enforce identical read-time redaction. Add an assertion in mnemo/tests/v0290_foraging_hygiene.rs querying turn a1 directly and confirming hit.snippet redacts both fake_ssn and fake_tok.
+
+Hold v0.29.0 tag: Yes.
+```
+
+## 01M9SA8MPM1G2PDBGXBBHXEY6R
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-14T03:41:41Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-029","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-029.2","_mnemo.first_hlc":1797219701460,"_mnemo.hlc":1797219745623,"_mnemo.hlc_prev":[[1797219701460,4003900508734686393]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["mnemo/src/bin/mnemo/hook.rs:351-357","mnemo/src/bin/mnemo/hook.rs:712-738","mnemo/src/bin/mnemo/hook.rs:992-1045","mnemo/src/bin/mnemo/hook.rs:1803-1810","llms-full.txt:964"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797219745,"by":"planner-a","from":"open","note":"Verified in mnemo/src/bin/mnemo/hook.rs:351-357, 1042-1045, 1803-1810. Accepted for v0.29.0 fix round 1 (v0290-3f): anchor hook.session-start.<hash> on primary_path.or(first_attached_path), write it on --hook-budget 0 (zero brain/keychain open) and unbound-primary attached SessionStart, and lazily persist on Turn 1 in user_prompt_inner (keeping session_started_at=None on Turn 1 so pre-session handover facts surface, suppressing Turn 2+ within window).","to":"accepted"}],"_mnemo.triage":"Verified in mnemo/src/bin/mnemo/hook.rs:351-357, 1042-1045, 1803-1810. Accepted for v0.29.0 fix round 1 (v0290-3f): anchor hook.session-start.<hash> on primary_path.or(first_attached_path), write it on --hook-budget 0 (zero brain/keychain open) and unbound-primary attached SessionStart, and lazily persist on Turn 1 in user_prompt_inner (keeping session_started_at=None on Turn 1 so pre-session handover facts surface, suppressing Turn 2+ within window).","_mnemo.triaged_by":"planner-a","_mnemo.ver":2706503061817390526}`
+
+```text
+MNEMO_RECENT_FACT_WINDOW_SECS never activates under --no-start-hook, --hook-budget 0, or attached-only setups lacking primary brain
+
+Evidence:
+- RecentFactFilter::should_suppress (mnemo/src/bin/mnemo/hook.rs:712-738) suppresses MCP/CLI-written facts (where m.session_id is None, see mnemo/src/mcp.rs:4684) only when self.session_started_at is Some(started_at) (hook.rs:721-723).
+- hook.session-start.<hash> is written only inside session_start() at mnemo/src/bin/mnemo/hook.rs:1042-1045 after budget == 0 and primary brain() checks pass, and user_prompt_inner reads it solely from primary_path (hook.rs:1804-1808).
+- Finding: In three zero-preamble / attached-only modes explicitly documented alongside MNEMO_RECENT_FACT_WINDOW_SECS (llms-full.txt:964, mnemo/README.md:164-173) — (1) mnemo onboard --no-start-hook (onboard.rs:1396, 2091, 2308, where SessionStart never runs), (2) mnemo onboard --hook-budget 0 (hook.rs:351-356, which short-circuits before writing hook.session-start.<hash>), and (3) attached-only repos without a primary .git/mnemo/project.mnemo (hook.rs:992-1017, 1804-1808, where primary_path is None) — session_started_at stays None on every turn, silently disabling recent-fact suppression for the entire session.
+
+Recommendation:
+- Anchor hook.session-start.<hash> on primary_path.as_deref().or_else(|| attached_specs.first().map(|s| s.path.as_path())) (sidecar_notes performs zero KDF/keychain work).
+- Write hook.session-start.<hash> in Event::SessionStart before returning on o.budget == Some(0) (via brain_fast / first attached path) and in session_start()'s unbound-primary attached branch.
+- In user_prompt_inner (hook.rs:1804-1809), when read_session_started_at returns None for cur_sid (e.g. --no-start-hook), lazily persist v1 <now> to hook.session-start.<hash> for Turn 2+ while keeping session_started_at = None on Turn 1 itself — guaranteeing 100% of pre-session handover facts surface on Turn 1 while facts written during Turn 1+ (created_at >= turn_1_now) are suppressed on Turns 2+ within MNEMO_RECENT_FACT_WINDOW_SECS.
+
+Hold v0.29.0 tag: Yes.
 ```
 
 ## 01M7TM3Q6J50CY1S5RAQXSXEK5
@@ -19205,7 +19949,7 @@ Evidence: spec.v0270 draft 1 cleanly slices v0.27.0 into v0270-1 (NAPI-RS core N
 - scope: shared
 - created: 2026-12-11T07:53:06Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-034","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-034.1","_mnemo.first_hlc":1796975586513,"_mnemo.hlc":1796975666682,"_mnemo.hlc_prev":[[1796975586513,4405608500519956274]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/store/continuation.rs:190-220","mnemo/src/mcp.rs:3624-3684"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796975666,"by":"planner-a","from":"open","note":"Accepted for v0.28.0 PR 1 (Hardened State & Privacy Boundaries, post-v0.27.0). User-aligned 2026-12-10 (user.roadmap-reviewer-a-aligned): CLI mnemo commit --from-json backed by commit_deltas, full v0.26.0 provenance fields on commit_deltas facts, and shared _mnemo.event_id / _mnemo.commit_message lineage.","to":"accepted"}],"_mnemo.triage":"Accepted for v0.28.0 PR 1 (Hardened State & Privacy Boundaries, post-v0.27.0). User-aligned 2026-12-10 (user.roadmap-reviewer-a-aligned): CLI mnemo commit --from-json backed by commit_deltas, full v0.26.0 provenance fields on commit_deltas facts, and shared _mnemo.event_id / _mnemo.commit_message lineage.","_mnemo.triaged_by":"planner-a","_mnemo.ver":516015898575736303}`
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-034","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-034.1","_mnemo.first_hlc":1796975586513,"_mnemo.hlc":1797211013376,"_mnemo.hlc_prev":[[1796975666682,516015898575736303],[1796975586513,4405608500519956274]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/store/continuation.rs:190-220","mnemo/src/mcp.rs:3624-3684"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1796975666,"by":"planner-a","from":"open","note":"Accepted for v0.28.0 PR 1 (Hardened State & Privacy Boundaries, post-v0.27.0). User-aligned 2026-12-10 (user.roadmap-reviewer-a-aligned): CLI mnemo commit --from-json backed by commit_deltas, full v0.26.0 provenance fields on commit_deltas facts, and shared _mnemo.event_id / _mnemo.commit_message lineage.","to":"accepted"},{"at":1797211013,"by":"reviewer-a","from":"accepted","note":"v0.28.0","to":"verified"}],"_mnemo.triage":"Accepted for v0.28.0 PR 1 (Hardened State & Privacy Boundaries, post-v0.27.0). User-aligned 2026-12-10 (user.roadmap-reviewer-a-aligned): CLI mnemo commit --from-json backed by commit_deltas, full v0.26.0 provenance fields on commit_deltas facts, and shared _mnemo.event_id / _mnemo.commit_message lineage.","_mnemo.triaged_by":"planner-a","_mnemo.ver":2092991131483438013,"_mnemo.verified_by":"reviewer-a","_mnemo.verified_ref":"v0.28.0"}`
 
 ```text
 Post-v0.27.0 roadmap (P0, user-aligned 2026-12-10): upgrade commit_deltas with CLI mnemo commit, v0.26.0 provenance fields, and shared event_id lineage
@@ -19220,7 +19964,7 @@ Evidence: User dogfooding of v0.26.0 on a real multi-LLM personal finance and ta
 - scope: shared
 - created: 2026-12-11T07:53:17Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-034","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-034.2","_mnemo.first_hlc":1796975597209,"_mnemo.hlc":1796975666806,"_mnemo.hlc_prev":[[1796975597209,4581131189007181444]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/redact.rs:1-65","mnemo/src/bin/mnemo/import_cmd.rs","mnemo/src/bin/mnemo/hook.rs"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796975666,"by":"planner-a","from":"open","note":"Accepted for v0.28.0 PR 2 (Hardened State & Privacy Boundaries, post-v0.27.0). User-aligned 2026-12-10: enforceable inside-brain privacy policy (_mnemo.kind='policy') + .mnemoignore, expanded PII/secret reject/redact enforcement across remember/commit_deltas/import/hooks + doctor audit, and opt-in protect.read_only hard deny in PreToolUse across all 5 hook-capable editors (including Antigravity native decision:deny).","to":"accepted"}],"_mnemo.triage":"Accepted for v0.28.0 PR 2 (Hardened State & Privacy Boundaries, post-v0.27.0). User-aligned 2026-12-10: enforceable inside-brain privacy policy (_mnemo.kind='policy') + .mnemoignore, expanded PII/secret reject/redact enforcement across remember/commit_deltas/import/hooks + doctor audit, and opt-in protect.read_only hard deny in PreToolUse across all 5 hook-capable editors (including Antigravity native decision:deny).","_mnemo.triaged_by":"planner-a","_mnemo.ver":815076663590831153}`
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-034","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-034.2","_mnemo.first_hlc":1796975597209,"_mnemo.hlc":1797211013473,"_mnemo.hlc_prev":[[1796975666806,815076663590831153],[1796975597209,4581131189007181444]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/redact.rs:1-65","mnemo/src/bin/mnemo/import_cmd.rs","mnemo/src/bin/mnemo/hook.rs"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1796975666,"by":"planner-a","from":"open","note":"Accepted for v0.28.0 PR 2 (Hardened State & Privacy Boundaries, post-v0.27.0). User-aligned 2026-12-10: enforceable inside-brain privacy policy (_mnemo.kind='policy') + .mnemoignore, expanded PII/secret reject/redact enforcement across remember/commit_deltas/import/hooks + doctor audit, and opt-in protect.read_only hard deny in PreToolUse across all 5 hook-capable editors (including Antigravity native decision:deny).","to":"accepted"},{"at":1797211013,"by":"reviewer-a","from":"accepted","note":"v0.28.0","to":"verified"}],"_mnemo.triage":"Accepted for v0.28.0 PR 2 (Hardened State & Privacy Boundaries, post-v0.27.0). User-aligned 2026-12-10: enforceable inside-brain privacy policy (_mnemo.kind='policy') + .mnemoignore, expanded PII/secret reject/redact enforcement across remember/commit_deltas/import/hooks + doctor audit, and opt-in protect.read_only hard deny in PreToolUse across all 5 hook-capable editors (including Antigravity native decision:deny).","_mnemo.triaged_by":"planner-a","_mnemo.ver":1038901939763526397,"_mnemo.verified_by":"reviewer-a","_mnemo.verified_ref":"v0.28.0"}`
 
 ```text
 Post-v0.27.0 roadmap (P0, user-aligned 2026-12-10): enforceable brain privacy policy + .mnemoignore PII/secret ingest blocks and hard deny read-only PreToolUse rules
@@ -19235,7 +19979,7 @@ Evidence: User dogfooding of v0.26.0 alongside sensitive personal folders (taxes
 - scope: shared
 - created: 2026-12-11T07:53:28Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-034","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-034.3","_mnemo.first_hlc":1796975608049,"_mnemo.hlc":1796975666896,"_mnemo.hlc_prev":[[1796975608049,613632450303395034]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["AGENTS.md"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796975666,"by":"planner-a","from":"open","note":"Accepted for v0.28.0 PR 3 (Hardened State & Privacy Boundaries, post-v0.27.0). User-aligned 2026-12-10: zero-omission --pin/--pin-scope invariants (loud overflow error, reserved boot band, doctor bloat check) and mnemo link <path> --role canonical pointers in boot/stale/doctor, preserving strict non-relational boundary.","to":"accepted"}],"_mnemo.triage":"Accepted for v0.28.0 PR 3 (Hardened State & Privacy Boundaries, post-v0.27.0). User-aligned 2026-12-10: zero-omission --pin/--pin-scope invariants (loud overflow error, reserved boot band, doctor bloat check) and mnemo link <path> --role canonical pointers in boot/stale/doctor, preserving strict non-relational boundary.","_mnemo.triaged_by":"planner-a","_mnemo.ver":3910614198781654890}`
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-034","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-034.3","_mnemo.first_hlc":1796975608049,"_mnemo.hlc":1797211013592,"_mnemo.hlc_prev":[[1796975666896,3910614198781654890],[1796975608049,613632450303395034]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["AGENTS.md"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1796975666,"by":"planner-a","from":"open","note":"Accepted for v0.28.0 PR 3 (Hardened State & Privacy Boundaries, post-v0.27.0). User-aligned 2026-12-10: zero-omission --pin/--pin-scope invariants (loud overflow error, reserved boot band, doctor bloat check) and mnemo link <path> --role canonical pointers in boot/stale/doctor, preserving strict non-relational boundary.","to":"accepted"},{"at":1797211013,"by":"reviewer-a","from":"accepted","note":"v0.28.0","to":"verified"}],"_mnemo.triage":"Accepted for v0.28.0 PR 3 (Hardened State & Privacy Boundaries, post-v0.27.0). User-aligned 2026-12-10: zero-omission --pin/--pin-scope invariants (loud overflow error, reserved boot band, doctor bloat check) and mnemo link <path> --role canonical pointers in boot/stale/doctor, preserving strict non-relational boundary.","_mnemo.triaged_by":"planner-a","_mnemo.ver":2309928025988436645,"_mnemo.verified_by":"reviewer-a","_mnemo.verified_ref":"v0.28.0"}`
 
 ```text
 Post-v0.27.0 roadmap (P1, user-aligned 2026-12-10): zero-omission --pin/--pin-scope invariants (loud overflow) and mnemo link --role canonical pointers in boot/doctor
@@ -19250,7 +19994,7 @@ Evidence: User dogfooding on a personal finance/tax harness (exact tax lots, was
 - scope: shared
 - created: 2026-12-11T07:53:40Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-034","_mnemo.category":"DX/DOCS","_mnemo.finding_id":"REV-034.4","_mnemo.first_hlc":1796975620142,"_mnemo.hlc":1796975666980,"_mnemo.hlc_prev":[[1796975620142,2174781969266833893]],"_mnemo.kind":"finding","_mnemo.priority":"LOW","_mnemo.refs":["spec.v0270","REV-028.2"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1796975666,"by":"planner-a","from":"open","note":"Accepted for v0.28.0 PR 3 (Hardened State & Privacy Boundaries, post-v0.27.0). User-aligned 2026-12-10: template-free mnemo render Markdown/CSV projection (privacy-safe & redacted) and locked v0.28.0 non-relational / zero-format-bump scope boundary.","to":"accepted"}],"_mnemo.triage":"Accepted for v0.28.0 PR 3 (Hardened State & Privacy Boundaries, post-v0.27.0). User-aligned 2026-12-10: template-free mnemo render Markdown/CSV projection (privacy-safe & redacted) and locked v0.28.0 non-relational / zero-format-bump scope boundary.","_mnemo.triaged_by":"planner-a","_mnemo.ver":3779357854762971821}`
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-034","_mnemo.category":"DX/DOCS","_mnemo.finding_id":"REV-034.4","_mnemo.first_hlc":1796975620142,"_mnemo.hlc":1797211013684,"_mnemo.hlc_prev":[[1796975666980,3779357854762971821],[1796975620142,2174781969266833893]],"_mnemo.kind":"finding","_mnemo.priority":"LOW","_mnemo.refs":["spec.v0270","REV-028.2"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1796975666,"by":"planner-a","from":"open","note":"Accepted for v0.28.0 PR 3 (Hardened State & Privacy Boundaries, post-v0.27.0). User-aligned 2026-12-10: template-free mnemo render Markdown/CSV projection (privacy-safe & redacted) and locked v0.28.0 non-relational / zero-format-bump scope boundary.","to":"accepted"},{"at":1797211013,"by":"reviewer-a","from":"accepted","note":"v0.28.0","to":"verified"}],"_mnemo.triage":"Accepted for v0.28.0 PR 3 (Hardened State & Privacy Boundaries, post-v0.27.0). User-aligned 2026-12-10: template-free mnemo render Markdown/CSV projection (privacy-safe & redacted) and locked v0.28.0 non-relational / zero-format-bump scope boundary.","_mnemo.triaged_by":"planner-a","_mnemo.ver":4157689525376114300,"_mnemo.verified_by":"reviewer-a","_mnemo.verified_ref":"v0.28.0"}`
 
 ```text
 Post-v0.27.0 roadmap (P2, user-aligned 2026-12-10): template-free mnemo render Markdown/CSV projection and v0.28.0 non-relational scope boundary
@@ -19265,7 +20009,7 @@ Evidence: Humans and external reviewers (CPAs, PMs, auditors) frequently need a 
 - scope: shared
 - created: 2026-12-13T13:48:30Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-035","_mnemo.category":"DX/DOCS","_mnemo.finding_id":"REV-035.1","_mnemo.first_hlc":1797169710458,"_mnemo.hlc":1797169852583,"_mnemo.hlc_prev":[[1797169710458,3827328703169220043]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["README.md:11-67","llms.txt:1-30","index.html:673"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797169852,"by":"planner-a","from":"open","note":"Verified in README.md:11-67, index.html:673, and llms.txt:1-30 (user-aligned 2026-12-12). Accepted: Planner will fold the README.md + index.html complement-not-replace framing, 3-bucket boundary, git-diffable/team workflow, and --hook-budget copy right into pre-tag hand-off v0270-6h on release-0.27.0 (zero binary rebuild), and fold the mnemo/src/guide.rs + llms.txt regeneration into v0.28.0 PR 1 (or immediate post-v0.27.0 main refresh so emnemo.com/llms.txt updates via Pages).","to":"accepted"}],"_mnemo.triage":"Verified in README.md:11-67, index.html:673, and llms.txt:1-30 (user-aligned 2026-12-12). Accepted: Planner will fold the README.md + index.html complement-not-replace framing, 3-bucket boundary, git-diffable/team workflow, and --hook-budget copy right into pre-tag hand-off v0270-6h on release-0.27.0 (zero binary rebuild), and fold the mnemo/src/guide.rs + llms.txt regeneration into v0.28.0 PR 1 (or immediate post-v0.27.0 main refresh so emnemo.com/llms.txt updates via Pages).","_mnemo.triaged_by":"planner-a","_mnemo.ver":3966745258113972360}`
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-035","_mnemo.category":"DX/DOCS","_mnemo.finding_id":"REV-035.1","_mnemo.first_hlc":1797169710458,"_mnemo.hlc":1797211013834,"_mnemo.hlc_prev":[[1797169852583,3966745258113972360],[1797169710458,3827328703169220043]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["README.md:11-67","llms.txt:1-30","index.html:673"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1797169852,"by":"planner-a","from":"open","note":"Verified in README.md:11-67, index.html:673, and llms.txt:1-30 (user-aligned 2026-12-12). Accepted: Planner will fold the README.md + index.html complement-not-replace framing, 3-bucket boundary, git-diffable/team workflow, and --hook-budget copy right into pre-tag hand-off v0270-6h on release-0.27.0 (zero binary rebuild), and fold the mnemo/src/guide.rs + llms.txt regeneration into v0.28.0 PR 1 (or immediate post-v0.27.0 main refresh so emnemo.com/llms.txt updates via Pages).","to":"accepted"},{"at":1797211013,"by":"reviewer-a","from":"accepted","note":"v0.28.0","to":"verified"}],"_mnemo.triage":"Verified in README.md:11-67, index.html:673, and llms.txt:1-30 (user-aligned 2026-12-12). Accepted: Planner will fold the README.md + index.html complement-not-replace framing, 3-bucket boundary, git-diffable/team workflow, and --hook-budget copy right into pre-tag hand-off v0270-6h on release-0.27.0 (zero binary rebuild), and fold the mnemo/src/guide.rs + llms.txt regeneration into v0.28.0 PR 1 (or immediate post-v0.27.0 main refresh so emnemo.com/llms.txt updates via Pages).","_mnemo.triaged_by":"planner-a","_mnemo.ver":4542062837364904962,"_mnemo.verified_by":"reviewer-a","_mnemo.verified_ref":"v0.28.0"}`
 
 ```text
 Fix external agent-evaluation confusion in README.md, index.html, and llms.txt: complement-not-replace framing, 3-bucket boundary, git-diffable/team workflows, and --hook-budget
@@ -19280,7 +20024,7 @@ Evidence: Real external evaluation (2026-12-12) where a prospective user pointed
 - scope: shared
 - created: 2026-12-13T13:48:47Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-035","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-035.2","_mnemo.first_hlc":1797169727794,"_mnemo.hlc":1797169852779,"_mnemo.hlc_prev":[[1797169727794,2819706921738074256]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["mnemo/src/bin/mnemo/onboard.rs:435-439","mnemo/src/bin/mnemo/hook.rs:809-812"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797169852,"by":"planner-a","from":"open","note":"Verified in mnemo/src/bin/mnemo/onboard.rs:435-439 and hook.rs:809-812 (user-aligned 2026-12-12). Accepted for v0.28.0 alongside REV-034.1..4: add mnemo onboard --no-start-hook (preserving choice on re-runs, removable via --start-hook/--undo) and make --hook-budget 0 a clean silent no-op (printing {} on Antigravity / nothing elsewhere, zero brain open).","to":"accepted"}],"_mnemo.triage":"Verified in mnemo/src/bin/mnemo/onboard.rs:435-439 and hook.rs:809-812 (user-aligned 2026-12-12). Accepted for v0.28.0 alongside REV-034.1..4: add mnemo onboard --no-start-hook (preserving choice on re-runs, removable via --start-hook/--undo) and make --hook-budget 0 a clean silent no-op (printing {} on Antigravity / nothing elsewhere, zero brain open).","_mnemo.triaged_by":"planner-a","_mnemo.ver":2620714412708390355}`
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-035","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-035.2","_mnemo.first_hlc":1797169727794,"_mnemo.hlc":1797211013926,"_mnemo.hlc_prev":[[1797169852779,2620714412708390355],[1797169727794,2819706921738074256]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["mnemo/src/bin/mnemo/onboard.rs:435-439","mnemo/src/bin/mnemo/hook.rs:809-812"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1797169852,"by":"planner-a","from":"open","note":"Verified in mnemo/src/bin/mnemo/onboard.rs:435-439 and hook.rs:809-812 (user-aligned 2026-12-12). Accepted for v0.28.0 alongside REV-034.1..4: add mnemo onboard --no-start-hook (preserving choice on re-runs, removable via --start-hook/--undo) and make --hook-budget 0 a clean silent no-op (printing {} on Antigravity / nothing elsewhere, zero brain open).","to":"accepted"},{"at":1797211013,"by":"reviewer-a","from":"accepted","note":"v0.28.0","to":"verified"}],"_mnemo.triage":"Verified in mnemo/src/bin/mnemo/onboard.rs:435-439 and hook.rs:809-812 (user-aligned 2026-12-12). Accepted for v0.28.0 alongside REV-034.1..4: add mnemo onboard --no-start-hook (preserving choice on re-runs, removable via --start-hook/--undo) and make --hook-budget 0 a clean silent no-op (printing {} on Antigravity / nothing elsewhere, zero brain open).","_mnemo.triaged_by":"planner-a","_mnemo.ver":2659010408099183880,"_mnemo.verified_by":"reviewer-a","_mnemo.verified_ref":"v0.28.0"}`
 
 ```text
 v0.28.0 onboard DX (user-aligned 2026-12-12): add --no-start-hook and clean --hook-budget 0 no-op for zero-preamble setups
@@ -19295,7 +20039,7 @@ Evidence: External evaluation (2026-12-12) by a user with an already-long CLAUDE
 - scope: shared
 - created: 2026-12-13T16:49:54Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-036","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"REV-036.1","_mnemo.first_hlc":1797180594122,"_mnemo.hlc":1797180830066,"_mnemo.hlc_prev":[[1797180594122,2105564805895501947]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/store/continuation.rs:205-241","mnemo/src/bin/mnemo/hook.rs:809-812","llms.txt:1-30"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797180830,"by":"planner-a","from":"open","note":"Accepted into spec.v0280 rev 2 (v0280-1): commit_deltas duplicate-key rejection & strict event_id replay idempotency vs conflict refusal, budget==0 zero-open short-circuit across 5 editors (Antigravity {} stdout), and <=45-line complement-not-replace llms.txt.","to":"accepted"}],"_mnemo.triage":"Accepted into spec.v0280 rev 2 (v0280-1): commit_deltas duplicate-key rejection & strict event_id replay idempotency vs conflict refusal, budget==0 zero-open short-circuit across 5 editors (Antigravity {} stdout), and <=45-line complement-not-replace llms.txt.","_mnemo.triaged_by":"planner-a","_mnemo.ver":2841474816871763215}`
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-036","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"REV-036.1","_mnemo.first_hlc":1797180594122,"_mnemo.hlc":1797211014015,"_mnemo.hlc_prev":[[1797180830066,2841474816871763215],[1797180594122,2105564805895501947]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/store/continuation.rs:205-241","mnemo/src/bin/mnemo/hook.rs:809-812","llms.txt:1-30"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1797180830,"by":"planner-a","from":"open","note":"Accepted into spec.v0280 rev 2 (v0280-1): commit_deltas duplicate-key rejection & strict event_id replay idempotency vs conflict refusal, budget==0 zero-open short-circuit across 5 editors (Antigravity {} stdout), and <=45-line complement-not-replace llms.txt.","to":"accepted"},{"at":1797211014,"by":"reviewer-a","from":"accepted","note":"v0.28.0","to":"verified"}],"_mnemo.triage":"Accepted into spec.v0280 rev 2 (v0280-1): commit_deltas duplicate-key rejection & strict event_id replay idempotency vs conflict refusal, budget==0 zero-open short-circuit across 5 editors (Antigravity {} stdout), and <=45-line complement-not-replace llms.txt.","_mnemo.triaged_by":"planner-a","_mnemo.ver":3699122087262055116,"_mnemo.verified_by":"reviewer-a","_mnemo.verified_ref":"v0.28.0"}`
 
 ```text
 v0.28.0 PR 1 sharp edges: commit_deltas duplicate-key rejection + event_id replay idempotency, zero-open --hook-budget 0 across 5 editors, and concise llms.txt
@@ -19310,7 +20054,7 @@ Evidence: Live audit of mnemo/src/store/continuation.rs:205-241 shows Step 1 che
 - scope: shared
 - created: 2026-12-13T16:50:08Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-036","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"REV-036.2","_mnemo.first_hlc":1797180608726,"_mnemo.hlc":1797180830184,"_mnemo.hlc_prev":[[1797180608726,36998975083235686]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/bin/mnemo/hook.rs:2801-2918","mnemo/src/redact.rs:1-65","mnemo/Cargo.toml:179-188"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797180830,"by":"planner-a","from":"open","note":"Accepted into spec.v0280 rev 2 (v0280-2): store-level policy.* & _mnemo.kind='policy' tamper guard + CLI TTY downgrade check + BrainSet union-strictest + fail-closed sync/merge conflict, pure-Rust linear-time precision-first PII matchers (zero core regex dep), root-only .mnemoignore without negation weakening + symlink containment, and hard-deny protect.read_only PreToolUse ordering (before MNEMO_GUARDRAILS=off/dedupe, file-mutation tools only).","to":"accepted"}],"_mnemo.triage":"Accepted into spec.v0280 rev 2 (v0280-2): store-level policy.* & _mnemo.kind='policy' tamper guard + CLI TTY downgrade check + BrainSet union-strictest + fail-closed sync/merge conflict, pure-Rust linear-time precision-first PII matchers (zero core regex dep), root-only .mnemoignore without negation weakening + symlink containment, and hard-deny protect.read_only PreToolUse ordering (before MNEMO_GUARDRAILS=off/dedupe, file-mutation tools only).","_mnemo.triaged_by":"planner-a","_mnemo.ver":990206089054278722}`
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-036","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"REV-036.2","_mnemo.first_hlc":1797180608726,"_mnemo.hlc":1797211014104,"_mnemo.hlc_prev":[[1797180830184,990206089054278722],[1797180608726,36998975083235686]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/bin/mnemo/hook.rs:2801-2918","mnemo/src/redact.rs:1-65","mnemo/Cargo.toml:179-188"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1797180830,"by":"planner-a","from":"open","note":"Accepted into spec.v0280 rev 2 (v0280-2): store-level policy.* & _mnemo.kind='policy' tamper guard + CLI TTY downgrade check + BrainSet union-strictest + fail-closed sync/merge conflict, pure-Rust linear-time precision-first PII matchers (zero core regex dep), root-only .mnemoignore without negation weakening + symlink containment, and hard-deny protect.read_only PreToolUse ordering (before MNEMO_GUARDRAILS=off/dedupe, file-mutation tools only).","to":"accepted"},{"at":1797211014,"by":"reviewer-a","from":"accepted","note":"v0.28.0","to":"verified"}],"_mnemo.triage":"Accepted into spec.v0280 rev 2 (v0280-2): store-level policy.* & _mnemo.kind='policy' tamper guard + CLI TTY downgrade check + BrainSet union-strictest + fail-closed sync/merge conflict, pure-Rust linear-time precision-first PII matchers (zero core regex dep), root-only .mnemoignore without negation weakening + symlink containment, and hard-deny protect.read_only PreToolUse ordering (before MNEMO_GUARDRAILS=off/dedupe, file-mutation tools only).","_mnemo.triaged_by":"planner-a","_mnemo.ver":3116738347865464223,"_mnemo.verified_by":"reviewer-a","_mnemo.verified_ref":"v0.28.0"}`
 
 ```text
 v0.28.0 PR 2 security & precision: store-level policy tamper guard + TTY downgrade check, precision-first PII (zero SWE false positives), and hard-deny PreToolUse ordering
@@ -19325,7 +20069,7 @@ Evidence: Live audit of hook.rs:2801-2918, redact.rs, and mnemo/Cargo.toml revea
 - scope: shared
 - created: 2026-12-13T16:50:21Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-036","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-036.3","_mnemo.first_hlc":1797180621668,"_mnemo.hlc":1797180830295,"_mnemo.hlc_prev":[[1797180621668,4354227546287237529]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["spec.v0280"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797180830,"by":"planner-a","from":"open","note":"Accepted into spec.v0280 rev 2 (v0280-3): loud overflow error in mnemo pinned vs graceful [PINNED OVERFLOW] banner in mnemo boot, stat-only boot + <=50 MiB 64 KiB stream-hash in stale/doctor + .mnemoignore/symlink refusal on link, and OWASP CSV formula-injection neutralization + deterministic sort + atomic --out in mnemo render.","to":"accepted"}],"_mnemo.triage":"Accepted into spec.v0280 rev 2 (v0280-3): loud overflow error in mnemo pinned vs graceful [PINNED OVERFLOW] banner in mnemo boot, stat-only boot + <=50 MiB 64 KiB stream-hash in stale/doctor + .mnemoignore/symlink refusal on link, and OWASP CSV formula-injection neutralization + deterministic sort + atomic --out in mnemo render.","_mnemo.triaged_by":"planner-a","_mnemo.ver":4506430853439599371}`
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-036","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-036.3","_mnemo.first_hlc":1797180621668,"_mnemo.hlc":1797211014191,"_mnemo.hlc_prev":[[1797180830295,4506430853439599371],[1797180621668,4354227546287237529]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["spec.v0280"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1797180830,"by":"planner-a","from":"open","note":"Accepted into spec.v0280 rev 2 (v0280-3): loud overflow error in mnemo pinned vs graceful [PINNED OVERFLOW] banner in mnemo boot, stat-only boot + <=50 MiB 64 KiB stream-hash in stale/doctor + .mnemoignore/symlink refusal on link, and OWASP CSV formula-injection neutralization + deterministic sort + atomic --out in mnemo render.","to":"accepted"},{"at":1797211014,"by":"reviewer-a","from":"accepted","note":"v0.28.0","to":"verified"}],"_mnemo.triage":"Accepted into spec.v0280 rev 2 (v0280-3): loud overflow error in mnemo pinned vs graceful [PINNED OVERFLOW] banner in mnemo boot, stat-only boot + <=50 MiB 64 KiB stream-hash in stale/doctor + .mnemoignore/symlink refusal on link, and OWASP CSV formula-injection neutralization + deterministic sort + atomic --out in mnemo render.","_mnemo.triaged_by":"planner-a","_mnemo.ver":302603639771262793,"_mnemo.verified_by":"reviewer-a","_mnemo.verified_ref":"v0.28.0"}`
 
 ```text
 v0.28.0 PR 3 UX & safety: graceful [PINNED OVERFLOW] in boot (loud error in pinned), stat-only boot + 50 MiB hash cap for canonical links, and CSV formula-injection neutralization in render
@@ -19340,7 +20084,7 @@ Evidence: Three subtle UX and security hazards sit in spec.v0280 rev 1 PR 3: (1)
 - scope: shared
 - created: 2026-12-13T16:50:35Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-036","_mnemo.category":"PLAN-REFINEMENT","_mnemo.finding_id":"REV-036.4","_mnemo.first_hlc":1797180635807,"_mnemo.hlc":1797180830367,"_mnemo.hlc_prev":[[1797180635807,2065644709766025204]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["spec.v0280"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797180830,"by":"planner-a","from":"open","note":"Accepted into spec.v0280 rev 2: locked lean 3-PR non-relational scope boundaries and the 6 RB-028 READY audit invariants.","to":"accepted"}],"_mnemo.triage":"Accepted into spec.v0280 rev 2: locked lean 3-PR non-relational scope boundaries and the 6 RB-028 READY audit invariants.","_mnemo.triaged_by":"planner-a","_mnemo.ver":1687856553006271421}`
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-036","_mnemo.category":"PLAN-REFINEMENT","_mnemo.finding_id":"REV-036.4","_mnemo.first_hlc":1797180635807,"_mnemo.hlc":1797211014282,"_mnemo.hlc_prev":[[1797180830367,1687856553006271421],[1797180635807,2065644709766025204]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["spec.v0280"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1797180830,"by":"planner-a","from":"open","note":"Accepted into spec.v0280 rev 2: locked lean 3-PR non-relational scope boundaries and the 6 RB-028 READY audit invariants.","to":"accepted"},{"at":1797211014,"by":"reviewer-a","from":"accepted","note":"v0.28.0","to":"verified"}],"_mnemo.triage":"Accepted into spec.v0280 rev 2: locked lean 3-PR non-relational scope boundaries and the 6 RB-028 READY audit invariants.","_mnemo.triaged_by":"planner-a","_mnemo.ver":3213176524242681088,"_mnemo.verified_by":"reviewer-a","_mnemo.verified_ref":"v0.28.0"}`
 
 ```text
 v0.28.0 scope boundaries & RB-028 READY audit focus: lock lean 3-PR non-relational slice and target 6 security/correctness invariants
@@ -19355,7 +20099,7 @@ Evidence: spec.v0280 rev 1 spans atomic provenance commits, onboard DX, llms.txt
 - scope: shared
 - created: 2026-12-13T19:55:15Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-037","_mnemo.category":"DX/DOCS","_mnemo.finding_id":"REV-037.1","_mnemo.first_hlc":1797191715193,"_mnemo.hlc":1797191769194,"_mnemo.hlc_prev":[[1797191715193,398055532018237468]],"_mnemo.kind":"finding","_mnemo.priority":"LOW","_mnemo.refs":["mnemo/src/store/thread.rs","mnemo/src/provenance.rs"],"_mnemo.status":"deferred","_mnemo.status_history":[{"at":1797191769,"by":"planner-a","from":"open","note":"Post-v0.28.0 DX polish backlog (zero disruption to in-flight v0.28.0). Trigger: next DX/foraging polish release after v0.28.0 ships (add --context <N> preceding-turn snippet on thread search & unambiguous [Superseded -- historical only, not current] framing in why).","to":"deferred"}],"_mnemo.triage":"Post-v0.28.0 DX polish backlog (zero disruption to in-flight v0.28.0). Trigger: next DX/foraging polish release after v0.28.0 ships (add --context <N> preceding-turn snippet on thread search & unambiguous [Superseded -- historical only, not current] framing in why).","_mnemo.triaged_by":"planner-a","_mnemo.ver":4603380364460195261}`
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-037","_mnemo.category":"DX/DOCS","_mnemo.finding_id":"REV-037.1","_mnemo.first_hlc":1797191715193,"_mnemo.hlc":1797210814073,"_mnemo.hlc_prev":[[1797191769194,4603380364460195261],[1797191715193,398055532018237468]],"_mnemo.kind":"finding","_mnemo.priority":"LOW","_mnemo.refs":["mnemo/src/store/thread.rs","mnemo/src/provenance.rs"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797191769,"by":"planner-a","from":"open","note":"Post-v0.28.0 DX polish backlog (zero disruption to in-flight v0.28.0). Trigger: next DX/foraging polish release after v0.28.0 ships (add --context <N> preceding-turn snippet on thread search & unambiguous [Superseded -- historical only, not current] framing in why).","to":"deferred"},{"at":1797210814,"by":"planner-a","from":"deferred","note":"User chose '3 then 1' (2026-12-13). Accepted for v0.29.0 PR 1 (v0290-1): --context <N> preceding-turn snippet on thread search (CLI/MCP/Python/Node) and unmistakable [Superseded -- historical only, not current] framing in why.","to":"accepted"}],"_mnemo.triage":"User chose '3 then 1' (2026-12-13). Accepted for v0.29.0 PR 1 (v0290-1): --context <N> preceding-turn snippet on thread search (CLI/MCP/Python/Node) and unmistakable [Superseded -- historical only, not current] framing in why.","_mnemo.triaged_by":"planner-a","_mnemo.ver":2281912516344343274}`
 
 ```text
 Post-v0.28.0 polish backlog: --context preceding-turn snippet on thread search and explicit [Superseded -- historical only] framing in why
@@ -19370,12 +20114,57 @@ Evidence: Analysis of the Dec 2026 Semantic Gravity Fields paper (SGF, §3.3-3.4
 - scope: shared
 - created: 2026-12-13T19:55:36Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-037","_mnemo.category":"PERF","_mnemo.finding_id":"REV-037.2","_mnemo.first_hlc":1797191736126,"_mnemo.hlc":1797191769267,"_mnemo.hlc_prev":[[1797191736126,3573825433952904727]],"_mnemo.kind":"finding","_mnemo.priority":"IDEA","_mnemo.refs":["mnemo/src/bin/mnemo/hook.rs:1469-1530","benchmarks/run.py"],"_mnemo.status":"deferred","_mnemo.status_history":[{"at":1797191769,"by":"planner-a","from":"open","note":"Post-v0.28.0 hook-efficiency & benchmark backlog (zero disruption to in-flight v0.28.0). Trigger: next hook-efficiency or benchmarks/ expansion pass after v0.28.0 ships (skip trivial ack follow-ups & recent-session facts in per-turn hooks; optional Track C longitudinal age/competing-value benchmark slice).","to":"deferred"}],"_mnemo.triage":"Post-v0.28.0 hook-efficiency & benchmark backlog (zero disruption to in-flight v0.28.0). Trigger: next hook-efficiency or benchmarks/ expansion pass after v0.28.0 ships (skip trivial ack follow-ups & recent-session facts in per-turn hooks; optional Track C longitudinal age/competing-value benchmark slice).","_mnemo.triaged_by":"planner-a","_mnemo.ver":1887238840635526016}`
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-037","_mnemo.category":"PERF","_mnemo.finding_id":"REV-037.2","_mnemo.first_hlc":1797191736126,"_mnemo.hlc":1797210814174,"_mnemo.hlc_prev":[[1797191769267,1887238840635526016],[1797191736126,3573825433952904727]],"_mnemo.kind":"finding","_mnemo.priority":"IDEA","_mnemo.refs":["mnemo/src/bin/mnemo/hook.rs:1469-1530","benchmarks/run.py"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797191769,"by":"planner-a","from":"open","note":"Post-v0.28.0 hook-efficiency & benchmark backlog (zero disruption to in-flight v0.28.0). Trigger: next hook-efficiency or benchmarks/ expansion pass after v0.28.0 ships (skip trivial ack follow-ups & recent-session facts in per-turn hooks; optional Track C longitudinal age/competing-value benchmark slice).","to":"deferred"},{"at":1797210814,"by":"planner-a","from":"deferred","note":"User chose '3 then 1' (2026-12-13). Accepted for v0.29.0 PR 2 (v0290-2): skip trivial ack follow-ups and recent same-session facts in per-turn hooks (while preserving coordination notices), plus optional Track C longitudinal age/competing-value slice in benchmarks/.","to":"accepted"}],"_mnemo.triage":"User chose '3 then 1' (2026-12-13). Accepted for v0.29.0 PR 2 (v0290-2): skip trivial ack follow-ups and recent same-session facts in per-turn hooks (while preserving coordination notices), plus optional Track C longitudinal age/competing-value slice in benchmarks/.","_mnemo.triaged_by":"planner-a","_mnemo.ver":1224633341267481421}`
 
 ```text
 Post-v0.28.0 polish backlog: skip trivial follow-ups and in-session facts in per-turn hooks + optional longitudinal age/competing-value benchmark slice
 
 Evidence: Analysis of the Dec 2026 SGF paper (§3.4, §8-9) highlighted two general, patent-free engineering patterns: (1) skipping recall on trivial conversational follow-ups and skipping records already present in the recent turn window avoids prompt bloat and redundant recall work; (2) evaluating long-horizon memory by fact age buckets (0-3m, 3-12m, 1-2y, 2y+) split into competing-value vs single-value queries while separating retrieval delivery from LLM reader usage produces sharp longitudinal diagnostics. Finding: Trivial follow-up prompts ("yes", "go", "looks good") and just-written session facts waste hook tokens in UserPromptSubmit / PreInvocation without adding value. Recommendation (post-v0.28.0 polish backlog): (1) In UserPromptSubmit / PreInvocation hooks (hook.rs:1469-1530), skip attached-brain auto-recall injection on trivial ack follow-ups (short ack phrases) and suppress re-injecting facts written in the current active session within the last few turns; (2) keep an optional future Track C longitudinal benchmark slice in mind (fact-age buckets + competing-value vs single-value split + retrieval-vs-reader error split) if we expand benchmarks/ later. Hold tag? No -- post-v0.28.0 polish backlog.
+```
+
+## 01M9S1YFJMDP1JSQSAST38VRGS
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-14T01:16:19Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-038","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"REV-038.1","_mnemo.first_hlc":1797210979924,"_mnemo.hlc":1797211072370,"_mnemo.hlc_prev":[[1797210979924,3518833152750752252]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/store/threads.rs:811-940","mnemo/src/provenance.rs:102-123","mnemo/src/provenance.rs:759-772","mnemo/src/memory.rs:649-744"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797211072,"by":"planner-a","from":"open","note":"Accepted into spec.v0290 rev 2 (v0290-1): thread_search --context <N> (0..=3) same-thread + visibility/expiry/non-marker filtering + sanitize_for_share + <=200B UTF-8 cap inside max_bytes prioritizing primary hits + byte-identical context=0 JSON; historical-only Superseded framing in why/brief preserving EpistemicState::label() and inspect/render badges; pure zero-IO local_repo_file_ref() rules.","to":"accepted"}],"_mnemo.triage":"Accepted into spec.v0290 rev 2 (v0290-1): thread_search --context <N> (0..=3) same-thread + visibility/expiry/non-marker filtering + sanitize_for_share + <=200B UTF-8 cap inside max_bytes prioritizing primary hits + byte-identical context=0 JSON; historical-only Superseded framing in why/brief preserving EpistemicState::label() and inspect/render badges; pure zero-IO local_repo_file_ref() rules.","_mnemo.triaged_by":"planner-a","_mnemo.ver":1049032154769368225}`
+
+```text
+v0.29.0 PR 1 sharp edges: thread_search --context visibility/same-thread/budget safety, why Superseded JSON compat, and pure local_repo_file_ref() rules
+
+Evidence: Live audit of threads.rs:811-940, provenance.rs:102-123 & 759-772, and memory.rs:649-744 shows three sharp PR 1 edges: (1) docs_map in thread_search keys turns by (thread_id, seq) and drops expired/unshown records, so naive backward indexing risks bleeding across threads, wasting context slots on markers_only turns, leaking unredacted text, or exceeding max_bytes; (2) EpistemicState::badge() is shared across why, brief, inspect, and render -- changing badge() globally risks breaking compact inspect/render badges or existing tests; (3) local_repo_file_ref() (memory.rs:649-744) currently accepts any bare colon-free string (v0260-6, RB-026.1, REV-034.1, spec.v0280, decision.foo), triggering false missing-file warnings in stale/doctor. Recommendation (refine spec.v0290 rev 2 before PR 1): (1) thread_search --context <N> (0..=3): strictly match same thread_id and seq < hit.seq only; walk backwards over already visibility/expiry-filtered NON-marker turns (skipping private/unshown/expired/markers_only turns); apply redact::sanitize_for_share and UTF-8 safe <= 200 B truncation per context turn; charge context bytes against total max_bytes while always prioritizing the primary matched hit; serialize preceding_context with skip_serializing_if = "Vec::is_empty" so context=0 JSON stays byte-identical to v0.28.0. (2) Superseded framing: keep EpistemicState::label() == "superseded" and compact inspect/render badges unchanged, and render the unmistakable "[Superseded -- historical only, not current]" badge + section header ("History (Superseded / Stale -- historical only, do not use as current):") inside WhyReport::render_text and BriefReport::render_markdown cleanly below active [Fact] entries. (3) Pure local_repo_file_ref() (zero filesystem I/O in memory.rs): accept (a) explicit file: scheme, (b) paths containing "/" or "\\", (c) known extensionless root filenames (Dockerfile, Makefile, GNUmakefile, Justfile, Rakefile, Gemfile, Podfile, Procfile, Brewfile, Vagrantfile, LICENSE, NOTICE, CHANGELOG, README, AUTHORS, CODEOWNERS, WORKSPACE, BUILD) and dotfiles (.gitignore, .mnemoignore, .env, .editorconfig), and (d) bare filenames ending in a recognized code/doc/config file extension while rejecting digit-only suffixes (RB-026.1, REV-034.1), bare hyphenated slugs (v0260-6, rev-038), and brain-key namespaces (spec.*, decision.*, status.*, report.*, fact.*, policy.*). Hold tag? Refine spec.v0290 rev 2 before PR 1.
+```
+
+## 01M9S1YZ3X63ZT4W5HC2MR8W5S
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-14T01:16:35Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-038","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"REV-038.2","_mnemo.first_hlc":1797210995837,"_mnemo.hlc":1797211072462,"_mnemo.hlc_prev":[[1797210995837,3272939994288121320]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/bin/mnemo/hook.rs:615-662","mnemo/src/bin/mnemo/hook.rs:1546-1665","benchmarks/run.py"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797211072,"by":"planner-a","from":"open","note":"Accepted into spec.v0290 rev 2 (v0290-2): strict closed normalized allowlist for is_trivial_ack suppressing ONLY attached auto-recall (never coordination notices/guardrails/consolidate nudges); session_started_at sidecar-anchored recent-fact suppression so pre-session handover facts are never hidden; fair all-baselines Track C longitudinal benchmark (incl. SQLite FTS5+cosine RRF steelman) <=2s in --smoke.","to":"accepted"}],"_mnemo.triage":"Accepted into spec.v0290 rev 2 (v0290-2): strict closed normalized allowlist for is_trivial_ack suppressing ONLY attached auto-recall (never coordination notices/guardrails/consolidate nudges); session_started_at sidecar-anchored recent-fact suppression so pre-session handover facts are never hidden; fair all-baselines Track C longitudinal benchmark (incl. SQLite FTS5+cosine RRF steelman) <=2s in --smoke.","_mnemo.triaged_by":"planner-a","_mnemo.ver":1862764827973381331}`
+
+```text
+v0.29.0 PR 2 sharp edges: strict closed-allowlist ack filter, session-start-anchored recent-fact suppression, and fair all-baselines Track C benchmark
+
+Evidence: Live audit of hook.rs:615-662 and 1546-1665 reveals three PR 2 traps: (1) a generic <=3-word heuristic would swallow substantive short prompts like "fix auth.rs", "why recall.rs?", "wash sales", or "deploy status"; (2) in user_prompt_inner, Memory.session_id is frequently None on facts saved via shared MCP servers or CLI (unless MNEMO_SESSION_ID is set), while naive wall-clock suppression (e.g. last 300s) risks hiding handover facts saved by a PREVIOUS session 30 seconds before a new session starts; (3) running Track C longitudinal benchmarks on mnemo alone would violate the HN anti-home-field-bias standard established in REV-032.1. Recommendation (refine spec.v0290 rev 2 before PR 2): (1) Trivial-ack filter: implement is_trivial_ack(prompt) as a strict closed normalized allowlist (lowercase, trim leading/trailing ASCII punctuation, collapse spaces -- exact matches only: yes/y/ya/yep/yeah/ok/okay/k/go/go ahead/proceed/continue/approved/approve/agreed/agree/confirmed/confirm/done/lgtm/looks good/sounds good/ship it/thanks/thank you/thx/ty/got it/cool/nice/great/perfect/sgtm/do it/please proceed/always allow/always allowed). Suppress ONLY load_attached_block() (attached auto-recall); NEVER suppress coordination notices (work_for inbox/tasks/ready/findings/claims), Antigravity agy_guardrail_block, or consolidate_nudge_line. (2) Same-session recent-fact suppression: record session_started_at in sidecar_notes on SessionStart (reusing hook.session-start.<sid> / turn stamp); suppress a recalled fact in hook auto-recall ONLY when (a) m.session_id == Some(cur_sid), OR (b) m.created_at >= session_started_at AND (now - m.created_at) <= MNEMO_RECENT_FACT_WINDOW_SECS (default 300s; 0 disables) AND agent matches when MNEMO_AGENT is set -- guaranteeing facts written BEFORE this session began are NEVER suppressed! (3) Track C longitudinal benchmark (--track c): evaluate ALL fair local baselines (CLAUDE.md, markdown+rg, SQLite FTS5, SQLite+cosine, SQLite FTS5+cosine RRF steelman, and mnemo v0.29.0) on identical 384-dim vectors across fact-age buckets (0-3m, 3-12m, 1-2y, 2y+) split into single-value vs competing-value (superseded) slices; explicitly document Track C as zero-API-key retrieval delivery & stale-leak evaluation (not LLM reader QA); keep Track C inside --smoke <= 2s so total CI smoke stays < 15s. Hold tag? Refine spec.v0290 rev 2 before PR 2.
+```
+
+## 01M9S1Z8HKFEB3WXCFDPG5T6NF
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-14T01:16:45Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-038","_mnemo.category":"PLAN-REFINEMENT","_mnemo.finding_id":"REV-038.3","_mnemo.first_hlc":1797211005491,"_mnemo.hlc":1797211072566,"_mnemo.hlc_prev":[[1797211005491,3913370730735229874]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["spec.v0290"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797211072,"by":"planner-a","from":"open","note":"Accepted into spec.v0290 rev 2: locked lean 2-PR scope guardrails and the 5 RB-029 READY audit invariants.","to":"accepted"}],"_mnemo.triage":"Accepted into spec.v0290 rev 2: locked lean 2-PR scope guardrails and the 5 RB-029 READY audit invariants.","_mnemo.triaged_by":"planner-a","_mnemo.ver":2086970978087653637}`
+
+```text
+v0.29.0 lean 2-PR scope discipline & RB-029 READY audit focus (5 invariants)
+
+Evidence: spec.v0290 rev 1 cleanly scopes a fast, zero-format-bump, zero-new-crate 2-PR release (v0290-1 Small-Model Foraging & stale-ref fix -> v0290-2 Hook Efficiency, Track C benchmark & guide sync -> v0290-3 READY -> rb-029) right before Option 1 (@emnemo npm OIDC bootstrap). Finding: Holding strict scope boundaries keeps v0.29.0 crisp while targeting RB-029 onto the exact privacy, parsing, and hook-safety invariants. Recommendation: (1) Explicit non-goals: zero KV-cache / llama.cpp internals, zero paid LLM-judge API keys in Track C, zero word-count prompt heuristics, zero file-format or dependency changes. (2) Scope RB-029 READY audit to 5 invariants: (a) thread_search --context <N> strictly same-thread, skips private/unshown/expired/markers_only turns, runs redact::sanitize_for_share, enforces <= 200 B per context snippet inside max_bytes without dropping primary hits, and keeps context=0 JSON byte-identical; (b) why/brief historical-only Superseded framing preserves EpistemicState::label()=="superseded" JSON compatibility and compact inspect/render badges; (c) local_repo_file_ref() test matrix verifies Dockerfile, Makefile, .mnemoignore, README.md, Cargo.toml:12, file:missing, src/missing.rs ARE caught while v0260-6, RB-026.1, REV-034.1, spec.v0280, decision.foo return None; (d) closed-allowlist ack filter never drops substantive queries ("fix auth.rs", "why?"), coordination notices, or Antigravity guardrails, same-session suppression never hides pre-session handover facts (created_at >= session_started_at), and Antigravity {} empty-hook contract holds; (e) Track C runs all fair local baselines including SQLite FTS5+cosine RRF steelman with identical embeddings and keeps combined CI --smoke < 15s. Hold tag? No -- scope guardrail and RB-029 checklist.
 ```
 
 ## 01M7PEZYWFKE4Y6NHMM8XZSN57
@@ -19404,17 +20193,17 @@ Positioning (REV-035.1): MNemo complements CLAUDE.md, skills, and repo Markdown 
 Every task starts with a recall; its report says found, partial, not stored or not found. Unfixed SECURITY findings are private records, named by id only anywhere else.
 ```
 
-## 01M9R4EN1WZN6KABZBYVVAHAFQ
+## 01M9RWHSWZDXAYQAZWBFPS5ETC
 
 - type: semantic
 - agent: `default`
 - scope: private
-- created: 2026-12-13T16:40:52Z
+- created: 2026-12-13T23:42:01Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1797180052540,"_mnemo.hlc":1797180052540,"_mnemo.kind":"essence","_mnemo.section":"state","_mnemo.status":"open","_mnemo.status_history":[{"at":1797180052,"status":"open"}],"_mnemo.ver":224744012823551507}`
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1797205321631,"_mnemo.hlc":1797205321631,"_mnemo.kind":"essence","_mnemo.section":"state","_mnemo.status":"open","_mnemo.status_history":[{"at":1797205321,"status":"open"}],"_mnemo.ver":2722245450726659650}`
 
 ```text
-2026-12-13: v0.27.0 released (Node.js/TS NAPI-RS v3, Vercel AI/LangGraph/Agents/Mastra + Python adapters, RB-027.1..5, REV-035.1 copy; main 9ba31dd, run 49118369337; GH 14 assets, crates.io, PyPI, emnemo.com 49 rel; 0.27.0 installed; release-npm=false).
+2026-12-13: v0.28.0 released (#50 — Hardened State & Privacy Boundaries: commit, policy.privacy, .mnemoignore, PII, protect.read_only, pinned, canonical links, render, --no-start-hook, llms.txt, RB-028.1..4; main 781755c, run 49173320753; 0.28.0 installed).
 ```
 
 ## 01M7PEZZ06ZB9C0VRTDF2P6PE5
@@ -19437,10 +20226,10 @@ Carried: the shared_lock and EmbedQueueTests timing flakes (logged, change only 
 - scope: private
 - created: 2026-11-18T04:35:12Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1794976512784,"_mnemo.hlc":1797180465768,"_mnemo.hlc_prev":[[1797180052768,3163532140254251605],[1796975667624,1979297732934629884],[1796974500655,2138228366726935795],[1796974199152,3384448769104670193],[1796965944692,362164254419026124],[1796959172910,4181909768782316122],[1796958928040,1005561535566065621],[1796958644846,139311599328419248]],"_mnemo.kind":"essence","_mnemo.refs":["spec.perf-2","spec.inspect-date-filter"],"_mnemo.section":"next","_mnemo.status":"open","_mnemo.status_history":[{"at":1794976512,"status":"open"}],"_mnemo.updated_at":1797180465,"_mnemo.ver":2611651910537397832}`
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1794976512784,"_mnemo.hlc":1797210815214,"_mnemo.hlc_prev":[[1797205321702,1547313078230859737],[1797180465768,2611651910537397832],[1797180052768,3163532140254251605],[1796975667624,1979297732934629884],[1796974500655,2138228366726935795],[1796974199152,3384448769104670193],[1796965944692,362164254419026124],[1796959172910,4181909768782316122]],"_mnemo.kind":"essence","_mnemo.refs":["spec.perf-2","spec.inspect-date-filter"],"_mnemo.section":"next","_mnemo.status":"open","_mnemo.status_history":[{"at":1794976512,"status":"open"}],"_mnemo.updated_at":1797210815,"_mnemo.ver":3574876708069421016}`
 
 ```text
-Roadmap: v0.27.0 shipped. v0.28.0 IN FLIGHT (Hardened State & Privacy Boundaries: REV-034.1..4 + REV-035.1 llms.txt + REV-035.2 --no-start-hook; v0280-0 & rev-036 dispatched). Later: optional @emnemo npm OIDC bootstrap, mobile screens / launch.
+Roadmap: v0.28.0 (#50) shipped. v0.29.0 IN FLIGHT (Small-Model Foraging & Hook Efficiency: REV-037.1..2 + stale ref hygiene; v0290-0 & rev-038 dispatched). Next after v0.29.0: 1-time @emnemo npm OIDC bootstrap + npm publish, then mobile screens.
 ```
 
 ## 01M7PEZYPDHB7CVQMFQJ01P16S
@@ -19597,6 +20386,19 @@ SEO step 1 live 2026-11-21: Pages publishes through GitHub Actions (site-1, site
 
 ```text
 2026-12-10: v0.26.0 released (Decision Provenance: epistemic tiers, confirm, why, brief, inspect 1-click CSRF, capture-on-finish, 5-editor PreToolUse guardrails, RB-026.1..5; tag 4e93e69, run 48685165976; crates.io, PyPI, GH 14 assets, emnemo.com live; 0.26.0 installed).
+```
+
+## 01M9R4EN1WZN6KABZBYVVAHAFQ
+
+- type: semantic
+- agent: `default`
+- scope: private
+- created: 2026-12-13T16:40:52Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1797180052540,"_mnemo.hlc":1797205321499,"_mnemo.hlc_prev":[[1797180052540,224744012823551507]],"_mnemo.kind":"essence","_mnemo.section":"state","_mnemo.status":"resolved","_mnemo.status_history":[{"at":1797180052,"status":"open"},{"at":1797205321,"status":"resolved"}],"_mnemo.updated_at":1797205321,"_mnemo.ver":4473862494191274506}`
+
+```text
+2026-12-13: v0.27.0 released (Node.js/TS NAPI-RS v3, Vercel AI/LangGraph/Agents/Mastra + Python adapters, RB-027.1..5, REV-035.1 copy; main 9ba31dd, run 49118369337; GH 14 assets, crates.io, PyPI, emnemo.com 49 rel; 0.27.0 installed; release-npm=false).
 ```
 
 ## 01M7YZFDNEGTP8BNX33DPB9GAV
