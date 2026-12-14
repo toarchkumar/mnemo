@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/toarchkumar/mnemo/actions/workflows/ci.yml/badge.svg)](https://github.com/toarchkumar/mnemo/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/mnemo-engine)](https://pypi.org/project/mnemo-engine/)
+[![npm](https://img.shields.io/npm/v/mnemo-engine)](https://www.npmjs.com/package/mnemo-engine)
 [![crates.io](https://img.shields.io/crates/v/mnemo-engine)](https://crates.io/crates/mnemo-engine)
 [![MCP Registry](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fregistry.modelcontextprotocol.io%2Fv0%2Fservers%2Fio.github.toarchkumar%252Fmnemo%2Fversions%2Flatest&query=%24.server.version&label=MCP%20Registry)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.toarchkumar/mnemo)
 [![PyPI downloads](https://img.shields.io/pypi/dm/mnemo-engine?label=PyPI%20downloads)](https://pypi.org/project/mnemo-engine/)
@@ -89,10 +90,10 @@ the CLI is `mnemo`).
 # CLI & MCP server (macOS / Linux; PowerShell: irm https://emnemo.com/install.ps1 | iex)
 curl -fsSL https://emnemo.com/install.sh | sh
 
-# Libraries (module/crate identifier: mnemo_engine)
+# Libraries (Python/Rust identifier: mnemo_engine; Node.js/TypeScript: mnemo-engine)
 pip install mnemo-engine
+npm install mnemo-engine
 cargo add mnemo-engine
-# Node.js / TypeScript (NAPI-RS v3): see mnemo/bindings/node/README.md & docs/integrations.md
 ```
 
 The install script checks SHA-256 and GitHub SLSA attestations, installing to

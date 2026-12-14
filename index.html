@@ -883,7 +883,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
     <div class="proof" aria-label="Project facts">
       <span><b>51</b> tagged releases</span>
       <span>Memory-safe core, <b>no unsafe code</b></span>
-      <span>On <b>PyPI</b>, <b>crates.io</b>, <b>Swift PM</b> and <b>Maven Central</b></span>
+      <span>On <b>PyPI</b>, <b>npm</b>, <b>crates.io</b>, <b>Swift PM</b> and <b>Maven Central</b></span>
       <span>Built using its own memory</span>
     </div>
   </div>
@@ -897,8 +897,8 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
       <h2 class="title">Memory and a cache for your own agents</h2>
       <p class="lead">The same engine runs inside your app, in Python, TypeScript/Node.js, Rust, Swift and Kotlin, with official LangGraph, Vercel AI SDK, OpenAI Agents, and Mastra adapters plus a result cache for LLM and tool calls. These examples use v0.29.0. Guides: <a href="https://github.com/toarchkumar/mnemo/blob/main/docs/integrations.md">Agent frameworks</a>, <a href="https://github.com/toarchkumar/mnemo/blob/main/mnemo/bindings/node/README.md">Node.js</a>, <a href="https://github.com/toarchkumar/mnemo/blob/main/mnemo/bindings/swift/README.md">Swift</a>, and <a href="https://github.com/toarchkumar/mnemo/blob/main/mnemo/bindings/kotlin/README.md">Android</a>.</p>
       <div class="chips" aria-label="Packages">
-        <span class="chip on">pip install mnemo-engine</span><span class="chip on">cargo add mnemo-engine</span>
-        <span class="chip">Node.js / TypeScript (NAPI-RS)</span><span class="chip">io.github.toarchkumar:mnemo-android</span><span class="chip">toarchkumar/mnemo-swift</span>
+        <span class="chip on">pip install mnemo-engine</span><span class="chip on">npm install mnemo-engine</span><span class="chip on">cargo add mnemo-engine</span>
+        <span class="chip">io.github.toarchkumar:mnemo-android</span><span class="chip">toarchkumar/mnemo-swift</span>
       </div>
     </div>
     <div class="codebox">
@@ -1006,15 +1006,15 @@ console.log(why.rendered);
           <li><b>Provenance, policy &amp; pinned state:</b> atomic <code>mnemo commit</code>, <code>why</code> / <code>brief</code> / <code>confirm</code>, inside-brain <code>mnemo policy</code> + <code>.mnemoignore</code> + hard-deny <code>protect.read_only</code>, <code>--pin</code> invariants, canonical links, and <code>mnemo render</code></li>
           <li><b>Attached brains &amp; small-model foraging:</b> <code>--attach</code> personal/playbook brains, <code>thread search --context</code> snippets, <code>mnemo doctor</code>, safe <code>mnemo dedupe</code>, and marker folding</li>
           <li><b>Multi-agent coordination &amp; folder sync:</b> tasks, inbox, claims, findings, live <code>mnemo watch</code> / <code>mnemo inspect</code>, and Kani-proved E2EE <code>mnemo sync</code></li>
-          <li><b>SDKs, agent frameworks &amp; benchmarks:</b> Rust, Python, Node.js/TypeScript (NAPI-RS v3), Swift and Android libraries, zero-dep LangGraph / Vercel AI / OpenAI Agents / Mastra adapters, and 3-track reproducible benchmarks</li>
+          <li><b>SDKs, agent frameworks &amp; benchmarks:</b> Rust (crates.io), Python (PyPI), Node.js/TypeScript (<code>npm install mnemo-engine</code>, 5 prebuilt native targets), Swift and Android libraries, zero-dep LangGraph / Vercel AI / OpenAI Agents / Mastra adapters, and 3-track reproducible benchmarks</li>
         </ul>
         <p class="more"><a href="https://github.com/toarchkumar/mnemo/blob/main/CHANGELOG.md">Full release history in CHANGELOG.md</a></p>
       </div>
       <div class="card next-col">
         <h3>Next <span class="status next">up next</span></h3>
         <ul>
-          <li>Public npm publish for <code>mnemo-engine</code> (5 prebuilt native targets via OIDC)</li>
           <li>Ready-made iOS and Android memory-management screens</li>
+          <li>Public launch &amp; community benchmarks</li>
         </ul>
       </div>
       <div class="card">
@@ -1056,6 +1056,7 @@ console.log(why.rendered);
     <nav aria-label="Footer">
       <a href="https://github.com/toarchkumar/mnemo">GitHub</a>
       <a href="https://pypi.org/project/mnemo-engine/">PyPI</a>
+      <a href="https://www.npmjs.com/package/mnemo-engine">npm</a>
       <a href="https://crates.io/crates/mnemo-engine">crates.io</a>
       <a href="https://docs.rs/mnemo-engine">Docs</a>
       <a href="llms.txt">llms.txt</a>
