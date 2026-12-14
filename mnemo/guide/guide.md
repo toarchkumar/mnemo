@@ -762,10 +762,13 @@ reads them, and their history stays.
 - **L1/L2 thread foraging:** list archived threads newest-first with
   `mnemo thread list`, search non-marker turns with compact snippets and
   `(thread_id, turn_seq)` via `mnemo thread search --query "deploy"`
-  (without polluting the main fact BM25 index), and read a budgeted turn
-  range with `mnemo thread read --thread <id> --from-seq 0 --to-seq 20 --max-bytes 4096`.
-  The matching read-only MCP tools are `thread_list`, `thread_search` and
-  `thread_read`.
+  (without polluting the main fact BM25 index; pass `--context 1` — `0..=3`,
+  default `0` — to include sanitized `<= 200 B` immediately preceding
+  same-thread non-marker turns within `max_bytes` while always prioritizing
+  primary hits, omitting `preceding_context` when `0`), and read a budgeted
+  turn range with `mnemo thread read --thread <id> --from-seq 0 --to-seq 20 --max-bytes 4096`.
+  The matching read-only MCP tools are `thread_list`, `thread_search` (with
+  optional `context_turns`), and `thread_read`.
 - **Safe near-duplicate merge:** `mnemo dedupe` runs a strictly read-only
   dry-run over live facts (cosine ≥ 0.94, normalized token Jaccard ≥ 0.55,
   exact identifier/version/number match, and identical visibility and
@@ -960,7 +963,7 @@ Every `.mnemo` file is portable across the CLI, Rust, Python, and Node.js / Type
 ## Atomic provenance commits & zero-preamble onboarding
 
 - **Atomic multi-key commits (`mnemo commit` & MCP `commit_deltas`):** commit coupled facts (with full provenance fields: `refs`, `links`, `epistemic`, `confirm`, `confirmed_by`, `as_of`, `review_by`, `ttl_secs`/`expires`, `visibility`, `pinned`, `pin_scope`; `memory_type` defaults to `semantic`), essence ops, and archive turns in a single WAL flush / snapshot transaction with `mnemo commit --from-json batch.json --event-id release-1 --message "Update coupled keys"`. Pass `--dry-run` to run full upfront validation (empty/duplicate keys, conflicting `epistemic="hypothesis"` + `confirm=true`, and strict `event_id` replay/conflict checks) with zero disk writes. Replaying the same `event_id` with an identical canonical payload returns `already_applied: true` with zero duplicate writes; reusing an `event_id` with a different payload is refused. `mnemo history` and `mnemo why` surface `event_id`, `commit_message`, and coupled sibling keys (strictly respecting visibility).
-- **Zero-preamble onboarding (`--no-start-hook` & `--hook-budget 0`):** MNemo complements `CLAUDE.md`, skills, and repo Markdown rather than replacing them (static rules/skills stay in `CLAUDE.md`/`SKILL.md`, canonical specs stay in git Markdown, and living recall, lineage, and multi-agent coordination live in `.mnemo`). If you already curate a long preamble, run `mnemo onboard --no-start-hook` to omit `SessionStart` injection across all hook-capable editors while keeping the MCP server, passive transcript capture, and `PreToolUse` edit guardrails (persisted on bare re-runs; re-enable with `mnemo onboard --start-hook` or remove with `mnemo onboard --undo`), or pass `mnemo onboard --hook-budget 0` so `SessionStart` short-circuits in under 1 ms before opening the keychain or brain file.
+- **Zero-preamble onboarding & per-turn hook efficiency (`--no-start-hook`, `--hook-budget 0`, `MNEMO_RECENT_FACT_WINDOW_SECS`):** MNemo complements `CLAUDE.md`, skills, and repo Markdown rather than replacing them (static rules/skills stay in `CLAUDE.md`/`SKILL.md`, canonical specs stay in git Markdown, and living recall, lineage, and multi-agent coordination live in `.mnemo`). If you already curate a long preamble, run `mnemo onboard --no-start-hook` to omit `SessionStart` injection across all hook-capable editors while keeping the MCP server, passive transcript capture, and `PreToolUse` edit guardrails (persisted on bare re-runs; re-enable with `mnemo onboard --start-hook` or remove with `mnemo onboard --undo`), or pass `mnemo onboard --hook-budget 0` so `SessionStart` short-circuits in under 1 ms before opening the keychain or brain file. On per-turn hooks (`UserPromptSubmit` / `PreInvocation`), attached-brain auto-recall skips strict closed-allowlist trivial acknowledgements (`ok`, `yes`, `lgtm`, `thanks`, `go ahead`, etc. — never skipping substantive short queries, coordination notices, Antigravity guardrails, or consolidation nudges) and suppresses re-injecting facts already written in the current session (anchored on `SessionStart`; override the default 300 s window via `MNEMO_RECENT_FACT_WINDOW_SECS` or set `0` to disable, while never suppressing pre-session handover facts).
 
 ## Privacy policy, pinned invariants, canonical links, and render
 
@@ -974,6 +977,7 @@ mnemo policy show --format json
 mnemo pinned --format json
 mnemo link list --format json
 mnemo render --pinned --format markdown
+mnemo thread search --query "deploy" --context 1 --format json
 ```
 
 ```json mcp
@@ -982,6 +986,10 @@ mnemo render --pinned --format markdown
 
 ```json mcp
 {"name": "links", "arguments": {}}
+```
+
+```json mcp
+{"name": "thread_search", "arguments": {"query": "deploy", "context_turns": 1}}
 ```
 
 
