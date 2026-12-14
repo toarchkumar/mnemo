@@ -8,6 +8,56 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ## [Unreleased]
 
+## [0.29.1] — 2026-12-14
+
+"Unified Onboarding Parity & Instant First-Session Value": brings non-TTY
+agent `mnemo onboard --yes` output into full parity with TTY human runs
+(wired-editor restart step + scoped Claude Code / Cursor workspace-trust
+guidance), adds passive zero-mutation first-60s value hints on freshly created
+project brains (Claude auto-memory count, existing-repo Markdown import /
+decision seeding, or new-project intent & stack decision), adds a concise
+`Quick onboard` block to `llms.txt`, updates `guide.md` (Gemini CLI MCP-only
+accuracy + `First 60 seconds` subsection), and exercises automated zero-secret
+npm OIDC Trusted Publishing (`.github/release-npm = true`;
+`.github/release-mobile` stays `false`; format stays v9; zero new crates).
+
+### Changed
+
+- **Unified human & agent onboarding parity (`onboard.rs`, `v0291-1`):**
+  - Shared `changed_clients` and `restart_step` helpers between TTY
+    `summary_tty()` and non-TTY agent `summary()` so non-TTY runs emit
+    `human step: Restart <editors> (or start a new session) so it loads/they
+    load the changes.` whenever editor configs were written.
+  - Scoped the non-TTY workspace-trust `human step:` via `trust_step()` so
+    Claude Code and/or Cursor are mentioned only when actually wired (and
+    omitted completely when neither was wired, matching TTY mode).
+- **Passive first-60s value hints on freshly created brains (`onboard.rs`,
+  `import_cmd.rs`, `v0291-1`):**
+  - Emitted identically in TTY (`Next:`) and non-TTY (`next step:`, plain text
+    without Markdown backticks) **only** when `Item::CreateBrain` newly creates
+    the project brain (bare re-runs over an existing brain and `--undo` stay
+    quiet):
+    1. Detects non-symlink `*.md` notes in `~/.claude/projects/<encoded>/memory`
+       (`<1ms` read-only metadata) and suggests
+       `mnemo import --from claude-memory --dry-run`.
+    2. Otherwise detects existing repo docs (`CLAUDE.md`, `AGENTS.md`,
+       `README.md`, or `docs/`) and suggests `mnemo import --from markdown
+       <path> --dry-run` or seeding 3–5 confirmed `decision.*` facts + project
+       `intent` essence.
+    3. Otherwise (brand-new repo) suggests recording project `intent` essence
+       and `decision.stack` so Session 1 recall is immediately useful.
+- **`llms.txt` Quick Onboard & `guide.md` accuracy (`guide.rs`, `guide.md`,
+  `llms.txt`, `llms-full.txt`, `v0291-1`):**
+  - Added a 3-step `**Quick onboard (any git repo):**` block near the top of
+    `llms.txt` while keeping it compact (`<= 40` lines, `<= 2,500` bytes).
+  - Fixed `guide.md` Gemini CLI description to accurately reflect MCP-only
+    (`.gemini/settings.json`) plus workspace context (`.gemini/GEMINI.md`), and
+    added a `### First 60 seconds (new vs existing project)` subsection.
+- **Automated npm OIDC Trusted Publishing (`npm-live-1`, PR #273):**
+  - `.github/release-npm` is now `true`, enabling automated zero-secret OIDC
+    publishing of `mnemo-engine` and all 5 `@emnemo/mnemo-engine-*` native
+    packages on release tags.
+
 ## [0.29.0] — 2026-12-14
 
 "Small-Model Foraging & Hook Efficiency": bounded preceding-turn context on

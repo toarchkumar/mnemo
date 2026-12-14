@@ -736,6 +736,47 @@ pub(crate) fn encode_claude_project_dir(path: &Path) -> String {
         .collect()
 }
 
+/// Count non-symlink Markdown files in `~/.claude/projects/<encoded>/memory`
+/// for `root` (checking canonical and plain forms of `root`, read-only metadata,
+/// `<1ms`). Used by `onboard` to suggest `mnemo import --from claude-memory --dry-run`
+/// on freshly created project brains (`v0.29.1`).
+pub(crate) fn count_claude_memory_notes(home: &Path, root: &Path) -> usize {
+    let projects_root = home.join(".claude").join("projects");
+    let mut roots: Vec<PathBuf> = Vec::with_capacity(2);
+    if let Ok(canon) = std::fs::canonicalize(root) {
+        let p = project::plain(canon);
+        if !roots.contains(&p) {
+            roots.push(p);
+        }
+    }
+    let plain = project::plain(root.to_path_buf());
+    if !roots.contains(&plain) {
+        roots.push(plain);
+    }
+    for r in &roots {
+        let dir = projects_root
+            .join(encode_claude_project_dir(r))
+            .join("memory");
+        let Ok(rd) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        let count = rd
+            .flatten()
+            .filter(|e| {
+                let path = e.path();
+                std::fs::symlink_metadata(&path)
+                    .map(|m| !m.file_type().is_symlink() && m.is_file())
+                    .unwrap_or(false)
+                    && is_markdown_file(&path)
+            })
+            .count();
+        if count > 0 {
+            return count;
+        }
+    }
+    0
+}
+
 fn user_home_dir() -> Result<PathBuf, String> {
     #[cfg(windows)]
     if let Some(h) = std::env::var_os("USERPROFILE").filter(|v| !v.is_empty()) {

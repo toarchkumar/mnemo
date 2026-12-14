@@ -68,7 +68,7 @@ mnemo onboard --yes
     workspace instructions (`.github/instructions/mnemo.instructions.md`).
   - **Devin Desktop / Windsurf:** MCP server (`.mcp.json`), hooks
     (`.devin/hooks.json`), and always-on rule (`.devin/rules/mnemo.md`).
-  - **Gemini CLI:** MCP server and hooks (`.gemini/settings.json`), plus
+  - **Gemini CLI:** MCP server (`.gemini/settings.json`, MCP-only) and
     workspace context (`.gemini/GEMINI.md`).
 - It prints this guide.
 
@@ -100,6 +100,22 @@ mnemo embedder status
 `mnemo about` prints the brain's briefing. In a git repository, the brain
 commands need no path. Elsewhere, give the path, or use `-C <dir>` to run
 as if started in `<dir>`.
+
+### First 60 seconds (new vs existing project)
+
+A freshly created brain is empty until you import existing notes or record your
+first project decisions so Session 1 recall is immediately useful:
+
+- **Existing repository:** preview an import from Claude Code auto-memory with
+  `mnemo import --from claude-memory --dry-run` (re-run without `--dry-run` to
+  import), or preview repo Markdown with
+  `mnemo import --from markdown README.md --dry-run`. Seed 3–5 confirmed
+  decisions with `mnemo remember --key decision.stack --confirm --text "..."`
+  and project intent with `mnemo essence add --project --section intent --text "..."`.
+- **New project:** run `git init` first if the directory is not yet a git
+  repository, run `mnemo onboard --yes`, then record your initial intent
+  (`mnemo essence add --project --section intent --text "..."`) and stack
+  decision (`mnemo remember --key decision.stack --confirm --text "..."`).
 
 ## 2. Use the tools
 
