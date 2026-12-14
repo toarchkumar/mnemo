@@ -229,6 +229,35 @@ fn thread_search_context_safety_isolation_redaction_budget_and_surfaces() {
         assert!(!c.content.contains("tool_result"));
     }
 
+    // 3b. RB-029.1 regression: querying turn a1 directly MUST enforce identical
+    //     read-time redaction on primary `hit.snippet` (redacting BOTH `fake_ssn`
+    //     and `fake_tok` while preserving non-secret matched text).
+    let hits_a1 = db
+        .thread_search(&ThreadSearchRequest::new("Previous context").thread("th-alpha"))
+        .unwrap();
+    assert_eq!(hits_a1.len(), 1);
+    assert_eq!(hits_a1[0].turn_id, "a1");
+    assert!(
+        hits_a1[0].snippet.contains("Previous context"),
+        "non-secret match must remain intact: {}",
+        hits_a1[0].snippet
+    );
+    assert!(
+        !hits_a1[0].snippet.contains(fake_ssn),
+        "RB-029.1: raw SSN leaked in primary hit.snippet: {}",
+        hits_a1[0].snippet
+    );
+    assert!(
+        !hits_a1[0].snippet.contains(&fake_tok),
+        "RB-029.1: raw token leaked in primary hit.snippet: {}",
+        hits_a1[0].snippet
+    );
+    assert!(
+        hits_a1[0].snippet.contains("[redacted:"),
+        "RB-029.1: primary hit.snippet should contain redaction marker: {}",
+        hits_a1[0].snippet
+    );
+
     // 4. Same-thread isolation + skipping expired turn on th-beta:
     //    - b0 (seq 0) MUST have empty preceding_context (never bleeds from th-alpha!).
     //    - b2 (seq 2) MUST skip expired b1 and return b0 (seq 0).
