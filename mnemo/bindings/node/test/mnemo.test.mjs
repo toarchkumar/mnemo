@@ -900,23 +900,23 @@ describe('mnemo-engine NAPI-RS v3 core', () => {
     }
   });
 
-  test('renderWiki returns all 5 deterministic, timestamp-free Obsidian+GitHub wiki files', async () => {
-    const { dir, file } = tmpBrain('render_wiki');
+  it('renderWiki returns all 5 deterministic, timestamp-free Obsidian+GitHub wiki files', async () => {
+    const dir = makeTmpDir();
+    const dbPath = path.join(dir, 'v0300_wiki.mnemo');
     let db;
     try {
-      db = await Mnemo.create(file, PASS, { dimensions: 4, kdf: 'fast' });
-      const res = await db.rememberKeyed(
+      db = await Mnemo.create(dbPath, 'pw-300', { dimensions: 4, kdf: 'fast' });
+      await db.rememberKeyed(
         'decision.storage',
         'Keep all state in one encrypted file.',
-        [1, 0, 0, 0],
-        { memoryType: 'semantic' }
+        { memoryType: 'semantic', confirm: true },
+        [1, 0, 0, 0]
       );
-      await db.confirm(res.id);
       await db.rememberKeyed(
         'dead_end.async-wal',
         'Async WAL caused torn tail frames.',
-        [0, 1, 0, 0],
-        { memoryType: 'episodic', metadata: { '_mnemo.epistemic': 'hypothesis' } }
+        { memoryType: 'episodic', epistemic: 'hypothesis' },
+        [0, 1, 0, 0]
       );
       await db.flush();
 

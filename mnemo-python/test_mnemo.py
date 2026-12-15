@@ -2380,21 +2380,21 @@ def test_render_wiki_parity():
     """v0.30.0 (v0300-3): render_wiki returns all 5 deterministic, timestamp-free pages."""
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "wiki.mnemo")
-        db = mnemo.Mnemo.create(path, PASS, dimensions=4, kdf="fast")
+        db = mnemo.open(path, "wiki-pw", dimensions=4)
         try:
-            k_id = db.remember_keyed(
-                "decision.storage",
+            db.remember(
                 "Keep everything in one encrypted file.",
+                "semantic",
                 [1.0, 0.0, 0.0, 0.0],
-                memory_type="semantic",
+                key="decision.storage",
+                confirm=True,
             )
-            db.confirm(k_id[0] if isinstance(k_id, tuple) else k_id)
-            db.remember_keyed(
-                "dead_end.bad-cache",
+            db.remember(
                 "Temp cache broke isolation.",
+                "episodic",
                 [0.0, 1.0, 0.0, 0.0],
-                memory_type="episodic",
-                metadata={"_mnemo.epistemic": "hypothesis"},
+                key="dead_end.bad-cache",
+                epistemic="hypothesis",
             )
             db.flush()
 
@@ -2418,7 +2418,7 @@ def test_render_wiki_parity():
             assert "mnemo confirm dead_end.bad-cache" in w1["files"]["hypotheses.md"]
         finally:
             db.close()
-    print("  ok  render_wiki parity")
+    print("ok  render_wiki parity")
 
 
 if __name__ == "__main__":

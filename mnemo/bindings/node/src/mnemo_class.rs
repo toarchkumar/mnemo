@@ -25,7 +25,6 @@ use crate::types::{
     extract_opt_vector, extract_vector, parse_commit_batch_input, parse_essence_scope,
     parse_essence_section, parse_filter, parse_kdf, parse_memory_type, parse_ulid,
     parse_visibility_set, validate_visibility, write_outcome_str, BriefOptionsObj, BriefReportObj,
-    WikiRenderResultObj,
     CachePutOptions, CacheStatsObj, CacheValueObj, CommitBatchInput, CommitReportObj,
     CompactReportObj, ConfirmOptions, CreateOptions, DbStats, EmbedderIdentityInput,
     EssenceAddOptions, EssenceRenderOptions, EssenceUpdateOptions, IngestReportObj,
@@ -35,6 +34,7 @@ use crate::types::{
     SemanticCachePutOptions, SharedOpenOptions, SnapshotObject, ThreadReadOptions,
     ThreadReadResultObj, ThreadSearchHitObj, ThreadSearchOptions, ThreadSummaryObj,
     ThreadTurnInput, UpdateOptions, VectorInput, VerifyReportObj, WhyOptionsObj, WhyReportObj,
+    WikiRenderResultObj,
 };
 
 type PassphraseOrOpenOpts = Either<String, OpenOptions>;
