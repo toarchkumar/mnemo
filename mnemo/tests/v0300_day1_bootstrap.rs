@@ -184,13 +184,15 @@ fn unborn_head_and_shallow_clone_are_handled_gracefully() {
     );
 
     let shallow = tmp.path().join("shallow_repo");
-    let origin_url = format!(
-        "file://{}",
-        std::fs::canonicalize(&origin)
-            .unwrap()
-            .to_string_lossy()
-            .replace('\\', "/")
-    );
+    let canon_origin = std::fs::canonicalize(&origin).unwrap();
+    let origin_str = canon_origin.to_string_lossy();
+    let origin_plain = origin_str.strip_prefix(r"\\?\").unwrap_or(&origin_str);
+    let origin_slashes = origin_plain.replace('\\', "/");
+    let origin_url = if origin_slashes.starts_with('/') {
+        format!("file://{origin_slashes}")
+    } else {
+        format!("file:///{origin_slashes}")
+    };
     git(
         tmp.path(),
         &[
