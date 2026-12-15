@@ -49,7 +49,7 @@ pub(super) fn check_not_policy_record(m: &Memory, key_arg: Option<&str>, op: &st
 /// Extract a candidate filesystem path from a `--ref` string for ignore checks.
 /// Skips non-file URI schemes (`http:`, `https:`, `git:`, `pr:`, `doc:`, etc.)
 /// while preserving `file:`, relative paths, `..` traversal, and absolute paths.
-pub(crate) fn extract_ref_path_for_policy(raw: &str) -> Option<&str> {
+pub fn extract_ref_path_for_policy(raw: &str) -> Option<&str> {
     let r = raw.trim();
     if r.is_empty() || r.starts_with(':') {
         return None;

@@ -50,6 +50,11 @@ pub fn env_auto_stage_disabled() -> bool {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AutoStageCandidate {
     pub key: String,
+    /// Unnormalized seed text used to derive `key` (`normalized_key(kind, seed)`),
+    /// kept so `sanitize_candidate_with_policy` recomputes `key` strictly AFTER
+    /// built-in secret redaction AND active `PrivacyPolicy` (`Redact` mode)
+    /// PII/custom redaction (`RB-030.1`).
+    pub key_seed: String,
     pub content: String,
     pub memory_type: MemoryType,
     pub refs: Vec<String>,
@@ -411,7 +416,10 @@ pub fn detect_lesson_from_user_text(
     }
 
     let rule = matched_rule?;
-    let key = normalized_key("lesson", &rule);
+    // RB-030.1: redact secrets BEFORE deriving `normalized_key` so raw/mutated
+    // secret substrings never enter `_mnemo.key`, sidecar notes, or exports.
+    let redacted_rule = redact::secrets(&rule).text;
+    let key = normalized_key("lesson", &redacted_rule);
 
     let raw_mentioned_files = extract_candidate_repo_paths(trimmed, repo_root);
     let mut refs: Vec<String> = Vec::new();
@@ -434,6 +442,7 @@ pub fn detect_lesson_from_user_text(
 
     Some(AutoStageCandidate {
         key,
+        key_seed: rule.clone(),
         content: rule,
         memory_type: MemoryType::Procedural,
         refs,
@@ -636,6 +645,50 @@ fn extract_tool_use_events(
     }
 }
 
+/// Flatten a `tool_result.content` JSON field (either a plain string or an
+/// array of `{"type": "text", "text": "..."}` content blocks, matching
+/// `mnemo_engine::transcript`) into plain text for exit-code signal scanning
+/// (`RB-030.3`).
+fn flatten_tool_result_text(val: Option<&Value>) -> String {
+    fn push_str(s: &str, out: &mut String) {
+        if !s.is_empty() {
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            out.push_str(s);
+        }
+    }
+    fn push_value(val: &Value, out: &mut String) {
+        match val {
+            Value::String(s) => push_str(s, out),
+            Value::Array(blocks) => {
+                for b in blocks {
+                    match b {
+                        Value::String(s) => push_str(s, out),
+                        Value::Object(obj) => {
+                            let ty = obj.get("type").and_then(Value::as_str).unwrap_or("");
+                            if ty.is_empty() || ty == "text" {
+                                if let Some(t) = obj.get("text").and_then(Value::as_str) {
+                                    push_str(t, out);
+                                }
+                            } else if let Some(inner) = obj.get("content") {
+                                push_value(inner, out);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = String::new();
+    if let Some(v) = val {
+        push_value(v, &mut out);
+    }
+    out
+}
+
 /// Extract lightweight in-memory tool call/result events from raw transcript
 /// JSONL bytes (Claude Code, Cursor, Codex, Devin, and Antigravity shapes).
 pub fn extract_tool_events_from_jsonl(buf: &[u8], client: Client) -> Vec<TranscriptToolEvent> {
@@ -757,8 +810,8 @@ pub fn extract_tool_events_from_jsonl(buf: &[u8], client: Client) -> Vec<Transcr
                                 .get("tool_use_id")
                                 .and_then(Value::as_str)
                                 .map(String::from);
-                            let body = bo.get("content").and_then(Value::as_str).unwrap_or("");
-                            let (exit_nonzero, exit_zero) = result_text_exit_signals(body);
+                            let body = flatten_tool_result_text(bo.get("content"));
+                            let (exit_nonzero, exit_zero) = result_text_exit_signals(&body);
                             events.push(TranscriptToolEvent {
                                 turn_id: turn_id.to_string(),
                                 kind: ToolEventKind::ToolResult {
@@ -1072,13 +1125,15 @@ pub fn detect_dead_ends_from_events(
                             }
                         }
 
-                        let key = normalized_key("dead_end", &action_label);
+                        let redacted_label = redact::secrets(&action_label).text;
+                        let key = normalized_key("dead_end", &redacted_label);
                         if seen_keys.insert(key.clone()) {
                             let content = format!(
                                 "Discarded or reverted changes via `{action_label}` during session."
                             );
                             out.push(AutoStageCandidate {
                                 key,
+                                key_seed: action_label,
                                 content,
                                 memory_type: MemoryType::Episodic,
                                 refs,
@@ -1163,7 +1218,8 @@ pub fn detect_dead_ends_from_events(
             }
         }
         let slug_seed = format!("{} {}", tr.files[0], cmd_key);
-        let key = normalized_key("dead_end", &slug_seed);
+        let redacted_seed = redact::secrets(&slug_seed).text;
+        let key = normalized_key("dead_end", &redacted_seed);
         if seen_keys.insert(key.clone()) {
             let content = format!(
                 "Unresolved approach: `{}` failed {} consecutive times while editing {} (no passing run in session).",
@@ -1173,6 +1229,7 @@ pub fn detect_dead_ends_from_events(
             );
             out.push(AutoStageCandidate {
                 key,
+                key_seed: slug_seed,
                 content,
                 memory_type: MemoryType::Episodic,
                 refs,
@@ -1244,13 +1301,18 @@ pub fn sanitize_candidate_with_policy(
         .evaluate_text(&cand.content)
         .rejected_classes
         .is_empty()
+        || !reject_only
+            .evaluate_text(&cand.key_seed)
+            .rejected_classes
+            .is_empty()
     {
         return None;
     }
 
-    // 2. Always redact built-in secrets + active `Redact`-mode PII/custom patterns.
-    let r_sec = redact::secrets(&cand.content);
-    let mut text = r_sec.text.into_owned();
+    // 2. Always redact built-in secrets + active `Redact`-mode PII/custom patterns
+    //    on BOTH `content` and `key_seed`, then recompute `cand.key` strictly from
+    //    the post-redaction seed (`RB-030.1`) so zero raw or mutated secret/PII
+    //    substrings ever reach `_mnemo.key`, sidecar notes, or rendered exports.
     let redact_extra = PrivacyPolicy {
         secrets: PolicyMode::Off,
         pii: if policy.pii == PolicyMode::Redact {
@@ -1267,10 +1329,16 @@ pub fn sanitize_candidate_with_policy(
         ignore: Vec::new(),
         protect_read_only: Vec::new(),
     };
-    if redact_extra.has_text_rules() {
-        text = redact_extra.evaluate_text(&text).text;
-    }
-    cand.content = text;
+    let redact_str = |raw: &str| -> String {
+        let mut s = redact::secrets(raw).text.into_owned();
+        if redact_extra.has_text_rules() {
+            s = redact_extra.evaluate_text(&s).text;
+        }
+        s
+    };
+    cand.content = redact_str(&cand.content);
+    cand.key_seed = redact_str(&cand.key_seed);
+    cand.key = normalized_key(cand.kind, &cand.key_seed);
 
     // 3. Enforce `.mnemoignore` + `policy.ignore` on mentioned files and refs.
     if !cand.raw_mentioned_files.is_empty() {

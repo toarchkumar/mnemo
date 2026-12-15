@@ -2732,7 +2732,7 @@ impl Mnemo {
     /// records and unverified `SECURITY` findings, redacting secrets/PII).
     /// Returns `{"files": {filename: markdown}, "counts": {...}}`.
     fn render_wiki(&mut self, py: Python<'_>) -> PyResult<PyObject> {
-        let res = self.rd_nogil(py, |db| mnemo_core::render_wiki(db))?;
+        let res = self.rd_nogil(py, mnemo_core::render_wiki)?;
         let val = serde_json::to_value(&res)
             .map_err(|e| PyRuntimeError::new_err(format!("serialize WikiRenderResult: {e}")))?;
         json_to_py(py, &val)
