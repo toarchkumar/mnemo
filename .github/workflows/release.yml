@@ -1952,3 +1952,90 @@ jobs:
           fi
           curl -fsS "https://registry.npmjs.org/mnemo-engine/${VERSION}" >/dev/null
           echo "Verified live: mnemo-engine@${VERSION}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # --- Publish the MCP bundle manifest (`server.json`) to the official
+  #     Model Context Protocol Registry via secretless GitHub OIDC
+  #     (`REV-039.1`). Runs strictly after `approve-release` and `attach` so
+  #     the GitHub Release `.mcpb` asset URL is live before the registry
+  #     fetches and verifies its SHA-256. Skips cleanly on dry runs and
+  #     respects optional off-switch repo variable
+  #     `ENABLE_MCP_REGISTRY_PUBLISH=false`. Kept independent of
+  #     `engine-published` so a transient external registry outage never
+  #     blocks mobile or other engine publishes and can be re-run standalone.
+  publish-mcp-registry:
+    name: publish to MCP Registry (OIDC)
+    needs: [mobile-prepare, approve-release, attach]
+    if: >-
+      ${{ !cancelled()
+      && needs.approve-release.result == 'success'
+      && needs.attach.result == 'success'
+      && needs.mobile-prepare.outputs.dry_run == 'false'
+      && vars.ENABLE_MCP_REGISTRY_PUBLISH != 'false'
+      && vars.ENABLE_MCP_REGISTRY_PUBLISH != 'FALSE' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      VERSION: ${{ needs.mobile-prepare.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 10
+        with:
+          name: mcp-bundle
+          path: mcp
+
+      - name: Verify server.json version, identifier URL, and bundle SHA-256
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          bundle="mcp/mnemo-v${VERSION}.mcpb"
+          manifest="mcp/server.json"
+          [ -f "$bundle" ] || { echo "::error::missing MCP bundle $bundle"; exit 1; }
+          [ -f "$manifest" ] || { echo "::error::missing MCP manifest $manifest"; exit 1; }
+          got_ver=$(jq -r '.version' "$manifest")
+          [ "$got_ver" = "$VERSION" ] || { echo "::error::server.json version ($got_ver) != $VERSION"; exit 1; }
+          want_url="https://github.com/toarchkumar/mnemo/releases/download/v${VERSION}/mnemo-v${VERSION}.mcpb"
+          got_url=$(jq -r '.packages[0].identifier' "$manifest")
+          [ "$got_url" = "$want_url" ] || { echo "::error::server.json identifier ($got_url) != $want_url"; exit 1; }
+          echo "$(jq -r '.packages[0].fileSha256' "$manifest")  $bundle" | sha256sum -c -
+
+      - name: Wait for GitHub Release .mcpb URL propagation
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          bundle_url=$(jq -r '.packages[0].identifier' mcp/server.json)
+          ok=false
+          for attempt in 1 2 3 4 5 6; do
+            if curl --proto '=https' --tlsv1.2 -fsSLI "$bundle_url" >/dev/null; then
+              echo "Verified live GitHub Release asset: $bundle_url (attempt $attempt)"
+              ok=true
+              break
+            fi
+            echo "Waiting for GitHub Release CDN propagation ($attempt/6)..."
+            sleep 5
+          done
+          [ "$ok" = true ] || { echo "::error::GitHub Release asset unreachable after retries: $bundle_url"; exit 1; }
+
+      - name: Publish server.json via pinned mcp-publisher v1.8.7 (github-oidc)
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          cp mcp/server.json "$work/server.json"
+          cd "$work"
+          url="https://github.com/modelcontextprotocol/registry/releases/download/v1.8.7/mcp-publisher_linux_amd64.tar.gz"
+          curl --proto '=https' --tlsv1.2 -fsSL "$url" -o mcp-publisher.tar.gz
+          echo "00b21004149a4ce66f0782508ae4a2bce67d1bea395a8da0bd8028159fb59579  mcp-publisher.tar.gz" | sha256sum -c -
+          tar -xzf mcp-publisher.tar.gz mcp-publisher
+          ./mcp-publisher validate server.json
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish server.json
+          latest=$(curl --proto '=https' --tlsv1.2 -fsS "https://registry.modelcontextprotocol.io/v0/servers/io.github.toarchkumar%2Fmnemo/versions/latest" | jq -r '.server.version // .version // empty' || true)
+          if [ "$latest" = "$VERSION" ]; then
+            echo "Verified live on MCP Registry: io.github.toarchkumar/mnemo@${VERSION}" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::notice::Published io.github.toarchkumar/mnemo@${VERSION} to MCP Registry (latest endpoint currently reports '${latest:-unknown}', likely CDN cache lag)"
+            echo "Published to MCP Registry: io.github.toarchkumar/mnemo@${VERSION} (latest endpoint reported '${latest:-unknown}')" >> "$GITHUB_STEP_SUMMARY"
+          fi

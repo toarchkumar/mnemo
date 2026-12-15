@@ -28,9 +28,13 @@ below):
    skips this job, and GitHub doesn't evaluate a skipped job's name, so a
    dry run shows it raw (`approve the release (v${{ needs.mobile-prepare...`).
 4. **The GitHub Release and the engine publishes:** the Release and its
-   assets, crates.io, PyPI, and (with npm on) npm (five
+   assets, crates.io, PyPI, (with npm on) npm (five
    `@emnemo/mnemo-engine-<target>` subpackages strictly first, verified
-   live on `registry.npmjs.org`, then unscoped root `mnemo-engine` last).
+   live on `registry.npmjs.org`, then unscoped root `mnemo-engine` last),
+   and (after `attach` puts `mnemo-vX.Y.Z.mcpb` on the Release) the
+   official MCP Registry via secretless `github-oidc`
+   (`publish-mcp-registry`, kept independent of `engine-published` so a
+   transient registry outage never blocks mobile or other engine publishes).
 5. **`engine published (gate)`:** the mobile packages publish only after
    every engine publish succeeded (a registry switched off with
    `ENABLE_CRATES_PUBLISH`, `ENABLE_PYPI_PUBLISH`, or `.github/release-npm`
@@ -98,7 +102,11 @@ Android libraries) have a read-only token and no secrets, and hand their
 output to small jobs that attach or publish it:
 - `attach engine assets` puts the CLI binaries, wheels and sdist on the
   Release;
-- `publish to crates.io`, `publish to PyPI`, and `publish to npm` upload;
+- `publish to crates.io`, `publish to PyPI`, `publish to npm`, and
+  `publish to MCP Registry (OIDC)` upload (the MCP Registry job uses
+  secretless `github-oidc` with `id-token: write` / `contents: read`,
+  runs after `attach` so the `.mcpb` URL is live, skips dry runs, and
+  respects optional `ENABLE_MCP_REGISTRY_PUBLISH=false`);
 - `mobile (Swift publish)` attaches the zip and pushes the mirror;
 - `mobile (Swift verify published)` resolves the published `mnemo-swift`
   version from GitHub and builds against it. It's a job of its own, with no
@@ -241,11 +249,24 @@ Check all five registries:
   `https://repo1.maven.org/maven2/io/github/toarchkumar/mnemo-android/X.Y.Z/`
   shows it first.
 
-**The MCP registry (the maintainer's step, after the release is out).**
-The release carries `mnemo-vX.Y.Z.mcpb` (the MCP bundle: the five
-binaries and a launcher) and `server.json` (the root one, with the
-bundle's SHA-256 filled in). Publish that `server.json`, never the root
-one, which has no hash, so the registry refuses it:
+**The MCP registry (automated in `release.yml` via secretless `github-oidc`, from v0.29.1 / `REV-039.1`).**
+The `publish-mcp-registry` job runs automatically on tag releases right after
+`approve-release` and `attach` (so the GitHub Release `mnemo-vX.Y.Z.mcpb` URL
+is live before registry verification), with least-privilege permissions
+(`id-token: write`, `contents: read`), zero secrets, and SHA-256-pinned
+`mcp-publisher` v1.8.7 (`./mcp-publisher login github-oidc` +
+`./mcp-publisher publish server.json`). It skips dry runs, is kept independent
+of `engine-published` so a transient registry outage can be re-run standalone
+without blocking other publishes, and can be switched off via the optional
+repository variable `ENABLE_MCP_REGISTRY_PUBLISH=false`.
+
+Check it's listed: `curl -s
+"https://registry.modelcontextprotocol.io/v0/servers/io.github.toarchkumar%2Fmnemo/versions/latest"`
+shows `X.Y.Z`. A published version can't change: a fix is a new version.
+
+*Manual fallback / backfill* (if you ever need to publish or backfill a tag
+from your own terminal — always publish the release's `server.json` with
+`fileSha256` filled in, never the root `server.json` without a hash):
 
 ```bash
 # mcp-publisher from https://github.com/modelcontextprotocol/registry/releases
@@ -261,10 +282,6 @@ done
 mcp-publisher login github     # as toarchkumar: the name is io.github.toarchkumar/mnemo
 mcp-publisher publish server.json
 ```
-
-Check it's listed: `curl -s
-"https://registry.modelcontextprotocol.io/v0/servers?search=io.github.toarchkumar/mnemo"`
-shows `X.Y.Z`. A published version can't change: a fix is a new version.
 
 **If a mobile job fails after the engine jobs succeeded,** re-run only the
 failed jobs:

@@ -57,6 +57,11 @@ npm OIDC Trusted Publishing (`.github/release-npm = true`;
   - `.github/release-npm` is now `true`, enabling automated zero-secret OIDC
     publishing of `mnemo-engine` and all 5 `@emnemo/mnemo-engine-*` native
     packages on release tags.
+- **Automated secretless MCP Registry publishing (`v0291-3r`, `REV-039.1`):**
+  - Added `publish-mcp-registry` to `.github/workflows/release.yml` using
+    least-privilege `github-oidc` (`id-token: write`, `contents: read`, zero
+    secrets) and SHA-256-pinned `mcp-publisher` v1.8.7 after `attach`, so the
+    official MCP Registry stays in lockstep on every tag release.
 
 ## [0.29.0] — 2026-12-14
 
