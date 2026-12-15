@@ -7,6 +7,8 @@
 
 use std::process::ExitCode;
 
+#[path = "mnemo/auto_stage.rs"]
+mod auto_stage;
 #[path = "mnemo/export.rs"]
 mod export;
 #[path = "mnemo/hook.rs"]
@@ -2373,6 +2375,15 @@ enum Command {
         /// Skip automatic Day-1 bootstrap on a freshly created project brain.
         #[arg(long, conflicts_with = "bootstrap")]
         no_bootstrap: bool,
+        /// Enable deterministic hook auto-staging of user corrections and
+        /// dead ends as `[Hypothesis]` (on by default; bare re-runs keep an
+        /// earlier choice).
+        #[arg(long, conflicts_with = "no_auto_stage")]
+        auto_stage: bool,
+        /// Disable deterministic hook auto-staging of user corrections and
+        /// dead ends (also configurable via `MNEMO_AUTO_STAGE=off`).
+        #[arg(long, conflicts_with = "auto_stage")]
+        no_auto_stage: bool,
         /// The guide's format: `markdown`; `llms-txt`, the site's `llms.txt`
         /// (the card and links, in the llms.txt shape); or `llms-full`, the
         /// site's `llms-full.txt` (the whole guide).
@@ -2404,6 +2415,10 @@ enum Command {
         /// shells).
         #[arg(long = "attach", value_name = "SPEC")]
         attach: Vec<String>,
+        /// Disable deterministic auto-staging of user corrections and dead ends
+        /// during this hook run (also configurable via `MNEMO_AUTO_STAGE=off`).
+        #[arg(long)]
+        no_auto_stage: bool,
     },
     /// MCP clients: `mcp install` adds this brain's server to one.
     Mcp {
@@ -9700,6 +9715,8 @@ fn run() -> std::result::Result<(), String> {
             no_start_hook,
             bootstrap,
             no_bootstrap,
+            auto_stage,
+            no_auto_stage,
             wake,
         } => {
             if !guide {
@@ -9735,6 +9752,13 @@ fn run() -> std::result::Result<(), String> {
                     } else {
                         None
                     },
+                    auto_stage: if auto_stage {
+                        Some(true)
+                    } else if no_auto_stage {
+                        Some(false)
+                    } else {
+                        None
+                    },
                     with_personal,
                     personal_rw,
                     without_personal,
@@ -9754,6 +9778,7 @@ fn run() -> std::result::Result<(), String> {
             client,
             budget,
             attach,
+            no_auto_stage,
         } => {
             let code = hook::run(hook::Opts {
                 event,
@@ -9761,6 +9786,7 @@ fn run() -> std::result::Result<(), String> {
                 budget,
                 moved,
                 attach,
+                no_auto_stage,
             });
             if code != 0 {
                 std::process::exit(code);

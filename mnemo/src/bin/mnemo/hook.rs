@@ -126,6 +126,8 @@ pub struct Args {
     pub model_dir: Option<PathBuf>,
     /// v0.25.0: repeatable `--attach <alias>:<path>[:ro|:rw]`.
     pub attach: Vec<String>,
+    /// v0.30.0: `--no-auto-stage` opt-out for deterministic hook auto-staging.
+    pub no_auto_stage: bool,
     /// Notes on what was left out, in order.
     pub notes: Vec<String>,
 }
@@ -214,6 +216,10 @@ pub fn parse_args(argv: &[std::ffi::OsString]) -> Option<Args> {
             }
             continue;
         }
+        if s == "--no-auto-stage" {
+            a.no_auto_stage = true;
+            continue;
+        }
         if s.starts_with('-') {
             a.notes.push(format!("the option {s:?} was left out"));
             continue;
@@ -278,6 +284,7 @@ pub fn run_args(a: Args) -> i32 {
         budget: a.budget,
         moved: a.dir.is_some(),
         attach: a.attach,
+        no_auto_stage: a.no_auto_stage,
     })
 }
 
@@ -303,6 +310,8 @@ pub struct Opts {
     pub moved: bool,
     /// v0.25.0: repeatable `--attach` specs (also merges `MNEMO_ATTACH`).
     pub attach: Vec<String>,
+    /// v0.30.0: disable deterministic auto-staging for this hook invocation.
+    pub no_auto_stage: bool,
 }
 
 /// Run the hook. It never fails on errors or panics (exit 0); returns `2` ONLY
@@ -1840,6 +1849,16 @@ fn user_prompt_inner(o: &Opts, input: &Value) -> bool {
     // without ever suppressing pre-session handover facts, coordination
     // notices, Antigravity guardrails, or consolidation nudges.
     let cur_sid = session_id(o.client, input);
+    // v0.30.0 (`REV-041.3`, `REV-042.2`): run the <0.2ms closed-pattern
+    // `lesson.*` detector on real user prompts (skipping Cursor `postToolUse`).
+    // Non-matches (~99%) do zero brain open and zero embedder init; matches
+    // (~1%) stage `[Hypothesis]` using cached-only `embedder()` (never
+    // downloading) and refresh `GUARDRAIL_REFS_NOTE` immediately.
+    if o.client != Client::Cursor && !auto_stage_disabled(o) {
+        if let Some(path) = primary_path.as_deref() {
+            maybe_auto_stage_prompt_lesson(o, input, path, prompt_text, cur_sid.as_deref());
+        }
+    }
     let session_anchor = session_start_anchor(primary_path.as_deref(), &attached_specs);
     let session_started_at = match (session_anchor, cur_sid.as_deref()) {
         (Some(anchor), Some(sid)) => match read_session_started_at(anchor, o.client, sid) {
@@ -2158,7 +2177,7 @@ fn stop_antigravity(o: &Opts, input: &Value) {
     };
     let mut cached_secret: Option<Secret> = None;
     if let Some(id) = session_id(o.client, input) {
-        save_transcript_antigravity_tail(input, &path, &id, &mut cached_secret);
+        save_transcript_antigravity_tail(o, input, &path, &id, &mut cached_secret);
     }
     let normal_end = input.get("terminationReason").and_then(Value::as_str) == Some("NO_TOOL_CALL");
     let continuation_active = input
@@ -2225,6 +2244,7 @@ fn step_index_of(turn: &ThreadTurn) -> Option<u64> {
 /// `transcriptPath` (never walks sibling files), filters to `step_index >
 /// last_saved`, and writes at most one `SAVE_BATCH` per synchronous Stop.
 fn save_transcript_antigravity_tail(
+    o: &Opts,
     input: &Value,
     path: &Path,
     id: &str,
@@ -2238,8 +2258,8 @@ fn save_transcript_antigravity_tail(
     else {
         return;
     };
-    let turns = match read_transcript(Client::Antigravity, &transcript) {
-        Ok(t) => t,
+    let (turns, tool_events) = match read_transcript_with_events(Client::Antigravity, &transcript) {
+        Ok(pair) => pair,
         Err(note) => {
             eprintln!("{note}");
             return;
@@ -2341,11 +2361,21 @@ fn save_transcript_antigravity_tail(
             })
         },
     );
-    *cached_secret = Some(s);
     match r {
         Ok(_) => {
             if let Some(step) = max_step {
                 let _ = mnemo_engine::sidecar_notes::write(path, &stamp_key, &format!("v1 {step}"));
+            }
+            if !auto_stage_disabled(o) {
+                let repo_root = resolve_repo_root(o, input);
+                let cands = super::auto_stage::collect_from_new_turns(
+                    &batch,
+                    &tool_events,
+                    repo_root.as_deref(),
+                );
+                if !cands.is_empty() {
+                    stage_auto_candidates(o, path, &s, Some(id), repo_root.as_deref(), cands);
+                }
             }
         }
         Err(e) => {
@@ -2362,6 +2392,7 @@ fn save_transcript_antigravity_tail(
             eprintln!("{e}");
         }
     }
+    *cached_secret = Some(s);
 }
 
 // --- pre-compact and session-end -------------------------------------------------
@@ -2403,8 +2434,8 @@ fn save_transcript(o: &Opts, input: &Value, id: Option<&str>) {
     let Some(transcript) = transcript else {
         return eprintln!("mnemo: no transcript path in the hook's input");
     };
-    let mut turns = match read_transcript(o.client, &transcript) {
-        Ok(t) => t,
+    let (mut turns, tool_events) = match read_transcript_with_events(o.client, &transcript) {
+        Ok(pair) => pair,
         Err(note) => return eprintln!("{note}"),
     };
     // v0.24.0 (`decision.turn-markers-fold`): skip harness-only wrapper turns
@@ -2424,7 +2455,7 @@ fn save_transcript(o: &Opts, input: &Value, id: Option<&str>) {
     let p = path.to_string_lossy().into_owned();
     // The brain's identity, privacy policy, and the first batch with
     // a new turn in it (a short read).
-    let (identity, policy, first) = match open_read(&path, &s) {
+    let (identity, policy, first, new_slice_start) = match open_read(&path, &s) {
         Ok(mut db) => {
             let pol = db.privacy_policy().ok().unwrap_or_default();
             let id_opt = db.embedder_identity().ok().flatten();
@@ -2433,7 +2464,26 @@ fn save_transcript(o: &Opts, input: &Value, id: Option<&str>) {
                 eprintln!("{line}");
             }
             let first = first_new_batch(&mut db, &thread, &turns);
-            (id_opt, pol, first)
+            // Locate the exact first un-ingested turn index inside the first
+            // new batch (immune to v0.24.0 marker-only turn folding).
+            let start = first.map_or(turns.len(), |f| {
+                let mut lo = f.saturating_sub(SAVE_BATCH);
+                let mut hi = f;
+                while lo < hi {
+                    let mid = lo + (hi - lo) / 2;
+                    if db
+                        .ingest_thread_new_turns(&thread, &turns[..=mid])
+                        .unwrap_or(0)
+                        > 0
+                    {
+                        hi = mid;
+                    } else {
+                        lo = mid + 1;
+                    }
+                }
+                lo
+            });
+            (id_opt, pol, first, start)
         }
         Err(note) => return eprintln!("{note}"),
     };
@@ -2490,13 +2540,31 @@ fn save_transcript(o: &Opts, input: &Value, id: Option<&str>) {
             if let Some(n) = saved {
                 eprintln!("mnemo: the transcript's first {n} turns are saved");
             }
-            return;
+            break;
         }
         saved = Some(end);
         if end == turns.len() {
-            return;
+            break;
         }
         end = (end + SAVE_BATCH).min(turns.len());
+    }
+
+    // v0.30.0 (`REV-041.3`, `REV-042.2`): scan ONLY the newly ingested turn
+    // slice for `dead_end.*` and any missed `lesson.*` user turns (solo users
+    // without `MNEMO_AGENT` get 100% coverage with zero extra hook processes).
+    if let Some(saved_end) = saved {
+        if !auto_stage_disabled(o) && saved_end > new_slice_start {
+            let repo_root = resolve_repo_root(o, input);
+            let newly_ingested = &turns[new_slice_start..saved_end];
+            let cands = super::auto_stage::collect_from_new_turns(
+                newly_ingested,
+                &tool_events,
+                repo_root.as_deref(),
+            );
+            if !cands.is_empty() {
+                stage_auto_candidates(o, &path, &s, Some(id), repo_root.as_deref(), cands);
+            }
+        }
     }
 }
 
@@ -2521,10 +2589,14 @@ fn first_new_batch(db: &mut Mnemo, thread: &str, turns: &[ThreadTurn]) -> Option
     }
 }
 
-/// Read a transcript: an absolute path to a regular file (a FIFO or a
-/// device would block the hook), through the handle it was checked on. Over
-/// 64 MiB, its last 64 MiB, from the first whole line.
-fn read_transcript(client: Client, path: &Path) -> Result<Vec<ThreadTurn>, String> {
+/// Read a transcript and extract lightweight in-memory tool events from the
+/// same buffer (never persisting raw tool output): an absolute path to a
+/// regular file (a FIFO or a device would block the hook), through the handle
+/// it was checked on. Over 64 MiB, its last 64 MiB, from the first whole line.
+fn read_transcript_with_events(
+    client: Client,
+    path: &Path,
+) -> Result<(Vec<ThreadTurn>, Vec<super::auto_stage::TranscriptToolEvent>), String> {
     if !path.is_absolute() {
         return Err("mnemo: the transcript path isn't absolute".into());
     }
@@ -2575,12 +2647,279 @@ fn read_transcript(client: Client, path: &Path) -> Result<Vec<ThreadTurn>, Strin
             mnemo_engine::TranscriptFormat::ClaudeCodeJsonl
         }
     };
-    mnemo_engine::read_transcript_with(&buf[..], format, opts).map_err(|e| {
+    let turns = mnemo_engine::read_transcript_with(&buf[..], format, opts).map_err(|e| {
         format!(
             "mnemo: the transcript can't be read: {}",
             one_line(&e.to_string())
         )
+    })?;
+    let events = super::auto_stage::extract_tool_events_from_jsonl(&buf[..], client);
+    Ok((turns, events))
+}
+
+// --- v0.30.0: Deterministic hook auto-staging (`REV-041.3`, `REV-042.2`) ----------
+
+fn auto_stage_disabled(o: &Opts) -> bool {
+    o.no_auto_stage || super::auto_stage::env_auto_stage_disabled()
+}
+
+fn resolve_repo_root(o: &Opts, input: &Value) -> Option<PathBuf> {
+    start_dir(o, input).and_then(|d| {
+        project::toplevel_fast(&d)
+            .or_else(|| project::toplevel(&d).ok())
+            .or(Some(d))
     })
+}
+
+/// Fast-path `<0.2ms` prompt-time `lesson.*` staging inside `user_prompt_inner`.
+/// Non-matching prompts (~99%) return immediately with zero brain open and zero
+/// embedder init. Matching prompts (~1%) use cached-only `embedder()` (never
+/// downloading) and refresh `GUARDRAIL_REFS_NOTE` immediately.
+fn maybe_auto_stage_prompt_lesson(
+    o: &Opts,
+    input: &Value,
+    brain_path: &Path,
+    prompt_text: &str,
+    sid: Option<&str>,
+) {
+    if prompt_text.trim().is_empty() {
+        return;
+    }
+    // Check the pure-string closed-pattern detector BEFORE touching the
+    // filesystem, git, keychain, or brain.
+    if super::auto_stage::detect_lesson_from_user_text(prompt_text, None, None).is_none() {
+        return;
+    }
+    let repo_root = resolve_repo_root(o, input);
+    let Some(cand) =
+        super::auto_stage::detect_lesson_from_user_text(prompt_text, None, repo_root.as_deref())
+    else {
+        return;
+    };
+    let Ok(s) = secret(brain_path) else {
+        return;
+    };
+    stage_auto_candidates(o, brain_path, &s, sid, repo_root.as_deref(), vec![cand]);
+}
+
+/// Privacy-filter, deduplicate, cap (<= 5/session), batch-embed (cached-only,
+/// never downloading), stage as `[Hypothesis]`, and refresh `GUARDRAIL_REFS_NOTE`
+/// and per-file guardrail dedupe markers so the very next `PreToolUse` in the
+/// same session immediately surfaces `[HEADS-UP]`.
+fn stage_auto_candidates(
+    o: &Opts,
+    brain_path: &Path,
+    s: &Secret,
+    sid: Option<&str>,
+    repo_root: Option<&Path>,
+    candidates: Vec<super::auto_stage::AutoStageCandidate>,
+) {
+    use mnemo_engine::{
+        Memory, MnemoIgnore, WriteOutcome, MNEMO_META_CONFIRMED_AT, MNEMO_META_EPISTEMIC,
+        MNEMO_META_REFS,
+    };
+
+    if auto_stage_disabled(o) || candidates.is_empty() {
+        return;
+    }
+
+    // Check per-session cap (`<= 5` distinct keys) and deduplicate against
+    // already-staged session keys BEFORE opening the brain.
+    let cap_note = sid.map(|id| super::auto_stage::session_cap_note_name(o.client, id));
+    let mut session_keys: Vec<String> = cap_note
+        .as_deref()
+        .and_then(|k| mnemo_engine::sidecar_notes::read(brain_path, k))
+        .map(|raw| super::auto_stage::parse_session_keys(&raw))
+        .unwrap_or_default();
+    if session_keys.len() >= super::auto_stage::MAX_AUTO_STAGE_PER_SESSION {
+        return;
+    }
+
+    let remaining_cap = super::auto_stage::MAX_AUTO_STAGE_PER_SESSION - session_keys.len();
+    let mut filtered: Vec<super::auto_stage::AutoStageCandidate> = Vec::new();
+    for cand in candidates {
+        if session_keys.iter().any(|k| k == &cand.key) || filtered.iter().any(|c| c.key == cand.key)
+        {
+            continue;
+        }
+        filtered.push(cand);
+        if filtered.len() >= remaining_cap {
+            break;
+        }
+    }
+    if filtered.is_empty() {
+        return;
+    }
+
+    // Phase 1: short read-only open to load privacy policy, embedder identity,
+    // default agent, and skip already-confirmed `[Fact]` or identical keys.
+    let (dims, identity, default_agent, to_write) =
+        match open_read_within(brain_path, s, Duration::from_millis(500)) {
+            Ok(mut db) => {
+                let dims = db.dimensions();
+                let identity = db.embedder_identity().ok().flatten();
+                let policy = db.privacy_policy().ok().unwrap_or_default();
+                let default_agent = db.default_agent().ok().flatten();
+                let ws_ignore = repo_root.map(MnemoIgnore::load_root).unwrap_or_default();
+
+                let mut ready = Vec::new();
+                for cand in filtered {
+                    let Some(sanitized) = super::auto_stage::sanitize_candidate_with_policy(
+                        cand, &policy, &ws_ignore, repo_root,
+                    ) else {
+                        continue;
+                    };
+                    let live = db
+                        .history(&sanitized.key, default_agent.as_deref())
+                        .ok()
+                        .and_then(|mut h| h.drain(..).next());
+                    if let Some(prev) = live {
+                        // NEVER demote an already-confirmed `[Fact]` back to `[Hypothesis]`.
+                        if prev.metadata.contains_key(MNEMO_META_CONFIRMED_AT) {
+                            continue;
+                        }
+                        let prev_refs: Vec<String> = prev
+                            .metadata
+                            .get(MNEMO_META_REFS)
+                            .and_then(Value::as_array)
+                            .map(|arr| {
+                                arr.iter()
+                                    .filter_map(Value::as_str)
+                                    .map(String::from)
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        let prev_ep = prev
+                            .metadata
+                            .get(MNEMO_META_EPISTEMIC)
+                            .and_then(Value::as_str);
+                        if prev.content == sanitized.content
+                            && prev.memory_type == sanitized.memory_type
+                            && prev_refs == sanitized.refs
+                            && prev_ep == Some("hypothesis")
+                        {
+                            continue;
+                        }
+                    }
+                    ready.push(sanitized);
+                }
+                (dims, identity, default_agent, ready)
+            }
+            Err(_) => return,
+        };
+
+    if to_write.is_empty() {
+        return;
+    }
+
+    // Phase 2: cached-only embedder while unlocked (NEVER downloads a model!).
+    let Some(emb) = embedder(dims, identity.as_ref()) else {
+        return;
+    };
+    let texts: Vec<&str> = to_write.iter().map(|c| c.content.as_str()).collect();
+    let Ok(vectors) = emb.embed(&texts) else {
+        return;
+    };
+    if vectors.len() != to_write.len() {
+        return;
+    }
+
+    // Phase 3: single shared write transaction + single flush + immediate
+    // `GUARDRAIL_REFS_NOTE` cache refresh.
+    let Ok(mut sh) = open_shared(brain_path, s) else {
+        return;
+    };
+    let staged_result = sh.write(|db| {
+        if let Some(root) = repo_root {
+            db.set_workspace_root(Some(root.to_path_buf()));
+        }
+        let mut staged_keys: Vec<String> = Vec::new();
+        let mut staged_file_refs: Vec<String> = Vec::new();
+        for (cand, vec) in to_write.iter().zip(vectors) {
+            let mut mem = Memory::new(cand.content.clone(), cand.memory_type, vec);
+            if let Some(ref a) = default_agent {
+                mem = mem.with_agent(a.clone());
+            }
+            mem.metadata
+                .insert("auto_staged".into(), Value::String(cand.kind.to_string()));
+            mem.metadata.insert(
+                MNEMO_META_EPISTEMIC.into(),
+                Value::String("hypothesis".into()),
+            );
+            if !cand.refs.is_empty() {
+                mem.metadata.insert(
+                    MNEMO_META_REFS.into(),
+                    Value::Array(cand.refs.iter().cloned().map(Value::String).collect()),
+                );
+            }
+            match db.remember_keyed(mem, &cand.key) {
+                Ok((_, WriteOutcome::Added | WriteOutcome::Superseded | WriteOutcome::Updated)) => {
+                    staged_keys.push(cand.key.clone());
+                    for r in &cand.refs {
+                        if let Some(rel) = r.strip_prefix("file:") {
+                            if !staged_file_refs.iter().any(|x| x == rel) {
+                                staged_file_refs.push(rel.to_string());
+                            }
+                        }
+                    }
+                }
+                Ok((_, WriteOutcome::Unchanged)) | Err(_) => {}
+            }
+        }
+        // Collect refreshed guardrail refs from the updated live DB before
+        // `sh.write` flushes and releases the lock.
+        let refreshed_refs = if !staged_file_refs.is_empty() {
+            db.guardrail_candidates(repo_root).ok().map(|cands| {
+                let mut all = Vec::new();
+                for (_, _, paths) in cands {
+                    for p in paths {
+                        if !all.contains(&p) {
+                            all.push(p);
+                        }
+                    }
+                }
+                all
+            })
+        } else {
+            None
+        };
+        Ok((staged_keys, staged_file_refs, refreshed_refs))
+    });
+
+    if let Ok((staged_keys, staged_file_refs, refreshed_refs)) = staged_result {
+        if !staged_keys.is_empty() {
+            if let Some(ref note_key) = cap_note {
+                for k in staged_keys {
+                    if !session_keys.contains(&k)
+                        && session_keys.len() < super::auto_stage::MAX_AUTO_STAGE_PER_SESSION
+                    {
+                        session_keys.push(k);
+                    }
+                }
+                let _ = mnemo_engine::sidecar_notes::write(
+                    brain_path,
+                    note_key,
+                    &super::auto_stage::format_session_keys(&session_keys),
+                );
+            }
+        }
+        // Immediately refresh `GUARDRAIL_REFS_NOTE` with the post-flush
+        // `Mnemo::file_stamp` AND clear per-file session dedupe markers so the
+        // very next `PreToolUse` on any newly staged file surfaces `[HEADS-UP]`.
+        if let Some(all_refs) = refreshed_refs {
+            if let Some(new_stamp) = Mnemo::file_stamp(brain_path) {
+                write_guardrail_refs_cache(brain_path, &new_stamp, &all_refs);
+            } else {
+                mnemo_engine::sidecar_notes::remove(brain_path, GUARDRAIL_REFS_NOTE);
+            }
+            if let Some(id) = sid {
+                for rel in &staged_file_refs {
+                    let dedupe_key = guardrail_dedupe_key(o.client, id, rel);
+                    mnemo_engine::sidecar_notes::remove(brain_path, &dedupe_key);
+                }
+            }
+        }
+    }
 }
 
 /// Open for reading without waiting on a FIFO (Unix).

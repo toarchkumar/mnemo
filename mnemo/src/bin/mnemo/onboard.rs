@@ -112,6 +112,11 @@ pub struct Opts {
     /// fresh brain (`--no-bootstrap`), `None` runs automatically on a freshly
     /// created brain only.
     pub bootstrap: Option<bool>,
+    /// v0.30.0 (`REV-041.3`, `REV-042.2`): `Some(true)` enables deterministic
+    /// hook auto-staging (`--auto-stage`), `Some(false)` wires
+    /// `--no-auto-stage` into hooks, `None` enables on fresh onboard and
+    /// preserves the prior choice on bare re-runs.
+    pub auto_stage: Option<bool>,
     /// v0.25.0 (`REV-029.1`): attach personal brain as `:ro` (default).
     pub with_personal: bool,
     /// v0.25.0 (`REV-029.1`): implies `--with-personal` and attaches as `:rw`.
@@ -221,6 +226,7 @@ struct Ctx {
     wake: Option<Wake>,
     guardrails: Option<bool>,
     start_hook: Option<bool>,
+    auto_stage: Option<bool>,
     attaches: Vec<mnemo_engine::AttachSpec>,
 }
 
@@ -438,8 +444,13 @@ fn command(ctx: &Ctx) -> String {
     }
 }
 
-/// The hook command for `event`.
-fn hook_command(ctx: &Ctx, client: Client, event: &str) -> String {
+/// The hook command for `event` (appending `--no-auto-stage` when disabled).
+fn hook_command_with_auto_stage(
+    ctx: &Ctx,
+    client: Client,
+    event: &str,
+    include_auto_stage: bool,
+) -> String {
     let client_word = match client {
         Client::ClaudeCode => "claude-code",
         Client::Cursor => "cursor",
@@ -464,6 +475,14 @@ fn hook_command(ctx: &Ctx, client: Client, event: &str) -> String {
         if let Some(b) = ctx.budget {
             c.push_str(&format!(" --budget {b}"));
         }
+    }
+    if !include_auto_stage
+        && matches!(
+            event,
+            "user-prompt" | "pre-compact" | "session-end" | "post-compaction" | "stop"
+        )
+    {
+        c.push_str(" --no-auto-stage");
     }
     if matches!(event, "session-start" | "user-prompt") {
         for spec in &ctx.attaches {
@@ -1419,12 +1438,14 @@ fn plan_hooks_file(ctx: &Ctx, client: Client, path: &Path, undo: bool, items: &m
     // flags say, else as an earlier run left them (fresh onboard defaults Stop
     // off, guardrails on, and SessionStart on; bare re-runs preserve the
     // existing choice).
-    let (has_any_ours, has_start_hook, has_stop, has_guardrails) =
-        hooks.as_ref().map_or((false, false, false, false), |h| {
+    let (has_any_ours, has_start_hook, has_stop, has_guardrails, has_no_auto_stage) = hooks
+        .as_ref()
+        .map_or((false, false, false, false, false), |h| {
             let mut any = false;
             let mut start = false;
             let mut stop = false;
             let mut guard = false;
+            let mut no_auto = false;
             let mut walk = vec![h];
             while let Some(v) = walk.pop() {
                 match v {
@@ -1441,6 +1462,9 @@ fn plan_hooks_file(ctx: &Ctx, client: Client, path: &Path, undo: bool, items: &m
                                 if hook_subcmd(c).is_some_and(|s| s.starts_with("pre-tool-use")) {
                                     guard = true;
                                 }
+                                if c.split_whitespace().any(|t| t == "--no-auto-stage") {
+                                    no_auto = true;
+                                }
                             }
                         }
                         walk.extend(o.values());
@@ -1449,7 +1473,7 @@ fn plan_hooks_file(ctx: &Ctx, client: Client, path: &Path, undo: bool, items: &m
                     _ => {}
                 }
             }
-            (any, start, stop, guard)
+            (any, start, stop, guard, no_auto)
         });
     let stop = match ctx.wake {
         Some(Wake::Stop) => true,
@@ -1476,6 +1500,10 @@ fn plan_hooks_file(ctx: &Ctx, client: Client, path: &Path, undo: bool, items: &m
             }
         }
     };
+    let include_auto_stage = match ctx.auto_stage {
+        Some(b) => b,
+        None => !(has_any_ours && has_no_auto_stage),
+    };
     let ours: Vec<(String, String, u64)> = if undo {
         Vec::new()
     } else {
@@ -1498,7 +1526,11 @@ fn plan_hooks_file(ctx: &Ctx, client: Client, path: &Path, undo: bool, items: &m
                         unreachable!("Antigravity, Codex and Devin use dedicated hook planners")
                     }
                 };
-                (name, hook_command(ctx, client, event), *timeout)
+                (
+                    name,
+                    hook_command_with_auto_stage(ctx, client, event, include_auto_stage),
+                    *timeout,
+                )
             })
             .collect()
     };
@@ -2115,39 +2147,48 @@ fn plan_antigravity_hooks(ctx: &Ctx, path: &Path, undo: bool, items: &mut Vec<It
         Ok(m) => m,
         Err(e) => return items.push(Item::Failed(format!("{lbl}: {e}"))),
     };
-    let (has_any_ours, has_start_hook, has_pre_tool_use, has_user_prompt) = old_mnemo
-        .as_ref()
-        .map_or((false, false, false, false), |h| {
-            let mut any = false;
-            let mut start = false;
-            let mut ptu = false;
-            let mut up = false;
-            let mut walk = vec![h];
-            while let Some(v) = walk.pop() {
-                match v {
-                    Value::Object(o) => {
-                        if let Some(c) = o.get("command").and_then(Value::as_str) {
-                            if is_our_hook(c) {
-                                any = true;
-                                if hook_subcmd(c).is_some_and(|s| s.starts_with("session-start")) {
-                                    start = true;
-                                }
-                                if hook_subcmd(c).is_some_and(|s| s.starts_with("pre-tool-use")) {
-                                    ptu = true;
-                                }
-                                if hook_subcmd(c).is_some_and(|s| s.starts_with("user-prompt")) {
-                                    up = true;
+    let (has_any_ours, has_start_hook, has_pre_tool_use, has_user_prompt, has_no_auto_stage) =
+        old_mnemo
+            .as_ref()
+            .map_or((false, false, false, false, false), |h| {
+                let mut any = false;
+                let mut start = false;
+                let mut ptu = false;
+                let mut up = false;
+                let mut no_auto = false;
+                let mut walk = vec![h];
+                while let Some(v) = walk.pop() {
+                    match v {
+                        Value::Object(o) => {
+                            if let Some(c) = o.get("command").and_then(Value::as_str) {
+                                if is_our_hook(c) {
+                                    any = true;
+                                    if hook_subcmd(c)
+                                        .is_some_and(|s| s.starts_with("session-start"))
+                                    {
+                                        start = true;
+                                    }
+                                    if hook_subcmd(c).is_some_and(|s| s.starts_with("pre-tool-use"))
+                                    {
+                                        ptu = true;
+                                    }
+                                    if hook_subcmd(c).is_some_and(|s| s.starts_with("user-prompt"))
+                                    {
+                                        up = true;
+                                    }
+                                    if c.split_whitespace().any(|t| t == "--no-auto-stage") {
+                                        no_auto = true;
+                                    }
                                 }
                             }
+                            walk.extend(o.values());
                         }
-                        walk.extend(o.values());
+                        Value::Array(a) => walk.extend(a.iter()),
+                        _ => {}
                     }
-                    Value::Array(a) => walk.extend(a.iter()),
-                    _ => {}
                 }
-            }
-            (any, start, ptu, up)
-        });
+                (any, start, ptu, up, no_auto)
+            });
     let include_start_hook = match ctx.start_hook {
         Some(b) => b,
         None => {
@@ -2172,6 +2213,10 @@ fn plan_antigravity_hooks(ctx: &Ctx, path: &Path, undo: bool, items: &mut Vec<It
             }
         }
     };
+    let include_auto_stage = match ctx.auto_stage {
+        Some(b) => b,
+        None => !(has_any_ours && has_no_auto_stage),
+    };
     let ours: Vec<(String, String, u64)> = if undo {
         Vec::new()
     } else {
@@ -2182,7 +2227,12 @@ fn plan_antigravity_hooks(ctx: &Ctx, path: &Path, undo: bool, items: &mut Vec<It
             .map(|(event, agy_event, timeout)| {
                 (
                     (*agy_event).to_string(),
-                    hook_command(ctx, Client::Antigravity, event),
+                    hook_command_with_auto_stage(
+                        ctx,
+                        Client::Antigravity,
+                        event,
+                        include_auto_stage,
+                    ),
                     *timeout,
                 )
             })
@@ -2320,14 +2370,15 @@ fn plan_top_level_grouped_hooks(
             }
         }
     };
-    let (has_any_ours, has_our_start, has_our_stop, has_our_guardrails) =
+    let (has_any_ours, has_our_start, has_our_stop, has_our_guardrails, has_no_auto_stage) =
         old_val
             .as_ref()
-            .map_or((false, false, false, false), |root| {
+            .map_or((false, false, false, false, false), |root| {
                 let mut any = false;
                 let mut start = false;
                 let mut stop = false;
                 let mut guard = false;
+                let mut no_auto = false;
                 let mut walk = vec![root];
                 while let Some(v) = walk.pop() {
                     match v {
@@ -2347,6 +2398,9 @@ fn plan_top_level_grouped_hooks(
                                     {
                                         guard = true;
                                     }
+                                    if c.split_whitespace().any(|t| t == "--no-auto-stage") {
+                                        no_auto = true;
+                                    }
                                 }
                             }
                             walk.extend(o.values());
@@ -2355,7 +2409,7 @@ fn plan_top_level_grouped_hooks(
                         _ => {}
                     }
                 }
-                (any, start, stop, guard)
+                (any, start, stop, guard, no_auto)
             });
     let include_start_hook = match ctx.start_hook {
         Some(b) => b,
@@ -2388,6 +2442,10 @@ fn plan_top_level_grouped_hooks(
             }
         }
     };
+    let include_auto_stage = match ctx.auto_stage {
+        Some(b) => b,
+        None => !(has_any_ours && has_no_auto_stage),
+    };
     let ours: Vec<(String, String, u64)> = if undo {
         Vec::new()
     } else {
@@ -2399,7 +2457,11 @@ fn plan_top_level_grouped_hooks(
                     && (*ev != "pre-tool-use" || include_guardrails)
             })
             .map(|(ev, name, timeout)| {
-                ((*name).to_string(), hook_command(ctx, client, ev), *timeout)
+                (
+                    (*name).to_string(),
+                    hook_command_with_auto_stage(ctx, client, ev, include_auto_stage),
+                    *timeout,
+                )
             })
             .collect()
     };
@@ -3071,6 +3133,7 @@ fn context(o: &Opts) -> Result<Ctx, String> {
         wake: o.wake,
         guardrails: o.guardrails,
         start_hook: o.start_hook,
+        auto_stage: o.auto_stage,
         attaches: Vec::new(),
     })
 }
