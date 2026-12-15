@@ -216,6 +216,7 @@ pub use result_cache::{
 };
 pub use session::{Role, Session, Turn};
 pub use shared::{sidecar_notes, CancelToken, SharedOptions};
+pub use store::policy::extract_ref_path_for_policy;
 #[doc(hidden)]
 #[cfg(feature = "dev-hooks")]
 pub use store::BudgetReport;

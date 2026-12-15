@@ -1069,6 +1069,7 @@ pub fn session_start(o: &Opts, input: &Value) -> String {
         "hook.session-start.",
         Duration::from_secs(30 * 86_400),
     );
+    mnemo_engine::sidecar_notes::prune(&path, "hook.auto-stage.", Duration::from_secs(30 * 86_400));
     // v0.29.0 (`REV-038.2`): anchor `session_started_at` in sidecar notes so
     // per-turn auto-recall can suppress newly written in-session facts while
     // NEVER hiding pre-session handover facts created before this session began.
@@ -2736,23 +2737,12 @@ fn stage_auto_candidates(
     }
 
     let remaining_cap = super::auto_stage::MAX_AUTO_STAGE_PER_SESSION - session_keys.len();
-    let mut filtered: Vec<super::auto_stage::AutoStageCandidate> = Vec::new();
-    for cand in candidates {
-        if session_keys.iter().any(|k| k == &cand.key) || filtered.iter().any(|c| c.key == cand.key)
-        {
-            continue;
-        }
-        filtered.push(cand);
-        if filtered.len() >= remaining_cap {
-            break;
-        }
-    }
-    if filtered.is_empty() {
-        return;
-    }
 
     // Phase 1: short read-only open to load privacy policy, embedder identity,
-    // default agent, and skip already-confirmed `[Fact]` or identical keys.
+    // default agent, sanitize candidates (recomputing `cand.key` strictly AFTER
+    // secret/PII/custom redaction — `RB-030.1`), deduplicate against
+    // `session_keys` using post-sanitization keys, and skip already-confirmed
+    // `[Fact]` or identical keys.
     let (dims, identity, default_agent, to_write) =
         match open_read_within(brain_path, s, Duration::from_millis(500)) {
             Ok(mut db) => {
@@ -2762,13 +2752,21 @@ fn stage_auto_candidates(
                 let default_agent = db.default_agent().ok().flatten();
                 let ws_ignore = repo_root.map(MnemoIgnore::load_root).unwrap_or_default();
 
-                let mut ready = Vec::new();
-                for cand in filtered {
+                let mut ready: Vec<super::auto_stage::AutoStageCandidate> = Vec::new();
+                for cand in candidates {
+                    if ready.len() >= remaining_cap {
+                        break;
+                    }
                     let Some(sanitized) = super::auto_stage::sanitize_candidate_with_policy(
                         cand, &policy, &ws_ignore, repo_root,
                     ) else {
                         continue;
                     };
+                    if session_keys.iter().any(|k| k == &sanitized.key)
+                        || ready.iter().any(|c| c.key == sanitized.key)
+                    {
+                        continue;
+                    }
                     let live = db
                         .history(&sanitized.key, default_agent.as_deref())
                         .ok()

@@ -561,7 +561,11 @@ fn run_structured(opts: Opts) -> Result<(), String> {
                 scanned_commits: mined.scanned_commits,
             };
             (
-                mined.candidates,
+                mined
+                    .candidates
+                    .into_iter()
+                    .map(|rc| rc.candidate)
+                    .collect(),
                 mined.skipped,
                 mined.shallow_note,
                 Some(counts),
@@ -1898,7 +1902,7 @@ fn dedup_key(base: String, used: &mut HashSet<String>) -> String {
 // --- Local git history miner, repo ADR discovery, and `mnemo absorb` -----------------
 
 struct GitMineResult {
-    candidates: Vec<Candidate>,
+    candidates: Vec<RankedCandidate>,
     skipped: Vec<SkippedFile>,
     shallow_note: Option<String>,
     scanned_commits: usize,
@@ -2232,16 +2236,48 @@ fn parse_name_status_lines(raw: &str) -> Vec<GitFileChange> {
     out
 }
 
-fn ref_is_ignored(
-    r: &str,
+/// Validate an extra `Mnemo-Ref:` trailer ref before attaching it to a mined
+/// commit candidate (`RB-030.2`). Drops any ref that:
+/// - fails or mutates under `apply_import_text_policy` (secrets / PII / custom),
+/// - extracts as a file path (`file:`-prefixed OR bare path-like via the engine's
+///   canonical `extract_ref_path_for_policy`) that escapes `repo_root` (`..`,
+///   absolute path, or Windows drive prefix), or
+/// - matches `union(policy.ignore, workspace .mnemoignore)` via `path_is_ignored`.
+fn sanitize_extra_mnemo_ref(
+    raw: &str,
     policy: &PrivacyPolicy,
     ws_ignore: &MnemoIgnore,
     repo_root: &Path,
-) -> bool {
-    if let Some(rel) = r.strip_prefix("file:") {
-        return path_is_ignored(policy, ws_ignore, Some(repo_root), rel).is_some();
+) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
     }
-    false
+    match apply_import_text_policy(trimmed, policy) {
+        Ok((clean, redacted)) if redacted == 0 && clean == trimmed => {}
+        _ => return None,
+    }
+    if let Some(path_part) = mnemo_engine::extract_ref_path_for_policy(trimmed) {
+        let normalized = path_part.replace('\\', "/");
+        if normalized.starts_with('/')
+            || normalized.split('/').any(|seg| seg == "..")
+            || Path::new(path_part).is_absolute()
+            || Path::new(path_part).components().any(|c| {
+                matches!(
+                    c,
+                    std::path::Component::ParentDir
+                        | std::path::Component::RootDir
+                        | std::path::Component::Prefix(_)
+                )
+            })
+        {
+            return None;
+        }
+        if path_is_ignored(policy, ws_ignore, Some(repo_root), path_part).is_some() {
+            return None;
+        }
+    }
+    Some(trimmed.to_string())
 }
 
 /// Mine local git history for reverts (`dead_end.git.<short-sha>`) and
@@ -2464,8 +2500,11 @@ fn load_git_history(
             }
         }
         for extra in mnemo_refs {
-            if !ref_is_ignored(&extra, policy, ws_ignore, repo_root) && !refs.contains(&extra) {
-                refs.push(extra);
+            if let Some(clean_ref) = sanitize_extra_mnemo_ref(&extra, policy, ws_ignore, repo_root)
+            {
+                if !refs.contains(&clean_ref) {
+                    refs.push(clean_ref);
+                }
             }
         }
 
@@ -2505,21 +2544,19 @@ fn load_git_history(
 
     let mut reverts = 0usize;
     let mut decisions = 0usize;
-    let mut candidates = Vec::with_capacity(ranked.len());
-    for rc in ranked {
+    for rc in &ranked {
         match rc.source_kind {
             AbsorbKind::GitRevert => reverts += 1,
             AbsorbKind::GitDecision => decisions += 1,
             _ => {}
         }
-        candidates.push(rc.candidate);
     }
 
     let shallow_note =
         is_shallow.then(|| format!("shallow clone: scanned {scanned_commits} available commit(s)"));
 
     Ok(GitMineResult {
-        candidates,
+        candidates: ranked,
         skipped,
         shallow_note,
         scanned_commits,
@@ -2780,32 +2817,14 @@ fn collect_absorb_sources(
         shallow_note = mined.shallow_note;
         scanned_commits = mined.scanned_commits;
         skipped.extend(mined.skipped);
-        for cand in mined.candidates {
-            let is_revert = cand.metadata.get("git_kind").and_then(Value::as_str) == Some("revert");
-            let has_strong = has_strong_decision_signal(&cand.content, "");
-            let tier = if is_revert {
-                1u8
-            } else if has_strong {
-                2u8
-            } else {
-                4u8
-            };
-            let source_kind = if is_revert {
-                AbsorbKind::GitRevert
-            } else {
-                AbsorbKind::GitDecision
-            };
-            let signal_len = cand.content.chars().count();
-            ranked.push(RankedCandidate {
-                tier,
-                has_mnemo_ref: false,
-                has_strong_signal: has_strong,
-                signal_len,
-                order_idx: order_seq,
-                source_kind,
-                candidate: cand,
-            });
+        // RB-030.2: preserve the original `RankedCandidate` metadata (`tier`,
+        // `has_mnemo_ref`, `has_strong_signal`, `signal_len`, `source_kind`)
+        // from `load_git_history` so `Mnemo-Ref:` commits remain Tier 2 even
+        // after `clean_commit_body` strips trailer lines from `cand.content`.
+        for mut rc in mined.candidates {
+            rc.order_idx = order_seq;
             order_seq += 1;
+            ranked.push(rc);
         }
     }
 

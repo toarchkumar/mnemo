@@ -596,8 +596,10 @@ fn opt_out_controls_privacy_policy_and_onboard_no_auto_stage_persistence() {
     assert!(ignored.status.success());
     assert!(live_keyed_memories(&brain).is_empty());
 
-    // 3. Default policy redacts secrets; strict `Reject` policy drops secret-bearing
-    //    lessons silently.
+    // 3. Default policy redacts secrets; neither `_mnemo.key`, nor the content,
+    //    nor the plaintext `hook.auto-stage.*` sidecar note, nor `mnemo render --wiki`
+    //    may contain the raw or hyphen-mutated secret (`RB-030.1`).
+    //    Strict `Reject` policy drops secret-bearing lessons silently.
     let secret_tok = "ghp_1234567890abcdef1234567890abcdef1234";
     let redacted_out = run_hook(
         &repo,
@@ -616,6 +618,139 @@ fn opt_out_controls_privacy_policy_and_onboard_no_auto_stage_persistence() {
     assert_eq!(staged.len(), 1);
     assert!(!staged[0].1.content.contains(secret_tok));
     assert!(staged[0].1.content.contains("[redacted:"));
+    let key_lower = staged[0].0.to_ascii_lowercase();
+    assert!(
+        !key_lower.contains("1234567890") && !key_lower.contains("ghp-"),
+        "RB-030.1: raw or mutated secret leaked into _mnemo.key: {}",
+        staged[0].0
+    );
+
+    // Inspect plaintext `hook.auto-stage.*` sidecar notes inside `<brain>.mnemo-shared/`.
+    let sidecar_dir = {
+        let mut p = brain.as_os_str().to_os_string();
+        p.push(".mnemo-shared");
+        std::path::PathBuf::from(p)
+    };
+    let mut found_auto_stage_sidecar = false;
+    for entry in std::fs::read_dir(&sidecar_dir).unwrap().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with("hook.auto-stage.") {
+            found_auto_stage_sidecar = true;
+            let raw = std::fs::read_to_string(entry.path()).unwrap();
+            let raw_lower = raw.to_ascii_lowercase();
+            assert!(
+                !raw_lower.contains("1234567890") && !raw_lower.contains("ghp-"),
+                "RB-030.1: raw or mutated secret leaked into sidecar {name}: {raw}"
+            );
+        }
+    }
+    assert!(
+        found_auto_stage_sidecar,
+        "expected hook.auto-stage.* sidecar note to exist in {}",
+        sidecar_dir.display()
+    );
+
+    // Verify `mnemo render --wiki` never contains the secret (raw or mutated).
+    let wiki_dir = repo.join("wiki_rb0301");
+    let wiki_out = Command::new(mnemo_bin())
+        .args(["render", brain.to_str().unwrap(), "--wiki", "wiki_rb0301"])
+        .current_dir(&repo)
+        .env("MNEMO_PASSPHRASE", PASS)
+        .env("HOME", &home)
+        .env("USERPROFILE", &home)
+        .output()
+        .expect("render --wiki");
+    assert!(
+        wiki_out.status.success(),
+        "render --wiki failed: {}",
+        String::from_utf8_lossy(&wiki_out.stderr)
+    );
+    for fname in mnemo_engine::WIKI_FILENAMES {
+        let body = std::fs::read_to_string(wiki_dir.join(fname)).unwrap();
+        let body_lower = body.to_ascii_lowercase();
+        assert!(
+            !body_lower.contains("1234567890") && !body_lower.contains("ghp-"),
+            "RB-030.1: secret leaked into wiki {fname}:\n{body}"
+        );
+    }
+
+    // 3b. Redact-mode custom pattern & PII policy MUST also recompute `_mnemo.key`
+    //     after redaction so neither `_mnemo.key`, sidecar notes, nor wiki contain
+    //     the raw or hyphenated custom token / SSN (`RB-030.1`).
+    {
+        let mut db = Mnemo::open(&brain, PASS).unwrap();
+        db.set_policy(PrivacyPolicy {
+            secrets: PolicyMode::Redact,
+            pii: PolicyMode::Redact,
+            custom_mode: PolicyMode::Redact,
+            custom_patterns: vec!["ACCT-*".into()],
+            ..Default::default()
+        })
+        .unwrap();
+        db.flush().unwrap();
+    }
+    std::fs::create_dir_all(repo.join("src")).unwrap();
+    std::fs::write(repo.join("src/billing.rs"), "pub fn bill() {}\n").unwrap();
+    let custom_out = run_hook(
+        &repo,
+        &home,
+        &["hook", "user-prompt", "--client", "claude-code"],
+        &json!({
+            "session_id": "s-priv-redact",
+            "cwd": cwd_str,
+            "prompt": "Never use ACCT-987654 or SSN 123-45-6789 in src/billing.rs"
+        }),
+        Some(&embed_cmd),
+        &[],
+    );
+    assert!(custom_out.status.success());
+    let staged_after_custom = live_keyed_memories(&brain);
+    assert_eq!(staged_after_custom.len(), 2);
+    for (k, m) in &staged_after_custom {
+        let kl = k.to_ascii_lowercase();
+        let cl = m.content.to_ascii_lowercase();
+        for forbidden in ["987654", "acct-987654", "123-45-6789", "123-45"] {
+            assert!(
+                !kl.contains(forbidden) && !cl.contains(forbidden),
+                "RB-030.1: Redact-mode PII/custom token '{forbidden}' leaked into key='{k}' or content='{}'",
+                m.content
+            );
+        }
+    }
+    for entry in std::fs::read_dir(&sidecar_dir).unwrap().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with("hook.auto-stage.") {
+            let raw_lower = std::fs::read_to_string(entry.path())
+                .unwrap()
+                .to_ascii_lowercase();
+            for forbidden in ["987654", "acct-987654", "123-45-6789", "123-45"] {
+                assert!(
+                    !raw_lower.contains(forbidden),
+                    "RB-030.1: Redact-mode PII/custom token '{forbidden}' leaked into sidecar {name}"
+                );
+            }
+        }
+    }
+    let wiki_out2 = Command::new(mnemo_bin())
+        .args(["render", brain.to_str().unwrap(), "--wiki", "wiki_rb0301"])
+        .current_dir(&repo)
+        .env("MNEMO_PASSPHRASE", PASS)
+        .env("HOME", &home)
+        .env("USERPROFILE", &home)
+        .output()
+        .expect("render --wiki 2");
+    assert!(wiki_out2.status.success());
+    for fname in mnemo_engine::WIKI_FILENAMES {
+        let body_lower = std::fs::read_to_string(wiki_dir.join(fname))
+            .unwrap()
+            .to_ascii_lowercase();
+        for forbidden in ["987654", "acct-987654", "123-45-6789", "123-45"] {
+            assert!(
+                !body_lower.contains(forbidden),
+                "RB-030.1: Redact-mode PII/custom token '{forbidden}' leaked into wiki {fname}"
+            );
+        }
+    }
 
     {
         let mut db = Mnemo::open(&brain, PASS).unwrap();
@@ -642,7 +777,7 @@ fn opt_out_controls_privacy_policy_and_onboard_no_auto_stage_persistence() {
     assert!(rejected_out.status.success());
     assert_eq!(
         live_keyed_memories(&brain).len(),
-        1,
+        2,
         "Reject-mode privacy policy must drop secret-bearing auto-stage candidate"
     );
 
@@ -722,5 +857,110 @@ fn opt_out_controls_privacy_policy_and_onboard_no_auto_stage_persistence() {
     assert!(
         !claude_reenabled.contains("--no-auto-stage"),
         "--auto-stage must re-enable hook auto-staging:\n{claude_reenabled}"
+    );
+}
+
+#[test]
+fn array_shaped_claude_tool_result_failure_triggers_dead_end_detection() {
+    // RB-030.3: Claude Code JSONL transcripts serialize `tool_result.content`
+    // as either a string OR an array of `{"type": "text", "text": "..."}`
+    // blocks. Even when `is_error` is false/omitted, array-shaped failure
+    // output (`exit code 101` / `test result: FAILED`) must trigger
+    // `dead_end.*` detection after 3 consecutive unresolved failures.
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("repo");
+    let home = tmp.path().join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    init_git_repo(&repo);
+    std::fs::create_dir_all(repo.join("src")).unwrap();
+    std::fs::write(repo.join("src/array_fail.rs"), "pub fn f() {}\n").unwrap();
+
+    let embed_cmd = write_fake_embedder(tmp.path());
+    let brain = repo.join(".git/mnemo/project.mnemo");
+    create_brain(&brain);
+
+    let transcript = tmp.path().join("array_tool_result.jsonl");
+    let mut lines = Vec::new();
+    lines.push(json!({
+        "uuid": "u1",
+        "type": "user",
+        "message": {"role": "user", "content": "Fix src/array_fail.rs"}
+    }));
+    lines.push(json!({
+        "uuid": "a1",
+        "type": "assistant",
+        "message": {
+            "role": "assistant",
+            "content": [
+                {"type": "tool_use", "id": "ed1", "name": "Edit", "input": {"file_path": "src/array_fail.rs"}}
+            ]
+        }
+    }));
+    for i in 1..=3 {
+        let cid = format!("cmd{i}");
+        lines.push(json!({
+            "uuid": format!("ac{i}"),
+            "type": "assistant",
+            "message": {
+                "role": "assistant",
+                "content": [
+                    {"type": "tool_use", "id": cid, "name": "Bash", "input": {"command": "cargo test array_fail"}}
+                ]
+            }
+        }));
+        lines.push(json!({
+            "uuid": format!("tr{i}"),
+            "type": "user",
+            "message": {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": cid,
+                        "is_error": false,
+                        "content": [
+                            {"type": "text", "text": "running 1 test"},
+                            {"type": "text", "text": "test result: FAILED. 0 passed; 1 failed\nexit code 101"}
+                        ]
+                    }
+                ]
+            }
+        }));
+    }
+    let jsonl = lines
+        .iter()
+        .map(|v| serde_json::to_string(v).unwrap())
+        .collect::<Vec<_>>()
+        .join("\n");
+    std::fs::write(&transcript, format!("{jsonl}\n")).unwrap();
+
+    let cwd_str = repo.to_str().unwrap();
+    let out = run_hook(
+        &repo,
+        &home,
+        &["hook", "session-end", "--client", "claude-code"],
+        &json!({
+            "session_id": "s-array-tr",
+            "cwd": cwd_str,
+            "transcript_path": transcript.to_str().unwrap()
+        }),
+        Some(&embed_cmd),
+        &[],
+    );
+    assert!(
+        out.status.success(),
+        "save-transcript failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let staged = live_keyed_memories(&brain);
+    assert!(
+        staged.iter().any(|(k, m)| {
+            k.starts_with("dead_end.")
+                && m.content.contains("cargo test array_fail")
+                && m.metadata.get(MNEMO_META_EPISTEMIC).and_then(Value::as_str)
+                    == Some("hypothesis")
+        }),
+        "RB-030.3: array-shaped tool_result failure must stage dead_end.*: {staged:#?}"
     );
 }

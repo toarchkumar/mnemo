@@ -1030,3 +1030,137 @@ fn onboard_day1_bootstrap_stages_hypotheses_avoids_deleted_files_and_honors_flag
         "expected graceful 1-line --no-model bootstrap skip:\n{nomodel_text}"
     );
 }
+
+#[test]
+fn rb030_2_bare_ignored_or_escaping_mnemo_ref_does_not_abort_and_preserves_tier2_in_absorb() {
+    // RB-030.2 regression test:
+    // (a) Bare ignored/escaping `Mnemo-Ref:` trailers (`.env`, `secrets/creds.env`,
+    //     `../outside`, `file:../outside`) MUST be dropped before write so they
+    //     never abort `mnemo import --from git` / `mnemo absorb` mid-batch, while
+    //     non-ignored valid refs (`src/app.rs`, `RFC-042`) survive.
+    // (b) A `Mnemo-Ref:` commit WITHOUT strong keywords stays ranked at Tier 2
+    //     in `mnemo absorb` (beating Tier 3 Claude notes and Tier 4 general
+    //     rationale commits when `--max-items` is tight).
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    let embed_cmd = write_fake_embedder(tmp.path());
+
+    let repo = tmp.path().join("repo");
+    init_git_repo(&repo);
+    std::fs::create_dir_all(repo.join("src")).unwrap();
+    std::fs::create_dir_all(repo.join("secrets")).unwrap();
+
+    // `.mnemoignore` excludes `.env` and `secrets/**`.
+    std::fs::write(repo.join(".mnemoignore"), ".env\nsecrets/**\n").unwrap();
+    std::fs::write(repo.join(".env"), "SECRET=1\n").unwrap();
+    std::fs::write(repo.join("secrets/creds.env"), "TOKEN=2\n").unwrap();
+
+    // Commit 1: `Mnemo-Ref:` commit WITHOUT strong keywords, carrying BOTH
+    // bare ignored/escaping refs AND valid refs.
+    std::fs::write(repo.join("src/app.rs"), "pub fn app() {}\n").unwrap();
+    git(&repo, &["add", "src/app.rs"]);
+    git(
+        &repo,
+        &[
+            "commit",
+            "-q",
+            "-m",
+            "Tune worker queue batching\n\n\
+             Adjusted batch flush count for steadier throughput on laptops.\n\n\
+             Mnemo-Ref: .env, secrets/creds.env, ../outside, file:../outside, src/app.rs, RFC-042",
+        ],
+    );
+    let mnemo_ref_sha = git(&repo, &["rev-parse", "--short", "HEAD"]);
+
+    // Commit 2: General multi-line rationale commit (Tier 4, NO strong keywords,
+    // NO `Mnemo-Ref:`).
+    std::fs::write(repo.join("src/other.rs"), "pub fn other() {}\n").unwrap();
+    git(&repo, &["add", "src/other.rs"]);
+    git(
+        &repo,
+        &[
+            "commit",
+            "-q",
+            "-m",
+            "Tidy log formatting in worker output\n\n\
+             Updated progress lines to align columns across narrow terminal widths so operators can read build logs more comfortably during long runs.",
+        ],
+    );
+
+    // Claude auto-memory note (Tier 3) for this repo!
+    let canon_repo = std::fs::canonicalize(&repo).unwrap();
+    let encoded = canon_repo
+        .to_string_lossy()
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect::<String>();
+    let claude_mem_dir = home.join(".claude/projects").join(encoded).join("memory");
+    std::fs::create_dir_all(&claude_mem_dir).unwrap();
+    std::fs::write(
+        claude_mem_dir.join("notes.md"),
+        "# Notes\n\nRemember to run fmt before pushing local branches.\n",
+    )
+    .unwrap();
+
+    // Run `mnemo absorb --max-items 1` -> Tier 2 (`Mnemo-Ref:` commit) MUST win
+    // over Tier 3 (Claude note) and Tier 4 (general rationale commit), AND MUST
+    // NOT abort due to bare ignored/escaping `Mnemo-Ref:` trailers!
+    let brain = repo.join(".git/mnemo/project.mnemo");
+    create_brain(&brain);
+    let out = run_mnemo(
+        &repo,
+        &home,
+        &[
+            "absorb",
+            "--max-items",
+            "1",
+            "--embed-cmd",
+            &embed_cmd,
+            "--embed-name",
+            "fake-384",
+            "--json",
+        ],
+        &[],
+    );
+    assert!(
+        out.status.success(),
+        "absorb must succeed without aborting on bare ignored Mnemo-Ref:\nstdout={}\nstderr={}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let rep: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(rep["added"], 1, "expected 1 staged item: {rep}");
+
+    let mut db = Mnemo::open_read_only(&brain, PASS).unwrap();
+    let expected_key = format!("decision.git.{mnemo_ref_sha}");
+    let hist = db.history(&expected_key, None).unwrap();
+    assert_eq!(
+        hist.len(),
+        1,
+        "RB-030.2: Mnemo-Ref commit without strong keywords MUST win Tier 2 over Tier 3 Claude note and Tier 4 rationale commit"
+    );
+    let refs: Vec<String> = hist[0]
+        .metadata
+        .get(MNEMO_META_REFS)
+        .and_then(Value::as_array)
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .map(String::from)
+        .collect();
+    assert!(
+        !refs.iter().any(|r| r.contains(".env") || r.contains("..")),
+        "RB-030.2: bare ignored and escaping Mnemo-Ref trailers MUST be dropped: {refs:?}"
+    );
+    assert!(
+        refs.iter().any(|r| r == "RFC-042") && refs.iter().any(|r| r.contains("src/app.rs")),
+        "RB-030.2: valid Mnemo-Ref trailers must be preserved: {refs:?}"
+    );
+}
