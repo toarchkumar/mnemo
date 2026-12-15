@@ -22,21 +22,22 @@ at `~/.mnemo/personal.mnemo`), encrypted locally under Apache-2.0.
 
 ```sh
 curl -fsSL https://emnemo.com/install.sh | sh
-mnemo onboard                 # in any git repo (run `git init` first for a new folder)
-mnemo onboard --with-personal # optional: also attach ~/.mnemo/personal.mnemo read-only
-mnemo watch                   # live terminal view of your agents, tasks and brain
-mnemo inspect                 # browse memories, lineage, history and findings in your browser
+mnemo onboard                 # wires editors + auto-bootstraps git reverts, ADRs & Claude memory
+mnemo why <file>              # works in 30 seconds on an existing repo
+mnemo render --wiki docs/mem  # optional: Obsidian & GitHub-compatible Markdown wiki mirror
+mnemo inspect                 # browse memories, lineage, history and confirm hypotheses locally
 ```
 
-**Or point any coding agent at this repo** (Claude Code, Cursor, Antigravity,
-Codex, VS Code, Devin/Windsurf, Gemini CLI, or T3 Code) — both paths produce
-the exact same setup and immediate Session 1 value (see [For AI agents](#for-ai-agents)):
+**Zero homework on Day 1** — whether you run `mnemo onboard` yourself or point
+any coding agent at this repo (Claude Code, Cursor, Antigravity, Codex, VS Code,
+Devin/Windsurf, Gemini CLI, or T3 Code; see [For AI agents](#for-ai-agents)):
 
-- **Existing project:** after `mnemo onboard`, preview prior Claude notes
-  (`mnemo import --from claude-memory --dry-run`) or Markdown docs
-  (`mnemo import --from markdown <path> --dry-run`), or seed 3–5 confirmed
-  `decision.*` facts + a 1-line `intent` essence item.
-- **New project:** run `git init` → `mnemo onboard` → add your project's
+- **Existing project:** `mnemo onboard` automatically mines local `git log`
+  reverts (`dead_end.git.*`), rationale commits (`decision.git.*`), ADRs, and
+  Claude auto-memory in `<3s` (zero API keys, redacted, staged as `[Hypothesis]`),
+  and prints `Try it now: mnemo why <file>` right away. Re-run anytime with
+  `mnemo absorb` (`--no-bootstrap` to skip).
+- **New project:** run `git init` → `mnemo onboard` → record your project's
   `intent` (`mnemo essence add --project --section intent --text "…"`) and
   initial stack decision (`mnemo remember --key decision.stack --confirm --text "…"`).
 
@@ -54,8 +55,9 @@ the exact same setup and immediate Session 1 value (see [For AI agents](#for-ai-
      Cursor, Antigravity, OpenAI Codex, VS Code (Copilot), Windsurf / Devin
      Desktop, Gemini CLI, and [**T3 Code**](docs/integrations.md#7-t3-code-cross-worktree-shared-brain)
      (shared memory across every isolated T3 Git worktree) — with MCP tools,
-     hooks where supported, and `mnemo import --from claude-memory|markdown`
-     for one-command migration.
+     hooks that automatically stage negative memory (`dead_end.*`) and explicit
+     user corrections (`lesson.*`) with zero API keys, and `mnemo absorb` /
+     `mnemo import --from git|claude-memory|markdown`.
    - **Attached brains:** keep global personal preferences or read-only team
      playbooks beside a project brain (`--attach`) while preserving one file =
      one trust boundary.
@@ -76,10 +78,12 @@ the exact same setup and immediate Session 1 value (see [For AI agents](#for-ai-
   `CLAUDE.md` / `SKILL.md`; canonical specs and tables stay in git Markdown;
   living session recall, `mnemo why` / `history` lineage, and parallel-session
   tasks, claims, and inbox live in `.mnemo`.
-- **Readable and git-diffable, not a black box:** run `mnemo export --git` to
-  commit a redacted `docs/brain.md` snapshot in Git, `mnemo brief --pr` for PR
-  decision summaries, `mnemo snapshots diff` for commit-to-commit deltas, or
-  `mnemo inspect` to browse locally in your browser.
+- **Readable and git-diffable, not a black box:** run `mnemo render --wiki <dir>`
+  for a 5-file Obsidian- and GitHub-compatible Markdown wiki mirror
+  (`index.md`, `decisions.md`, `dead-ends.md`, `invariants.md`, `hypotheses.md`),
+  `mnemo export --git` to commit a redacted `docs/brain.md` snapshot in Git,
+  `mnemo brief --pr` for PR decision summaries, `mnemo snapshots diff` for
+  commit-to-commit deltas, or `mnemo inspect` to browse locally in your browser.
 - **Multi-machine, teammates, and worktrees:** every linked Git worktree shares
   `<git-common-dir>/mnemo/project.mnemo` automatically; committed
   `docs/brain.md` gives teammates and cloud-scheduled agents read access via
@@ -122,7 +126,7 @@ import mnemo_engine
 with mnemo_engine.open("agent.mnemo") as db:  # key comes from OS keychain
     db.use_builtin_embedder()
     db.remember_text("the user prefers dark mode", "semantic", importance=0.8)
-    db.remember_text("the current release is v0.29.2", "semantic", key="current-release")
+    db.remember_text("the current release is v0.30.0", "semantic", key="current-release")
     for hit in db.recall_text("which theme does the user like?", top_k=5):
         print(round(hit["score"], 3), hit["content"])
 ```
@@ -133,29 +137,33 @@ Full API, CLI, integration, format, and security docs live in
 [`mnemo/bindings/node/README.md`](mnemo/bindings/node/README.md), and
 [`docs/integrations.md`](docs/integrations.md).
 
-## What's new in v0.29.2: T3 Code, clean CLI & unified emnemo branding
+## What's new in v0.30.0: zero-homework Day-1 memory, negative memory & Markdown wiki
 
-- **First-class T3 Code support (`v0.29.2`).** `mnemo onboard --client t3code`
-  (aliases `t3`, `t3-code`) and `mnemo mcp install --client t3code` wire
-  pathless `mnemo serve --mcp --shared` into `${T3CODE_HOME:-~/.t3}/userdata/settings.json`
-  with atomic non-destructive edits and clean `--undo` — sharing one encrypted
-  brain across every T3 Code Git worktree and Claude/Codex/Antigravity handoff
-  (see [`docs/integrations.md`](docs/integrations.md#7-t3-code-cross-worktree-shared-brain)).
-- **Clean 5-command CLI `--help` & unified `emnemo` branding (`v0.29.2`).**
-  `mnemo --help` now leads with the 5 everyday commands (`onboard`, `recall`,
-  `remember`, `why`, `inspect`), groups secondary commands cleanly, strips
-  internal tags across all 120 `--help` surfaces, and unifies all product copy
-  as `emnemo` powered by `mnemo-engine`.
-- **Unified onboarding & automated OIDC releases (`v0.29.1`).** Non-TTY agent
-  runs (`mnemo onboard --yes`) match interactive `human step:` output, emit
-  first-60s import/seed hints on fresh brains, and ship automatically via
-  zero-secret OIDC to npm (`npm install mnemo-engine`) and the official MCP
-  Registry.
-- **Small-model foraging & smarter hooks (`v0.29.0`).** `thread search --context <N>`,
-  `[Superseded -- historical only, not current]` framing in `why`/`brief`,
-  closed-allowlist ack filtering, `session_started_at`-anchored recent-fact
-  suppression, and the Track C longitudinal benchmark in
-  [`benchmarks/`](benchmarks/README.md).
+- **Zero-homework Day-1 auto-bootstrap (`mnemo onboard`, `mnemo absorb`, `mnemo import --from git`).**
+  Running `mnemo onboard` on an existing repository now mines local `git log`
+  reverts (`dead_end.git.*`), high-signal rationale commits (`decision.git.*`),
+  repo ADRs, and worktree-aware Claude auto-memory in `<3s` with zero API keys
+  (respecting `.mnemoignore` and `policy.privacy`, capped at 35 items, staged as
+  `[Hypothesis]`), and prints a concrete `Try it now: mnemo why <file>` command
+  right away (`--no-bootstrap` to skip).
+- **Automatic zero-API-key negative memory & user corrections in hooks.**
+  Hooks now deterministically stage `dead_end.*` lessons (from `git revert` /
+  abandoned failing edit-test cycles, TDD-safe so `red -> green` never triggers)
+  and explicit user rules (`lesson.*`) as `[Hypothesis]` (capped at 5/session,
+  post-redaction keys, zero extra `PostToolUse` processes, opt-out via
+  `--no-auto-stage` / `MNEMO_AUTO_STAGE=off`), surfacing softly as `[HEADS-UP]`
+  when an agent touches a referenced file.
+- **Obsidian- & GitHub-compatible Markdown wiki mirror (`mnemo render --wiki <dir>`).**
+  Deterministically projects your encrypted brain into 5 interlinked,
+  timestamp-free Markdown files (`index.md`, `decisions.md`, `dead-ends.md`,
+  `invariants.md`, `hypotheses.md`) with relative links, privacy redaction,
+  non-destructive preservation of sibling notes / `.obsidian/`, and 0-line Git
+  diffs on unchanged brains — also available via Python `db.render_wiki()` and
+  Node.js `await db.renderWiki()`.
+- **Recent foundations (`v0.29.x`).** First-class T3 Code cross-worktree MCP
+  target (`mnemo onboard --client t3code`), clean 5-command grouped
+  `mnemo --help`, unified `emnemo` branding, and automated zero-secret OIDC
+  publishing to npm (`npm install mnemo-engine`) and the official MCP Registry.
 
 See **[CHANGELOG.md](CHANGELOG.md)** for the complete release history back to v0.1.
 
@@ -199,7 +207,7 @@ baselines win.
 the exact same result as running `mnemo onboard` interactively):
 
 ```text
-Install mnemo with `curl -fsSL https://emnemo.com/install.sh | sh`, then run `mnemo onboard --yes` (using `~/.local/bin/mnemo` if not yet on PATH) in this git repository. If this is an existing project, preview `mnemo import --from claude-memory --dry-run` (ask before importing existing notes) and seed 3-5 confirmed `decision.*` facts plus a 1-line project `intent` essence item from the repo so memory is useful on Session 1; for a new project, record the project's initial `intent` and stack decision. Pass on every `human step:` line word for word.
+Install mnemo with `curl -fsSL https://emnemo.com/install.sh | sh`, then run `mnemo onboard --yes` (using `~/.local/bin/mnemo` if not yet on PATH) in this git repository. On an existing repo this wires your editors and auto-bootstraps local git reverts, rationale commits, ADRs, and Claude memory as `[Hypothesis]`; on a brand-new repo with 0 commits, record the project's initial `intent` essence item and `decision.stack` fact. Pass on every `human step:` and `Try it now:` line word for word.
 ```
 
 Every `.mnemo` file is self-describing — run `mnemo about <file>` (or
