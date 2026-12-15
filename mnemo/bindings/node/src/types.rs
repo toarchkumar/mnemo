@@ -1249,6 +1249,38 @@ impl BriefReportObj {
 }
 
 #[napi(object)]
+pub struct WikiCountsObj {
+    pub decisions: u32,
+    pub dead_ends: u32,
+    pub lessons: u32,
+    pub invariants: u32,
+    pub hypotheses: u32,
+    pub total_live: u32,
+}
+
+#[napi(object)]
+pub struct WikiRenderResultObj {
+    pub files: std::collections::HashMap<String, String>,
+    pub counts: WikiCountsObj,
+}
+
+impl From<mnemo_engine::WikiRenderResult> for WikiRenderResultObj {
+    fn from(res: mnemo_engine::WikiRenderResult) -> Self {
+        WikiRenderResultObj {
+            files: res.files.into_iter().collect(),
+            counts: WikiCountsObj {
+                decisions: res.counts.decisions as u32,
+                dead_ends: res.counts.dead_ends as u32,
+                lessons: res.counts.lessons as u32,
+                invariants: res.counts.invariants as u32,
+                hypotheses: res.counts.hypotheses as u32,
+                total_live: res.counts.total_live as u32,
+            },
+        }
+    }
+}
+
+#[napi(object)]
 pub struct IngestReportObj {
     pub added_records: u32,
     pub skipped_existing_turns: u32,

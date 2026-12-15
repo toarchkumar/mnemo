@@ -205,8 +205,9 @@ pub use provenance::{
     DEFAULT_BRIEF_BUDGET_BYTES, DEFAULT_WHY_BUDGET_BYTES, WHY_CONFIDENCE_THRESHOLD,
 };
 pub use render::{
-    csv_escape_cell, markdown_escape_cell, render as render_memories, RenderColumn, RenderFilter,
-    RenderFormat, RenderOptions, RenderResult,
+    csv_escape_cell, markdown_escape_cell, render as render_memories, render_wiki, RenderColumn,
+    RenderFilter, RenderFormat, RenderOptions, RenderResult, WikiCounts, WikiRenderResult,
+    WIKI_FILENAMES,
 };
 pub use result_cache::{
     CacheBudget, CacheFlushPolicy, CachePutOpts, CacheStats, CachedValue, SemanticCachePutOpts,

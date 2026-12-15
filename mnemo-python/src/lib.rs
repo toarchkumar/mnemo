@@ -2724,6 +2724,20 @@ impl Mnemo {
         json_to_py(py, &val)
     }
 
+    /// Render the brain deterministically into 5 interlinked, timestamp-free,
+    /// Obsidian- and GitHub-compatible Markdown wiki files (`index.md`,
+    /// `decisions.md`, `dead-ends.md`, `invariants.md`, `hypotheses.md`).
+    ///
+    /// Strictly read-only (`VisibilitySet::DEFAULT`, omitting `private`
+    /// records and unverified `SECURITY` findings, redacting secrets/PII).
+    /// Returns `{"files": {filename: markdown}, "counts": {...}}`.
+    fn render_wiki(&mut self, py: Python<'_>) -> PyResult<PyObject> {
+        let res = self.rd_nogil(py, |db| mnemo_core::render_wiki(db))?;
+        let val = serde_json::to_value(&res)
+            .map_err(|e| PyRuntimeError::new_err(format!("serialize WikiRenderResult: {e}")))?;
+        json_to_py(py, &val)
+    }
+
     /// Soft-delete a memory by id.
     fn delete(&mut self, id: &str) -> PyResult<()> {
         let id = parse_id(id)?;

@@ -25,6 +25,7 @@ use crate::types::{
     extract_opt_vector, extract_vector, parse_commit_batch_input, parse_essence_scope,
     parse_essence_section, parse_filter, parse_kdf, parse_memory_type, parse_ulid,
     parse_visibility_set, validate_visibility, write_outcome_str, BriefOptionsObj, BriefReportObj,
+    WikiRenderResultObj,
     CachePutOptions, CacheStatsObj, CacheValueObj, CommitBatchInput, CommitReportObj,
     CompactReportObj, ConfirmOptions, CreateOptions, DbStats, EmbedderIdentityInput,
     EssenceAddOptions, EssenceRenderOptions, EssenceUpdateOptions, IngestReportObj,
@@ -1088,6 +1089,23 @@ impl JsMnemo {
             let state = guard.as_mut().ok_or_else(|| closed_err("Mnemo"))?;
             let report = state.with_read(|db| db.brief(&b))?;
             Ok(BriefReportObj::from_report(report, budget))
+        }))
+    }
+
+    /// Project the brain deterministically into 5 interlinked, timestamp-free,
+    /// Obsidian- and GitHub-compatible Markdown wiki files (`index.md`,
+    /// `decisions.md`, `dead-ends.md`, `invariants.md`, `hypotheses.md`).
+    ///
+    /// Strictly read-only (`VisibilitySet::DEFAULT`, omitting `private`
+    /// records and unverified `SECURITY` findings, redacting secrets/PII).
+    #[napi]
+    pub fn render_wiki(&self) -> Result<AsyncTask<AsyncWork<WikiRenderResultObj>>> {
+        let inner = Arc::clone(&self.inner);
+        Ok(AsyncWork::spawn(move || {
+            let mut guard = inner.lock().map_err(|_| poisoned_err())?;
+            let state = guard.as_mut().ok_or_else(|| closed_err("Mnemo"))?;
+            let res = state.with_read(mnemo_engine::render_wiki)?;
+            Ok(WikiRenderResultObj::from(res))
         }))
     }
 

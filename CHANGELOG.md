@@ -8,6 +8,90 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ## [Unreleased]
 
+## [0.30.0] — 2026-12-15
+
+"Zero-Homework Day-1 Auto-Bootstrap, Deterministic Negative Memory & Obsidian
+Wiki Mirror": turns fresh `mnemo onboard` runs into immediate Day-1 value from
+local git history, repo ADRs, and worktree-aware Claude auto-memory
+(`mnemo import --from git`, `mnemo absorb`, `REV-041.2` + `REV-042.1`), adds
+deterministic zero-API-key `dead_end.*` and `lesson.*` auto-staging inside
+existing lifecycle hooks with strict false-positive and TDD-safety guards
+(`REV-041.3` Part 1 + `REV-042.2`), and adds an Obsidian- and GitHub-native
+5-file Markdown wiki mirror (`mnemo render --wiki <DIR>`, Python `render_wiki`,
+Node.js `renderWiki`, `REV-041.3` Part 2 + `REV-042.3`) (format stays v9; zero
+new core crates).
+
+### Added
+
+- **Zero-homework Day-1 auto-bootstrap (`mnemo import --from git`, `mnemo absorb`,
+  `mnemo onboard --bootstrap` / `--no-bootstrap`, `v0300-1`, `REV-041.2`,
+  `REV-042.1`):**
+  - Added pure-local `mnemo import --from git` (`--limit` default 200,
+    `--since-days` default 90, `--max-items` default 35, `--dry-run`,
+    `--json`/`--format`) mining git reverts (`dead_end.git.<short-sha>`,
+    `Episodic`) and high-signal rationale commits (`decision.git.<short-sha>`,
+    `Semantic`) with unborn-HEAD safety, shallow-clone note, noisy/merge/bump
+    skipping, `>20`-file/bulk-rename ref-spam suppression, existing-`HEAD`-file
+    ref filtering, strict `redact::secrets` + `PrivacyPolicy` + `.mnemoignore`
+    enforcement, zero-waste cold path, single batch embed + single WAL flush,
+    idempotency, confirmation preservation, and strict `Epistemic::Hypothesis`
+    staging.
+  - Added top-level `mnemo absorb` (under `Knowledge & Provenance` in
+    `mnemo --help`) combining local git history, auto-discovered repo ADRs
+    (`docs/adr/`, `ADR/`, `DECISIONS.md`), and worktree-aware Claude Code
+    auto-memory (`<root>` and `<git-common-dir>/..`), with
+    `--no-git`/`--no-docs`/`--no-claude` selectors.
+  - Integrated Day-1 bootstrap by default on fresh `mnemo onboard` brains
+    (`--no-bootstrap` opt-out, `--bootstrap` on existing brains, TTY dry-run
+    preview counts, graceful 1-line `--no-model` skip, and plain-text
+    `Try it now: mnemo why <most-referenced-existing-file>` proof output
+    strictly restricted to files existing at `HEAD`).
+- **Deterministic zero-API-key negative memory & user-correction auto-staging
+  (`auto_stage.rs`, `hook.rs`, `onboard.rs`, `v0300-2`, `REV-041.3`,
+  `REV-042.2`):**
+  - Default-on hook auto-staging with zero new `PostToolUse` hook processes,
+    opt-out via `MNEMO_AUTO_STAGE=off` (`0`/`false`/`no`) or
+    `mnemo onboard --no-auto-stage` (persisted across bare re-runs; re-enabled
+    via `--auto-stage`), and a hard per-session cap of 5 distinct normalized
+    slugs (repeats never burn the cap; confirmed `[Fact]` records are never
+    demoted).
+  - Placed `<0.2ms` pure-string `lesson.<slug>` detection in
+    `user_prompt_inner` (`UserPromptSubmit` / `PreInvocation`, skipping Cursor
+    `postToolUse`) with strict false-positive guards (USER turns only,
+    prompt/line start, `15..=240` chars, rejecting blockquotes, lists, `>3`-line
+    pastes, code fences, stack traces, URLs, `?`, conditional/interrogative
+    prefaces, and pronoun-only targets) and cached-only embedding on matches
+    (never downloading a model).
+  - Placed TDD-safe `dead_end.<slug>` detection (`git revert`,
+    `git checkout -- <file>`, `git restore <file>`, or `>= 3` consecutive
+    failing edit/test/build cycles with no subsequent passing run in the
+    session — normal `red -> red -> red -> green` loops stage zero dead ends)
+    plus missed `lesson.*` scanning in `save_transcript` (`PreCompact`,
+    `SessionEnd`, Devin `PostCompaction`, Antigravity `Stop`) on ONLY the newly
+    ingested turn slice for 100% solo-user coverage without `MNEMO_AGENT`.
+  - Immediately refreshes `GUARDRAIL_REFS_NOTE` with the post-flush file stamp
+    and clears per-file session dedupe markers so the very next `PreToolUse`
+    surfaces `[HEADS-UP]`.
+- **Obsidian- & GitHub-compatible Markdown wiki mirror (`mnemo render --wiki
+  <DIR>`, `mnemo_engine::render_wiki`, Python `render_wiki`, Node.js
+  `renderWiki`, `v0300-3`, `REV-041.3`, `REV-042.3`):**
+  - Added pure deterministic `mnemo_engine::render_wiki` projecting 5 owned
+    Markdown files (`index.md`, `decisions.md`, `dead-ends.md`, `invariants.md`,
+    `hypotheses.md`) with relative Markdown links (never bare `[[wikilinks]]`),
+    timestamp-free YAML frontmatter for 0-line `git diff`s, crisp partitioning
+    (`decisions.md` excludes `dead_end.*`/`lesson.*`; `hypotheses.md` lists all
+    live hypotheses with ready-to-run `mnemo confirm <key>` commands), strict
+    `VisibilitySet::DEFAULT` (omits `private` records and unverified `SECURITY`
+    findings), and `sanitize_for_share` + active `PrivacyPolicy` redaction.
+  - Added `mnemo render [PATH] --wiki <DIR>` with strict CLI flag exclusivity
+    (rejects `--prefix`, `--pinned`, `--scope`, `--columns`, `--format csv`,
+    and `--out`), hardened directory/symlink/workspace-escape/`.mnemoignore`/
+    `protect.read_only` checks, atomic writes skipping unchanged files so
+    Obsidian watchers stay quiet, and strict preservation of sibling human
+    notes and `.obsidian/`.
+  - Exposed programmatic `db.render_wiki()` in Python (`mnemo-engine`) and
+    `await db.renderWiki()` in Node.js (`mnemo-engine`).
+
 ## [0.29.2] — 2026-12-15
 
 "T3 Code Cross-Worktree Memory, Unified `emnemo` Branding & Clean 5-Command

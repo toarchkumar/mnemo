@@ -403,6 +403,20 @@ export interface WhyReport {
   rendered: string;
 }
 
+export interface WikiCounts {
+  decisions: number;
+  deadEnds: number;
+  lessons: number;
+  invariants: number;
+  hypotheses: number;
+  totalLive: number;
+}
+
+export interface WikiRenderResult {
+  files: Record<string, string>;
+  counts: WikiCounts;
+}
+
 export interface BriefReport {
   sinceLabel?: string | null;
   sinceTs?: number | null;
@@ -784,6 +798,7 @@ export class Mnemo {
   confirm(idOrKey: string, opts?: ConfirmOptions): Promise<MemoryObject>;
   why(target: string, opts?: WhyOptions): Promise<WhyReport>;
   brief(opts?: BriefOptions): Promise<BriefReport>;
+  renderWiki(): Promise<WikiRenderResult>;
 
   threadAppend(
     threadId: string,

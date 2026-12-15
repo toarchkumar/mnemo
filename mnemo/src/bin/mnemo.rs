@@ -68,7 +68,7 @@ Knowledge & Provenance:
   link           Link and verify canonical external files
   list           List memories with optional filters
   pinned         List zero-omission pinned invariants
-  render         Export live facts as a Markdown table or CSV
+  render         Export live facts as a Markdown table, CSV, or Obsidian wiki mirror
   search         Run an exact nearest-neighbour vector search
   stale          List stale facts, tasks, messages, or linked files
   supersede      Mark an unkeyed memory superseded by a newer one
@@ -1601,12 +1601,22 @@ enum Command {
         #[arg(long, global = true)]
         passphrase: Option<String>,
     },
-    /// Template-free deterministic projection of keyed or pinned facts into
-    /// Markdown tables or RFC-4180 CSV (with OWASP formula neutralization).
+    /// Project live memories into a Markdown table, RFC-4180 CSV, or an
+    /// Obsidian- and GitHub-compatible 5-file Markdown wiki (`--wiki <DIR>`).
     Render {
         /// Path to the `.mnemo` file. Leave it out for this project's brain.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
+        /// Write an Obsidian- and GitHub-compatible 5-file Markdown wiki mirror
+        /// (`index.md`, `decisions.md`, `dead-ends.md`, `invariants.md`,
+        /// `hypotheses.md`) into `<DIR>`. Mutually exclusive with `--prefix`,
+        /// `--pinned`, `--scope`, `--columns`, `--format csv`, and `--out`.
+        #[arg(
+            long,
+            value_name = "DIR",
+            conflicts_with_all = ["prefix", "pinned", "scope", "columns", "out"]
+        )]
+        wiki: Option<String>,
         /// Project all live keyed facts whose key starts with this prefix.
         #[arg(long)]
         prefix: Option<String>,
@@ -7831,6 +7841,7 @@ fn run() -> std::result::Result<(), String> {
         }
         Command::Render {
             path,
+            wiki,
             prefix,
             pinned,
             scope,
@@ -7841,7 +7852,9 @@ fn run() -> std::result::Result<(), String> {
             passphrase,
         } => {
             let sec = secret_for(&path, &passphrase, &key_file)?;
-            v0280_cmd::run_render(&path, &sec, prefix, pinned, scope, columns, format, out)?;
+            v0280_cmd::run_render(
+                &path, &sec, wiki, prefix, pinned, scope, columns, format, out,
+            )?;
         }
         Command::Doctor {
             path,

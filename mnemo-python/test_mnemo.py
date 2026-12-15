@@ -2376,6 +2376,51 @@ def test_sync_copy_guard_rebind_new_replica_and_dry_run():
     print("ok  sync: Python copy guard, new_replica, rebind, and read-only dry_run")
 
 
+def test_render_wiki_parity():
+    """v0.30.0 (v0300-3): render_wiki returns all 5 deterministic, timestamp-free pages."""
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "wiki.mnemo")
+        db = mnemo.Mnemo.create(path, PASS, dimensions=4, kdf="fast")
+        try:
+            k_id = db.remember_keyed(
+                "decision.storage",
+                "Keep everything in one encrypted file.",
+                [1.0, 0.0, 0.0, 0.0],
+                memory_type="semantic",
+            )
+            db.confirm(k_id[0] if isinstance(k_id, tuple) else k_id)
+            db.remember_keyed(
+                "dead_end.bad-cache",
+                "Temp cache broke isolation.",
+                [0.0, 1.0, 0.0, 0.0],
+                memory_type="episodic",
+                metadata={"_mnemo.epistemic": "hypothesis"},
+            )
+            db.flush()
+
+            w1 = db.render_wiki()
+            w2 = db.render_wiki()
+            assert w1 == w2, "render_wiki must be deterministic and timestamp-free"
+            assert set(w1["files"].keys()) == {
+                "index.md",
+                "decisions.md",
+                "dead-ends.md",
+                "invariants.md",
+                "hypotheses.md",
+            }
+            assert w1["counts"]["decisions"] == 1
+            assert w1["counts"]["dead_ends"] == 1
+            assert w1["counts"]["hypotheses"] == 1
+            assert "[Decisions](./decisions.md)" in w1["files"]["index.md"]
+            assert "[[" not in w1["files"]["index.md"]
+            assert "decision.storage" in w1["files"]["decisions.md"]
+            assert "dead_end.bad-cache" in w1["files"]["dead-ends.md"]
+            assert "mnemo confirm dead_end.bad-cache" in w1["files"]["hypotheses.md"]
+        finally:
+            db.close()
+    print("  ok  render_wiki parity")
+
+
 if __name__ == "__main__":
     print(f"mnemo {mnemo.__version__}")
     test_create_remember_recall()
@@ -2444,6 +2489,7 @@ if __name__ == "__main__":
     test_merge_files()
     test_sync_folder_round_trip_and_zero_group_key_leak()
     test_sync_copy_guard_rebind_new_replica_and_dry_run()
+    test_render_wiki_parity()
     from tests.test_brain_set import run_all as _run_brain_set_tests
     from tests.test_integrations import run_all as _run_integrations_tests
 

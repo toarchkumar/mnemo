@@ -212,6 +212,41 @@ mnemo thread search "rollback plan" --context 2   # 0..=3 sanitized preceding tu
 MNEMO_RECENT_FACT_WINDOW_SECS=300                 # default 300s (0 disables); never hides pre-session facts
 ```
 
+### Day-1 auto-bootstrap, negative memory & Obsidian wiki mirror (v0.30)
+
+Start with immediate value on existing repositories without manual homework,
+capture failed approaches and user corrections automatically with zero LLM
+calls, and browse your brain as a 5-file Obsidian- and GitHub-native Markdown
+wiki (format stays v9; zero new core crates):
+
+```sh
+mnemo onboard --yes                               # auto-bootstraps fresh brain (--no-bootstrap to opt out)
+mnemo absorb --dry-run                            # preview local git + repo ADRs + worktree Claude memory
+mnemo import --from git --limit 200 --max-items 35
+mnemo onboard --no-auto-stage                     # opt out of hook lesson.*/dead_end.* staging (or MNEMO_AUTO_STAGE=off)
+mnemo render --wiki docs/memory                   # 5-file Obsidian + GitHub Markdown wiki mirror
+```
+
+- **Zero-homework Day-1 bootstrap (`mnemo import --from git`, `mnemo absorb`, `mnemo onboard`):**
+  mines local git reverts (`dead_end.git.<sha>`) and rationale commits
+  (`decision.git.<sha>`), auto-discovers repo ADRs (`docs/adr/`, `ADR/`,
+  `DECISIONS.md`) and worktree-aware Claude auto-memory, redacts secrets,
+  suppresses `>20`-file bulk-churn ref spam, stages strictly as `[Hypothesis]`,
+  and prints an instant `Try it now: mnemo why <existing-file>` check.
+- **Deterministic hook auto-staging (`dead_end.*` & `lesson.*`):** zero extra
+  `PostToolUse` processes and zero API keys; `<0.2ms` non-match fast path on
+  user prompts, strict false-positive and TDD-safe (`red->red->red->green`
+  cancels) guards, hard 5/session cap, confirmation preservation, and immediate
+  `PreToolUse` `[HEADS-UP]` cache refresh.
+- **Obsidian + GitHub Markdown wiki mirror (`mnemo render --wiki <DIR>`):**
+  emits 5 timestamp-free, deterministically sorted Markdown files (`index.md`,
+  `decisions.md`, `dead-ends.md`, `invariants.md`, `hypotheses.md`) with
+  relative Markdown links (never bare `[[wikilinks]]`), omitting `private`
+  records and unverified `SECURITY` findings, skipping unchanged files so
+  Obsidian watchers stay quiet, and preserving sibling human notes and
+  `.obsidian/`. Also exposed as `db.render_wiki()` (Python) and
+  `await db.renderWiki()` (Node.js).
+
 - **Bounded `thread_search --context <N>` (`context_turns`):** returns `0..=3`
   same-thread non-marker preceding turns per hit (default `0`, keeping
   `context=0` JSON byte-identical to v0.28.0), visibility- and expiry-filtered,
