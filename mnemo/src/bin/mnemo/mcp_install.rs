@@ -42,6 +42,11 @@
 //! - **`gemini-cli`** (v0.23.0, REV-026.5): `.gemini/settings.json`
 //!   (project/local) and `~/.gemini/settings.json` (user), merging
 //!   `mcpServers.<name>`.
+//! - **`t3code`** (aliases `t3`, `t3-code`, v0.29.2, REV-040.1): user scope
+//!   only, `${T3CODE_HOME:-~/.t3}/userdata/settings.json`, writing the
+//!   canonical T3 `McpServerConfig` (`enabled`, `transport`) with strictly
+//!   pathless `serve --mcp --shared` args so every T3 Code worktree resolves
+//!   its own `<git-common-dir>/mnemo/project.mnemo`.
 
 use std::path::{Path, PathBuf};
 
@@ -68,6 +73,9 @@ pub enum Client {
     Devin,
     /// Gemini CLI (v0.23.0, REV-026.5).
     GeminiCli,
+    /// T3 Code (v0.29.2, REV-040.1).
+    #[value(name = "t3code", alias = "t3", alias = "t3-code")]
+    T3Code,
 }
 
 /// Where the entry goes.
@@ -118,6 +126,7 @@ fn client_name(c: Client) -> &'static str {
         Client::Vscode => "vscode",
         Client::Devin => "devin",
         Client::GeminiCli => "gemini-cli",
+        Client::T3Code => "t3code",
     }
 }
 
@@ -127,7 +136,7 @@ fn scopes(c: Client) -> &'static [Scope] {
             &[Scope::Project, Scope::Local, Scope::User]
         }
         Client::Cursor => &[Scope::Project, Scope::User],
-        Client::ClaudeDesktop => &[Scope::User],
+        Client::ClaudeDesktop | Client::T3Code => &[Scope::User],
     }
 }
 
@@ -173,6 +182,20 @@ pub(super) fn codex_user_dir(home_dir: &Path) -> PathBuf {
     } else {
         home_dir.join(".codex")
     }
+}
+
+/// T3 Code's home directory (`$T3CODE_HOME` if set and non-empty, else `~/.t3`).
+pub(super) fn t3code_home(home_dir: &Path) -> PathBuf {
+    if let Some(d) = std::env::var_os("T3CODE_HOME").filter(|v| !v.is_empty()) {
+        PathBuf::from(d)
+    } else {
+        home_dir.join(".t3")
+    }
+}
+
+/// T3 Code's environment-wide settings file (`<t3-home>/userdata/settings.json`).
+pub(super) fn t3code_settings_path(home_dir: &Path) -> PathBuf {
+    t3code_home(home_dir).join("userdata").join("settings.json")
 }
 
 /// Devin Desktop's primary user config directory (`~/.config/devin` on
@@ -252,7 +275,7 @@ fn plan(o: &Install) -> Result<Plan, String> {
             | Client::Devin
             | Client::GeminiCli => Scope::Local,
             Client::Cursor => Scope::Project,
-            Client::ClaudeDesktop => Scope::User,
+            Client::ClaudeDesktop | Client::T3Code => Scope::User,
         },
         None => match &root {
             // The project brain is under the git common dir, which for a
@@ -303,7 +326,17 @@ fn plan(o: &Install) -> Result<Plan, String> {
     // 12.2: with the path left out, a project or local entry names no path
     // at all, and the server finds the project brain from where the client
     // starts it. A user scope (every project) keeps the absolute path.
-    let (command, brain_arg) = if o.project && scope != Scope::User {
+    let (command, brain_arg) = if o.client == Client::T3Code {
+        // Environment-wide settings.json: ALWAYS use the running binary's
+        // absolute path (Electron GUI launches may omit ~/.local/bin from PATH)
+        // and STRICTLY pathless args — never `-C <repo>` or a repo `.mnemo`
+        // path, otherwise other T3 Code projects would write to the wrong brain.
+        let exe = std::env::current_exe()
+            .and_then(std::fs::canonicalize)
+            .map(super::project::plain)
+            .map_err(|e| format!("can't find this mnemo's path: {e}"))?;
+        (exe.to_string_lossy().into_owned(), None)
+    } else if o.project && scope != Scope::User {
         let command = if scope == Scope::Project {
             "mnemo".to_string()
         } else {
@@ -334,7 +367,7 @@ fn plan(o: &Install) -> Result<Plan, String> {
             Client::ClaudeCode => format!("${{CLAUDE_PROJECT_DIR:-.}}/{rel}"),
             Client::Cursor | Client::Vscode => format!("${{workspaceFolder}}/{rel}"),
             Client::Codex | Client::Devin | Client::GeminiCli => rel,
-            Client::ClaudeDesktop => unreachable!("no project scope"),
+            Client::ClaudeDesktop | Client::T3Code => unreachable!("no project scope"),
         };
         ("mnemo".to_string(), Some(arg))
     } else {
@@ -374,12 +407,24 @@ fn plan(o: &Install) -> Result<Plan, String> {
         ));
     }
     args.extend(brain_arg);
-    let mut entry = json!({
-        "command": command,
-        "args": args,
-    });
+    let mut entry = if o.client == Client::T3Code {
+        json!({
+            "enabled": true,
+            "transport": {
+                "type": "stdio",
+                "command": command,
+                "args": args,
+                "env": [],
+            },
+        })
+    } else {
+        json!({
+            "command": command,
+            "args": args,
+        })
+    };
     match o.client {
-        Client::ClaudeDesktop => {}
+        Client::ClaudeDesktop | Client::T3Code => {}
         Client::Codex => {
             entry["startup_timeout_sec"] = json!(10);
             entry["tool_timeout_sec"] = json!(60);
@@ -479,6 +524,11 @@ fn plan(o: &Install) -> Result<Plan, String> {
             None,
             ConfigFormat::Json("mcpServers"),
         ),
+        (Client::T3Code, _) => (
+            Some(t3code_settings_path(&home()?)),
+            None,
+            ConfigFormat::Json("mcpServers"),
+        ),
     };
     // RB-025.4: refuse writing machine-local `--attach` paths into an already
     // git-tracked MCP config file (even under `--scope local`).
@@ -508,7 +558,12 @@ fn plan(o: &Install) -> Result<Plan, String> {
 /// `--shared`, no secret, and in a project scope no absolute path,
 /// `--embed-cmd` or key command.
 fn check_rules(entry: &Value, scope: Scope) -> Result<(), String> {
-    let args: Vec<&str> = entry["args"]
+    let is_t3 = entry.get("transport").is_some_and(Value::is_object);
+    let target = entry
+        .get("transport")
+        .filter(|v| v.is_object())
+        .unwrap_or(entry);
+    let args: Vec<&str> = target["args"]
         .as_array()
         .map(|a| a.iter().filter_map(Value::as_str).collect())
         .unwrap_or_default();
@@ -518,8 +573,39 @@ fn check_rules(entry: &Value, scope: Scope) -> Result<(), String> {
     if entry.get("env").is_some() {
         return Err("internal: an entry with an environment".into());
     }
+    if is_t3 {
+        if let Some(env_val) = target.get("env") {
+            if !env_val.as_array().is_some_and(|a| a.is_empty()) {
+                return Err("internal: a T3 Code entry with non-empty transport.env".into());
+            }
+        }
+        // Environment-wide T3 Code settings.json MUST stay strictly pathless
+        // (no `-C <repo>` and no positional `.mnemo` brain path).
+        let mut i = 0;
+        while i < args.len() {
+            let a = args[i];
+            if a == "--attach" {
+                i += 2;
+                continue;
+            }
+            if a.starts_with("--attach=") {
+                i += 1;
+                continue;
+            }
+            if a == "-C" || a.starts_with("-C=") {
+                return Err("internal: -C in environment-wide T3 Code settings.json".into());
+            }
+            if a.ends_with(".mnemo") {
+                return Err(
+                    "internal: repo-specific .mnemo path in environment-wide T3 Code settings.json"
+                        .into(),
+                );
+            }
+            i += 1;
+        }
+    }
     if scope == Scope::Project {
-        let cmd = entry["command"].as_str().unwrap_or("");
+        let cmd = target["command"].as_str().unwrap_or("");
         let absolute = |s: &str| Path::new(s).is_absolute() || s.starts_with('~');
         if absolute(cmd) || args.iter().any(|a| absolute(a)) {
             return Err("internal: an absolute path in a project scope".into());
@@ -1328,6 +1414,31 @@ pub(super) fn masked(v: &Value) -> Value {
                                 .map(|kk| (kk.clone(), json!("••••••")))
                                 .collect(),
                         )
+                    } else if (k == "env" || k == "headers") && val.is_array() {
+                        Value::Array(
+                            val.as_array()
+                                .unwrap()
+                                .iter()
+                                .map(|el| match el {
+                                    Value::Object(obj) => Value::Object(
+                                        obj.iter()
+                                            .map(|(ek, ev)| {
+                                                if ek == "name" || ek == "key" {
+                                                    (ek.clone(), ev.clone())
+                                                } else {
+                                                    (ek.clone(), json!("••••••"))
+                                                }
+                                            })
+                                            .collect(),
+                                    ),
+                                    Value::String(s) => match s.split_once('=') {
+                                        Some((ek, _)) => json!(format!("{ek}=••••••")),
+                                        None => json!("••••••"),
+                                    },
+                                    _ => json!("••••••"),
+                                })
+                                .collect(),
+                        )
                     } else {
                         masked(val)
                     };
@@ -1371,11 +1482,7 @@ pub(super) fn diff(a: &str, b: &str) -> String {
     out
 }
 
-/// For display, `v` masked further than [`masked`]: a value after a
-/// `--passphrase` in `args`, and the user-info and query of a `url`. Used on
-/// the entry being replaced, which an older config may have written by hand.
-pub(super) fn masked_entry(v: &Value) -> Value {
-    let mut v = masked(v);
+fn mask_args_and_url(v: &mut Value) {
     if let Some(args) = v.get_mut("args").and_then(Value::as_array_mut) {
         let mut after_flag = false;
         for a in args.iter_mut() {
@@ -1400,6 +1507,17 @@ pub(super) fn masked_entry(v: &Value) -> Value {
             }
             *url = json!(out);
         }
+    }
+}
+
+/// For display, `v` masked further than [`masked`]: a value after a
+/// `--passphrase` in `args`, and the user-info and query of a `url`. Used on
+/// the entry being replaced, which an older config may have written by hand.
+pub(super) fn masked_entry(v: &Value) -> Value {
+    let mut v = masked(v);
+    mask_args_and_url(&mut v);
+    if let Some(transport) = v.get_mut("transport").filter(|t| t.is_object()) {
+        mask_args_and_url(transport);
     }
     v
 }
@@ -1536,19 +1654,45 @@ pub(super) fn secret_note(brain: &str) -> Option<String> {
     }
 }
 
+fn previous_passphrase(previous: &Option<Value>) -> Option<String> {
+    let prev = previous.as_ref()?;
+    if let Some(pp) = prev
+        .pointer("/env/MNEMO_PASSPHRASE")
+        .and_then(Value::as_str)
+    {
+        return Some(pp.to_string());
+    }
+    if let Some(arr) = prev.pointer("/transport/env").and_then(Value::as_array) {
+        for el in arr {
+            if let Some(obj) = el.as_object() {
+                let key = obj
+                    .get("name")
+                    .or_else(|| obj.get("key"))
+                    .and_then(Value::as_str);
+                if key == Some("MNEMO_PASSPHRASE") {
+                    if let Some(val) = obj.get("value").and_then(Value::as_str) {
+                        return Some(val.to_string());
+                    }
+                }
+            } else if let Some(s) = el.as_str() {
+                if let Some(val) = s.strip_prefix("MNEMO_PASSPHRASE=") {
+                    return Some(val.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
 /// Offer to move a `MNEMO_PASSPHRASE` the old entry carried into the
 /// keychain, at a terminal. `--yes` never moves one. Returns whether the
 /// entry can now be written without it.
 fn move_passphrase(previous: &Option<Value>, brain: &str, yes: bool) -> Result<(), String> {
     use mnemo_engine::keys::{self, StoredSecret};
-    let Some(pp) = previous
-        .as_ref()
-        .and_then(|p| p.pointer("/env/MNEMO_PASSPHRASE"))
-        .and_then(Value::as_str)
-    else {
+    let Some(pp) = previous_passphrase(previous) else {
         return Ok(());
     };
-    let pp = zeroize::Zeroizing::new(pp.to_string());
+    let pp = zeroize::Zeroizing::new(pp);
     if yes {
         return Err(
             "the entry being replaced holds MNEMO_PASSPHRASE, and --yes never moves it: \
@@ -1885,5 +2029,92 @@ mod tests {
         assert!(toml_mcp::merge_server(dotted_under_table, "mnemo", &entry).is_err());
         let dotted_top_level = "mcp_servers.mnemo.command = \"mnemo\"\n";
         assert!(toml_mcp::merge_server(dotted_top_level, "mnemo", &entry).is_err());
+    }
+
+    #[test]
+    fn t3code_check_rules_and_secret_masking() {
+        let valid = json!({
+            "enabled": true,
+            "transport": {
+                "type": "stdio",
+                "command": "/usr/local/bin/mnemo",
+                "args": ["serve", "--mcp", "--shared"],
+                "env": [],
+            }
+        });
+        assert!(check_rules(&valid, Scope::User).is_ok());
+
+        // Pathless invariant: `-C` and positional `.mnemo` paths are rejected, while `--attach` is allowed.
+        let with_attach = json!({
+            "enabled": true,
+            "transport": {
+                "type": "stdio",
+                "command": "/usr/local/bin/mnemo",
+                "args": ["serve", "--mcp", "--shared", "--attach", "personal:/tmp/p.mnemo:ro"],
+                "env": [],
+            }
+        });
+        assert!(check_rules(&with_attach, Scope::User).is_ok());
+
+        let with_dash_c = json!({
+            "enabled": true,
+            "transport": {
+                "type": "stdio",
+                "command": "/usr/local/bin/mnemo",
+                "args": ["-C", "/tmp/repo", "serve", "--mcp", "--shared"],
+                "env": [],
+            }
+        });
+        assert!(check_rules(&with_dash_c, Scope::User).is_err());
+
+        let with_brain_arg = json!({
+            "enabled": true,
+            "transport": {
+                "type": "stdio",
+                "command": "/usr/local/bin/mnemo",
+                "args": ["serve", "--mcp", "--shared", "/tmp/repo/.git/mnemo/project.mnemo"],
+                "env": [],
+            }
+        });
+        assert!(check_rules(&with_brain_arg, Scope::User).is_err());
+
+        let with_secret_env = json!({
+            "enabled": true,
+            "transport": {
+                "type": "stdio",
+                "command": "/usr/local/bin/mnemo",
+                "args": ["serve", "--mcp", "--shared"],
+                "env": [{"name": "MNEMO_PASSPHRASE", "value": "hunter2"}],
+            }
+        });
+        assert!(check_rules(&with_secret_env, Scope::User).is_err());
+
+        // T3 `transport.env` array entries and `transport.args --passphrase` are masked in display.
+        let masked_str = serde_json::to_string(&masked_entry(&with_secret_env)).unwrap();
+        assert!(!masked_str.contains("hunter2"), "{masked_str}");
+        assert!(masked_str.contains("MNEMO_PASSPHRASE"), "{masked_str}");
+        assert_eq!(
+            previous_passphrase(&Some(with_secret_env)).as_deref(),
+            Some("hunter2")
+        );
+
+        let kv_env = json!({
+            "enabled": true,
+            "transport": {
+                "type": "stdio",
+                "command": "/usr/local/bin/mnemo",
+                "args": ["serve", "--mcp", "--shared", "--passphrase", "topsecret"],
+                "env": ["MNEMO_PASSPHRASE=hunter3"],
+            }
+        });
+        let masked_kv = serde_json::to_string(&masked_entry(&kv_env)).unwrap();
+        assert!(
+            !masked_kv.contains("hunter3") && !masked_kv.contains("topsecret"),
+            "{masked_kv}"
+        );
+        assert_eq!(
+            previous_passphrase(&Some(kv_env)).as_deref(),
+            Some("hunter3")
+        );
     }
 }

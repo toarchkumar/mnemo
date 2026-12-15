@@ -241,3 +241,80 @@ options = ClaudeAgentOptions(
 In a git repository onboarded with `mnemo onboard`, `mnemo serve --mcp` opens
 `.git/mnemo/project.mnemo` automatically using the OS keychain — no plaintext
 passphrase in config files.
+
+---
+
+## 7. T3 Code (Cross-Worktree Shared Brain)
+
+[T3 Code](https://t3.codes) runs parallel Claude Code, Codex, and Antigravity
+threads in isolated per-branch Git worktrees. With **emnemo**, every worktree
+and provider automatically shares the same encrypted project brain — zero API
+keys, zero file copies, and zero cloud sync.
+
+### One-command setup
+
+Inside your repository:
+
+```bash
+mnemo init && mnemo onboard --client t3code
+```
+
+Aliases `t3` and `t3-code` are accepted too (`mnemo onboard --client t3`).
+If `${T3CODE_HOME:-~/.t3}/userdata` already exists, a plain `mnemo onboard`
+detects T3 Code automatically.
+
+### Manual `${T3CODE_HOME:-~/.t3}/userdata/settings.json` snippet
+
+If you prefer to wire it by hand (or import via **T3 Settings -> Tools**), add
+`mcpServers.mnemo` using strictly **pathless** arguments — never pass `-C` or a
+repo-specific `.mnemo` path into T3 Code's environment-wide `settings.json`:
+
+```json
+{
+  "mcpServers": {
+    "mnemo": {
+      "enabled": true,
+      "transport": {
+        "type": "stdio",
+        "command": "/path/to/mnemo",
+        "args": ["serve", "--mcp", "--shared"],
+        "env": []
+      }
+    }
+  }
+}
+```
+
+Replace `/path/to/mnemo` with the absolute path from `which mnemo`, because GUI
+launches may not inherit `~/.local/bin` on `PATH`. T3 Code hot-reloads `settings.json` on save,
+and `mnemo onboard --client t3code --undo` removes only `mcpServers.mnemo`
+without touching the rest of your settings.
+
+### Why it works across every T3 Code worktree
+
+`mnemo` resolves the project brain through `<git-common-dir>/mnemo/project.mnemo`
+(`git rev-parse --git-common-dir`) and MCP `roots/list`. Because every linked
+Git worktree shares one common `.git` directory, Worktree A (e.g. Claude Code)
+and Worktree B (e.g. Codex or Antigravity) open the exact same encrypted brain
+and share confirmed decisions, `mnemo why` lineage, pinned invariants, and
+task/claim coordination automatically. When you open a repo without a project
+brain, pathless `mnemo serve --mcp --shared` starts unbound cleanly without
+touching another repo's brain.
+
+### Two T3 Code caveats to keep in mind
+
+1. **Avoid duplicate `mnemo` server registration:** T3 Code injects
+   `mcpServers` from `settings.json` on top of whatever MCP servers an
+   underlying CLI loads from its own config (e.g. Claude Code's `.mcp.json` /
+   `~/.claude.json` or Codex's `.codex/config.toml`). If both define a server
+   named `mnemo`, open **T3 Settings -> Tools** and toggle off the duplicate
+   entry (or keep `mnemo` in T3 Code only for repos you drive exclusively
+   through T3).
+2. **Lifecycle hooks in fresh worktrees:** T3 Code creates fresh linked Git
+   worktrees that inherit committed files, not untracked local-scope hook
+   configs (such as `.claude/settings.local.json` or untracked
+   `.agents/plugins/mnemo/`). If you also want automatic `SessionStart` /
+   `PreToolUse` / transcript-capture hooks inside every new T3 worktree, either
+   commit project-scoped hooks (`mnemo onboard --scope project`) or add a
+   one-line `runOnWorktreeCreate` script in your repo's `t3.json` (for example,
+   `mnemo onboard --yes --client claude-code`).
