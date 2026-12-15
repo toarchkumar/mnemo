@@ -318,3 +318,23 @@ touching another repo's brain.
    commit project-scoped hooks (`mnemo onboard --scope project`) or add a
    one-line `runOnWorktreeCreate` script in your repo's `t3.json` (for example,
    `mnemo onboard --yes --client claude-code`).
+
+---
+
+## 8. Obsidian & GitHub Markdown Wiki Mirror (`mnemo render --wiki`)
+
+Project any `.mnemo` brain deterministically into 5 interlinked Markdown files
+that open natively in both **Obsidian** (Graph View + backlinks) and
+**GitHub/GitLab/VS Code** (standard relative `[links](./file.md)`, never bare
+`[[wikilinks]]`, and timestamp-free YAML frontmatter for 0-line `git diff`s):
+
+```sh
+mnemo render --wiki docs/memory
+```
+
+Writes only the 5 owned files (`index.md`, `decisions.md`, `dead-ends.md`,
+`invariants.md`, `hypotheses.md`), skips rewriting unchanged files so Obsidian
+file watchers stay quiet, never touches sibling human notes or `.obsidian/`,
+and omits `private` records and unverified `SECURITY` findings. Programmatic
+projection is also available via `db.render_wiki()` (Python) and
+`await db.renderWiki()` (Node.js).

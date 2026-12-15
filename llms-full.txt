@@ -101,17 +101,19 @@ mnemo embedder status
 commands need no path. Elsewhere, give the path, or use `-C <dir>` to run
 as if started in `<dir>`.
 
-### First 60 seconds (new vs existing project)
+### First 60 seconds (zero-homework Day-1 auto-bootstrap)
 
-A freshly created brain is empty until you import existing notes or record your
-first project decisions so Session 1 recall is immediately useful:
+On a freshly created project brain, `mnemo onboard` automatically runs Day-1
+bootstrap (opt out with `mnemo onboard --no-bootstrap`, or run on an existing
+brain with `mnemo onboard --bootstrap` or standalone `mnemo absorb`):
 
-- **Existing repository:** preview an import from Claude Code auto-memory with
-  `mnemo import --from claude-memory --dry-run` (re-run without `--dry-run` to
-  import), or preview repo Markdown with
-  `mnemo import --from markdown README.md --dry-run`. Seed 3–5 confirmed
-  decisions with `mnemo remember --key decision.stack --confirm --text "..."`
-  and project intent with `mnemo essence add --project --section intent --text "..."`.
+- **Existing repository:** `mnemo absorb --dry-run` previews local git reverts
+  and rationale commits (`mnemo import --from git --dry-run`), repository ADRs
+  (`docs/adr/`, `ADR/`, `DECISIONS.md`), and worktree-aware Claude Code
+  auto-memory (`mnemo import --from claude-memory --dry-run`). Everything is
+  secret-redacted and staged strictly as `[Hypothesis]` — never auto-promoted
+  to `[Fact]`. Run the printed `mnemo why <file>` check and confirm keepers
+  with `mnemo confirm <key>` or `mnemo inspect`.
 - **New project:** run `git init` first if the directory is not yet a git
   repository, run `mnemo onboard --yes`, then record your initial intent
   (`mnemo essence add --project --section intent --text "..."`) and stack
@@ -984,13 +986,16 @@ Every `.mnemo` file is portable across the CLI, Rust, Python, and Node.js / Type
 - **Inside-brain privacy policy (`mnemo policy`):** enforce secret, precision-first PII (SSN, EIN, Luhn credit cards, ABA routing), and custom literal/glob rules on every write path (`remember`, `update`, `commit`, hooks, import, and MCP), with modes `off`, `redact`, or `reject` (reject errors name matched classes only and never echo matched text). Configure with `mnemo policy set --preset strict` (or `secrets-only`, `personal-finance`, or explicit `--secrets`, `--pii`, `--custom-mode`), add rules with `mnemo policy add --pattern ... --ignore ... --protect-read-only ...`, inspect with `mnemo policy show`, or reset with `mnemo policy reset`. The `policy.*` key namespace is tamper-guarded from normal memory APIs and MCP (read-only inspection only). Root-only `.mnemoignore` combines with brain `policy.ignore` and refuses symlinks and `..` path escapes; `policy.protect_read_only` adds opt-in `PreToolUse` hard-deny protection on file mutations (including Antigravity).
 - **Zero-omission pinned invariants (`mnemo pinned`):** mark non-negotiable rules with `mnemo remember --pin --pin-scope release --key rule.tags --text "Never push tags without CI green."` (or toggle via `mnemo update --pin` / `mnemo update --no-pin` and `mnemo unpin <id-or-key>`). `mnemo pinned` (and the read-only MCP `pinned` tool) returns all visible pinned items in deterministic `(pin_scope, key, id)` order, never ranks them out by similarity, and never silently truncates — exceeding `--budget` fails loudly with an overflow error naming needed bytes and per-scope breakdown (pass `--scope <name>` or `--unlimited`). `mnemo boot` reserves top-priority budget (up to 50%) for verbatim pinned invariants and emits a loud `[PINNED OVERFLOW]` banner with per-scope commands when they exceed it; `mnemo doctor` warns on pinned bloat (`>4 KiB` warn, `>8 KiB` issue).
 - **Canonical external file links (`mnemo link`):** link canonical external sources (ledgers, spreadsheets, SQLite databases, specs) without copying them into the brain via `mnemo link docs/ledger.csv --role canonical --scope finance --note "Monthly ledger"`, list with `mnemo link list` (and read-only MCP `links`), or remove with `mnemo link remove <path>`. Refuses `.mnemoignore`, `policy.ignore`, symlinks, and `..` escapes. `mnemo boot` is strictly stat-only (`<1ms`, zero hashing); `mnemo stale` and `mnemo doctor` stream-hash SHA-256 in 64 KiB chunks only when `(size, mtime)` changed and file size is `<=50 MiB` (larger files report `stat-checked (>50 MiB)` cleanly). *SQLite WAL caveat:* when linking a `.sqlite`/`.db` database in WAL mode, uncommitted or uncheckpointed writes live in the sibling `-wal` file, so stat/hash checks on the main database file reflect checkpointed state only.
-- **Template-free deterministic views (`mnemo render`):** project live facts into clean Markdown tables or RFC-4180 CSV with `mnemo render --prefix decision. --format markdown` or `mnemo render --pinned --scope release --format csv --out release-rules.csv` (customizable `--columns key,epistemic,content,refs,updated_at`). Strictly read-only, excludes `private` records, redacts secrets and home paths, unconditionally neutralizes CSV formula prefixes (`=`, `+`, `-`, `@`, `\t`, `\r` raw or trimmed) per OWASP guidance, and writes `--out` atomically while refusing `.mnemoignore`, `policy.ignore`, `policy.protect_read_only`, symlinks, and `..` escapes.
+- **Template-free deterministic views & Obsidian wiki mirror (`mnemo render`):** project live facts into clean Markdown tables or RFC-4180 CSV with `mnemo render --prefix decision. --format markdown` or `mnemo render --pinned --scope release --format csv --out release-rules.csv` (customizable `--columns key,epistemic,content,refs,updated_at`), or write a 5-file Obsidian- and GitHub-compatible Markdown wiki mirror with `mnemo render --wiki docs/memory` (`index.md`, `decisions.md`, `dead-ends.md`, `invariants.md`, `hypotheses.md` using relative Markdown links and timestamp-free YAML frontmatter, never touching sibling human notes or `.obsidian/`). Strictly read-only, excludes `private` records and unverified `SECURITY` findings, redacts secrets and home paths, unconditionally neutralizes CSV formula prefixes (`=`, `+`, `-`, `@`, `\t`, `\r` raw or trimmed) per OWASP guidance, and writes atomically while refusing `.mnemoignore`, `policy.ignore`, `policy.protect_read_only`, symlinks, and `..` escapes.
+- **Zero-API-key negative memory & correction auto-staging:** lifecycle hooks deterministically stage explicit user rules (`lesson.*` in `UserPromptSubmit` / `PreInvocation`) and unresolved dead ends (`dead_end.*` from reverts or `>= 3` unresolved failing edit/test cycles in `PreCompact` / `SessionEnd` / Antigravity `Stop`) strictly as `[Hypothesis]` (capped at 5 distinct items per session, TDD-safe, refreshing `PreToolUse` `[HEADS-UP]` guardrails immediately). Opt out with `mnemo onboard --no-auto-stage` or `MNEMO_AUTO_STAGE=off`.
 
 ```sh
 mnemo policy show --format json
 mnemo pinned --format json
 mnemo link list --format json
 mnemo render --pinned --format markdown
+mnemo render --wiki wiki-out
+mnemo absorb --dry-run --json
 mnemo thread search --query "deploy" --context 1 --format json
 ```
 

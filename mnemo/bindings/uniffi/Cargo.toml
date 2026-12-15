@@ -3,11 +3,11 @@
 # default member, so the engine's own MSRV job never builds it.
 #
 # UniFFI declares no `rust-version` (its CHANGELOG last stated 1.82.0, at
-# v0.29.2); since v0.15 this crate's floor is the engine's, 1.94,
+# v0.30.0); since v0.15 this crate's floor is the engine's, 1.94,
 # and the `msrv-uniffi` CI job proves it builds on the version declared here.
 [package]
 name = "mnemo-uniffi"
-version = "0.29.2"
+version = "0.30.0"
 edition = "2021"
 rust-version = "1.94"
 license = "Apache-2.0"

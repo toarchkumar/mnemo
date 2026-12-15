@@ -262,6 +262,7 @@ const MNEMO_METHODS = [
   'confirm',
   'why',
   'brief',
+  'renderWiki',
   'threadAppend',
   'threadList',
   'threadSearch',

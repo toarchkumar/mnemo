@@ -202,13 +202,15 @@ pub fn run_link(
     }
 }
 
-/// Execute `mnemo render` (template-free Markdown/CSV projection with OWASP CSV
-/// formula neutralization, `VisibilitySet::DEFAULT`, `sanitize_for_share`, and
-/// atomic `--out` write refusing ignored/protected/symlink-escape targets).
+/// Execute `mnemo render` (template-free Markdown/CSV projection or 5-file
+/// Obsidian + GitHub Markdown wiki mirror via `--wiki <DIR>`, strictly
+/// read-only with `VisibilitySet::DEFAULT`, `sanitize_for_share`, and atomic
+/// writes refusing ignored/protected/symlink-escape targets).
 #[allow(clippy::too_many_arguments)]
 pub fn run_render(
     brain_path: &str,
     secret: &Secret,
+    wiki_dir: Option<String>,
     prefix: Option<String>,
     pinned: bool,
     scope: Option<String>,
@@ -216,12 +218,48 @@ pub fn run_render(
     format: RenderCliFormat,
     out_path: Option<String>,
 ) -> Result<(), String> {
+    if let Some(dir_raw) = wiki_dir {
+        if prefix.is_some()
+            || pinned
+            || scope.is_some()
+            || columns.is_some()
+            || out_path.is_some()
+            || format == RenderCliFormat::Csv
+        {
+            return Err(
+                "render --wiki <DIR> cannot be combined with --prefix, --pinned, --scope, \
+                 --columns, --format csv, or --out"
+                    .into(),
+            );
+        }
+        let mut db = open_r(brain_path, secret).map_err(fmt)?;
+        let policy = db.privacy_policy().map_err(fmt)?;
+        let res = mnemo_engine::render_wiki(&mut db).map_err(fmt)?;
+        let ws_root = detect_workspace_root();
+        let (written, unchanged) =
+            write_wiki_dir(&dir_raw, &res.files, &policy, ws_root.as_deref())?;
+        println!(
+            "rendered wiki to {}: {} files ({written} written, {unchanged} unchanged; {} decisions, \
+             {} dead ends, {} lessons, {} invariants, {} hypotheses)",
+            Path::new(&dir_raw).display(),
+            res.files.len(),
+            res.counts.decisions,
+            res.counts.dead_ends,
+            res.counts.lessons,
+            res.counts.invariants,
+            res.counts.hypotheses
+        );
+        return Ok(());
+    }
+
     let filter = match (prefix, pinned) {
         (Some(_), true) => {
             return Err("render: pass either --prefix <PREFIX> or --pinned, not both".into());
         }
         (None, false) => {
-            return Err("render: pass --prefix <PREFIX> or --pinned [--scope <NAME>]".into());
+            return Err(
+                "render: pass --prefix <PREFIX>, --pinned [--scope <NAME>], or --wiki <DIR>".into(),
+            );
         }
         (Some(p), false) => {
             if scope.is_some() {
@@ -378,4 +416,173 @@ fn atomic_write_render_out(
         ));
     }
     Ok(())
+}
+
+/// Hardened non-destructive 5-file wiki writer (`REV-042.3`):
+/// - Resolves `<DIR>` relative to cwd first, refusing symlinked `<DIR>`,
+///   symlinked ancestors inside workspace, symlinked target files, workspace
+///   root traversal escapes, `.mnemoignore`d paths, and `protect.read_only`
+///   paths on `<DIR>` AND every owned file.
+/// - Creates `<DIR>` if absent; never deletes or modifies sibling user files
+///   or `.obsidian/`.
+/// - Writes all 5 owned files atomically (temp + `sync_all` + `rename`),
+///   skipping writes when existing file bytes already match verbatim.
+fn write_wiki_dir(
+    dir_raw: &str,
+    files: &std::collections::BTreeMap<String, String>,
+    policy: &mnemo_engine::PrivacyPolicy,
+    ws_root: Option<&Path>,
+) -> Result<(usize, usize), String> {
+    let trimmed = dir_raw.trim();
+    if trimmed.is_empty() {
+        return Err("render --wiki: directory path must not be empty".into());
+    }
+
+    let dir_abs = if Path::new(trimmed).is_absolute() {
+        PathBuf::from(trimmed)
+    } else {
+        let cwd = std::env::current_dir()
+            .map_err(|e| format!("render --wiki: cannot determine current directory: {e}"))?;
+        let base = std::fs::canonicalize(&cwd).unwrap_or(cwd);
+        base.join(trimmed)
+    };
+    let dir_str = dir_abs.to_string_lossy().into_owned();
+
+    // Refuse symlinked target directory or symlinked ancestors inside workspace.
+    if let Ok(meta) = std::fs::symlink_metadata(&dir_abs) {
+        if meta.file_type().is_symlink() {
+            return Err(format!(
+                "render --wiki refused: target directory '{trimmed}' is a symlink"
+            ));
+        }
+        if !meta.is_dir() {
+            return Err(format!(
+                "render --wiki refused: target '{trimmed}' exists and is not a directory"
+            ));
+        }
+    }
+
+    // Check every ancestor between workspace root (or existing ancestor) and `dir_abs` for symlinks.
+    let mut cur = dir_abs.as_path();
+    while let Some(parent) = cur.parent() {
+        if let Some(root) = ws_root {
+            let root_canon = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+            if cur == root || cur == root_canon {
+                break;
+            }
+        }
+        if let Ok(meta) = std::fs::symlink_metadata(cur) {
+            if meta.file_type().is_symlink() {
+                return Err(format!(
+                    "render --wiki refused: path component '{}' is a symlink",
+                    cur.display()
+                ));
+            }
+        }
+        if parent == cur {
+            break;
+        }
+        cur = parent;
+    }
+
+    let check_path_policy = |label: &str, abs: &Path| -> Result<(), String> {
+        let abs_str = abs.to_string_lossy().into_owned();
+        if let Ok(meta) = std::fs::symlink_metadata(abs) {
+            if meta.file_type().is_symlink() {
+                return Err(format!(
+                    "render --wiki refused: target '{label}' is a symlink"
+                ));
+            }
+        }
+        if let Some(root) = ws_root {
+            let resolved = resolve_candidate_paths(Some(root), &abs_str);
+            if resolved.escaped_root || resolved.in_root_escaped {
+                return Err(format!(
+                    "render --wiki refused: target '{label}' escapes workspace root via '..' or symlink"
+                ));
+            }
+            let ws_ignore = MnemoIgnore::load_root(root);
+            if let Some(rule) = path_is_ignored(policy, &ws_ignore, Some(root), &abs_str) {
+                return Err(format!(
+                    "render --wiki refused by privacy policy: target '{label}' matches ignored path rule ({rule})"
+                ));
+            }
+            if let Some(rule) = path_is_protected(&policy.protect_read_only, Some(root), &abs_str) {
+                return Err(format!(
+                    "render --wiki refused by privacy policy: target '{label}' matches protect.read_only rule ({rule})"
+                ));
+            }
+        } else {
+            let ws_ignore = MnemoIgnore::default();
+            if let Some(rule) = path_is_ignored(policy, &ws_ignore, None, &abs_str) {
+                return Err(format!(
+                    "render --wiki refused by privacy policy: target '{label}' matches ignored path rule ({rule})"
+                ));
+            }
+            if let Some(rule) = path_is_protected(&policy.protect_read_only, None, &abs_str) {
+                return Err(format!(
+                    "render --wiki refused by privacy policy: target '{label}' matches protect.read_only rule ({rule})"
+                ));
+            }
+        }
+        Ok(())
+    };
+
+    // Validate the directory AND all 5 owned target files BEFORE creating or mutating anything!
+    check_path_policy(&dir_str, &dir_abs)?;
+    for name in mnemo_engine::WIKI_FILENAMES {
+        let target = dir_abs.join(name);
+        check_path_policy(&format!("{trimmed}/{name}"), &target)?;
+    }
+
+    if !dir_abs.exists() {
+        std::fs::create_dir_all(&dir_abs)
+            .map_err(|e| format!("render --wiki: cannot create '{}': {e}", dir_abs.display()))?;
+    }
+
+    let mut written = 0usize;
+    let mut unchanged = 0usize;
+    for name in mnemo_engine::WIKI_FILENAMES {
+        let Some(content) = files.get(name) else {
+            continue;
+        };
+        let dest = dir_abs.join(name);
+        // Skip temp+rename when existing bytes already match verbatim so Obsidian
+        // file watchers stay quiet and mtimes do not churn.
+        if let Ok(existing) = std::fs::read(&dest) {
+            if existing == content.as_bytes() {
+                unchanged += 1;
+                continue;
+            }
+        }
+        let tmp_name = format!(
+            ".mnemo-wiki-{}-{}.tmp",
+            std::process::id(),
+            ulid::Ulid::new()
+        );
+        let tmp_path = dir_abs.join(tmp_name);
+        let write_res = (|| -> std::io::Result<()> {
+            let mut f = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&tmp_path)?;
+            f.write_all(content.as_bytes())?;
+            f.sync_all()?;
+            Ok(())
+        })();
+        if let Err(e) = write_res {
+            let _ = std::fs::remove_file(&tmp_path);
+            return Err(format!("render --wiki: write '{name}' failed: {e}"));
+        }
+        if let Err(e) = std::fs::rename(&tmp_path, &dest) {
+            let _ = std::fs::remove_file(&tmp_path);
+            return Err(format!(
+                "render --wiki: atomic rename to '{}' failed: {e}",
+                dest.display()
+            ));
+        }
+        written += 1;
+    }
+
+    Ok((written, unchanged))
 }

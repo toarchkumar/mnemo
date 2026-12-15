@@ -196,6 +196,11 @@ async function typecheckSurface(): Promise<void> {
   const mastra = toMastraTools(db);
   await oai[0].invoke({}, '{"query":"hello"}');
   await mastra.recall.execute({ context: { query: 'hello' } });
+  const wiki = await db.renderWiki();
+  const wikiDecisionsCount: number = wiki.counts.decisions;
+  const wikiIndex: string | undefined = wiki.files['index.md'];
+  void wikiDecisionsCount;
+  void wikiIndex;
   void defs;
 }
 

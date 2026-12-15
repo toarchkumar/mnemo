@@ -899,4 +899,44 @@ describe('mnemo-engine NAPI-RS v3 core', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('renderWiki returns all 5 deterministic, timestamp-free Obsidian+GitHub wiki files', async () => {
+    const dir = makeTmpDir();
+    const dbPath = path.join(dir, 'v0300_wiki.mnemo');
+    let db;
+    try {
+      db = await Mnemo.create(dbPath, 'pw-300', { dimensions: 4, kdf: 'fast' });
+      await db.rememberKeyed(
+        'decision.storage',
+        'Keep all state in one encrypted file.',
+        { memoryType: 'semantic', confirm: true },
+        [1, 0, 0, 0]
+      );
+      await db.rememberKeyed(
+        'dead_end.async-wal',
+        'Async WAL caused torn tail frames.',
+        { memoryType: 'episodic', epistemic: 'hypothesis' },
+        [0, 1, 0, 0]
+      );
+      await db.flush();
+
+      const w1 = await db.renderWiki();
+      const w2 = await db.renderWiki();
+      assert.deepEqual(w1, w2);
+      assert.deepEqual(
+        Object.keys(w1.files).sort(),
+        ['dead-ends.md', 'decisions.md', 'hypotheses.md', 'index.md', 'invariants.md']
+      );
+      assert.equal(w1.counts.decisions, 1);
+      assert.equal(w1.counts.deadEnds, 1);
+      assert.equal(w1.counts.hypotheses, 1);
+      assert.ok(w1.files['index.md'].includes('[Decisions](./decisions.md)'));
+      assert.ok(!w1.files['index.md'].includes('[['));
+      assert.ok(w1.files['decisions.md'].includes('decision.storage'));
+      assert.ok(w1.files['hypotheses.md'].includes('mnemo confirm dead_end.async-wal'));
+    } finally {
+      if (db) await db.close().catch(() => {});
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

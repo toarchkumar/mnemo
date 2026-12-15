@@ -34,6 +34,7 @@ use crate::types::{
     SemanticCachePutOptions, SharedOpenOptions, SnapshotObject, ThreadReadOptions,
     ThreadReadResultObj, ThreadSearchHitObj, ThreadSearchOptions, ThreadSummaryObj,
     ThreadTurnInput, UpdateOptions, VectorInput, VerifyReportObj, WhyOptionsObj, WhyReportObj,
+    WikiRenderResultObj,
 };
 
 type PassphraseOrOpenOpts = Either<String, OpenOptions>;
@@ -1088,6 +1089,23 @@ impl JsMnemo {
             let state = guard.as_mut().ok_or_else(|| closed_err("Mnemo"))?;
             let report = state.with_read(|db| db.brief(&b))?;
             Ok(BriefReportObj::from_report(report, budget))
+        }))
+    }
+
+    /// Project the brain deterministically into 5 interlinked, timestamp-free,
+    /// Obsidian- and GitHub-compatible Markdown wiki files (`index.md`,
+    /// `decisions.md`, `dead-ends.md`, `invariants.md`, `hypotheses.md`).
+    ///
+    /// Strictly read-only (`VisibilitySet::DEFAULT`, omitting `private`
+    /// records and unverified `SECURITY` findings, redacting secrets/PII).
+    #[napi]
+    pub fn render_wiki(&self) -> Result<AsyncTask<AsyncWork<WikiRenderResultObj>>> {
+        let inner = Arc::clone(&self.inner);
+        Ok(AsyncWork::spawn(move || {
+            let mut guard = inner.lock().map_err(|_| poisoned_err())?;
+            let state = guard.as_mut().ok_or_else(|| closed_err("Mnemo"))?;
+            let res = state.with_read(mnemo_engine::render_wiki)?;
+            Ok(WikiRenderResultObj::from(res))
         }))
     }
 
