@@ -79,6 +79,10 @@ pub enum Target {
     Devin,
     /// Gemini CLI (v0.23.0, REV-026.5): MCP-only `.gemini/settings.json`.
     GeminiCli,
+    /// T3 Code (v0.29.2, REV-040.1): MCP-only environment-wide
+    /// `${T3CODE_HOME:-~/.t3}/userdata/settings.json` (strictly pathless).
+    #[value(name = "t3code", alias = "t3", alias = "t3-code")]
+    T3Code,
 }
 
 /// `onboard`'s options.
@@ -320,6 +324,7 @@ enum Section {
     Vscode,
     Devin,
     GeminiCli,
+    T3Code,
     Git,
     Other,
 }
@@ -336,6 +341,7 @@ impl Section {
             Section::Vscode => "VS Code",
             Section::Devin => "Devin",
             Section::GeminiCli => "Gemini CLI",
+            Section::T3Code => "T3 Code",
             Section::Git => "Git",
             Section::Other => "Clients",
         }
@@ -525,14 +531,26 @@ pub fn is_our_hook(cmd: &str) -> bool {
     hook_subcmd(cmd).is_some()
 }
 
+/// Extract `(command, args)` from either a flat MCP entry (`{command, args}`)
+/// or T3 Code's canonical `McpServerConfig` (`{enabled, transport: {command, args, ...}}`).
+fn server_command_and_args(entry: &Value) -> (Option<&str>, Option<&[Value]>) {
+    let src = entry
+        .get("transport")
+        .filter(|v| v.is_object())
+        .unwrap_or(entry);
+    let cmd = src.get("command").and_then(Value::as_str);
+    let args = src.get("args").and_then(Value::as_array).map(Vec::as_slice);
+    (cmd, args)
+}
+
 /// Whether an MCP entry is one `onboard` (or `mcp install`) writes: the
-/// command is `mnemo` (any directory) and `serve` is in the args.
+/// command is `mnemo` (any directory) and `serve` is in the args. Accepts both
+/// flat (`command`/`args`) and canonical T3 Code (`transport.command`/
+/// `transport.args`) shapes.
 pub fn is_our_server(entry: &Value) -> bool {
-    let program = entry.get("command").and_then(Value::as_str).unwrap_or("");
-    let serve = entry
-        .get("args")
-        .and_then(Value::as_array)
-        .is_some_and(|a| a.iter().any(|x| x.as_str() == Some("serve")));
+    let (program, args) = server_command_and_args(entry);
+    let program = program.unwrap_or("");
+    let serve = args.is_some_and(|a| a.iter().any(|x| x.as_str() == Some("serve")));
     is_mnemo(program) && serve
 }
 
@@ -948,17 +966,30 @@ fn shown_hooks(old_hooks: &Option<Value>, ours: &[(String, String, u64)]) -> Str
     out
 }
 
-/// The text with server `name` removed from `<root_key>`.
+/// The text with server `name` removed from `<root_key>`, preserving all
+/// unrelated top-level keys and other servers' raw JSON text and order.
 fn without_server_under(old: &str, root_key: &str, name: &str) -> Result<String, String> {
-    let Some(Value::Object(mut servers)) = member(old, root_key)? else {
+    let mut top = members(old)?;
+    let Some(pos) = top.iter().position(|(k, _)| k == root_key) else {
         return Ok(old.to_string());
     };
-    servers.remove(name);
-    // The last server gone: the member goes too, so a file onboard made
-    // is left empty, and removed.
-    let v = Value::Object(servers);
-    let empty = v.as_object().is_some_and(|o| o.is_empty());
-    set_member(old, root_key, (!empty).then_some(&v))
+    let servers: mi::Ordered = serde_json::from_str(&top[pos].1)
+        .map_err(|e| format!("its {root_key} isn't an object ({e}); left alone"))?;
+    let inner: Vec<(String, String)> = servers
+        .0
+        .into_iter()
+        .filter(|(k, _)| k != name)
+        .map(|(k, v)| (k, v.get().to_string()))
+        .collect();
+    if inner.is_empty() {
+        // The last server gone: the member goes too, so a file onboard made
+        // is left empty, and removed (unless `keep = true`, e.g. T3 Code's
+        // settings.json, which is kept as `{}`).
+        top.remove(pos);
+    } else {
+        top[pos].1 = mi::write_object(&inner, 1);
+    }
+    Ok(format!("{}\n", mi::write_object(&top, 0)))
 }
 
 fn read(path: &Path) -> Result<Option<String>, String> {
@@ -983,9 +1014,10 @@ fn append_attach_args(ctx: &Ctx, args: &mut Vec<String>) {
     }
 }
 
-/// Extract `--attach` specs from an existing MCP server entry's `args` array.
+/// Extract `--attach` specs from an existing MCP server entry's `args` array
+/// (flat `args` or canonical T3 Code `transport.args`).
 fn extract_attaches_from_entry(entry: &Value) -> Vec<mnemo_engine::AttachSpec> {
-    let Some(arr) = entry.get("args").and_then(Value::as_array) else {
+    let (_, Some(arr)) = server_command_and_args(entry) else {
         return Vec::new();
     };
     let mut out = Vec::new();
@@ -1076,6 +1108,12 @@ fn existing_client_attaches(ctx: &Ctx, targets: &[Target]) -> Vec<mnemo_engine::
             Target::GeminiCli => {
                 if let Some(e) =
                     read_json_server(ctx.root.join(".gemini/settings.json"), "mcpServers")
+                {
+                    entries.push(e);
+                }
+            }
+            Target::T3Code => {
+                if let Some(e) = read_json_server(mi::t3code_settings_path(&ctx.home), "mcpServers")
                 {
                     entries.push(e);
                 }
@@ -1184,17 +1222,57 @@ fn claude_local_entry(ctx: &Ctx) -> Option<Value> {
 /// (RB-011.2): an entry of ours with anything more in it, such as an `env`
 /// block, isn't "already right" and is replaced. An empty `env` or
 /// `headers` counts as none, since a client may add one.
+///
+/// For canonical T3 Code entries (`want` has a `transport` object), both
+/// canonical (`{enabled: true, transport: {type: "stdio", command, args, env: []}}`)
+/// and equivalent flat (`{command, args}` with optional `type: "stdio"`,
+/// `enabled: true`, or empty `env`/`headers`) forms count as equivalent so
+/// re-runs are idempotent without overwriting a matching snippet.
 fn same_server(have: &Value, want: &Value) -> bool {
-    let norm = |v: &Value| -> Value {
+    let is_empty_map_or_vec = |x: &Value| {
+        x.as_object().is_some_and(|m| m.is_empty()) || x.as_array().is_some_and(|a| a.is_empty())
+    };
+    let strip_empty_env = |v: &Value| -> Value {
         let mut v = v.clone();
         if let Some(o) = v.as_object_mut() {
-            o.retain(|k, x| {
-                !((k == "env" || k == "headers") && x.as_object().is_some_and(|m| m.is_empty()))
-            });
+            o.retain(|k, x| !((k == "env" || k == "headers") && is_empty_map_or_vec(x)));
+            if let Some(t) = o.get_mut("transport").and_then(Value::as_object_mut) {
+                t.retain(|k, x| !((k == "env" || k == "headers") && is_empty_map_or_vec(x)));
+            }
         }
         v
     };
-    norm(have) == norm(want)
+    let norm_want = strip_empty_env(want);
+    let norm_have = strip_empty_env(have);
+    if norm_have == norm_want {
+        return true;
+    }
+    // Canonical T3 Code equivalence for flat `{command, args}` snippets.
+    if want.get("transport").is_some_and(Value::is_object)
+        && have.get("transport").is_none()
+        && norm_have.is_object()
+    {
+        let obj = norm_have.as_object().unwrap();
+        let allowed_keys = obj
+            .keys()
+            .all(|k| matches!(k.as_str(), "command" | "args" | "type" | "enabled"));
+        let type_ok = obj.get("type").is_none_or(|t| t.as_str() == Some("stdio"));
+        let enabled = obj.get("enabled").and_then(Value::as_bool).unwrap_or(true);
+        if allowed_keys && type_ok {
+            if let (Some(cmd), Some(args)) = (obj.get("command"), obj.get("args")) {
+                let lifted = json!({
+                    "enabled": enabled,
+                    "transport": {
+                        "type": "stdio",
+                        "command": cmd,
+                        "args": args,
+                    }
+                });
+                return lifted == norm_want;
+            }
+        }
+    }
+    false
 }
 
 /// An MCP server merged into (or, on undo, out of) a JSON config file under
@@ -2651,6 +2729,29 @@ fn plan_gemini_cli(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
     );
 }
 
+/// v0.29.2 (REV-040.1): T3 Code is MCP-only, writing a strictly pathless
+/// canonical `McpServerConfig` under `mcpServers.mnemo` in environment-wide
+/// `${T3CODE_HOME:-~/.t3}/userdata/settings.json`. Never passes `-C <repo>` or
+/// a repo `.mnemo` path (every T3 Code worktree resolves its own
+/// `<git-common-dir>/mnemo/project.mnemo`), always uses the running binary's
+/// absolute path (Electron GUI launches may omit `~/.local/bin` from PATH),
+/// and never deletes `settings.json` on `--undo` (`keep = true`).
+fn plan_t3code(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
+    let mut args = vec!["serve".to_string(), "--mcp".into(), "--shared".into()];
+    append_attach_args(ctx, &mut args);
+    let entry = json!({
+        "enabled": true,
+        "transport": {
+            "type": "stdio",
+            "command": ctx.exe,
+            "args": args,
+            "env": [],
+        },
+    });
+    let path = mi::t3code_settings_path(&ctx.home);
+    plan_server_file(ctx, &path, &entry, true, undo, items);
+}
+
 /// `.git/info/exclude`'s block: the work-tree files written for this user.
 fn plan_exclude(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
     let path = project::exclude_path(&ctx.common);
@@ -3028,6 +3129,12 @@ fn clients(o: &Opts, ctx: &Ctx) -> Vec<Target> {
     {
         out.push(Target::GeminiCli);
     }
+    // T3 Code (v0.29.2, REV-040.1): STRICT auto-detection — ONLY when
+    // `${T3CODE_HOME:-~/.t3}/userdata` already exists (NEVER create `~/.t3`
+    // implicitly unless `--client t3code` / `t3` / `t3-code` is explicitly passed).
+    if mi::t3code_home(&ctx.home).join("userdata").is_dir() {
+        out.push(Target::T3Code);
+    }
     out
 }
 
@@ -3269,12 +3376,14 @@ fn show_plan(view: &[(Section, Vec<ViewLine>)], pen: &crate::term::Pen) {
 
 /// After the writes, for a person at a terminal: "Done" in one line, then
 /// "Next" when there's a step, then the guide's pointer.
+#[allow(clippy::too_many_arguments)]
 fn summary_tty(
     ctx: &Ctx,
     o: &Opts,
     done: &[Done],
     human: &[String],
     restart: &[&str],
+    t3code_wired: bool,
     clients: &[Target],
     brain_created: bool,
 ) {
@@ -3314,6 +3423,9 @@ fn summary_tty(
     let mut steps: Vec<String> = Vec::new();
     if let Some(step) = restart_step(restart) {
         steps.push(step);
+    }
+    if t3code_wired {
+        steps.push(T3CODE_HOT_RELOAD_STEP.into());
     }
     steps.extend(person_steps(o, human, clients).iter().map(|s| sentence(s)));
     steps.extend(trust_step(ctx, clients));
@@ -3601,9 +3713,9 @@ pub fn run(o: Opts) -> Result<(), String> {
     if clients.is_empty() {
         sections.push((Section::Other, items.len()));
         items.push(Item::Skip(
-            "no client found (Claude Code, Cursor, Antigravity, Codex, VS Code, Devin or Gemini \
-             CLI): nothing to wire. Pass --client \
-             claude-code,cursor,antigravity,codex,vscode,devin,gemini-cli to wire one anyway"
+            "no client found (Claude Code, Cursor, Antigravity, Codex, VS Code, Devin, Gemini CLI \
+             or T3 Code): nothing to wire. Pass --client \
+             claude-code,cursor,antigravity,codex,vscode,devin,gemini-cli,t3code to wire one anyway"
                 .into(),
         ));
     }
@@ -3636,6 +3748,10 @@ pub fn run(o: Opts) -> Result<(), String> {
             Target::GeminiCli => {
                 sections.push((Section::GeminiCli, items.len()));
                 plan_gemini_cli(&ctx, o.undo, &mut items)
+            }
+            Target::T3Code => {
+                sections.push((Section::T3Code, items.len()));
+                plan_t3code(&ctx, o.undo, &mut items)
             }
         }
     }
@@ -3716,6 +3832,7 @@ pub fn run(o: Opts) -> Result<(), String> {
         }
     };
     let restart = changed_clients(&sections, &items, &outcomes);
+    let t3code_wired = section_changed(&sections, &items, &outcomes, Section::T3Code);
     let brain_created = created_project_brain(&items, &outcomes);
     // The guide first, then the summary, so the output ends with the human
     // steps: an agent that reads only the tail still sees them (v0.16.1).
@@ -3723,7 +3840,16 @@ pub fn run(o: Opts) -> Result<(), String> {
         print!("{}", mnemo_engine::guide::markdown());
     }
     let done: Vec<String> = done.into_iter().map(|d| d.plain).collect();
-    let steps = summary(&ctx, &o, &done, &human, &restart, &clients, brain_created);
+    let steps = summary(
+        &ctx,
+        &o,
+        &done,
+        &human,
+        &restart,
+        t3code_wired,
+        &clients,
+        brain_created,
+    );
     if steps > 0 && !interactive() {
         println!(
             "mnemo: the human steps above are for the person you work for: pass them on word for \
@@ -3775,7 +3901,7 @@ fn run_person(v: &View, o: &Opts, changes: usize) -> Result<(), String> {
     if changes == 0 {
         show_tags(&view_lines(ctx, v.items, v.sections, None), v.pen);
         println!();
-        summary_tty(ctx, o, &[], &[], &[], v.clients, false);
+        summary_tty(ctx, o, &[], &[], &[], false, v.clients, false);
         return Ok(());
     }
     if o.print || !o.yes {
@@ -3812,8 +3938,18 @@ fn run_person(v: &View, o: &Opts, changes: usize) -> Result<(), String> {
     println!();
     // Restart only the clients whose files were written.
     let restart = changed_clients(v.sections, v.items, &outcomes);
+    let t3code_wired = section_changed(v.sections, v.items, &outcomes, Section::T3Code);
     let brain_created = created_project_brain(v.items, &outcomes);
-    summary_tty(ctx, o, &done, &human, &restart, v.clients, brain_created);
+    summary_tty(
+        ctx,
+        o,
+        &done,
+        &human,
+        &restart,
+        t3code_wired,
+        v.clients,
+        brain_created,
+    );
     match err {
         // The [FAILED ] line above names it.
         Some(_) => Err("a change failed, and the ones after it weren't made".into()),
@@ -3847,6 +3983,28 @@ fn changed_clients(
         })
         .map(|(_, (sec, _))| sec.title())
         .collect()
+}
+
+/// Guidance emitted when T3 Code's `settings.json` was written (plain text,
+/// zero Markdown backticks per TTY-BACKTICKS).
+const T3CODE_HOT_RELOAD_STEP: &str = "T3 Code hot-reloads settings.json on save; start a new \
+    thread (or check Settings -> Tools) to use mnemo across worktrees.";
+
+/// True iff `target` section had at least one completed change in this run.
+fn section_changed(
+    sections: &[(Section, usize)],
+    items: &[Item],
+    outcomes: &[Outcome],
+    target: Section,
+) -> bool {
+    sections.iter().enumerate().any(|(i, (sec, start))| {
+        if *sec != target {
+            return false;
+        }
+        let end = sections.get(i + 1).map_or(items.len(), |(_, e)| *e);
+        (*start..end)
+            .any(|k| items[k].is_change() && matches!(outcomes.get(k), Some(Outcome::Done)))
+    })
 }
 
 fn restart_step(restart: &[&str]) -> Option<String> {
@@ -3904,12 +4062,14 @@ fn first_value_hint(ctx: &Ctx) -> String {
 }
 
 /// The summary, with the human steps last. Returns how many there were.
+#[allow(clippy::too_many_arguments)]
 fn summary(
     ctx: &Ctx,
     o: &Opts,
     done: &[String],
     human: &[String],
     restart: &[&str],
+    t3code_wired: bool,
     clients: &[Target],
     brain_created: bool,
 ) -> usize {
@@ -3929,7 +4089,7 @@ fn summary(
             println!("to delete the model: remove {}", d.display());
         }
     }
-    let steps = human_steps(ctx, o, human, restart, clients);
+    let steps = human_steps(ctx, o, human, restart, t3code_wired, clients);
     if let Some(line) = keychain_delete_line(&ctx.brain) {
         println!("to delete this brain's keychain entry: {line}");
     }
@@ -3949,12 +4109,16 @@ fn human_steps(
     o: &Opts,
     human: &[String],
     restart: &[&str],
+    t3code_wired: bool,
     clients: &[Target],
 ) -> Vec<String> {
     let mut steps = Vec::new();
     if !o.undo {
         if let Some(step) = restart_step(restart) {
             steps.push(step);
+        }
+        if t3code_wired {
+            steps.push(T3CODE_HOT_RELOAD_STEP.into());
         }
     }
     steps.extend(person_steps(o, human, clients));
@@ -4169,5 +4333,132 @@ mod tests {
             "{back}"
         );
         assert!(set_member("{ not json", "hooks", None).is_err());
+    }
+
+    #[test]
+    fn t3code_canonical_and_flat_detection_equivalence_and_lossless_undo() {
+        let exe = "/usr/local/bin/mnemo";
+        let canonical = json!({
+            "enabled": true,
+            "transport": {
+                "type": "stdio",
+                "command": exe,
+                "args": ["serve", "--mcp", "--shared"],
+                "env": [],
+            }
+        });
+        let flat = json!({
+            "command": exe,
+            "args": ["serve", "--mcp", "--shared"],
+        });
+        let flat_with_type = json!({
+            "type": "stdio",
+            "command": exe,
+            "args": ["serve", "--mcp", "--shared"],
+        });
+        let custom_canonical = json!({
+            "enabled": true,
+            "transport": {
+                "type": "stdio",
+                "command": "npx",
+                "args": ["my-custom-mnemo"],
+                "env": [],
+            }
+        });
+        let custom_http = json!({
+            "enabled": true,
+            "transport": {
+                "type": "http",
+                "url": "https://example.com/mcp",
+            }
+        });
+
+        // Both canonical and flat mnemo entries are recognised; unrelated custom entries are not.
+        assert!(is_our_server(&canonical));
+        assert!(is_our_server(&flat));
+        assert!(is_our_server(&flat_with_type));
+        assert!(!is_our_server(&custom_canonical));
+        assert!(!is_our_server(&custom_http));
+
+        // Idempotent match on canonical (with or without empty env) and matching flat entries.
+        assert!(same_server(&canonical, &canonical));
+        let canonical_no_env = json!({
+            "enabled": true,
+            "transport": {
+                "type": "stdio",
+                "command": exe,
+                "args": ["serve", "--mcp", "--shared"],
+            }
+        });
+        assert!(same_server(&canonical_no_env, &canonical));
+        assert!(same_server(&flat, &canonical));
+        assert!(same_server(&flat_with_type, &canonical));
+
+        // Mismatched command, `-C`, secrets in env, or disabled entry are NOT equivalent.
+        let flat_with_c = json!({
+            "command": exe,
+            "args": ["-C", "/tmp/repo", "serve", "--mcp", "--shared"],
+        });
+        assert!(!same_server(&flat_with_c, &canonical));
+        let canonical_with_secret = json!({
+            "enabled": true,
+            "transport": {
+                "type": "stdio",
+                "command": exe,
+                "args": ["serve", "--mcp", "--shared"],
+                "env": [{"name": "MNEMO_PASSPHRASE", "value": "hunter2"}],
+            }
+        });
+        assert!(!same_server(&canonical_with_secret, &canonical));
+        let disabled = json!({
+            "enabled": false,
+            "transport": {
+                "type": "stdio",
+                "command": exe,
+                "args": ["serve", "--mcp", "--shared"],
+                "env": [],
+            }
+        });
+        assert!(!same_server(&disabled, &canonical));
+
+        // `--attach` extraction works on canonical T3 `transport.args`.
+        let with_attach = json!({
+            "enabled": true,
+            "transport": {
+                "type": "stdio",
+                "command": exe,
+                "args": ["serve", "--mcp", "--shared", "--attach", "personal:/tmp/p.mnemo:ro"],
+                "env": [],
+            }
+        });
+        let attaches = extract_attaches_from_entry(&with_attach);
+        assert_eq!(attaches.len(), 1);
+        assert_eq!(attaches[0].alias, "personal");
+
+        // Lossless undo removes ONLY `mcpServers.mnemo`, preserving `projectSettingsOverrides`
+        // and other servers' exact text/order.
+        let old = concat!(
+            "{\n",
+            "  \"theme\": \"dark\",\n",
+            "  \"projectSettingsOverrides\": {\"proj_abc\": {\"model\":   \"claude-opus\"}},\n",
+            "  \"mcpServers\": {\n",
+            "    \"github\": {\"enabled\": true, \"transport\": {\"type\": \"stdio\", \"command\": \"gh-mcp\",   \"args\": []}},\n",
+            "    \"mnemo\": {\"enabled\": true, \"transport\": {\"type\": \"stdio\", \"command\": \"/usr/local/bin/mnemo\", \"args\": [\"serve\", \"--mcp\", \"--shared\"], \"env\": []}}\n",
+            "  }\n",
+            "}\n",
+        );
+        let undone = without_server_under(old, "mcpServers", "mnemo").unwrap();
+        assert!(
+            undone.contains("{\"proj_abc\": {\"model\":   \"claude-opus\"}}"),
+            "{undone}"
+        );
+        assert!(
+            undone.contains("\"command\": \"gh-mcp\",   \"args\": []"),
+            "{undone}"
+        );
+        assert!(!undone.contains("\"mnemo\""), "{undone}");
+        let parsed: Value = serde_json::from_str(&undone).unwrap();
+        assert!(parsed["mcpServers"]["github"].is_object());
+        assert!(parsed["mcpServers"].get("mnemo").is_none());
     }
 }

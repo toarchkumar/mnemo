@@ -18,6 +18,7 @@ const CLEARED: &[&str] = &[
     "MNEMO_DEV_KEYSTORE",
     "XDG_CONFIG_HOME",
     "CODEX_HOME",
+    "T3CODE_HOME",
     "CLAUDECODE",
     "CLAUDE_CODE_CHILD_SESSION",
 ];
@@ -576,4 +577,96 @@ fn mcp_install_supports_codex_vscode_devin_and_gemini_cli() {
     let (ok, out, err) = e.run(&["--client", "gemini-cli", "--scope", "user", "--yes", s(&b)]);
     assert!(ok, "{out}\n{err}");
     assert!(read_json(&e.p("home/.gemini/settings.json"))["mcpServers"]["mnemo"].is_object());
+}
+
+#[test]
+fn t3code_install_user_scope_only_pathless_t3code_home_and_malformed_refusal() {
+    let e = Env::new();
+    let b = e.brain("project/mem.mnemo");
+
+    // 1. User scope only: `--scope project` and `--scope local` are refused.
+    for bad_scope in ["project", "local"] {
+        let (ok, _, err) = e.run(&["--client", "t3code", "--scope", bad_scope, "--yes", s(&b)]);
+        assert!(!ok, "t3code must refuse --scope {bad_scope}");
+        assert!(
+            err.contains("has no") && err.contains("it has: user"),
+            "{err}"
+        );
+    }
+
+    // 2. Writes canonical T3 `McpServerConfig` with strictly pathless args, preserving
+    //    `projectSettingsOverrides` and other `mcpServers`, honoring `$T3CODE_HOME` and aliases.
+    let custom_home = e.p("t3home");
+    let settings = custom_home.join("userdata/settings.json");
+    std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
+    std::fs::write(
+        &settings,
+        "{\n  \"projectSettingsOverrides\": {\"p1\": {\"a\":   1}},\n  \"mcpServers\": {\"other\": {\"enabled\": true}}\n}\n",
+    )
+    .unwrap();
+
+    for alias in ["t3", "t3-code", "t3code"] {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_mnemo"));
+        for k in CLEARED {
+            c.env_remove(k);
+        }
+        let o = c
+            .env("HOME", e.p("home"))
+            .env("USERPROFILE", e.p("home"))
+            .env("APPDATA", e.p("appdata"))
+            .env("T3CODE_HOME", &custom_home)
+            .env("MNEMO_DEV_KEYSTORE", e.p("store"))
+            .current_dir(e.p("project"))
+            .stdin(Stdio::null())
+            .args(["mcp", "install", "--client", alias, "--yes", s(&b)])
+            .output()
+            .unwrap();
+        assert!(
+            o.status.success(),
+            "alias {alias} failed: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
+    }
+
+    let raw = std::fs::read_to_string(&settings).unwrap();
+    assert!(
+        raw.contains("{\"a\":   1}"),
+        "unrelated key formatting changed:\n{raw}"
+    );
+    let v: Value = serde_json::from_str(&raw).unwrap();
+    assert!(v["mcpServers"]["other"].is_object());
+    let mnemo = &v["mcpServers"]["mnemo"];
+    assert_eq!(mnemo["enabled"], true);
+    assert_eq!(mnemo["transport"]["type"], "stdio");
+    assert_eq!(mnemo["transport"]["env"], serde_json::json!([]));
+    assert!(Path::new(mnemo["transport"]["command"].as_str().unwrap()).is_absolute());
+    let args: Vec<&str> = mnemo["transport"]["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a.as_str().unwrap())
+        .collect();
+    assert_eq!(args, vec!["serve", "--mcp", "--shared"]);
+
+    // 3. Malformed JSON is refused without touching bytes.
+    let broken = "{ invalid json";
+    std::fs::write(&settings, broken).unwrap();
+    let mut c = Command::new(env!("CARGO_BIN_EXE_mnemo"));
+    for k in CLEARED {
+        c.env_remove(k);
+    }
+    let o = c
+        .env("HOME", e.p("home"))
+        .env("USERPROFILE", e.p("home"))
+        .env("APPDATA", e.p("appdata"))
+        .env("T3CODE_HOME", &custom_home)
+        .env("MNEMO_DEV_KEYSTORE", e.p("store"))
+        .current_dir(e.p("project"))
+        .stdin(Stdio::null())
+        .args(["mcp", "install", "--client", "t3code", "--yes", s(&b)])
+        .output()
+        .unwrap();
+    assert!(!o.status.success());
+    assert!(String::from_utf8_lossy(&o.stderr).contains("can't parse it"));
+    assert_eq!(std::fs::read_to_string(&settings).unwrap(), broken);
 }

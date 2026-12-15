@@ -124,6 +124,7 @@ impl Env {
                 || k.starts_with("CLAUDE")
                 || k.starts_with("GIT_")
                 || k == "CODEX_HOME"
+                || k == "T3CODE_HOME"
             {
                 c.env_remove(k);
             }
@@ -2637,6 +2638,236 @@ fn v0291_fresh_brain_first_60s_value_hints_and_quiet_reruns() {
                 "New project — add your first project intent (mnemo essence add --project --section intent --text \"...\")"
             ) && !flat.contains("`mnemo essence"),
             "TTY missing plain-text new-project hint:\n{t}"
+        );
+    }
+}
+
+#[test]
+fn v0292_t3code_onboard_detect_pathless_canonical_flat_malformed_and_undo() {
+    // 1. Strict auto-detection: absent `~/.t3/userdata` (even if `~/.t3` exists) MUST NOT
+    //    detect T3 Code and MUST NOT create `~/.t3/userdata/settings.json`.
+    {
+        let e = Env::new();
+        std::fs::create_dir_all(e.p("home/.t3")).unwrap();
+        let text = e.ok(&["--no-model", "--yes"]);
+        assert!(text.contains("no client found"), "{text}");
+        assert!(
+            !e.p("home/.t3/userdata/settings.json").exists(),
+            "must not create ~/.t3/userdata/settings.json when userdata/ is absent"
+        );
+
+        // Creating `~/.t3/userdata` enables auto-detection.
+        std::fs::create_dir_all(e.p("home/.t3/userdata")).unwrap();
+        let detected = e.ok(&["--no-model", "--yes"]);
+        assert!(
+            detected.contains("human step: T3 Code hot-reloads settings.json on save"),
+            "missing T3 Code hot-reload human step:\n{detected}"
+        );
+        let settings_path = e.p("home/.t3/userdata/settings.json");
+        assert!(settings_path.is_file());
+        let v: Value =
+            serde_json::from_str(&std::fs::read_to_string(&settings_path).unwrap()).unwrap();
+        let mnemo = &v["mcpServers"]["mnemo"];
+        assert_eq!(mnemo["enabled"], true);
+        assert_eq!(mnemo["transport"]["type"], "stdio");
+        assert_eq!(mnemo["transport"]["env"], serde_json::json!([]));
+        let cmd = mnemo["transport"]["command"].as_str().unwrap();
+        assert!(
+            std::path::Path::new(cmd).is_absolute(),
+            "T3 Code command must be absolute: {cmd}"
+        );
+        let args: Vec<&str> = mnemo["transport"]["args"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a.as_str().unwrap())
+            .collect();
+        assert_eq!(args, vec!["serve", "--mcp", "--shared"]);
+        assert!(
+            !args.iter().any(|a| *a == "-C" || a.ends_with(".mnemo")),
+            "T3 Code args must be strictly pathless: {args:?}"
+        );
+        // Never added to `.git/info/exclude` (environment-wide file outside repo).
+        let exclude = std::fs::read_to_string(e.p("repo/.git/info/exclude")).unwrap_or_default();
+        assert!(!exclude.contains("settings.json"), "{exclude}");
+
+        // Idempotent bare re-run is quiet and writes nothing.
+        let rerun = e.ok(&["--no-model", "--yes"]);
+        assert!(rerun.contains("already set up"), "{rerun}");
+        assert!(
+            !rerun.contains("T3 Code hot-reloads"),
+            "idempotent re-run must not emit hot-reload step:\n{rerun}"
+        );
+
+        // Clean `--undo` removes ONLY `mcpServers.mnemo` and NEVER deletes `settings.json`.
+        let undo = e.ok(&["--undo", "--yes"]);
+        assert!(
+            settings_path.is_file(),
+            "undo must NEVER delete settings.json"
+        );
+        assert!(!undo.contains("T3 Code hot-reloads"), "{undo}");
+        let after_undo: Value =
+            serde_json::from_str(&std::fs::read_to_string(&settings_path).unwrap()).unwrap();
+        assert!(after_undo.get("mcpServers").is_none(), "{after_undo}");
+    }
+
+    // 2. `$T3CODE_HOME` override, aliases (`t3`, `t3-code`, `t3code`), preservation of
+    //    `projectSettingsOverrides` & unrelated `mcpServers`, flat snippet idempotency & undo,
+    //    and refusal to overwrite an unrelated custom `mnemo` server.
+    {
+        let e = Env::new();
+        let custom_home = e.p("custom-t3-home");
+        let userdata = custom_home.join("userdata");
+        std::fs::create_dir_all(&userdata).unwrap();
+        let settings_path = userdata.join("settings.json");
+        let initial = concat!(
+            "{\n",
+            "  \"theme\": \"dark\",\n",
+            "  \"projectSettingsOverrides\": {\n",
+            "    \"proj_1\": {\"model\":   \"claude-sonnet\"}\n",
+            "  },\n",
+            "  \"mcpServers\": {\n",
+            "    \"linear\": {\"enabled\": true, \"transport\": {\"type\": \"stdio\", \"command\": \"linear-mcp\", \"args\": [], \"env\": []}}\n",
+            "  }\n",
+            "}\n",
+        );
+        std::fs::write(&settings_path, initial).unwrap();
+
+        // Explicit alias `--client t3` with `$T3CODE_HOME`.
+        let out = e
+            .cmd(
+                &e.p("repo"),
+                &["onboard", "--client", "t3", "--no-model", "--yes"],
+            )
+            .env("T3CODE_HOME", &custom_home)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let text = std::fs::read_to_string(&settings_path).unwrap();
+        assert!(text.contains("\"model\":   \"claude-sonnet\""), "{text}");
+        let v: Value = serde_json::from_str(&text).unwrap();
+        assert!(v["mcpServers"]["linear"].is_object());
+        assert_eq!(v["mcpServers"]["mnemo"]["enabled"], true);
+        let exe = v["mcpServers"]["mnemo"]["transport"]["command"]
+            .as_str()
+            .unwrap()
+            .to_string();
+
+        // Alias `--client t3-code` re-run is idempotent.
+        let out2 = e
+            .cmd(
+                &e.p("repo"),
+                &["onboard", "--client", "t3-code", "--no-model", "--yes"],
+            )
+            .env("T3CODE_HOME", &custom_home)
+            .output()
+            .unwrap();
+        assert!(out2.status.success());
+        assert!(String::from_utf8_lossy(&out2.stdout).contains("already set up"));
+
+        // Undo removes ONLY `mcpServers.mnemo`, keeping `linear`, `theme`, and
+        // `projectSettingsOverrides` intact.
+        let out_undo = e
+            .cmd(
+                &e.p("repo"),
+                &["onboard", "--client", "t3code", "--undo", "--yes"],
+            )
+            .env("T3CODE_HOME", &custom_home)
+            .output()
+            .unwrap();
+        assert!(out_undo.status.success());
+        let after_undo_text = std::fs::read_to_string(&settings_path).unwrap();
+        assert!(after_undo_text.contains("\"model\":   \"claude-sonnet\""));
+        let after_undo: Value = serde_json::from_str(&after_undo_text).unwrap();
+        assert!(after_undo["mcpServers"]["linear"].is_object());
+        assert!(after_undo["mcpServers"].get("mnemo").is_none());
+
+        // Flat `{command, args}` entry is accepted as idempotent and cleanly removed by `--undo`.
+        let flat_cfg = serde_json::json!({
+            "mcpServers": {
+                "mnemo": {
+                    "command": exe,
+                    "args": ["serve", "--mcp", "--shared"],
+                }
+            }
+        });
+        std::fs::write(
+            &settings_path,
+            serde_json::to_string_pretty(&flat_cfg).unwrap(),
+        )
+        .unwrap();
+        let flat_rerun = e
+            .cmd(
+                &e.p("repo"),
+                &["onboard", "--client", "t3code", "--no-model", "--yes"],
+            )
+            .env("T3CODE_HOME", &custom_home)
+            .output()
+            .unwrap();
+        assert!(flat_rerun.status.success());
+        assert!(
+            String::from_utf8_lossy(&flat_rerun.stdout).contains("already set up"),
+            "flat entry should be treated as idempotent:\n{}",
+            String::from_utf8_lossy(&flat_rerun.stdout)
+        );
+        let flat_undo = e
+            .cmd(
+                &e.p("repo"),
+                &["onboard", "--client", "t3code", "--undo", "--yes"],
+            )
+            .env("T3CODE_HOME", &custom_home)
+            .output()
+            .unwrap();
+        assert!(flat_undo.status.success());
+        let after_flat_undo: Value =
+            serde_json::from_str(&std::fs::read_to_string(&settings_path).unwrap()).unwrap();
+        assert!(after_flat_undo.get("mcpServers").is_none());
+
+        // Unrelated custom `mnemo` server is left alone on both onboard and `--undo`.
+        let foreign = serde_json::json!({
+            "mcpServers": {
+                "mnemo": {
+                    "enabled": true,
+                    "transport": {"type": "stdio", "command": "npx", "args": ["other-server"], "env": []}
+                }
+            }
+        });
+        let foreign_text = serde_json::to_string_pretty(&foreign).unwrap();
+        std::fs::write(&settings_path, &foreign_text).unwrap();
+        let foreign_run = e
+            .cmd(
+                &e.p("repo"),
+                &["onboard", "--client", "t3code", "--no-model", "--yes"],
+            )
+            .env("T3CODE_HOME", &custom_home)
+            .output()
+            .unwrap();
+        assert!(foreign_run.status.success());
+        assert!(String::from_utf8_lossy(&foreign_run.stdout).contains("left alone"));
+        assert_eq!(
+            std::fs::read_to_string(&settings_path).unwrap(),
+            foreign_text
+        );
+    }
+
+    // 3. Malformed `settings.json` is refused gracefully and original bytes are untouched.
+    {
+        let e = Env::new();
+        let userdata = e.p("home/.t3/userdata");
+        std::fs::create_dir_all(&userdata).unwrap();
+        let settings_path = userdata.join("settings.json");
+        let broken = "{ \"theme\": \"dark\", broken json";
+        std::fs::write(&settings_path, broken).unwrap();
+        let out = e.ok(&["--client", "t3code", "--no-model", "--yes"]);
+        assert!(out.contains("can't parse it"), "{out}");
+        assert_eq!(
+            std::fs::read_to_string(&settings_path).unwrap(),
+            broken,
+            "malformed settings.json must never be overwritten"
         );
     }
 }

@@ -2133,9 +2133,8 @@ enum Command {
         passphrase: Option<String>,
     },
     /// Set up this project's memory for Claude Code, Cursor, Antigravity,
-    /// Codex, VS Code / GitHub Copilot, Devin Desktop / Windsurf, and Gemini
-    /// CLI (12.2; expanded in v0.21.2 & v0.23.0), and print the guide. Safe to
-    /// run again.
+    /// Codex, VS Code / GitHub Copilot, Devin Desktop / Windsurf, Gemini CLI,
+    /// and T3 Code, and print the guide. Safe to run again.
     ///
     /// In a git repository, it finds or creates the project brain
     /// (`.git/mnemo/project.mnemo`) with a generated key kept in the
@@ -2654,7 +2653,8 @@ enum McpCmd {
     /// unless `--yes`; `--print` shows it and writes nothing. Clients:
     /// claude-code (through `claude mcp add-json` when `claude` is on the
     /// PATH, else `.mcp.json`), cursor, claude-desktop, codex, vscode
-    /// (alias copilot), devin (alias windsurf), gemini-cli.
+    /// (alias copilot), devin (alias windsurf), gemini-cli, t3code (aliases
+    /// t3, t3-code).
     Install {
         /// The client.
         #[arg(long, value_enum)]
