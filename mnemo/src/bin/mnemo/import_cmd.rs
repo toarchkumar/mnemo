@@ -2135,14 +2135,10 @@ fn is_noisy_one_liner_subject(subject: &str) -> bool {
     }
     // Pure version-bump subjects like "v0.29.2" or "0.29.2"
     let stripped = lower.strip_prefix('v').unwrap_or(&lower);
-    if !stripped.is_empty()
+    !stripped.is_empty()
         && stripped
             .chars()
             .all(|c| c.is_ascii_digit() || c == '.' || c == '-')
-    {
-        return true;
-    }
-    false
 }
 
 fn has_strong_decision_signal(subject: &str, body: &str) -> bool {
