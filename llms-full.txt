@@ -1,11 +1,11 @@
-# The MNemo guide
+# The emnemo guide
 
-MNemo gives an agent a memory that lasts between sessions. It's one
+emnemo gives an agent a memory that lasts between sessions. It's one
 encrypted file per project, shared by every session and every worktree of
 the repository. This guide is built into the `mnemo` binary, so it always
 matches the version you run: `mnemo onboard --guide` prints it.
 
-**MNemo is this project's memory.** Use its MCP tools:
+**emnemo is this project's memory.** Use its MCP tools:
 - **Start of a task:** call `recall` with the task in one sentence; to
   search past sessions, add the turn filter (see the guide). Read the
   project essence with `essence` (`op: "render"`, `project: true`).
@@ -512,7 +512,7 @@ The server also offers resources and prompts:
 
 ## 6. Working with other agents
 
-MNemo is shared memory and coordination for your agents. Sessions on one
+emnemo is shared memory and coordination for your agents. Sessions on one
 machine, in Claude Code, Cursor or a terminal, share the project's tasks,
 an inbox and claims through the same brain, so they hand work to each
 other without you relaying it.
@@ -886,7 +886,7 @@ overlay a personal brain or read-only team playbook alongside it.
 
 ## Decision provenance and edit guardrails
 
-MNemo separates **confirmed decisions** from working hypotheses and
+emnemo separates **confirmed decisions** from working hypotheses and
 surfaces governing decisions before an agent edits a file, without
 creating extra files, shadow Git branches, or committed raw transcripts.
 
@@ -921,10 +921,10 @@ creating extra files, shadow Git branches, or committed raw transcripts.
   `[Hypothesis]` memories with one click over a localhost CSRF-guarded
   POST. Pass `mnemo inspect --read-only` to disable confirmation writes.
 - **Capture-on-finish nudges (zero extra LLM turns):** when you mark a
-  task `ready` or `done` (`mnemo task update <slug> --status ready`), MNemo
+  task `ready` or `done` (`mnemo task update <slug> --status ready`), emnemo
   prints a 1-line stderr advisory if non-marker turns or git changes landed
   since task start without a recorded decision. On `UserPromptSubmit` /
-  `PreInvocation`, MNemo adds a 1-line next-turn advisory (at most once
+  `PreInvocation`, emnemo adds a 1-line next-turn advisory (at most once
   per session and git `HEAD`) when `>= 12` non-marker turns
   (`MNEMO_CONSOLIDATE_TURNS` overrides) or a new commit landed since the
   last recorded fact. A forced `Stop`-hook consolidation turn is strictly
@@ -972,12 +972,12 @@ Every `.mnemo` file is portable across the CLI, Rust, Python, and Node.js / Type
 - **Node.js / TypeScript (`mnemo-engine` on npm):** native NAPI-RS v3 bindings (`Node >= 20 LTS`, dual ESM/CJS, strict TypeScript declarations, libuv async `Mnemo` and `BrainSet`, full Decision Provenance `confirm`/`why`/`brief`, zero Tokio bloat). Install with `npm install mnemo-engine`.
 - **Zero-dependency TypeScript adapters:** `mnemo-engine/vercel-ai` (Vercel AI SDK v5/v6 `mnemoTools` using pure JSON Schema `inputSchema` + `mnemoMiddleware` v2/v3), `mnemo-engine/langgraph` (LangGraph.js `BaseStore` `MnemoStore` with strict segment-boundary namespace isolation), and `mnemo-engine/agents` (`mnemoToolDefinitions`, `toOpenAIAgentsTools`, `toMastraTools`).
 - **Zero-dependency Python adapters (`pip install mnemo-engine`):** `mnemo_engine.integrations.langgraph.MnemoStore` (sync + async LangGraph `BaseStore`) and `mnemo_engine.integrations.tools` (`mnemo_tools(db)` typed callables for PydanticAI, OpenAI Agents Python SDK, and CrewAI, plus `MnemoCache`).
-- **Claude Agent SDK & MCP clients:** wire `mnemo serve --mcp` directly over stdio with zero adapter code. Full copy-paste recipes live in `docs/integrations.md`.
+- **T3 Code, Claude Agent SDK & MCP clients:** run `mnemo onboard --client t3code` for cross-worktree shared memory across T3 Code threads, or wire `mnemo serve --mcp` directly over stdio with zero adapter code. Full copy-paste recipes live in `docs/integrations.md`.
 
 ## Atomic provenance commits & zero-preamble onboarding
 
 - **Atomic multi-key commits (`mnemo commit` & MCP `commit_deltas`):** commit coupled facts (with full provenance fields: `refs`, `links`, `epistemic`, `confirm`, `confirmed_by`, `as_of`, `review_by`, `ttl_secs`/`expires`, `visibility`, `pinned`, `pin_scope`; `memory_type` defaults to `semantic`), essence ops, and archive turns in a single WAL flush / snapshot transaction with `mnemo commit --from-json batch.json --event-id release-1 --message "Update coupled keys"`. Pass `--dry-run` to run full upfront validation (empty/duplicate keys, conflicting `epistemic="hypothesis"` + `confirm=true`, and strict `event_id` replay/conflict checks) with zero disk writes. Replaying the same `event_id` with an identical canonical payload returns `already_applied: true` with zero duplicate writes; reusing an `event_id` with a different payload is refused. `mnemo history` and `mnemo why` surface `event_id`, `commit_message`, and coupled sibling keys (strictly respecting visibility).
-- **Zero-preamble onboarding & per-turn hook efficiency (`--no-start-hook`, `--hook-budget 0`, `MNEMO_RECENT_FACT_WINDOW_SECS`):** MNemo complements `CLAUDE.md`, skills, and repo Markdown rather than replacing them (static rules/skills stay in `CLAUDE.md`/`SKILL.md`, canonical specs stay in git Markdown, and living recall, lineage, and multi-agent coordination live in `.mnemo`). If you already curate a long preamble, run `mnemo onboard --no-start-hook` to omit `SessionStart` injection across all hook-capable editors while keeping the MCP server, passive transcript capture, and `PreToolUse` edit guardrails (persisted on bare re-runs; re-enable with `mnemo onboard --start-hook` or remove with `mnemo onboard --undo`), or pass `mnemo onboard --hook-budget 0` so `SessionStart` short-circuits in under 1 ms before opening the keychain or brain file. On per-turn hooks (`UserPromptSubmit` / `PreInvocation`), attached-brain auto-recall skips strict closed-allowlist trivial acknowledgements (`ok`, `yes`, `lgtm`, `thanks`, `go ahead`, etc. — never skipping substantive short queries, coordination notices, Antigravity guardrails, or consolidation nudges) and suppresses re-injecting facts already written in the current session (anchored on `SessionStart`; override the default 300 s window via `MNEMO_RECENT_FACT_WINDOW_SECS` or set `0` to disable, while never suppressing pre-session handover facts).
+- **Zero-preamble onboarding & per-turn hook efficiency (`--no-start-hook`, `--hook-budget 0`, `MNEMO_RECENT_FACT_WINDOW_SECS`):** emnemo complements `CLAUDE.md`, skills, and repo Markdown rather than replacing them (static rules/skills stay in `CLAUDE.md`/`SKILL.md`, canonical specs stay in git Markdown, and living recall, lineage, and multi-agent coordination live in `.mnemo`). If you already curate a long preamble, run `mnemo onboard --no-start-hook` to omit `SessionStart` injection across all hook-capable editors while keeping the MCP server, passive transcript capture, and `PreToolUse` edit guardrails (persisted on bare re-runs; re-enable with `mnemo onboard --start-hook` or remove with `mnemo onboard --undo`), or pass `mnemo onboard --hook-budget 0` so `SessionStart` short-circuits in under 1 ms before opening the keychain or brain file. On per-turn hooks (`UserPromptSubmit` / `PreInvocation`), attached-brain auto-recall skips strict closed-allowlist trivial acknowledgements (`ok`, `yes`, `lgtm`, `thanks`, `go ahead`, etc. — never skipping substantive short queries, coordination notices, Antigravity guardrails, or consolidation nudges) and suppresses re-injecting facts already written in the current session (anchored on `SessionStart`; override the default 300 s window via `MNEMO_RECENT_FACT_WINDOW_SECS` or set `0` to disable, while never suppressing pre-session handover facts).
 
 ## Privacy policy, pinned invariants, canonical links, and render
 

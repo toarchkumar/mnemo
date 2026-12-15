@@ -1887,12 +1887,12 @@ fn lazy_unbound_server_survives_handshake_and_returns_actionable_errors() {
     assert!(by_id[&7]["result"]["contents"][0]["text"]
         .as_str()
         .unwrap()
-        .contains("The MNemo guide"));
+        .contains("The emnemo guide"));
     // Brain-backed resource, prompt and tool fail with actionable guidance.
     for id in 8..=10 {
         let msg = by_id[&id]["error"]["message"].as_str().unwrap_or("");
         assert!(
-            msg.contains("no MNemo project brain")
+            msg.contains("no emnemo project brain")
                 && msg.contains("mnemo onboard")
                 && msg.contains("mnemo init"),
             "id {id}: {}",
@@ -2094,7 +2094,7 @@ fn lazy_server_binds_via_roots_list_switches_and_unbinds_on_list_changed() {
             unbound["error"]["message"]
                 .as_str()
                 .unwrap_or("")
-                .contains("no MNemo project brain"),
+                .contains("no emnemo project brain"),
             "{unbound}"
         );
         let guide_resp = read_msg();
@@ -2102,7 +2102,7 @@ fn lazy_server_binds_via_roots_list_switches_and_unbinds_on_list_changed() {
         assert!(guide_resp["result"]["contents"][0]["text"]
             .as_str()
             .unwrap()
-            .contains("The MNemo guide"));
+            .contains("The emnemo guide"));
 
         drop(stdin);
         let o = child.wait_with_output().unwrap();

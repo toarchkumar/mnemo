@@ -63,17 +63,17 @@ pub enum Client {
     Cursor,
     /// Claude Desktop.
     ClaudeDesktop,
-    /// OpenAI Codex (v0.23.0, REV-026.2).
+    /// OpenAI Codex.
     Codex,
-    /// VS Code / GitHub Copilot (v0.23.0, REV-026.3).
+    /// VS Code / GitHub Copilot.
     #[value(alias = "copilot")]
     Vscode,
-    /// Windsurf / Devin Desktop (v0.23.0, REV-026.3).
+    /// Windsurf / Devin Desktop.
     #[value(alias = "windsurf")]
     Devin,
-    /// Gemini CLI (v0.23.0, REV-026.5).
+    /// Gemini CLI.
     GeminiCli,
-    /// T3 Code (v0.29.2, REV-040.1).
+    /// T3 Code.
     #[value(name = "t3code", alias = "t3", alias = "t3-code")]
     T3Code,
 }

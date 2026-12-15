@@ -455,7 +455,7 @@ fn no_recovery_code_reaches_the_output_without_a_terminal() {
     );
     let guide_at = lines
         .iter()
-        .position(|l| *l == "# The MNemo guide")
+        .position(|l| *l == "# The emnemo guide")
         .unwrap();
     let steps_at = lines
         .iter()
@@ -2011,7 +2011,7 @@ fn codex_onboard_toml_hooks_never_forges_trust_and_undo() {
         let applied = e.ok(&[&args[..], &["--yes"]].concat());
         assert!(
             applied.contains(
-                "In Codex, run /hooks once to trust MNemo hooks (and approve project trust if prompted)"
+                "In Codex, run /hooks once to trust emnemo hooks (and approve project trust if prompted)"
             ),
             "{applied}"
         );
@@ -2092,7 +2092,7 @@ fn codex_onboard_toml_hooks_never_forges_trust_and_undo() {
     let flat = squash(&t);
     assert!(flat.contains("Codex:"), "{t}");
     assert!(
-        flat.contains("In Codex, run /hooks once to trust MNemo hooks"),
+        flat.contains("In Codex, run /hooks once to trust emnemo hooks"),
         "{t}"
     );
     assert!(e.exists("repo/.codex/config.toml"));

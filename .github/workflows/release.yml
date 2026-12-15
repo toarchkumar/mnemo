@@ -1921,26 +1921,27 @@ jobs:
           done
 
       - name: Verify all 5 platform subpackages are live on registry.npmjs.org
-        timeout-minutes: 10
+        timeout-minutes: 15
         if: env.DRY_RUN == 'false'
         run: |
           set -euo pipefail
           for t in darwin-arm64 darwin-x64 linux-x64-gnu linux-arm64-gnu win32-x64-msvc; do
             url="https://registry.npmjs.org/@emnemo%2Fmnemo-engine-${t}/${VERSION}"
             ok=false
-            for attempt in 1 2 3 4 5 6; do
-              if curl -fsS "$url" >/dev/null; then
-                echo "Verified live: @emnemo/mnemo-engine-${t}@${VERSION}"
+            for attempt in $(seq 1 24); do
+              if curl -fsS "$url" >/dev/null 2>&1; then
+                echo "Verified live: @emnemo/mnemo-engine-${t}@${VERSION} (attempt ${attempt}/24)"
                 ok=true
                 break
               fi
-              sleep 10
+              echo "Waiting for @emnemo/mnemo-engine-${t}@${VERSION} on registry.npmjs.org (attempt ${attempt}/24)..."
+              sleep 15
             done
-            [ "$ok" = true ] || { echo "::error::@emnemo/mnemo-engine-${t}@${VERSION} not live on registry.npmjs.org after retries"; exit 1; }
+            [ "$ok" = true ] || { echo "::error::@emnemo/mnemo-engine-${t}@${VERSION} not live on registry.npmjs.org after 24 attempts (6m)"; exit 1; }
           done
 
       - name: Publish root mnemo-engine LAST (OIDC --provenance --access public)
-        timeout-minutes: 10
+        timeout-minutes: 15
         if: env.DRY_RUN == 'false'
         run: |
           set -euo pipefail
@@ -1950,8 +1951,18 @@ jobs:
             echo "==> Publishing mnemo-engine@${VERSION}"
             npm publish --provenance --access public "./dist/mnemo-engine-${VERSION}.tgz"
           fi
-          curl -fsS "https://registry.npmjs.org/mnemo-engine/${VERSION}" >/dev/null
-          echo "Verified live: mnemo-engine@${VERSION}" | tee -a "$GITHUB_STEP_SUMMARY"
+          url="https://registry.npmjs.org/mnemo-engine/${VERSION}"
+          ok=false
+          for attempt in $(seq 1 24); do
+            if curl -fsS "$url" >/dev/null 2>&1; then
+              echo "Verified live: mnemo-engine@${VERSION} (attempt ${attempt}/24)" | tee -a "$GITHUB_STEP_SUMMARY"
+              ok=true
+              break
+            fi
+            echo "Waiting for mnemo-engine@${VERSION} on registry.npmjs.org (attempt ${attempt}/24)..."
+            sleep 15
+          done
+          [ "$ok" = true ] || { echo "::error::mnemo-engine@${VERSION} not live on registry.npmjs.org after 24 attempts (6m)"; exit 1; }
 
   # --- Publish the MCP bundle manifest (`server.json`) to the official
   #     Model Context Protocol Registry via secretless GitHub OIDC

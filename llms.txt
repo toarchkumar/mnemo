@@ -1,6 +1,6 @@
-# MNemo
+# emnemo
 
-> MNemo is an encrypted, single-file memory engine for AI agents that works alongside `CLAUDE.md`, skills, and repo Markdown — never replacing them. Keep static rules in `CLAUDE.md`/`SKILL.md`, canonical specs in git Markdown, and living session recall, decision provenance, and parallel-session coordination in one local `.mnemo` file.
+> emnemo is an encrypted, single-file memory engine for AI agents that works alongside `CLAUDE.md`, skills, and repo Markdown — never replacing them. Keep static rules in `CLAUDE.md`/`SKILL.md`, canonical specs in git Markdown, and living session recall, decision provenance, and parallel-session coordination in one local `.mnemo` file.
 
 **Quick onboard (any git repo):**
 1. `curl -fsSL https://emnemo.com/install.sh | sh` (`~/.local/bin/mnemo` if not on PATH).
@@ -19,9 +19,9 @@
 
 ## Docs
 
-- [The MNemo guide](https://emnemo.com/llms-full.txt): setup, MCP tools, keys, provenance, essence, and coordination
-- [Engine README](https://github.com/toarchkumar/mnemo/blob/main/mnemo/README.md): CLI and Rust API
-- [Integrations](https://github.com/toarchkumar/mnemo/blob/main/docs/integrations.md): Node.js (`mnemo-engine`), Python, Vercel AI, LangGraph, OpenAI Agents, Mastra
+- [The emnemo guide](https://emnemo.com/llms-full.txt): setup, MCP tools, keys, provenance, essence, and coordination
+- [Engine README](https://github.com/toarchkumar/mnemo/blob/main/mnemo/README.md): CLI and Rust API (`mnemo-engine`)
+- [Integrations](https://github.com/toarchkumar/mnemo/blob/main/docs/integrations.md): T3 Code, Node.js (`mnemo-engine`), Python, Vercel AI, LangGraph, OpenAI Agents, Mastra
 
 ## Optional
 

@@ -1,6 +1,6 @@
-# `mnemo-engine` — Node.js & TypeScript Bindings
+# emnemo — Node.js & TypeScript Bindings (`mnemo-engine`)
 
-Encrypted, single-file agent memory & decision provenance for **Node.js (>= 20 LTS)**, **TypeScript**, **Bun**, and **Deno**, powered by Rust via **NAPI-RS v3** (N-API >= 8).
+Encrypted, single-file agent memory & decision provenance for **Node.js (>= 20 LTS)**, **TypeScript**, **Bun**, and **Deno** — **emnemo** powered by the `mnemo-engine` Rust core via **NAPI-RS v3** (N-API >= 8).
 
 One `.mnemo` file holds vectors, text, structured metadata, the write-ahead log, the IVF+PQ index, encrypted result cache, threads, essence, and snapshot history — with **zero background servers**, **zero Tokio runtime bloat**, and **zero mandatory framework dependencies**.
 

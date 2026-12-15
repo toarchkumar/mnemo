@@ -45,18 +45,18 @@ pub enum Event {
     /// The session ends (or Devin Desktop's `PostCompaction` save).
     #[value(alias = "post-compaction")]
     SessionEnd,
-    /// 13a: a turn starts (Claude Code's `UserPromptSubmit`, Cursor's
-    /// `postToolUse`, Antigravity's `PreInvocation`): what's new for this
-    /// agent.
+    /// A turn starts (Claude Code's `UserPromptSubmit`, Cursor's
+    /// `postToolUse`, Antigravity's `PreInvocation`): surface what's new for
+    /// this agent.
     #[value(alias = "pre-invocation")]
     UserPrompt,
-    /// 13a: the agent finished a turn (`Stop`): keep it going when a
-    /// pre-approved task or a message to it by id is waiting (off unless
-    /// `onboard --wake stop` wrote it; for Antigravity, also runs fast
-    /// incremental transcript tail saves).
+    /// The agent finished a turn (`Stop`): keep it going when a pre-approved
+    /// task or a message to it by id is waiting (off unless `onboard --wake
+    /// stop` wrote it; for Antigravity, also runs fast incremental transcript
+    /// tail saves).
     Stop,
-    /// v0.26.0 (`REV-030.3`, `REV-031.2`): strictly advisory two-tier edit
-    /// guardrails before file edits (`PreToolUse` / `preToolUse`).
+    /// Two-tier edit guardrails before file edits (`PreToolUse` /
+    /// `preToolUse`).
     #[value(alias = "preToolUse")]
     PreToolUse,
 }
@@ -68,11 +68,11 @@ pub enum Client {
     ClaudeCode,
     /// Cursor.
     Cursor,
-    /// Google Antigravity (v0.23.0, REV-026.1).
+    /// Google Antigravity.
     Antigravity,
-    /// OpenAI Codex (v0.23.0, REV-026.2).
+    /// OpenAI Codex.
     Codex,
-    /// Windsurf / Devin Desktop (v0.23.0, REV-026.3).
+    /// Windsurf / Devin Desktop.
     #[value(alias = "windsurf")]
     Devin,
 }

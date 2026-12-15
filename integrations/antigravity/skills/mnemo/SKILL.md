@@ -4,7 +4,7 @@ description: Use the mnemo MCP tools to recall project context before a task, an
 ---
 <!-- Generated from the mnemo guide (mnemo onboard --guide); tests/guide.rs checks that it matches. -->
 
-**MNemo is this project's memory.** Use its MCP tools:
+**emnemo is this project's memory.** Use its MCP tools:
 - **Start of a task:** call `recall` with the task in one sentence; to
   search past sessions, add the turn filter (see the guide). Read the
   project essence with `essence` (`op: "render"`, `project: true`).

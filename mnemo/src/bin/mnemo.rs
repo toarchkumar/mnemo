@@ -39,28 +39,111 @@ use mnemo_engine::{
     Memory, MemoryType, Metric, Mnemo, MnemoConfig, RecallRequest, RecallResult, Result, Ulid,
 };
 
-/// Encrypted, single-file agent-memory engine.
+const HELP_TEMPLATE: &str = "\
+{about-with-newline}
+{usage-heading} {usage}
+
+Start here (5 everyday commands):
+  onboard        Set up project memory and wire your editors
+  recall         Search memories by meaning and keywords
+  remember       Store a memory or keyed fact
+  why            Explain why a file, commit, PR, or decision is the way it is
+  inspect        Browse a brain in your local web UI
+
+Knowledge & Provenance:
+  about          Print a brain's onboarding summary
+  boot           Build a budgeted cold-start context packet
+  brief          Generate a privacy-safe decision brief (for PRs or handoffs)
+  commit         Atomically commit a JSON batch of facts, essence, and turns
+  confirm        Promote a working fact or hypothesis to a confirmed decision
+  consolidate    Prepare a read-only memory consolidation plan
+  dedupe         Find and supersede near-duplicate unkeyed facts
+  essence        Manage project and thread essence (render, add, update, resolve)
+  forget         Tombstone a memory by ULID
+  get            Fetch a memory by ULID or live key
+  history        Walk the full supersession history of a keyed fact
+  link           Link and verify canonical external files
+  list           List memories with optional filters
+  pinned         List zero-omission pinned invariants
+  render         Export live facts as a Markdown table or CSV
+  search         Run an exact nearest-neighbour vector search
+  stale          List stale facts, tasks, messages, or linked files
+  supersede      Mark an unkeyed memory superseded by a newer one
+  thread         Ingest, search, read, export, or forget session transcripts
+  unpin          Remove pinned status from a memory
+  update         Edit a memory in place
+
+Multi-Agent Coordination:
+  ack            Acknowledge an inbox message
+  claim          Take, renew, release, or inspect short-lived resource claims
+  finding        Add, triage, verify, or list code/design review findings
+  inbox          Read unread messages addressed to you, your role, or all
+  post           Post a pointer message to an agent, role, or all
+  task           Manage shared tasks (add, next, take, update, get, list)
+  wait           Block until new work or messages arrive
+  wake           Pause, resume, or check the wake-up kill switch
+  watch          Live read-only terminal dashboard for agents and tasks
+
+Storage, Sync & Crypto:
+  backup         Create and verify a dated encrypted backup
+  cache          Manage the encrypted exact/semantic result cache
+  compact        Rebuild the file, dropping tombstones and upgrading format
+  default-agent  Inspect or set the brain's default agent slot
+  demo           Run an interactive quickstart demo
+  doctor         Run read-only health, curation, and privacy hygiene checks
+  embedder       Install or inspect the built-in local embedding model
+  export         Export a privacy-filtered Markdown snapshot (docs/brain.md)
+  hook           Run editor lifecycle hooks installed by `mnemo onboard`
+  import         Import memories from JSONL, Claude memory, or Markdown
+  index          Build, rebuild, or drop the IVF+PQ approximate index
+  info           Print database statistics
+  init           Create a new empty encrypted brain
+  mcp            Install or configure MCP server entries for editors
+  merge          Merge two diverged copies of a brain
+  policy         Manage inside-brain privacy rules and `.mnemoignore`
+  recovery-code  Show a brain's recovery code from the key store
+  reembed        Re-embed every live memory with a new embedder
+  rekey          Re-encrypt the data key under a new passphrase or key
+  restore        Restore a brain to an earlier snapshot
+  serve          Run the stdio MCP server (`serve --mcp --shared`)
+  snapshots      List or diff retained snapshots
+  stats          Print concise brain storage and cache statistics
+  sync           Push, pull, or check end-to-end encrypted sync status
+  unlock         Store a brain's key in the OS keychain from its recovery code
+  verify         Decrypt and verify every live record in a brain
+  help           Print this message or the help of the given subcommand(s)
+
+Options:
+{options}
+";
+
+/// emnemo — encrypted, single-file memory for coding agents.
 #[derive(Parser)]
-#[command(name = "mnemo", version, about, long_about = None)]
+#[command(
+    name = "mnemo",
+    version,
+    about = "emnemo — encrypted, single-file memory for coding agents",
+    long_about = None,
+    help_template = HELP_TEMPLATE
+)]
 struct Cli {
     /// How long to wait for the brain's lock when another process holds it
-    /// (12.4 shared mode): `10s`, `500ms`, `2m`, or a number of seconds.
-    /// Reads run alongside other readers, and readers come first. A hook
-    /// that only reads should pass `--wait 2s`; one that saves keeps the
-    /// default, since busy readers can hold a write longer.
+    /// (shared mode): `10s`, `500ms`, `2m`, or a number of seconds. Reads run
+    /// alongside other readers, and readers come first. A hook that only reads
+    /// should pass `--wait 2s`; one that saves keeps the default, since busy
+    /// readers can hold a write longer.
     #[arg(long, global = true, value_name = "DURATION", default_value = "10s",
           value_parser = parse_wait)]
     wait: std::time::Duration,
-    /// 12.3 step 5: load the built-in embedder from this directory (its
-    /// `config.json`, `tokenizer.json` and `model.safetensors`) instead of
-    /// the cache, and never download. When they're the pinned files it's
-    /// the built-in embedder; otherwise the identity records each file's
-    /// SHA-256.
+    /// Load the built-in embedder from this directory (its `config.json`,
+    /// `tokenizer.json` and `model.safetensors`) instead of the cache, and
+    /// never download. When they're the pinned files it's the built-in
+    /// embedder; otherwise the identity records each file's SHA-256.
     #[arg(long, global = true, value_name = "DIR")]
     model_dir: Option<std::path::PathBuf>,
-    /// 12.2: run as if started in this directory, like git's `-C`. Relative
-    /// paths are read from it, and a brain argument left out is this
-    /// directory's project brain.
+    /// Run as if started in this directory, like git's `-C`. Relative paths
+    /// are read from it, and a brain argument left out is this directory's
+    /// project brain.
     #[arg(short = 'C', global = true, value_name = "DIR")]
     dir: Option<std::path::PathBuf>,
     #[command(subcommand)]
@@ -442,13 +525,13 @@ enum Command {
     /// to read it. "The key no longer sits in plain text" is the whole
     /// claim.
     Init {
-        /// Path to the new `.mnemo` file. Leave it out for this project's brain,
-        /// `<git-common-dir>/mnemo/project.mnemo` (12.2), found from `-C`,
+        /// Path to the new `.mnemo` file. Leave it out for this project's
+        /// brain, `<git-common-dir>/mnemo/project.mnemo`, found from `-C`,
         /// else `CLAUDE_PROJECT_DIR`, else the working directory.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         /// Embedding dimensionality. The default, 384, is the built-in
-        /// embedder's (12.3 step 5; 768 before v0.15).
+        /// embedder's (matches the built-in embedder).
         #[arg(long, default_value_t = 384)]
         dimensions: usize,
         /// Skip the auto-generated scaffold manifest (create an empty file).
@@ -458,17 +541,17 @@ enum Command {
         /// With none of the three, `init` generates a key instead.
         #[arg(long, conflicts_with_all = ["ask_passphrase", "key_file"])]
         passphrase: Option<String>,
-        /// Ask for a passphrase twice, without echo, instead of generating
-        /// a key (what `init` did before v0.15).
+        /// Ask for a passphrase twice, without echo, instead of generating a
+        /// key.
         #[arg(long, conflicts_with = "key_file")]
         ask_passphrase: bool,
         /// Generate a key and write it to this new file (mode 0600), instead
         /// of keeping it in the keychain.
         #[arg(long, value_name = "PATH")]
         key_file: Option<String>,
-        /// v0.25.0: idempotently create the personal brain at
-        /// `~/.mnemo/personal.mnemo` (or `$MNEMO_PERSONAL_BRAIN`) with mode
-        /// 0700 directory permissions on Unix and symlink refusal (`RB-011.2`).
+        /// Idempotently create the personal brain at `~/.mnemo/personal.mnemo`
+        /// (or `$MNEMO_PERSONAL_BRAIN`) with mode 0700 directory permissions
+        /// on Unix and symlink refusal.
         #[arg(long)]
         personal: bool,
     },
@@ -479,8 +562,8 @@ enum Command {
     /// named by group; a code that doesn't open the file isn't stored.
     Unlock {
         /// Path to the `.mnemo` file. Leave it out for this project's brain,
-        /// `<git-common-dir>/mnemo/project.mnemo` (12.2), found from `-C`,
-        /// else `CLAUDE_PROJECT_DIR`, else the working directory.
+        /// `<git-common-dir>/mnemo/project.mnemo`, found from `-C`, else
+        /// `CLAUDE_PROJECT_DIR`, else the working directory.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
     },
@@ -491,16 +574,16 @@ enum Command {
     /// on the controlling terminal after you press Enter, then is cleared.
     RecoveryCode {
         /// Path to the `.mnemo` file. Leave it out for this project's brain,
-        /// `<git-common-dir>/mnemo/project.mnemo` (12.2), found from `-C`,
-        /// else `CLAUDE_PROJECT_DIR`, else the working directory.
+        /// `<git-common-dir>/mnemo/project.mnemo`, found from `-C`, else
+        /// `CLAUDE_PROJECT_DIR`, else the working directory.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
     },
     /// Print database statistics.
     Info {
         /// Path to the `.mnemo` file. Leave it out for this project's brain,
-        /// `<git-common-dir>/mnemo/project.mnemo` (12.2), found from `-C`,
-        /// else `CLAUDE_PROJECT_DIR`, else the working directory.
+        /// `<git-common-dir>/mnemo/project.mnemo`, found from `-C`, else
+        /// `CLAUDE_PROJECT_DIR`, else the working directory.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         /// Unlock with a raw key (32 bytes, or 64 hex digits) instead of a
@@ -531,8 +614,8 @@ enum Command {
     /// otherwise a power cut could leave the key nowhere.
     Rekey {
         /// Path to the `.mnemo` file. Leave it out for this project's brain,
-        /// `<git-common-dir>/mnemo/project.mnemo` (12.2), found from `-C`,
-        /// else `CLAUDE_PROJECT_DIR`, else the working directory.
+        /// `<git-common-dir>/mnemo/project.mnemo`, found from `-C`, else
+        /// `CLAUDE_PROJECT_DIR`, else the working directory.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         /// Unlock with a raw key (32 bytes, 64 hex digits or a recovery
@@ -562,9 +645,9 @@ enum Command {
         #[arg(long)]
         rotate: bool,
     },
-    /// Rebuild the file, dropping tombstoned and expired memories. Writes
-    /// v9, so this is also how a v8 (or older) file is converted: since
-    /// v0.13 a v8 file opens read-only until it's compacted.
+    /// Rebuild the file, dropping tombstoned and expired memories. Writes v9,
+    /// so this is also how a v8 (or older) file is converted: older v8 files
+    /// open read-only until compacted.
     Compact {
         /// Path to the `.mnemo` file.
         path: String,
@@ -575,22 +658,21 @@ enum Command {
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// Merge two diverged copies of one brain into a new file (v0.21.0,
-    /// 13.7).
+    /// Merge two diverged copies of one brain into a new file.
     ///
-    /// The copies are read, never changed: merge copies of a brain, not
-    /// the brain in use, since each copy is held for readers for the whole
-    /// merge. The output takes the first copy's secret, salt and KDF
-    /// settings with a new data key, like `compact`. A delete in either
-    /// copy wins; an edit made in one copy wins over the copy that didn't
-    /// change it; edits made in both keep the newer and flag the conflict
-    /// (`about` counts them, `inspect` lists them). Refused, with the
-    /// reason and exit 1, when the copies aren't one brain, their embedders
-    /// differ, a copy is older than format 9, or the output exists.
+    /// The copies are read, never changed: merge copies of a brain, not the
+    /// brain in use, since each copy is held for readers for the whole merge.
+    /// The output takes the first copy's secret, salt and KDF settings with a
+    /// new data key, like `compact`. A delete in either copy wins; an edit
+    /// made in one copy wins over the copy that didn't change it; edits made
+    /// in both keep the newer and flag the conflict (`about` counts them,
+    /// `inspect` lists them). Refused, with the reason and exit 1, when the
+    /// copies aren't one brain, their embedders differ, a copy is older than
+    /// format 9, or the output exists.
     ///
-    /// The second copy's secret is its own flag; without one, a copy whose
-    /// key is in the key store is found by its own salt, else the first
-    /// copy's secret opens it too.
+    /// The second copy's secret is its own flag; without one, a copy whose key
+    /// is in the key store is found by its own salt, else the first copy's
+    /// secret opens it too.
     Merge {
         /// The first copy.
         a: String,
@@ -624,23 +706,23 @@ enum Command {
     /// Copy the brain, still encrypted, to `<DIR>/mnemo-YYYY-MM-DD.mnemo`
     /// (today's local date), check the copy, and keep the newest `--keep`.
     ///
-    /// The copy is taken under the brain's shared lock (12.4): sessions
-    /// reading it carry on, and a write waits for the copy (up to `--wait`).
-    /// It goes to a temp file in DIR, is synced and checked as `verify` does
-    /// (every record decrypts and decodes), then renamed into place, so a
-    /// second backup the same day replaces that day's copy and a copy that
-    /// fails its check changes nothing. DIR is created (mode 700) if it's
-    /// missing, and the copy is mode 600.
+    /// The copy is taken under the brain's shared lock: sessions reading it
+    /// carry on, and a write waits for the copy (up to `--wait`). It goes to a
+    /// temp file in DIR, is synced and checked as `verify` does (every record
+    /// decrypts and decodes), then renamed into place, so a second backup the
+    /// same day replaces that day's copy and a copy that fails its check
+    /// changes nothing. DIR is created (mode 700) if it's missing, and the
+    /// copy is mode 600.
     ///
     /// The copy is encrypted with the brain's key. Keep the key's backup, the
     /// recovery code (`mnemo recovery-code`), apart from it, in a password
     /// manager, never in DIR. Refuses a DIR inside a git working tree, the
-    /// brain's own directory, and a brain with work a process left
-    /// unfinished (`mnemo verify --recover` finishes it).
+    /// brain's own directory, and a brain with work a process left unfinished
+    /// (`mnemo verify --recover` finishes it).
     Backup {
         /// Path to the `.mnemo` file. Leave it out for this project's brain,
-        /// `<git-common-dir>/mnemo/project.mnemo` (12.2), found from `-C`,
-        /// else `CLAUDE_PROJECT_DIR`, else the working directory.
+        /// `<git-common-dir>/mnemo/project.mnemo`, found from `-C`, else
+        /// `CLAUDE_PROJECT_DIR`, else the working directory.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         /// The backup directory.
@@ -662,20 +744,20 @@ enum Command {
         passphrase: Option<String>,
     },
     /// Embed every live memory again with a new embedder, and record its
-    /// identity (12.3 step 4).
+    /// identity.
     ///
     /// A compaction with new vectors: it holds the file's exclusive lock
     /// (waiting `--wait`, like `compact`) for the whole run, embedding
-    /// included, writes a temp copy with the same salt and renames it over
-    /// the file. An interrupted run leaves the old file whole, so the file
-    /// never has two identities or mixed vectors. It also rebuilds the
-    /// keyword index with the current tokenizer, and drops snapshot history
-    /// as compaction does.
+    /// included, writes a temp copy with the same salt and renames it over the
+    /// file. An interrupted run leaves the old file whole, so the file never
+    /// has two identities or mixed vectors. It also rebuilds the keyword index
+    /// with the current tokenizer, and drops snapshot history as compaction
+    /// does.
     Reembed {
         /// Path to the `.mnemo` file.
         path: String,
         /// The new embedder's command (the `remember --embed-cmd` protocol).
-        /// Without it, the file moves to the built-in embedder (12.3 step 5).
+        /// Without it, the file moves to the built-in embedder.
         #[arg(long, requires = "embed_name")]
         embed_cmd: Option<String>,
         /// The new embedder's identity name.
@@ -704,8 +786,8 @@ enum Command {
     /// Decrypt and re-verify every live record.
     Verify {
         /// Path to the `.mnemo` file. Leave it out for this project's brain,
-        /// `<git-common-dir>/mnemo/project.mnemo` (12.2), found from `-C`,
-        /// else `CLAUDE_PROJECT_DIR`, else the working directory.
+        /// `<git-common-dir>/mnemo/project.mnemo`, found from `-C`, else
+        /// `CLAUDE_PROJECT_DIR`, else the working directory.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         /// Unlock with a raw key (32 bytes, or 64 hex digits) instead of a
@@ -714,11 +796,11 @@ enum Command {
         key_file: Option<String>,
         #[arg(long)]
         passphrase: Option<String>,
-        /// v0.21.0 (REV-019.2): open the file read-write once first, which
-        /// finishes a write a process left pending (its write-ahead log) or
-        /// repairs a torn header, and changes no record; then verify. Use it
-        /// when a read-only open says to open read-write once to fix, as a
-        /// merge's refusal of an input copy does.
+        /// Open the file read-write once first, which finishes a write a
+        /// process left pending (its write-ahead log) or repairs a torn
+        /// header, and changes no record; then verify. Use it when a read-only
+        /// open says to open read-write once to fix, as a merge's refusal of
+        /// an input copy does.
         #[arg(long)]
         recover: bool,
     },
@@ -777,14 +859,14 @@ enum Command {
         passphrase: Option<String>,
     },
     /// Store a single memory from text. It's embedded with the built-in
-    /// embedder (12.3 step 5; fetched on first use, see `mnemo embedder`),
-    /// or with an external command given by `--embed-cmd` (Phase 3): spawned
-    /// once, it reads one JSON string per line from stdin and writes one
-    /// JSON float array per line to stdout.
+    /// embedder (fetched on first use, see `mnemo embedder`), or with an
+    /// external command given by `--embed-cmd`: spawned once, it reads one
+    /// JSON string per line from stdin and writes one JSON float array per
+    /// line to stdout.
     Remember {
         /// Path to the `.mnemo` file. Leave it out for this project's brain,
-        /// `<git-common-dir>/mnemo/project.mnemo` (12.2), found from `-C`,
-        /// else `CLAUDE_PROJECT_DIR`, else the working directory.
+        /// `<git-common-dir>/mnemo/project.mnemo`, found from `-C`, else
+        /// `CLAUDE_PROJECT_DIR`, else the working directory.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         /// Content to remember.
@@ -798,7 +880,7 @@ enum Command {
         #[arg(long)]
         importance: Option<f32>,
         /// Optional agent id to scope the memory to. Left out: the brain's
-        /// default agent (`mnemo default-agent`, v0.17), else `default`.
+        /// default agent (`mnemo default-agent`), else `default`.
         #[arg(long)]
         agent: Option<String>,
         /// Optional JSON object of extra metadata key/values.
@@ -806,26 +888,24 @@ enum Command {
         metadata: Option<String>,
         #[command(flatten)]
         fresh: FreshArgs,
-        /// v0.24.0 (`REV-027.3`): expire this memory after a duration
-        /// (e.g. `7d`, `24h`, `30m`, `2w`, or whole seconds). Unified onto
-        /// `ttl_secs`.
+        /// Expire this memory after a duration (e.g. `7d`, `24h`, `30m`, `2w`,
+        /// or whole seconds). Unified onto `ttl_secs`.
         #[arg(long, value_name = "DURATION")]
         expires: Option<String>,
-        /// Phase 12.1: optional upsert key. When set, this `remember`
-        /// behaves as a keyed write: if a live memory already holds this
-        /// `(scope_owner, key)` slot, the prior record is marked
-        /// `_mnemo.superseded_by` and a new record is inserted; if the
-        /// incoming content, type, importance and user metadata match
-        /// the live record exactly, the write is a no-op and nothing is
-        /// changed. Prefer `--key` for facts that replace earlier ones
-        /// (versions, current status, user preferences). Prints the id
-        /// plus one of `added`/`superseded`/`unchanged` on stdout.
+        /// Optional upsert key. When set, this `remember` behaves as a keyed
+        /// write: if a live memory already holds this `(scope_owner, key)`
+        /// slot, the prior record is marked `_mnemo.superseded_by` and a new
+        /// record is inserted; if the incoming content, type, importance and
+        /// user metadata match the live record exactly, the write is a no-op
+        /// and nothing is changed. Prefer `--key` for facts that replace
+        /// earlier ones (versions, current status, user preferences). Prints
+        /// the id plus one of `added`/`superseded`/`unchanged` on stdout.
         #[arg(long)]
         key: Option<String>,
-        /// v0.15 (with `--key`): the id of a memory written without a key,
-        /// which this write adopts as the key's first version and
-        /// supersedes: it stops showing in recall but stays in `mnemo
-        /// history --key`. Matching content adopts it as is (`updated`).
+        /// With `--key`: the id of a memory written without a key, which this
+        /// write adopts as the key's first version and supersedes: it stops
+        /// showing in recall but stays in `mnemo history --key`. Matching
+        /// content adopts it as is (`updated`).
         #[arg(long, requires = "key", value_name = "ID")]
         supersedes: Option<String>,
         /// Embedder command, in place of the built-in embedder.
@@ -846,11 +926,10 @@ enum Command {
         /// embedders that return raw dot-space vectors).
         #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
         embed_normalize: bool,
-        /// 12.3 step 4: the embedder embeds queries differently from
-        /// documents, under this convention name (recorded in the file's
-        /// embedder identity, which must match). The command then gets each
-        /// request as `{"kind":"query"|"document","text":…}` instead of a
-        /// JSON string.
+        /// The embedder embeds queries differently from documents, under this
+        /// convention name (recorded in the file's embedder identity, which
+        /// must match). The command then gets each request as
+        /// `{"kind":"query"|"document","text":…}` instead of a JSON string.
         #[arg(long)]
         embed_query: Option<String>,
         /// Per-request timeout for the embedder (seconds; default 60).
@@ -861,9 +940,9 @@ enum Command {
         embed_timeout: u64,
         #[command(flatten)]
         attach: AttachArgs,
-        /// v0.25.0: target brain alias for this write (`primary` or a `:rw`
-        /// attached brain; `:ro` attachments are refused and never fall back
-        /// to primary).
+        /// Target brain alias for this write (`primary` or a `:rw` attached
+        /// brain; `:ro` attachments are refused and never fall back to
+        /// primary).
         #[arg(long, value_name = "ALIAS")]
         brain: Option<String>,
         #[arg(long)]
@@ -878,14 +957,9 @@ enum Command {
         /// Drop the existing index instead of building one.
         #[arg(long, conflicts_with = "rebuild")]
         drop: bool,
-        /// Rebuild the ANN index from scratch using the auto-defaults
-        /// for the current corpus size (re-clusters centroids and
-        /// retrains the PQ codebook, undoing the cluster drift that
-        /// accumulates as memories are inserted against fixed
-        /// centroids). Required to pick up the ANN-1.1 defaults on an
-        /// index built by v0.5.x — the shipped BP.1 fix wires this up
-        /// so the v0.6.0 upgrade note's `mnemo index --rebuild` /
-        /// `rebuild_index()` commands actually exist. Mutually
+        /// Rebuild the ANN index from scratch using auto-defaults for the
+        /// current corpus size (re-clusters centroids and retrains the PQ
+        /// codebook, undoing cluster drift as memories grow). Mutually
         /// exclusive with `--drop`.
         #[arg(long, conflicts_with = "drop")]
         rebuild: bool,
@@ -911,8 +985,7 @@ enum Command {
     /// JSON array of floats, comma-separated floats, or whitespace /
     /// newline-separated floats — the parser auto-detects.
     Search {
-        /// Path to the `.mnemo` file. Leave it out for this project's brain
-        /// (v0.16.1).
+        /// Path to the `.mnemo` file. Leave it out for this project's brain.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         /// Query vector as comma-separated floats, e.g. `0.1,0.2,0.9`.
@@ -926,8 +999,8 @@ enum Command {
         query_file: Option<String>,
         #[arg(long, default_value_t = 5)]
         top_k: usize,
-        /// 13a: the visibility levels shown: `public`, `team`, `private`,
-        /// or `all` (comma-separated; default public and team).
+        /// The visibility levels shown: `public`, `team`, `private`, or `all`
+        /// (comma-separated; default public and team).
         #[arg(long, value_name = "LEVELS", value_delimiter = ',')]
         visibility: Vec<String>,
         #[arg(long)]
@@ -944,8 +1017,8 @@ enum Command {
     /// the headline orientation point.
     About {
         /// Path to the `.mnemo` file. Leave it out for this project's brain,
-        /// `<git-common-dir>/mnemo/project.mnemo` (12.2), found from `-C`,
-        /// else `CLAUDE_PROJECT_DIR`, else the working directory.
+        /// `<git-common-dir>/mnemo/project.mnemo`, found from `-C`, else
+        /// `CLAUDE_PROJECT_DIR`, else the working directory.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         /// Output format.
@@ -954,8 +1027,8 @@ enum Command {
         /// Print only the manifest memory (topic=manifest), no other onboarding entries.
         #[arg(long)]
         manifest_only: bool,
-        /// 13a: the visibility levels shown: `public`, `team`, `private`,
-        /// or `all` (comma-separated; default public and team).
+        /// The visibility levels shown: `public`, `team`, `private`, or `all`
+        /// (comma-separated; default public and team).
         #[arg(long, value_name = "LEVELS", value_delimiter = ',')]
         visibility: Vec<String>,
         /// Unlock with a raw key (32 bytes, or 64 hex digits) instead of a
@@ -967,14 +1040,13 @@ enum Command {
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// v0.21.2 (REV-023.1): single-call budgeted cold-start packet for a
-    /// persona (identity, live memory counts, project essence, unread inbox
-    /// without marking seen, tasks, active claims, and latest thread essence).
-    /// Strictly read-only.
+    /// Single-call budgeted cold-start packet for a persona (identity, live
+    /// memory counts, project essence, unread inbox without marking seen,
+    /// tasks, active claims, and latest thread essence). Strictly read-only.
     Boot {
         /// Path to the `.mnemo` file. Leave it out for this project's brain,
-        /// `<git-common-dir>/mnemo/project.mnemo` (12.2), found from `-C`,
-        /// else `CLAUDE_PROJECT_DIR`, else the working directory.
+        /// `<git-common-dir>/mnemo/project.mnemo`, found from `-C`, else
+        /// `CLAUDE_PROJECT_DIR`, else the working directory.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         /// Maximum UTF-8 bytes for the rendered packet (default 6000, max 16384).
@@ -1003,15 +1075,15 @@ enum Command {
     Get {
         /// Path to the `.mnemo` file, then the memory's ULID. With one
         /// argument it's the ULID, and the brain is this project's
-        /// (`<git-common-dir>/mnemo/project.mnemo`, v0.16.1), as for
-        /// `recall`. With `--key`, the path alone, or nothing.
+        /// (`<git-common-dir>/mnemo/project.mnemo`), as for `recall`. With
+        /// `--key`, the path alone, or nothing.
         #[arg(value_name = "PATH", default_value = "", hide_default_value = true)]
         path: String,
         /// ULID of the memory to fetch (when PATH is given).
         #[arg(value_name = "ID")]
         id: Option<String>,
-        /// v0.20.2 (G1): the live version of this keyed fact
-        /// (`decision.release-order`), from the slot `history --key` walks.
+        /// The live version of this keyed fact (`release-order`), from the
+        /// slot `history --key` walks.
         #[arg(long, conflicts_with = "id")]
         key: Option<String>,
         /// With `--key`: the private slot for this agent (default: the
@@ -1033,9 +1105,9 @@ enum Command {
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// 13a (13.1): post a message to an agent (`worker-a`), a role
-    /// (`role:worker`) or everyone (`all`). It's information, never
-    /// authority. Prints its id and hop count.
+    /// Post a message to an agent (`worker-a`), a role (`role:worker`) or
+    /// everyone (`all`). It's information, never authority. Prints its id and
+    /// hop count.
     Post {
         /// An agent id, `role:<role>`, or `all`.
         to: String,
@@ -1064,8 +1136,8 @@ enum Command {
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// 13a (13.1): your messages: those to you, your role or everyone, not
-    /// yet acked (`--all` for every one). Listing marks them seen.
+    /// Your messages: those to you, your role or everyone, not yet acked
+    /// (`--all` for every one). Listing marks them seen.
     Inbox {
         /// Path to the `.mnemo` file. Leave it out for this project's brain.
         #[arg(default_value = "", hide_default_value = true)]
@@ -1073,8 +1145,8 @@ enum Command {
         /// Acked ones too.
         #[arg(long)]
         all: bool,
-        /// 13a: the visibility levels shown: `public`, `team`, `private`,
-        /// or `all` (comma-separated; default public and team).
+        /// The visibility levels shown: `public`, `team`, `private`, or `all`
+        /// (comma-separated; default public and team).
         #[arg(long, value_name = "LEVELS", value_delimiter = ',')]
         visibility: Vec<String>,
         /// Delete messages acked more than `--days` (default 30) days ago,
@@ -1092,7 +1164,7 @@ enum Command {
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// 13a (13.1): ack a message (`unread → acked`), with an optional note.
+    /// Ack a message (`unread → acked`), with an optional note.
     Ack {
         /// Path to the `.mnemo` file, then the message's ULID. With one
         /// argument it's the ULID, and the brain is this project's.
@@ -1108,11 +1180,11 @@ enum Command {
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// v0.20.2 (G8): mark an unkeyed memory superseded by a newer one, so
-    /// recall and `about` leave it out, as they leave out an old keyed
-    /// version. `--by` takes the newer memory's ULID, or a key (its live
-    /// version). A keyed memory, an engine record (a turn, essence item,
-    /// task, message or finding) and the manifest are refused.
+    /// Mark an unkeyed memory superseded by a newer one, so recall and `about`
+    /// leave it out, as they leave out an old keyed version. `--by` takes the
+    /// newer memory's ULID, or a key (its live version). A keyed memory, an
+    /// engine record (a turn, essence item, task, message or finding) and the
+    /// manifest are refused.
     Supersede {
         /// Path to the `.mnemo` file, then the old memory's ULID. With one
         /// argument it's the ULID, and the brain is this project's.
@@ -1121,8 +1193,8 @@ enum Command {
         /// The old memory's ULID (when PATH is given).
         #[arg(value_name = "ID")]
         id: Option<String>,
-        /// The newer memory: its ULID, or a key (`decision.roadmap-order`),
-        /// whose live version in the default agent's slot is used.
+        /// The newer memory: its ULID, or a key (`roadmap-order`), whose live
+        /// version in the default agent's slot is used.
         #[arg(long, value_name = "ID|KEY")]
         by: String,
         #[command(flatten)]
@@ -1130,12 +1202,11 @@ enum Command {
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// v0.21.0 (REV-019.1): forget one memory by its ULID, as the MCP
-    /// `forget` tool does: it leaves every read, a tombstone records the
-    /// delete, and a merge removes it from every copy it meets. This is how
-    /// to settle a merge's conflict copy you don't want. A thread's turns
-    /// go with `thread forget`; a review finding is refused (triage it
-    /// `rejected`). `compact` reclaims the space.
+    /// Forget one memory by its ULID, as the MCP `forget` tool does: it leaves
+    /// every read, a tombstone records the delete, and a merge removes it from
+    /// every copy it meets. This is how to settle a merge's conflict copy you
+    /// don't want. A thread's turns go with `thread forget`; a review finding
+    /// is refused (triage it `rejected`). `compact` reclaims the space.
     Forget {
         /// Path to the `.mnemo` file, then the memory's ULID. With one
         /// argument it's the ULID, and the brain is this project's.
@@ -1148,16 +1219,16 @@ enum Command {
         who: AsArgs,
         #[command(flatten)]
         attach: AttachArgs,
-        /// v0.25.0: target brain alias for this forget (`primary` or a `:rw`
-        /// attached brain; `:ro` attachments are refused and never fall back
-        /// to primary).
+        /// Target brain alias for this forget (`primary` or a `:rw` attached
+        /// brain; `:ro` attachments are refused and never fall back to
+        /// primary).
         #[arg(long, value_name = "ALIAS")]
         brain: Option<String>,
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// v0.20.2 (G9): what the MCP `stats` tool returns: the memory count,
-    /// the file's size, the index, the snapshots and the page cache.
+    /// What the MCP `stats` tool returns: the memory count, the file's size,
+    /// the index, the snapshots and the page cache.
     Stats {
         /// Path to the `.mnemo` file. Leave it out for this project's brain.
         #[arg(default_value = "", hide_default_value = true)]
@@ -1167,11 +1238,10 @@ enum Command {
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// 13a (13.6): the stale records, oldest first: past their review date,
-    /// or older than their kind's default (essence `state` and `next` 14
-    /// days, `open` 30; an `active` task with no update 3, a `blocked` one
-    /// 7; an unread message 3). `--mine` keeps yours (`--as`, else
-    /// `MNEMO_AGENT`).
+    /// The stale records, oldest first: past their review date, or older than
+    /// their kind's default (essence `state` and `next` 14 days, `open` 30; an
+    /// `active` task with no update 3, a `blocked` one 7; an unread message
+    /// 3). `--mine` keeps yours (`--as`, else `MNEMO_AGENT`).
     Stale {
         /// Path to the `.mnemo` file. Leave it out for this project's brain.
         #[arg(default_value = "", hide_default_value = true)]
@@ -1180,8 +1250,8 @@ enum Command {
         /// wrote.
         #[arg(long)]
         mine: bool,
-        /// 13a: the visibility levels shown: `public`, `team`, `private`,
-        /// or `all` (comma-separated; default public and team).
+        /// The visibility levels shown: `public`, `team`, `private`, or `all`
+        /// (comma-separated; default public and team).
         #[arg(long, value_name = "LEVELS", value_delimiter = ',')]
         visibility: Vec<String>,
         #[arg(long, value_enum, default_value_t = OutputFormat::Table)]
@@ -1191,8 +1261,8 @@ enum Command {
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// v0.24.0 (`REV-027.3`): detect near-duplicate live facts and optionally
-    /// merge them by superseding older unkeyed duplicates.
+    /// Detect near-duplicate live facts and optionally merge them by
+    /// superseding older unkeyed duplicates.
     ///
     /// Strictly read-only dry-run by default; pass `--apply` to supersede
     /// older duplicates via `_mnemo.superseded_by` (never hard-deletes).
@@ -1223,8 +1293,8 @@ enum Command {
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// v0.24.0 (`REV-012.1`, `REV-027.1`): strictly read-only 4-phase memory
-    /// consolidation prep (`Orient -> Gather -> Deltas -> Verify`).
+    /// Strictly read-only 4-phase memory consolidation prep (`Orient -> Gather
+    /// -> Deltas -> Verify`).
     ///
     /// Zero external LLM API keys, zero brain mutation. Gathers unconsolidated
     /// non-marker thread turns, near-duplicate fact clusters, and stale /
@@ -1251,8 +1321,7 @@ enum Command {
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// v0.24.0 (`decision.vercel-supabase-ideas`, `REV-018.2`): strictly
-    /// read-only brain health, curation, and security hygiene checks.
+    /// Strictly read-only brain health, curation, and security hygiene checks.
     ///
     /// Checks storage/format/snapshots (plus full page decrypt verify with
     /// `--verify`), stale/expired/git-drifted facts, unresolved merge
@@ -1275,25 +1344,24 @@ enum Command {
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// v0.20.1: wait until the brain has work that may wake you, then print
-    /// it and exit 0.
+    /// Wait until the brain has work that may wake you, then print it and exit
+    /// 0.
     ///
     /// The work is what wakes a session at the end of a turn: a pre-approved
-    /// task ready for your role, or a message to you by id (not to your
-    /// role or `all`), within the wake-up limits (up to 12 wake-ups an hour
-    /// and 60 s apart; `mnemo wake pause` stops them all). It's marked
-    /// `delivered` and printed as ids, senders and task names, never a
-    /// message's text: call `inbox`. Delivery is at most once.
+    /// task ready for your role, or a message to you by id (not to your role
+    /// or `all`), within the wake-up limits (up to 12 wake-ups an hour and 60
+    /// s apart; `mnemo wake pause` stops them all). It's marked `delivered`
+    /// and printed as ids, senders and task names, never a message's text:
+    /// call `inbox`. Delivery is at most once.
     ///
-    /// Run it as a background command (Claude Code, Google Antigravity):
-    /// its exit starts a turn in an idle session. Start it again after
-    /// every exit 0, never after 1 or 4. It checks the file once a second
-    /// without holding it, and starting a new one for the same agent
-    /// retires the old one.
+    /// Run it as a background command (Claude Code, Google Antigravity): its
+    /// exit starts a turn in an idle session. Start it again after every exit
+    /// 0, never after 1 or 4. It checks the file once a second without holding
+    /// it, and starting a new one for the same agent retires the old one.
     ///
-    /// Exit codes: 0 woken; 1 it can't wait (no agent, `MNEMO_WAKE=off`,
-    /// no key or a wrong one, an old format, a refused network or synced folder, a
-    /// missing file); 3 `--timeout` passed; 4 a newer `mnemo wait` for the
+    /// Exit codes: 0 woken; 1 it can't wait (no agent, `MNEMO_WAKE=off`, no
+    /// key or a wrong one, an old format, a refused network or synced folder,
+    /// a missing file); 3 `--timeout` passed; 4 a newer `mnemo wait` for the
     /// same agent took over, or the process that started it is gone.
     Wait {
         /// Path to the `.mnemo` file. Leave it out for this project's brain.
@@ -1312,7 +1380,7 @@ enum Command {
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// v0.22.1: live read-only terminal dashboard showing agents, live waiters,
+    /// Live read-only terminal dashboard showing agents, live waiters,
     /// milestone progress, tasks, inbox, and findings (`--once` for a single
     /// snapshot, `--format json` for machine-readable output).
     Watch {
@@ -1340,10 +1408,10 @@ enum Command {
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// 13a (13.1b): the wake-up kill switch for every session of this
-    /// brain: `pause`, `resume`, or `status` (also `MNEMO_WAKE` and the
-    /// `crossSessionInbound` settings it can see). Paused, nothing wakes an
-    /// agent; the per-turn hook and the brief still show its work.
+    /// The wake-up kill switch for every session of this brain: `pause`,
+    /// `resume`, or `status` (also `MNEMO_WAKE` and the `crossSessionInbound`
+    /// settings it can see). Paused, nothing wakes an agent; the per-turn hook
+    /// and the brief still show its work.
     Wake {
         #[command(subcommand)]
         cmd: WakeCmd,
@@ -1361,10 +1429,9 @@ enum Command {
         #[arg(long, global = true)]
         passphrase: Option<String>,
     },
-    /// v0.28.0: manage and inspect the inside-brain `policy.privacy` record
-    /// (`show`, `set`, `add`, `remove`, `check`, `reset`) and workspace
-    /// `.mnemoignore`. Weakening, removing, or resetting rules requires an
-    /// interactive TTY.
+    /// Manage and inspect the inside-brain `policy.privacy` record (`show`,
+    /// `set`, `add`, `remove`, `check`, `reset`) and workspace `.mnemoignore`.
+    /// Weakening, removing, or resetting rules requires an interactive TTY.
     Policy {
         #[command(subcommand)]
         cmd: policy_cmd::PolicyCmd,
@@ -1374,8 +1441,8 @@ enum Command {
         #[arg(long, global = true)]
         passphrase: Option<String>,
     },
-    /// v0.28.0: deterministic zero-omission read of pinned invariants
-    /// (`_mnemo.pinned = true`). Fails loudly on overflow unless `--unlimited`.
+    /// Deterministic zero-omission read of pinned invariants (`_mnemo.pinned =
+    /// true`). Fails loudly on overflow unless `--unlimited`.
     Pinned {
         /// Path to the `.mnemo` file. Leave it out for this project's brain.
         #[arg(default_value = "", hide_default_value = true)]
@@ -1397,8 +1464,8 @@ enum Command {
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// v0.28.0: clear `_mnemo.pinned` and `_mnemo.pin_scope` on a live fact by
-    /// ULID or live key.
+    /// Clear `_mnemo.pinned` and `_mnemo.pin_scope` on a live fact by ULID or
+    /// live key.
     Unpin {
         /// Path to the `.mnemo` file, then ULID or key. With one argument, uses
         /// this project's brain.
@@ -1412,8 +1479,8 @@ enum Command {
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// v0.28.0: link external canonical source-of-truth files (SQLite ledgers,
-    /// CSV tables, specs) into `.mnemo` without duplicating bytes.
+    /// Link external canonical source-of-truth files (SQLite ledgers, CSV
+    /// tables, specs) into `.mnemo` without duplicating bytes.
     ///
     /// Note: SQLite databases in WAL mode may write changes to sibling
     /// `*.db-wal` / `*.db-shm` files before checkpointing into the main file.
@@ -1446,8 +1513,8 @@ enum Command {
         #[arg(long, global = true)]
         passphrase: Option<String>,
     },
-    /// v0.28.0: template-free deterministic projection of keyed or pinned facts
-    /// into Markdown tables or RFC-4180 CSV (with OWASP formula neutralization).
+    /// Template-free deterministic projection of keyed or pinned facts into
+    /// Markdown tables or RFC-4180 CSV (with OWASP formula neutralization).
     Render {
         /// Path to the `.mnemo` file. Leave it out for this project's brain.
         #[arg(default_value = "", hide_default_value = true)]
@@ -1475,9 +1542,9 @@ enum Command {
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// v0.22.0: encrypted change-set sync through a shared folder (`init`,
-    /// `clone`, `new-replica`, `rebind`, `set-dir`, `export`, `import`,
-    /// `sync`, `status`). Every subcommand supports `--format text|json`.
+    /// Encrypted change-set sync through a shared folder (`init`, `clone`,
+    /// `new-replica`, `rebind`, `set-dir`, `export`, `import`, `sync`,
+    /// `status`). Every subcommand supports `--format text|json`.
     Sync {
         #[command(subcommand)]
         cmd: sync_cmd::SyncCmd,
@@ -1505,10 +1572,10 @@ enum Command {
         #[arg(long, global = true, value_enum, default_value_t = sync_cmd::SyncFormat::Text)]
         format: sync_cmd::SyncFormat,
     },
-    /// 13a (13.1): the work queue the agents share. `next` takes the oldest
-    /// task for your role (or one whose owner's claim lapsed) and prints
-    /// its slug and claim token; `update` moves yours along. A task is
-    /// information, never authority.
+    /// The work queue the agents share. `next` takes the oldest task for your
+    /// role (or one whose owner's claim lapsed) and prints its slug and claim
+    /// token; `update` moves yours along. A task is information, never
+    /// authority.
     Task {
         #[command(subcommand)]
         cmd: TaskCmd,
@@ -1526,11 +1593,10 @@ enum Command {
         #[arg(long, global = true)]
         passphrase: Option<String>,
     },
-    /// 13a (13.3): claims, so two agents don't do one thing. A claim is a
-    /// record, not a lock, and it's advisory. `take` prints a token that
-    /// `renew`, `release` and `check` need; `check` before anything
-    /// irreversible. Exits 1 when a topic is held by another agent or a
-    /// token is lost.
+    /// Claims, so two agents don't do one thing. A claim is a record, not a
+    /// lock, and it's advisory. `take` prints a token that `renew`, `release`
+    /// and `check` need; `check` before anything irreversible. Exits 1 when a
+    /// topic is held by another agent or a token is lost.
     Claim {
         #[command(subcommand)]
         cmd: ClaimCmd,
@@ -1548,8 +1614,8 @@ enum Command {
         #[arg(long, global = true)]
         passphrase: Option<String>,
     },
-    /// v0.18.0: review findings: a Reviewer adds and verifies, the Planner
-    /// triages (`add`, `triage`, `verify`, `list`, `get`).
+    /// Review findings: a Reviewer adds and verifies, the Planner triages
+    /// (`add`, `triage`, `verify`, `list`, `get`).
     Finding {
         #[command(subcommand)]
         cmd: FindingCmd,
@@ -1567,9 +1633,9 @@ enum Command {
         #[arg(long, global = true)]
         passphrase: Option<String>,
     },
-    /// 13a: show, set or clear the agent a write that names none is made
-    /// for (the manifest's `_mnemo.default_agent`). The CLI and the MCP
-    /// server use it in place of `default`.
+    /// Show, set or clear the agent a write that names none is made for (the
+    /// manifest's `_mnemo.default_agent`). The CLI and the MCP server use it
+    /// in place of `default`.
     DefaultAgent {
         /// Path to the `.mnemo` file. Leave it out for this project's brain.
         #[arg(default_value = "", hide_default_value = true)]
@@ -1587,8 +1653,8 @@ enum Command {
     /// Browse all live memories.
     List {
         /// Path to the `.mnemo` file. Leave it out for this project's brain,
-        /// `<git-common-dir>/mnemo/project.mnemo` (12.2), found from `-C`,
-        /// else `CLAUDE_PROJECT_DIR`, else the working directory.
+        /// `<git-common-dir>/mnemo/project.mnemo`, found from `-C`, else
+        /// `CLAUDE_PROJECT_DIR`, else the working directory.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         /// Output format.
@@ -1607,8 +1673,8 @@ enum Command {
         /// Skip this many rows before printing.
         #[arg(long, default_value_t = 0)]
         offset: usize,
-        /// 13a: the visibility levels shown: `public`, `team`, `private`,
-        /// or `all` (comma-separated; default public and team).
+        /// The visibility levels shown: `public`, `team`, `private`, or `all`
+        /// (comma-separated; default public and team).
         #[arg(long, value_name = "LEVELS", value_delimiter = ',')]
         visibility: Vec<String>,
         /// Sort order: `created`, `importance`, or `id`.
@@ -1631,8 +1697,8 @@ enum Command {
     /// then id; no thread turns and no access stats).
     Export {
         /// Path to the `.mnemo` file. Leave it out for this project's brain,
-        /// `<git-common-dir>/mnemo/project.mnemo` (12.2), found from `-C`,
-        /// else `CLAUDE_PROJECT_DIR`, else the working directory.
+        /// `<git-common-dir>/mnemo/project.mnemo`, found from `-C`, else
+        /// `CLAUDE_PROJECT_DIR`, else the working directory.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         /// Output format.
@@ -1649,8 +1715,8 @@ enum Command {
         /// unchanged file always exports to the same bytes.
         #[arg(long)]
         git: bool,
-        /// 13a: `all` includes private records (a stderr line says so);
-        /// `--git` never does. Default public and team.
+        /// `all` includes private records (a stderr line says so); `--git`
+        /// never does. Default public and team.
         #[arg(long, value_name = "LEVELS", value_delimiter = ',')]
         visibility: Vec<String>,
         /// Write to this file instead of stdout. It's replaced whole (a new
@@ -1675,8 +1741,8 @@ enum Command {
     /// 127.0.0.1 only at a one-time link URL. Press Ctrl-C to stop.
     Inspect {
         /// Path to the `.mnemo` file. Leave it out for this project's brain,
-        /// `<git-common-dir>/mnemo/project.mnemo` (12.2), found from `-C`,
-        /// else `CLAUDE_PROJECT_DIR`, else the working directory.
+        /// `<git-common-dir>/mnemo/project.mnemo`, found from `-C`, else
+        /// `CLAUDE_PROJECT_DIR`, else the working directory.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         /// Port on 127.0.0.1 (default: a random free one).
@@ -1714,8 +1780,8 @@ enum Command {
     /// returned memories' access stats (persisted on the next `flush`).
     Recall {
         /// Path to the `.mnemo` file. Leave it out for this project's brain,
-        /// `<git-common-dir>/mnemo/project.mnemo` (12.2), found from `-C`,
-        /// else `CLAUDE_PROJECT_DIR`, else the working directory.
+        /// `<git-common-dir>/mnemo/project.mnemo`, found from `-C`, else
+        /// `CLAUDE_PROJECT_DIR`, else the working directory.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         /// Query vector as comma-separated floats. Mutually exclusive with
@@ -1727,28 +1793,28 @@ enum Command {
         /// per line. Mutually exclusive with `--query` and `--text`.
         #[arg(long, conflicts_with_all = ["query", "text"])]
         query_file: Option<String>,
-        /// Query text to embed via `--embed-cmd` and `--embed-name`
-        /// (Phase 3). Without an embedder, a v9 file matches it by keyword
-        /// instead (keyword-only recall); a v8 file needs the embedder.
-        /// Mutually exclusive with `--query`/`--query-file`.
+        /// Query text to embed via `--embed-cmd` and `--embed-name`. Without
+        /// an embedder, a v9 file matches it by keyword instead (keyword-only
+        /// recall); a v8 file needs the embedder. Mutually exclusive with
+        /// `--query`/`--query-file`.
         #[arg(long, conflicts_with_all = ["query", "query_file"])]
         text: Option<String>,
-        /// FMT-9d (v9 files): identifiers or exact terms to match (a
-        /// version, a PR number, a function name). Added to vector recall
-        /// as a BM25 term (hybrid recall); on its own it is keyword-only
-        /// recall. Since v0.15 `--text` is matched by keyword too, so give
-        /// this only for identifiers the text doesn't contain; it replaces
-        /// the text for the keyword score.
+        /// FMT-9d (v9 files): identifiers or exact terms to match (a version,
+        /// a PR number, a function name). Added to vector recall as a BM25
+        /// term (hybrid recall); on its own it is keyword-only recall.
+        /// `--text` is matched by keyword too, so give this only for
+        /// identifiers the text doesn't contain; it replaces the text for the
+        /// keyword score.
         #[arg(long)]
         keywords: Option<String>,
-        /// 12.3 step 4: don't match `--text` by keyword (vector-only
-        /// recall). Same as `--keywords ""`.
+        /// Don't match `--text` by keyword (vector-only recall). Same as
+        /// `--keywords ""`.
         #[arg(long, conflicts_with = "keywords")]
         no_keywords: bool,
         #[arg(long, default_value_t = 10)]
         top_k: usize,
-        /// 13a: the visibility levels shown: `public`, `team`, `private`,
-        /// or `all` (comma-separated; default public and team).
+        /// The visibility levels shown: `public`, `team`, `private`, or `all`
+        /// (comma-separated; default public and team).
         #[arg(long, value_name = "LEVELS", value_delimiter = ',')]
         visibility: Vec<String>,
         /// Output format.
@@ -1775,36 +1841,34 @@ enum Command {
         /// command can run alongside a writer holding the exclusive lock.
         #[arg(long)]
         no_track: bool,
-        /// Phase 12.6: restrict recall to this session_id.
+        /// Restrict recall to this session_id.
         #[arg(long)]
         session: Option<String>,
-        /// v0.20.2 (G3): search one thread's saved turns (a past session,
+        /// Search one thread's saved turns (a past session,
         /// `claude-code:<session id>`): the same as `--filter
         /// _mnemo.thread=<ID> --filter _mnemo.kind=turn`.
         #[arg(long, value_name = "ID")]
         thread: Option<String>,
-        /// Phase 12.6: repeatable metadata filter, applied before
-        /// scoring. Shorthand forms, matched left-to-right:
+        /// Repeatable metadata filter, applied before scoring. Shorthand
+        /// forms, matched left-to-right:
         ///
-        /// * `key=value`           — metadata[key] equals value
-        /// * `key:exists`          — metadata[key] is present
-        /// * `key:in=a,b,c`        — metadata[key] is one of the comma-split values
+        /// * `key=value` — `metadata[key]` equals value
+        /// * `key:exists` — `metadata[key]` is present
+        /// * `key:in=a,b,c` — `metadata[key]` is one of the comma-split values
         /// * `key:gte=NUM` / `key:lte=NUM` — numeric lower / upper bound
         ///
-        /// Values are parsed as JSON when the leading char is one of
-        /// `[`, `{`, `"`, `-`, `0..9`, `t`, `f`, or `n` (true / false /
-        /// null); otherwise treated as a string. Multiple `--filter`s
-        /// AND together. For complex / nested filters, use the Python
-        /// or MCP APIs.
+        /// Values are parsed as JSON when the leading char is one of `[`, `{`,
+        /// `"`, `-`, `0..9`, `t`, `f`, or `n` (true / false / null); otherwise
+        /// treated as a string. Multiple `--filter`s AND together. For complex
+        /// / nested filters, use the Python or MCP APIs.
         #[arg(long = "filter", value_name = "EXPR")]
         filter: Vec<String>,
-        /// Phase 12.8: cap the total UTF-8 bytes of returned `content`
-        /// fields. Stops adding hits once the running sum would exceed
-        /// this many bytes. The top-1 hit is always returned, even if
-        /// it alone is over budget. A trailing "(truncated: N hits
-        /// dropped by --max-bytes)" line goes to stderr whenever the
-        /// budget cuts something. Roughly 4 bytes per token for
-        /// English text.
+        /// Cap the total UTF-8 bytes of returned `content` fields. Stops
+        /// adding hits once the running sum would exceed this many bytes. The
+        /// top-1 hit is always returned, even if it alone is over budget. A
+        /// trailing "(truncated: N hits dropped by --max-bytes)" line goes to
+        /// stderr whenever the budget cuts something. Roughly 4 bytes per
+        /// token for English text.
         #[arg(long)]
         max_bytes: Option<usize>,
         /// Embedder command for `--text` (same contract as
@@ -1818,11 +1882,10 @@ enum Command {
         /// Whether the embedder returns unit-normalized vectors.
         #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
         embed_normalize: bool,
-        /// 12.3 step 4: the embedder embeds queries differently from
-        /// documents, under this convention name (recorded in the file's
-        /// embedder identity, which must match). The command then gets each
-        /// request as `{"kind":"query"|"document","text":…}` instead of a
-        /// JSON string.
+        /// The embedder embeds queries differently from documents, under this
+        /// convention name (recorded in the file's embedder identity, which
+        /// must match). The command then gets each request as
+        /// `{"kind":"query"|"document","text":…}` instead of a JSON string.
         #[arg(long, requires = "embed_cmd")]
         embed_query: Option<String>,
         /// Per-request timeout for the embedder (seconds; default 60).
@@ -1832,14 +1895,14 @@ enum Command {
         /// passphrase.
         #[arg(long, value_name = "PATH", conflicts_with = "passphrase")]
         key_file: Option<String>,
-        /// v0.26.0 (`spec.v0260` rev 2, `REV-031.3`): restrict recall to
-        /// explicitly confirmed active `[Fact]` records only.
+        /// Restrict recall to explicitly confirmed active `[Fact]` records
+        /// only.
         #[arg(long)]
         confirmed: bool,
         #[command(flatten)]
         attach: AttachArgs,
-        /// v0.25.0: restrict federated recall to one brain alias (`primary` or
-        /// an attached alias), allocating 100% of `--max-bytes` to it.
+        /// Restrict federated recall to one brain alias (`primary` or an
+        /// attached alias), allocating 100% of `--max-bytes` to it.
         #[arg(long, value_name = "ALIAS")]
         brain: Option<String>,
         #[arg(long)]
@@ -1851,14 +1914,14 @@ enum Command {
         #[arg(long, default_value = "demo.mnemo")]
         path: String,
     },
-    /// Edit a memory in place (Phase 12.1). Keeps the ULID, `created_at`
-    /// and access stats; any of `--text`, `--importance`, `--metadata`,
-    /// `--ttl-secs` may change. `--text` re-embeds through the registered
-    /// embedder (`--embed-cmd` + `--embed-name` required). An identical
-    /// patch is a no-op and prints `unchanged`.
+    /// Edit a memory in place. Keeps the ULID, `created_at` and access stats;
+    /// any of `--text`, `--importance`, `--metadata`, `--ttl-secs` may change.
+    /// `--text` re-embeds through the registered embedder (`--embed-cmd` +
+    /// `--embed-name` required). An identical patch is a no-op and prints
+    /// `unchanged`.
     Update {
         /// Path to the `.mnemo` file, then the memory's ULID. With one
-        /// argument it's the ULID, and the brain is this project's (v0.17).
+        /// argument it's the ULID, and the brain is this project's.
         #[arg(value_name = "PATH")]
         path: String,
         /// ULID of the memory to update (when PATH is given).
@@ -1882,8 +1945,8 @@ enum Command {
         /// existing TTL instead.
         #[arg(long, conflicts_with_all = ["clear_ttl", "expires"])]
         ttl_secs: Option<i64>,
-        /// v0.24.0 (`REV-027.3`): set the TTL from a duration (`7d`, `24h`,
-        /// `30m`, `2w`, or whole seconds).
+        /// Set the TTL from a duration (`7d`, `24h`, `30m`, `2w`, or whole
+        /// seconds).
         #[arg(long, value_name = "DURATION", conflicts_with_all = ["clear_ttl", "ttl_secs"])]
         expires: Option<String>,
         /// Clear any TTL on this memory.
@@ -1899,11 +1962,10 @@ enum Command {
         /// Whether the embedder returns unit-normalized vectors.
         #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
         embed_normalize: bool,
-        /// 12.3 step 4: the embedder embeds queries differently from
-        /// documents, under this convention name (recorded in the file's
-        /// embedder identity, which must match). The command then gets each
-        /// request as `{"kind":"query"|"document","text":…}` instead of a
-        /// JSON string.
+        /// The embedder embeds queries differently from documents, under this
+        /// convention name (recorded in the file's embedder identity, which
+        /// must match). The command then gets each request as
+        /// `{"kind":"query"|"document","text":…}` instead of a JSON string.
         #[arg(long, requires = "embed_cmd")]
         embed_query: Option<String>,
         /// Per-request embedder timeout in seconds.
@@ -1911,18 +1973,17 @@ enum Command {
         embed_timeout: u64,
         #[command(flatten)]
         attach: AttachArgs,
-        /// v0.25.0: target brain alias for this update (`primary` or a `:rw`
-        /// attached brain; `:ro` attachments are refused and never fall back
-        /// to primary).
+        /// Target brain alias for this update (`primary` or a `:rw` attached
+        /// brain; `:ro` attachments are refused and never fall back to
+        /// primary).
         #[arg(long, value_name = "ALIAS")]
         brain: Option<String>,
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// Promote a live `[Unconfirmed]` or `[Hypothesis]` fact record (by ULID or
-    /// live key) to a confirmed `[Fact]` (v0.26.0, `spec.v0260` rev 2,
-    /// `REV-031.3`, `REV-031.4`), or promote records explicitly named in a git
-    /// commit's `Mnemo-Ref:` trailers (`--from-commit <SHA>`).
+    /// Promote a live `[Unconfirmed]` or `[Hypothesis]` fact record (by ULID
+    /// or live key) to a confirmed `[Fact]`, or promote records explicitly
+    /// named in a git commit's `Mnemo-Ref:` trailers (`--from-commit <SHA>`).
     Confirm {
         /// Path to the `.mnemo` file, or the target ID/key when omitting PATH
         /// (project brain auto-discovered).
@@ -1935,8 +1996,8 @@ enum Command {
         /// ULID or live key of the memory to confirm (when PATH is given).
         #[arg(value_name = "ID_OR_KEY")]
         id_or_key: Option<String>,
-        /// Strictly opt-in trailer-based git-commit promotion (`REV-031.4`):
-        /// promote ONLY records named in `Mnemo-Ref: <key|id>` commit trailers.
+        /// Strictly opt-in trailer-based git-commit promotion: promote ONLY
+        /// records named in `Mnemo-Ref: <key|id>` commit trailers.
         #[arg(long, value_name = "SHA")]
         from_commit: Option<String>,
         /// Optional artifact ref(s) to attach (repeatable: `file:...`,
@@ -1955,12 +2016,12 @@ enum Command {
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// Strictly read-only decision-lineage query (v0.26.0, `spec.v0260` rev 2):
-    /// answers why a file, commit, PR, doc, ticket, key, or topic is the way it
-    /// is by walking exact `--ref` matches, local SHA-256, high-confidence
-    /// recall (`>= 0.55`), keyed supersession chains, `--link` edges, related
-    /// tasks/findings, and open questions. Emits explicit `[Unknown]` when no
-    /// confirmed `[Fact]` matches.
+    /// Strictly read-only decision-lineage query: answers why a file, commit,
+    /// PR, doc, ticket, key, or topic is the way it is by walking exact
+    /// `--ref` matches, local SHA-256, high-confidence recall (`>= 0.55`),
+    /// keyed supersession chains, `--link` edges, related tasks/findings, and
+    /// open questions. Emits explicit `[Unknown]` when no confirmed `[Fact]`
+    /// matches.
     Why {
         /// Path to the `.mnemo` file, or the target ref/query when omitting PATH
         /// (project brain auto-discovered).
@@ -1971,7 +2032,7 @@ enum Command {
         )]
         path: String,
         /// Artifact ref (`src/auth.rs`, `file:src/auth.rs`, `pr:42`,
-        /// `decision.auth`) or natural-language query (when PATH is given).
+        /// `auth-strategy`) or natural-language query (when PATH is given).
         #[arg(value_name = "REF_OR_QUERY")]
         target: Option<String>,
         /// Point-in-time cutoff (`YYYY-MM-DD`, inclusive).
@@ -1995,15 +2056,15 @@ enum Command {
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// Strictly read-only, privacy-safe decision brief (v0.26.0, `spec.v0260`
-    /// rev 2) suitable for PR descriptions or stakeholder updates. Excludes
-    /// private records, unverified SECURITY findings, and raw prompts; redacts
-    /// secrets and local home paths.
+    /// Strictly read-only, privacy-safe decision brief suitable for PR
+    /// descriptions or stakeholder updates. Excludes private records,
+    /// unverified SECURITY findings, and raw prompts; redacts secrets and
+    /// local home paths.
     Brief {
         /// Path to the `.mnemo` file. Leave it out for this project's brain.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
-        /// Lower bound as `YYYY-MM-DD` or a git revision (`HEAD~5`, `v0.25.0`).
+        /// Lower bound as `YYYY-MM-DD` or a git revision (`HEAD~5`, `v1.0.0`).
         #[arg(long, value_name = "GIT_REF|YYYY-MM-DD")]
         since: Option<String>,
         /// Filter decisions by `--ref` prefix (e.g. `src/auth` or `file:src/auth`).
@@ -2025,9 +2086,9 @@ enum Command {
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// v0.28.0 (`REV-034.1`, `REV-036.1`): atomically commit a JSON batch of
-    /// facts (with full v0.26.0/v0.28.0 provenance & confirmation fields),
-    /// essence ops, and/or turns in a single WAL flush / snapshot transaction.
+    /// Atomically commit a JSON batch of facts (with full provenance and
+    /// confirmation fields), essence ops, and/or turns in a single WAL flush /
+    /// snapshot transaction.
     Commit {
         /// Path to the `.mnemo` file. Leave it out for this project's brain.
         #[arg(default_value = "", hide_default_value = true)]
@@ -2056,16 +2117,15 @@ enum Command {
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// Walk the full chain for a keyed slot (Phase 12.1), newest first.
-    /// Entry 0 is the live record (or empty if the slot is empty);
-    /// subsequent entries are the superseded history. Slot resolution
-    /// matches `mnemo remember --key`: without `--agent` or `--shared`,
-    /// walks the default agent's private slot (v0.8.1 bugfix); pass
-    /// `--shared` for the shared slot.
+    /// Walk the full chain for a keyed slot, newest first. Entry 0 is the live
+    /// record (or empty if the slot is empty); subsequent entries are the
+    /// superseded history. Slot resolution matches `mnemo remember --key`:
+    /// without `--agent` or `--shared`, walks the default agent's private
+    /// slot; pass `--shared` for the shared slot.
     History {
         /// Path to the `.mnemo` file. Leave it out for this project's brain,
-        /// `<git-common-dir>/mnemo/project.mnemo` (12.2), found from `-C`,
-        /// else `CLAUDE_PROJECT_DIR`, else the working directory.
+        /// `<git-common-dir>/mnemo/project.mnemo`, found from `-C`, else
+        /// `CLAUDE_PROJECT_DIR`, else the working directory.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         /// Keyed slot name (passed to `mnemo remember --key` /
@@ -2073,8 +2133,7 @@ enum Command {
         #[arg(long)]
         key: String,
         /// Query the private slot for this agent. Omit for the default
-        /// agent's private slot (pre-v0.8.1 this flag was required for
-        /// a working chain; it's now optional).
+        /// agent's private slot.
         #[arg(long, conflicts_with = "shared")]
         agent: Option<String>,
         /// Query the shared slot (one per file across every agent)
@@ -2084,25 +2143,24 @@ enum Command {
         /// Output format.
         #[arg(long, value_enum, default_value_t = OutputFormat::Table)]
         format: OutputFormat,
-        /// 13a: the visibility levels shown: `public`, `team`, `private`,
-        /// or `all` (comma-separated; default public and team).
+        /// The visibility levels shown: `public`, `team`, `private`, or `all`
+        /// (comma-separated; default public and team).
         #[arg(long, value_name = "LEVELS", value_delimiter = ',')]
         visibility: Vec<String>,
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// Phase 12.7a thread archive: ingest a transcript into a
-    /// thread's archive layer, export it back, or forget it. The
-    /// archive is encrypted at rest like any record; `thread forget`
-    /// soft-deletes (compact to reclaim space permanently).
+    /// Thread archive: ingest a transcript into a thread's archive layer,
+    /// export it back, or forget it. The archive is encrypted at rest like any
+    /// record; `thread forget` soft-deletes (compact to reclaim space
+    /// permanently).
     Thread {
         #[command(subcommand)]
         cmd: ThreadCmd,
     },
-    /// Phase 12.7b essence (timeline + sections). `render` is the
-    /// default subcommand. Section ops take `--section <name>` from
-    /// {intent, conventions, decisions, state, open, next, lessons};
-    /// timeline entries use `append`.
+    /// Essence (timeline + sections). `render` is the default subcommand.
+    /// Section ops take `--section <name>` from {intent, conventions,
+    /// decisions, state, open, next, lessons}; timeline entries use `append`.
     Essence {
         #[command(subcommand)]
         cmd: EssenceCmd,
@@ -2112,8 +2170,7 @@ enum Command {
     Snapshots {
         #[command(subcommand)]
         cmd: Option<SnapshotsCmd>,
-        /// Path to the `.mnemo` file. Leave it out for this project's brain
-        /// (v0.16.1).
+        /// Path to the `.mnemo` file. Leave it out for this project's brain.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         #[arg(long)]
@@ -2176,10 +2233,10 @@ enum Command {
         /// Remove what onboard wrote (never the brain, its key or the model).
         #[arg(long)]
         undo: bool,
-        /// 13a: `stop` writes the Stop continuation (an agent finishing a
-        /// turn is kept going for a pre-approved task or a message to it by
-        /// id; off by default); `off` removes it. Left out, a re-run keeps
-        /// what an earlier one chose.
+        /// `stop` writes the Stop continuation (an agent finishing a turn is
+        /// kept going for a pre-approved task or a message to it by id; off by
+        /// default); `off` removes it. Left out, a re-run keeps what an
+        /// earlier one chose.
         #[arg(long, value_enum)]
         wake: Option<onboard::Wake>,
         /// Install the Claude Code plugin instead of writing the hooks and
@@ -2187,45 +2244,40 @@ enum Command {
         /// an agent runs it).
         #[arg(long)]
         plugin: bool,
-        /// v0.25.0 (`REV-029.1`): attach your personal brain
-        /// (`~/.mnemo/personal.mnemo` or `$MNEMO_PERSONAL_BRAIN`) as `:ro`
-        /// across local editor configs, initializing it if absent (unless
-        /// `--print`). Refused with `--scope project`.
+        /// Attach your personal brain (`~/.mnemo/personal.mnemo` or
+        /// `$MNEMO_PERSONAL_BRAIN`) as `:ro` across local editor configs,
+        /// initializing it if absent (unless `--print`). Refused with `--scope
+        /// project`.
         #[arg(long, conflicts_with = "without_personal")]
         with_personal: bool,
-        /// v0.25.0 (`REV-029.1`): implies `--with-personal` and attaches the
-        /// personal brain as `:rw` so agents can save durable personal
-        /// preferences when explicitly targeting `--brain personal`. Refused
-        /// with `--scope project`.
+        /// Implies `--with-personal` and attaches the personal brain as `:rw`
+        /// so agents can save durable personal preferences when explicitly
+        /// targeting `--brain personal`. Refused with `--scope project`.
         #[arg(long, conflicts_with = "without_personal")]
         personal_rw: bool,
-        /// v0.25.0 (`REV-029.3`): remove personal brain attach wiring on
-        /// re-run (bare `mnemo onboard` re-runs preserve existing attachments).
+        /// Remove personal brain attach wiring on re-run (bare `mnemo onboard`
+        /// re-runs preserve existing attachments).
         #[arg(long, conflicts_with_all = ["with_personal", "personal_rw"])]
         without_personal: bool,
-        /// v0.25.0 (`REV-029.3`): attach an extra `.mnemo` brain in local
-        /// editor configs (`<alias>:<path>[:ro|:rw]`, default `:ro`).
-        /// Repeatable. Refused with `--scope project`.
+        /// Attach an extra `.mnemo` brain in local editor configs
+        /// (`<alias>:<path>[:ro|:rw]`, default `:ro`). Repeatable. Refused
+        /// with `--scope project`.
         #[arg(long = "attach", value_name = "SPEC")]
         attach: Vec<String>,
-        /// v0.26.0 (`REV-030.3`, `REV-031.2`): wire default-on two-tier
-        /// PreToolUse edit guardrails (on by default on fresh onboard; bare
-        /// re-runs keep an earlier choice).
+        /// Wire default-on two-tier PreToolUse edit guardrails (on by default
+        /// on fresh onboard; bare re-runs keep an earlier choice).
         #[arg(long, conflicts_with = "no_guardrails")]
         guardrails: bool,
-        /// v0.26.0 (`REV-030.3`, `REV-031.2`): do not wire PreToolUse edit
-        /// guardrails (or remove them on re-run).
+        /// Do not wire PreToolUse edit guardrails (or remove them on re-run).
         #[arg(long, conflicts_with = "guardrails")]
         no_guardrails: bool,
-        /// v0.28.0 (`REV-035.2`, `REV-036.1`): wire/re-enable the SessionStart
-        /// hook (on by default on fresh onboard; bare re-runs keep an earlier
-        /// choice).
+        /// Wire/re-enable the SessionStart hook (on by default on fresh
+        /// onboard; bare re-runs keep an earlier choice).
         #[arg(long, conflicts_with = "no_start_hook")]
         start_hook: bool,
-        /// v0.28.0 (`REV-035.2`, `REV-036.1`): omit SessionStart hook wiring
-        /// across hook-capable editors (zero preamble bytes added) while
-        /// preserving MCP server, passive transcript capture, and PreToolUse
-        /// edit guardrails.
+        /// Omit SessionStart hook wiring across hook-capable editors (zero
+        /// preamble bytes added) while preserving MCP server, passive
+        /// transcript capture, and PreToolUse edit guardrails.
         #[arg(long, conflicts_with = "start_hook")]
         no_start_hook: bool,
         /// The guide's format: `markdown`; `llms-txt`, the site's `llms.txt`
@@ -2235,14 +2287,14 @@ enum Command {
         format: GuideFormat,
     },
     /// The hooks `mnemo onboard` installs for Claude Code, Cursor,
-    /// Antigravity, Codex and Devin Desktop (12.2, v0.23.0).
+    /// Antigravity, Codex and Devin Desktop.
     ///
-    /// Reads the client's hook JSON on stdin. `session-start` adds the
-    /// guide's card, the project's notes and essence, and a short recall to
-    /// the agent's context; `pre-compact` and `session-end` save the
-    /// transcript into the session's thread, without tool output and with
-    /// known secret shapes redacted. It always exits 0, never prompts and
-    /// never downloads: a problem is a one-line note.
+    /// Reads the client's hook JSON on stdin. `session-start` adds the guide's
+    /// card, the project's notes and essence, and a short recall to the
+    /// agent's context; `pre-compact` and `session-end` save the transcript
+    /// into the session's thread, without tool output and with known secret
+    /// shapes redacted. It always exits 0, never prompts and never downloads:
+    /// a problem is a one-line note.
     Hook {
         /// The event.
         #[arg(value_enum)]
@@ -2254,9 +2306,9 @@ enum Command {
         /// 9,000; the card always fits).
         #[arg(long)]
         budget: Option<usize>,
-        /// v0.25.0: read-only attached brains (`<alias>:<path>[:ro|:rw]`).
-        /// Repeatable. Also reads `MNEMO_ATTACH` (semicolon-delimited; quote
-        /// `;` in POSIX shells).
+        /// Read-only attached brains (`<alias>:<path>[:ro|:rw]`). Repeatable.
+        /// Also reads `MNEMO_ATTACH` (semicolon-delimited; quote `;` in POSIX
+        /// shells).
         #[arg(long = "attach", value_name = "SPEC")]
         attach: Vec<String>,
     },
@@ -2276,8 +2328,8 @@ enum Command {
     /// an error, never a new one.
     Serve {
         /// Path to the `.mnemo` file. Leave it out for this project's brain,
-        /// `<git-common-dir>/mnemo/project.mnemo` (12.2), found from `-C`,
-        /// else `CLAUDE_PROJECT_DIR`, else the working directory.
+        /// `<git-common-dir>/mnemo/project.mnemo`, found from `-C`, else
+        /// `CLAUDE_PROJECT_DIR`, else the working directory.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         /// Speak the Model Context Protocol (stdio transport). Required
@@ -2298,25 +2350,24 @@ enum Command {
         /// Whether the embedder returns unit-normalized vectors.
         #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
         embed_normalize: bool,
-        /// 12.3 step 4: the embedder embeds queries differently from
-        /// documents, under this convention name (recorded in the file's
-        /// embedder identity, which must match). The command then gets each
-        /// request as `{"kind":"query"|"document","text":…}` instead of a
-        /// JSON string.
+        /// The embedder embeds queries differently from documents, under this
+        /// convention name (recorded in the file's embedder identity, which
+        /// must match). The command then gets each request as
+        /// `{"kind":"query"|"document","text":…}` instead of a JSON string.
         #[arg(long, requires = "embed_cmd")]
         embed_query: Option<String>,
         /// Per-request timeout for the embedder (seconds; default 60).
         /// Prevents a stuck child from freezing the MCP agent.
         #[arg(long, default_value_t = 60)]
         embed_timeout: u64,
-        /// 12.4 shared mode, the default since v0.20: hold no lock between
-        /// tool calls, so other servers, the CLI and Python can use the file
-        /// meanwhile; each tool call takes the lock for itself, waiting up to
-        /// `--wait`. The flag is kept so configs that name it keep working.
+        /// Shared mode (the default): hold no lock between tool calls, so
+        /// other servers, the CLI and Python can use the file meanwhile; each
+        /// tool call takes the lock for itself, waiting up to `--wait`. The
+        /// flag is kept so configs that name it keep working.
         #[arg(long)]
         shared: bool,
-        /// Hold the file's lock for the server's whole life, as before v0.20:
-        /// a second server or a CLI write on the same file gets `Locked`.
+        /// Hold the file's lock for the server's whole life: a second server
+        /// or a CLI write on the same file gets `Locked`.
         #[arg(long, conflicts_with = "shared")]
         exclusive: bool,
         /// In shared mode: use it on a network or synced folder anyway,
@@ -2326,23 +2377,23 @@ enum Command {
         #[command(flatten)]
         attach: AttachArgs,
     },
-    /// 12.3 step 5: the built-in embedder (snowflake-arctic-embed-xs on
-    /// candle). Its model is fetched once into the cache directory, on first
-    /// use or with `mnemo embedder install`.
+    /// The built-in embedder (snowflake-arctic-embed-xs on candle). Its model
+    /// is fetched once into the cache directory, on first use or with `mnemo
+    /// embedder install`.
     Embedder {
         #[command(subcommand)]
         cmd: EmbedderCmd,
     },
-    /// Result-cache management (Phase 10.1). One `.mnemo` file is
-    /// both an agent-memory store AND a durable key/value cache;
-    /// these commands manipulate the cache side.
+    /// Result-cache management. One `.mnemo` file is both an agent-memory
+    /// store AND a durable key/value cache; these commands manipulate the
+    /// cache side.
     Cache {
         #[command(subcommand)]
         op: CacheOp,
     },
 }
 
-/// 13a (13.1b): `mnemo wake`.
+/// `mnemo wake`.
 #[derive(Subcommand)]
 enum WakeCmd {
     /// Pause wake-ups for every session of this brain.
@@ -2382,7 +2433,7 @@ fn cross_session_inbound(dir: &std::path::Path) -> Vec<(String, String)> {
         .collect()
 }
 
-/// 13a (13.1): `mnemo task`.
+/// `mnemo task`.
 #[derive(Subcommand)]
 enum TaskCmd {
     /// Queue a task. Prints its slug and whether it was added, updated
@@ -2404,9 +2455,9 @@ enum TaskCmd {
         /// Its name (else made from the title).
         #[arg(long)]
         slug: Option<String>,
-        /// What it's about: a finding's id (`RB-014.1`), a file, a PR
-        /// (repeatable). `export --git` leaves out a task that refs a
-        /// SECURITY finding until that finding is verified.
+        /// What it's about: a finding's id (`AUD-001.1`), a file, a PR
+        /// (repeatable). `export --git` leaves out a task that refs a SECURITY
+        /// finding until that finding is verified.
         #[arg(long = "ref", value_name = "REF")]
         refs: Vec<String>,
     },
@@ -2414,11 +2465,10 @@ enum TaskCmd {
     /// Prints its slug, the claim token, the expiry and the title; exits 1
     /// when there's nothing to take.
     Next,
-    /// v0.21.1: take the task a pointer names, as `next` takes one: the
-    /// same claim, printed the same way. For your role (`--role`, else
-    /// `MNEMO_ROLE`). Refused, exit 1, when its `after` tasks aren't done
-    /// (it names them), when it's ready or done, and when another agent's
-    /// claim on it is live.
+    /// Take the task a pointer names, as `next` takes one: the same claim,
+    /// printed the same way. For your role (`--role`, else `MNEMO_ROLE`).
+    /// Refused, exit 1, when its `after` tasks aren't done (it names them),
+    /// when it's ready or done, and when another agent's claim on it is live.
     Take { slug: String },
     /// Move your task along (`--status ready|blocked|queued|active|done`)
     /// or add a `--note`. Exits 1 with `lost` when another agent took it
@@ -2433,9 +2483,9 @@ enum TaskCmd {
         /// The claim token `next` printed, for the strict check.
         #[arg(long)]
         token: Option<String>,
-        /// v0.21.1: the slugs it waits for now (comma-separated), replacing
-        /// its `after`; its creator's. Goes alone, without `--status`,
-        /// `--note` or `--token`.
+        /// The slugs it waits for now (comma-separated), replacing its
+        /// `after`; its creator's. Goes alone, without `--status`, `--note` or
+        /// `--token`.
         #[arg(long, value_delimiter = ',', conflicts_with_all = ["status", "note", "token"])]
         after: Option<Vec<String>>,
     },
@@ -2457,13 +2507,13 @@ enum TaskCmd {
     },
 }
 
-/// v0.18.0: `mnemo finding`.
+/// `mnemo finding`.
 #[derive(Subcommand)]
 enum FindingCmd {
-    /// Add a finding, `open`, under an id you give (`RB-014.1`). Prints its
+    /// Add a finding, `open`, under an id you give (`AUD-001.1`). Prints its
     /// id and status.
     Add {
-        /// Capital letters, `-`, a number, `.`, a number (`RB-014.1`).
+        /// Capital letters, `-`, a number, `.`, a number (`AUD-001.1`).
         id: String,
         /// SECURITY, CORRECTNESS, PERF, PLAN-REFINEMENT, PRODUCT or DX/DOCS.
         #[arg(long)]
@@ -2489,8 +2539,8 @@ enum FindingCmd {
         #[arg(long)]
         text: String,
     },
-    /// Verify a finding against `--ref` (a commit, a tag, a PR). A
-    /// `SECURITY` finding takes only a published release tag (`v0.18.0`).
+    /// Verify a finding against `--ref` (a commit, a tag, a PR). A `SECURITY`
+    /// finding takes only a published release tag (`v1.0.0`).
     Verify {
         id: String,
         #[arg(long = "ref", value_name = "REF")]
@@ -2500,7 +2550,7 @@ enum FindingCmd {
     List {
         #[arg(long)]
         status: Option<String>,
-        /// Its id's prefix (`RB-014`).
+        /// Its id's prefix (`AUD-001`).
         #[arg(long)]
         batch: Option<String>,
         #[arg(long)]
@@ -2530,8 +2580,8 @@ fn finding_json(f: &mnemo_engine::Finding) -> serde_json::Value {
     })
 }
 
-/// The token `claim take` printed, after the topic or as `--token`
-/// (v0.21.2; the positional form keeps working).
+/// The token `claim take` printed, after the topic or as `--token` (the
+/// positional form also works).
 #[derive(clap::Args, Debug)]
 struct ClaimToken {
     /// The token `claim take` printed.
@@ -2556,7 +2606,7 @@ impl ClaimToken {
     }
 }
 
-/// 13a (13.3): `mnemo claim`.
+/// `mnemo claim`.
 #[derive(Subcommand)]
 enum ClaimCmd {
     /// Claim a topic for `--ttl` (default 15m; 30s to 24h). Prints
@@ -2596,7 +2646,7 @@ enum ClaimCmd {
     },
 }
 
-/// Subcommands under `mnemo thread` (Phase 12.7a archive layer).
+/// Subcommands under `mnemo thread`.
 #[derive(Subcommand)]
 enum EmbedderCmd {
     /// Download the built-in embedder's model (91.0 MB) into the cache
@@ -2644,17 +2694,16 @@ enum GuideFormat {
 
 #[derive(Subcommand)]
 enum McpCmd {
-    /// Add this brain's MCP server to a client's config (12.3).
+    /// Add this brain's MCP server to a client's config.
     ///
     /// It writes `serve --mcp --shared <file>`, never a secret. In a project
     /// scope (a file that's committed) it writes `mnemo` from the PATH and a
-    /// path relative to the project root, never an absolute path or a
-    /// command. It shows a diff first (environment values masked) and asks,
-    /// unless `--yes`; `--print` shows it and writes nothing. Clients:
-    /// claude-code (through `claude mcp add-json` when `claude` is on the
-    /// PATH, else `.mcp.json`), cursor, claude-desktop, codex, vscode
-    /// (alias copilot), devin (alias windsurf), gemini-cli, t3code (aliases
-    /// t3, t3-code).
+    /// path relative to the project root, never an absolute path or a command.
+    /// It shows a diff first (environment values masked) and asks, unless
+    /// `--yes`; `--print` shows it and writes nothing. Clients: claude-code
+    /// (through `claude mcp add-json` when `claude` is on the PATH, else
+    /// `.mcp.json`), cursor, claude-desktop, codex, vscode (alias copilot),
+    /// devin (alias windsurf), gemini-cli, t3code (aliases t3, t3-code).
     Install {
         /// The client.
         #[arg(long, value_enum)]
@@ -2672,14 +2721,14 @@ enum McpCmd {
         /// Write without asking.
         #[arg(long, conflicts_with = "print")]
         yes: bool,
-        /// v0.25.0 (`REV-029.1`, `REV-029.3`): attach an extra `.mnemo` brain
-        /// in local/user MCP configs (`<alias>:<path>[:ro|:rw]`, default `:ro`).
-        /// Repeatable. Refused with `--scope project`.
+        /// Attach an extra `.mnemo` brain in local/user MCP configs
+        /// (`<alias>:<path>[:ro|:rw]`, default `:ro`). Repeatable. Refused
+        /// with `--scope project`.
         #[arg(long = "attach", value_name = "SPEC")]
         attach: Vec<String>,
         /// Path to the `.mnemo` file. Leave it out for this project's brain,
-        /// `<git-common-dir>/mnemo/project.mnemo` (12.2), found from `-C`,
-        /// else `CLAUDE_PROJECT_DIR`, else the working directory.
+        /// `<git-common-dir>/mnemo/project.mnemo`, found from `-C`, else
+        /// `CLAUDE_PROJECT_DIR`, else the working directory.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
     },
@@ -2693,8 +2742,8 @@ enum ThreadCmd {
     /// built-in embedder or `--embed-cmd` + `--embed-name`.
     Ingest {
         /// Path to the `.mnemo` file. Leave it out for this project's brain,
-        /// `<git-common-dir>/mnemo/project.mnemo` (12.2), found from `-C`,
-        /// else `CLAUDE_PROJECT_DIR`, else the working directory.
+        /// `<git-common-dir>/mnemo/project.mnemo`, found from `-C`, else
+        /// `CLAUDE_PROJECT_DIR`, else the working directory.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         /// Thread id to append under. New if no prior ingest used it.
@@ -2708,13 +2757,13 @@ enum ThreadCmd {
         /// `antigravity-jsonl` (Antigravity `transcript.jsonl`).
         #[arg(long, default_value = "jsonl")]
         format: String,
-        /// 12.2: what a `claude-code-jsonl` transcript's tool results keep:
-        /// `full` (the body) or `omit` (a `[tool_result ok|error, N bytes]`
-        /// marker). The hooks use `omit`.
+        /// What a `claude-code-jsonl` transcript's tool results keep: `full`
+        /// (the body) or `omit` (a `[tool_result ok|error, N bytes]` marker).
+        /// The hooks use `omit`.
         #[arg(long, value_enum, default_value = "full")]
         tool_results: ToolResultsArg,
-        /// 12.2: replace known secret shapes (private keys, cloud and API
-        /// tokens, JWTs, recovery codes, secret-looking `NAME=value`s) with
+        /// Replace known secret shapes (private keys, cloud and API tokens,
+        /// JWTs, recovery codes, secret-looking `NAME=value`s) with
         /// `[redacted: <kind>]` before storing. A best effort. The hooks
         /// always use it.
         #[arg(long)]
@@ -2730,11 +2779,10 @@ enum ThreadCmd {
         /// Whether the embedder returns unit-normalized vectors.
         #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
         embed_normalize: bool,
-        /// 12.3 step 4: the embedder embeds queries differently from
-        /// documents, under this convention name (recorded in the file's
-        /// embedder identity, which must match). The command then gets each
-        /// request as `{"kind":"query"|"document","text":…}` instead of a
-        /// JSON string.
+        /// The embedder embeds queries differently from documents, under this
+        /// convention name (recorded in the file's embedder identity, which
+        /// must match). The command then gets each request as
+        /// `{"kind":"query"|"document","text":…}` instead of a JSON string.
         #[arg(long)]
         embed_query: Option<String>,
         /// Per-request embedder timeout in seconds.
@@ -2749,8 +2797,8 @@ enum ThreadCmd {
     /// weren't truncated or chunked.
     Export {
         /// Path to the `.mnemo` file. Leave it out for this project's brain,
-        /// `<git-common-dir>/mnemo/project.mnemo` (12.2), found from `-C`,
-        /// else `CLAUDE_PROJECT_DIR`, else the working directory.
+        /// `<git-common-dir>/mnemo/project.mnemo`, found from `-C`, else
+        /// `CLAUDE_PROJECT_DIR`, else the working directory.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         /// Thread id to export.
@@ -2766,8 +2814,8 @@ enum ThreadCmd {
     /// to reclaim space permanently.
     Forget {
         /// Path to the `.mnemo` file. Leave it out for this project's brain,
-        /// `<git-common-dir>/mnemo/project.mnemo` (12.2), found from `-C`,
-        /// else `CLAUDE_PROJECT_DIR`, else the working directory.
+        /// `<git-common-dir>/mnemo/project.mnemo`, found from `-C`, else
+        /// `CLAUDE_PROJECT_DIR`, else the working directory.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         /// Thread id to forget.
@@ -2776,14 +2824,13 @@ enum ThreadCmd {
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// Phase 12.7c: start a new thread that continues from a previous
-    /// one. Writes a link record (`_mnemo.continues`); `mnemo essence
-    /// --thread <new>` then pulls the prior thread's open items,
-    /// `next` and last-N timeline entries ahead of its own essence.
+    /// Start a new thread that continues from a previous one. Writes a link
+    /// record (`_mnemo.continues`); `mnemo essence --thread <new>` then pulls
+    /// the prior thread's open items, `next` and last-N timeline entries ahead
+    /// of its own essence.
     Start {
         /// Path to the `.mnemo` file, then the new thread id. With one
-        /// argument it's the thread id, and the brain is this project's
-        /// (v0.17).
+        /// argument it's the thread id, and the brain is this project's.
         #[arg(value_name = "PATH")]
         path: String,
         /// New thread id (when PATH is given).
@@ -2795,8 +2842,8 @@ enum ThreadCmd {
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// v0.24.0 (`REV-021.4`, `REV-027.1`): list archived threads newest-first
-    /// with timestamps, turn counts, real-turn counts, and essence preview.
+    /// List archived threads newest-first with timestamps, turn counts,
+    /// real-turn counts, and essence preview.
     List {
         /// Path to the `.mnemo` file. Leave it out for this project's brain.
         #[arg(default_value = "", hide_default_value = true)]
@@ -2810,9 +2857,9 @@ enum ThreadCmd {
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// v0.24.0 (`REV-021.4`, `REV-027.1`): lexical search over non-marker
-    /// archived turns returning compact snippets + `(thread_id, turn_seq)`.
-    /// Keeps the main fact BM25 index completely untouched.
+    /// Lexical search over non-marker archived turns returning compact
+    /// snippets + `(thread_id, turn_seq)`. Keeps the main fact BM25 index
+    /// completely untouched.
     Search {
         /// Path to the `.mnemo` file. Leave it out for this project's brain.
         #[arg(default_value = "", hide_default_value = true)]
@@ -2839,8 +2886,7 @@ enum ThreadCmd {
         #[arg(long)]
         passphrase: Option<String>,
     },
-    /// v0.24.0 (`REV-021.4`, `REV-027.1`): ranged, byte-budgeted read of a
-    /// thread's turns in `_mnemo.seq` order.
+    /// Ranged, byte-budgeted read of a thread's turns in `_mnemo.seq` order.
     Read {
         /// Path to the `.mnemo` file. Leave it out for this project's brain.
         #[arg(default_value = "", hide_default_value = true)]
@@ -2865,12 +2911,12 @@ enum ThreadCmd {
     },
 }
 
-/// Subcommands under `mnemo snapshots` (v0.24.0).
+/// Subcommands under `mnemo snapshots`.
 #[derive(Subcommand)]
 enum SnapshotsCmd {
-    /// v0.24.0 (`REV-018.2`, `REV-027.3`): privacy-safe diff between two
-    /// retained snapshots (`<TXN_A>` -> `<TXN_B>`). Strictly read-only; omits
-    /// private record bodies unless `--include-private` is passed.
+    /// Privacy-safe diff between two retained snapshots (`<TXN_A>` ->
+    /// `<TXN_B>`). Strictly read-only; omits private record bodies unless
+    /// `--include-private` is passed.
     Diff {
         /// Path to the `.mnemo` file (when 3 args are given), else `<TXN_A>`.
         #[arg(value_name = "PATH_OR_TXN_A")]
@@ -2892,15 +2938,15 @@ enum SnapshotsCmd {
     },
 }
 
-/// Subcommands under `mnemo essence` (Phase 12.7b).
+/// Subcommands under `mnemo essence`.
 #[derive(Subcommand)]
 enum EssenceCmd {
     /// Render the deterministic markdown view of a thread's essence
     /// (or the project layer with `--project`). Prints to stdout.
     Render {
         /// Path to the `.mnemo` file. Leave it out for this project's brain,
-        /// `<git-common-dir>/mnemo/project.mnemo` (12.2), found from `-C`,
-        /// else `CLAUDE_PROJECT_DIR`, else the working directory.
+        /// `<git-common-dir>/mnemo/project.mnemo`, found from `-C`, else
+        /// `CLAUDE_PROJECT_DIR`, else the working directory.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         /// Thread id. Omit with `--project` for the project layer.
@@ -2912,12 +2958,12 @@ enum EssenceCmd {
         /// Byte budget for the render (default 6144).
         #[arg(long, default_value_t = 6144)]
         budget: usize,
-        /// v0.20.2 (G7): put each item's id after its status, for
-        /// `essence update|resolve|remove`.
+        /// Put each item's id after its status, for `essence
+        /// update|resolve|remove`.
         #[arg(long)]
         ids: bool,
-        /// v0.24.0: show resolved items inline instead of folding them into
-        /// `- +N resolved (essence render --all)`.
+        /// Show resolved items inline instead of folding them into `- +N
+        /// resolved (essence render --all)`.
         #[arg(long)]
         all: bool,
         #[arg(long)]
@@ -2927,8 +2973,8 @@ enum EssenceCmd {
     /// open/next/lessons). Status starts at `open`.
     Add {
         /// Path to the `.mnemo` file. Leave it out for this project's brain,
-        /// `<git-common-dir>/mnemo/project.mnemo` (12.2), found from `-C`,
-        /// else `CLAUDE_PROJECT_DIR`, else the working directory.
+        /// `<git-common-dir>/mnemo/project.mnemo`, found from `-C`, else
+        /// `CLAUDE_PROJECT_DIR`, else the working directory.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         /// Section name.
@@ -2952,8 +2998,8 @@ enum EssenceCmd {
     /// Append a new timeline entry (append-only, ≤ 600 bytes).
     Append {
         /// Path to the `.mnemo` file. Leave it out for this project's brain,
-        /// `<git-common-dir>/mnemo/project.mnemo` (12.2), found from `-C`,
-        /// else `CLAUDE_PROJECT_DIR`, else the working directory.
+        /// `<git-common-dir>/mnemo/project.mnemo`, found from `-C`, else
+        /// `CLAUDE_PROJECT_DIR`, else the working directory.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         /// Entry text (≤ 600 bytes).
@@ -2972,8 +3018,8 @@ enum EssenceCmd {
     },
     /// Update an existing section item's text in place.
     Update {
-        /// Path to the `.mnemo` file, then the item's ULID. With one
-        /// argument it's the ULID, and the brain is this project's (v0.17).
+        /// Path to the `.mnemo` file, then the item's ULID. With one argument
+        /// it's the ULID, and the brain is this project's.
         #[arg(value_name = "PATH")]
         path: String,
         /// ULID of the section item to update (when PATH is given).
@@ -2990,8 +3036,8 @@ enum EssenceCmd {
     },
     /// Mark a section item resolved (`open → resolved`).
     Resolve {
-        /// Path to the `.mnemo` file, then the item's ULID. With one
-        /// argument it's the ULID, and the brain is this project's (v0.17).
+        /// Path to the `.mnemo` file, then the item's ULID. With one argument
+        /// it's the ULID, and the brain is this project's.
         #[arg(value_name = "PATH")]
         path: String,
         /// ULID of the section item to resolve (when PATH is given).
@@ -3002,8 +3048,8 @@ enum EssenceCmd {
     },
     /// Soft-delete a section item. Compact to reclaim space.
     Remove {
-        /// Path to the `.mnemo` file, then the item's ULID. With one
-        /// argument it's the ULID, and the brain is this project's (v0.17).
+        /// Path to the `.mnemo` file, then the item's ULID. With one argument
+        /// it's the ULID, and the brain is this project's.
         #[arg(value_name = "PATH")]
         path: String,
         /// ULID of the section item to remove (when PATH is given).
@@ -3022,8 +3068,8 @@ enum CacheOp {
     /// Look up a key; prints the value to stdout on hit, non-zero
     /// exit on miss.
     Get {
-        /// Path to the `.mnemo` file. Leave it out for this project's brain
-        /// (v0.17.2), as with `get`.
+        /// Path to the `.mnemo` file. Leave it out for this project's brain,
+        /// as with `get`.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         /// Cache namespace.
@@ -3038,8 +3084,8 @@ enum CacheOp {
     /// Insert or overwrite an entry. Either `--value <string>` (UTF-8)
     /// or `--file <path>` (raw bytes) must be provided.
     Put {
-        /// Path to the `.mnemo` file. Leave it out for this project's brain
-        /// (v0.17.2), as with `get`.
+        /// Path to the `.mnemo` file. Leave it out for this project's brain,
+        /// as with `get`.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         #[arg(long)]
@@ -3064,8 +3110,8 @@ enum CacheOp {
     },
     /// Tombstone an entry. Space reclaimed by `mnemo compact`.
     Delete {
-        /// Path to the `.mnemo` file. Leave it out for this project's brain
-        /// (v0.17.2), as with `get`.
+        /// Path to the `.mnemo` file. Leave it out for this project's brain,
+        /// as with `get`.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         #[arg(long)]
@@ -3078,8 +3124,8 @@ enum CacheOp {
     /// Print cache statistics as JSON. `--ns` restricts to one
     /// namespace; without it the whole cache is summarized.
     Stats {
-        /// Path to the `.mnemo` file. Leave it out for this project's brain
-        /// (v0.17.2), as with `get`.
+        /// Path to the `.mnemo` file. Leave it out for this project's brain,
+        /// as with `get`.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         #[arg(long)]
@@ -3091,8 +3137,8 @@ enum CacheOp {
     /// `--expired` restricts to TTL-expired entries only; otherwise
     /// every live entry in the scope is tombstoned.
     Purge {
-        /// Path to the `.mnemo` file. Leave it out for this project's brain
-        /// (v0.17.2), as with `get`.
+        /// Path to the `.mnemo` file. Leave it out for this project's brain,
+        /// as with `get`.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         #[arg(long)]
@@ -3907,8 +3953,8 @@ pub(crate) fn env_identity() -> (Option<String>, Option<String>) {
     (read("MNEMO_AGENT"), read("MNEMO_ROLE"))
 }
 
-/// 13a (R-010.9): who a coordination command runs as. Each falls back to
-/// `MNEMO_AGENT` and `MNEMO_ROLE`.
+/// Who a coordination command runs as. Each falls back to `MNEMO_AGENT` and
+/// `MNEMO_ROLE`.
 #[derive(clap::Args, Debug, Default)]
 struct AsArgs {
     /// The agent you are (default `MNEMO_AGENT`).
@@ -4034,7 +4080,7 @@ fn message_json(m: &mnemo_engine::Message) -> serde_json::Value {
     })
 }
 
-/// 13a: visibility and freshness on a write (`remember`, `update`).
+/// Visibility and freshness on a write (`remember`, `update`).
 #[derive(clap::Args, Debug, Default)]
 struct FreshArgs {
     /// `public`, `team` (the default) or `private`: a filter, not a
@@ -4049,37 +4095,35 @@ struct FreshArgs {
     /// Left out, it's when it was written.
     #[arg(long, value_name = "WHEN")]
     as_of: Option<String>,
-    /// v0.24.0 (`REV-027.3`, `REV-028.1`): repeatable artifact-agnostic
-    /// reference (`src/lib.rs`, `file:src/lib.rs`, `git:<sha>`, `pr:<n>`,
-    /// `doc:<name>[@<ver>]`, `campaign:<slug>`, `url:<url>`, `ticket:<id>`).
+    /// Repeatable artifact-agnostic reference (`src/lib.rs`,
+    /// `file:src/lib.rs`, `git:<sha>`, `pr:<n>`, `doc:<name>[@<ver>]`,
+    /// `campaign:<slug>`, `url:<url>`, `ticket:<id>`).
     #[arg(long = "ref", value_name = "REF")]
     refs: Vec<String>,
-    /// v0.24.0 (`REV-027.3`): repeatable linked memory ULID or key.
+    /// Repeatable linked memory ULID or key.
     #[arg(long = "link", value_name = "ID|KEY")]
     links: Vec<String>,
-    /// v0.24.0 (`REV-027.3`): originating thread id (L0->L2 provenance).
+    /// Originating thread id (L0->L2 provenance).
     #[arg(long, value_name = "THREAD")]
     source_thread: Option<String>,
-    /// v0.24.0 (`REV-027.3`): originating turn range, e.g. `10..24`.
+    /// Originating turn range, e.g. `10..24`.
     #[arg(long, value_name = "FROM..TO")]
     source_turns: Option<String>,
-    /// v0.26.0 (`spec.v0260` rev 2): epistemic tag (`fact` or `hypothesis`).
+    /// Epistemic tag (`fact` or `hypothesis`).
     #[arg(long, value_parser = ["fact", "hypothesis"])]
     epistemic: Option<String>,
-    /// v0.26.0 (`spec.v0260` rev 2): explicitly confirm this memory as a
-    /// verified `[Fact]` at write time (`confirmed_via=cli`).
+    /// Explicitly confirm this memory as a verified `[Fact]` at write time
+    /// (`confirmed_via=cli`).
     #[arg(long)]
     confirm: bool,
-    /// v0.28.0 (`REV-034.3`, `REV-036.3`): mark this memory as a zero-omission
-    /// pinned invariant (`_mnemo.pinned = true`).
+    /// Mark this memory as a zero-omission pinned invariant (`_mnemo.pinned =
+    /// true`).
     #[arg(long, conflicts_with = "no_pin")]
     pin: bool,
-    /// v0.28.0 (`REV-034.3`): clear `_mnemo.pinned` and `_mnemo.pin_scope`
-    /// (on `update`).
+    /// Clear `_mnemo.pinned` and `_mnemo.pin_scope` (on `update`).
     #[arg(long = "no-pin", conflicts_with_all = ["pin", "pin_scope"])]
     no_pin: bool,
-    /// v0.28.0 (`REV-034.3`, `REV-036.3`): logical pin scope (`_mnemo.pin_scope`,
-    /// implies `--pin`).
+    /// Logical pin scope (`_mnemo.pin_scope`, implies `--pin`).
     #[arg(long = "pin-scope", value_name = "SCOPE")]
     pin_scope: Option<String>,
 }
@@ -4757,8 +4801,8 @@ fn print_recall_hits(hits: &[RecallResult], format: OutputFormat, hint: Option<&
     }
 }
 
-/// v0.25.0 (`REV-016.1`, `REV-029.1..3`): repeatable `--attach` CLI flags plus
-/// semicolon-delimited `MNEMO_ATTACH` env var.
+/// Repeatable `--attach` CLI flags plus semicolon-delimited `MNEMO_ATTACH` env
+/// var.
 #[derive(clap::Args, Clone, Debug, Default)]
 struct AttachArgs {
     /// Attach an extra `.mnemo` brain for this command (`<alias>:<path>[:ro|:rw]`,
@@ -10458,5 +10502,112 @@ fn main() -> ExitCode {
             eprintln!("error: {e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod cli_help_tests {
+    use super::Cli;
+    use clap::CommandFactory;
+
+    const FORBIDDEN_HELP_TAGS: &[&str] = &[
+        "Phase ",
+        "REV-0",
+        "RB-0",
+        "13a",
+        "12.2",
+        "12.3 step",
+        "12.4",
+        "12.7",
+        "decision.",
+        "spec.v0",
+        "(G7)",
+        "MNemo",
+        "Memory Nemo",
+    ];
+
+    fn assert_clean_help(label: &str, text: &str) {
+        for pat in FORBIDDEN_HELP_TAGS {
+            assert!(
+                !text.contains(pat),
+                "`{label} --help` leaked internal tag `{pat}`:\n{text}"
+            );
+        }
+    }
+
+    fn walk_subcommands(prefix: &str, cmd: &mut clap::Command, count: &mut usize) {
+        let rendered = cmd.render_long_help().to_string();
+        assert_clean_help(prefix, &rendered);
+        *count += 1;
+        let names: Vec<String> = cmd
+            .get_subcommands()
+            .filter(|s| s.get_name() != "help")
+            .map(|s| s.get_name().to_string())
+            .collect();
+        for name in names {
+            if let Some(sub) = cmd.find_subcommand_mut(&name) {
+                let next = format!("{prefix} {name}");
+                walk_subcommands(&next, sub, count);
+            }
+        }
+    }
+
+    #[test]
+    fn help_leads_with_five_everyday_commands_and_leaks_zero_internal_tags() {
+        // Run on an 8 MiB stack (matching `main()`) because debug builds of
+        // `Cli::command()` reserve large stack frames for the 61-variant enum.
+        std::thread::Builder::new()
+            .name("cli-help-test".into())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let mut root = Cli::command();
+                let top = root.render_long_help().to_string();
+
+                // 5-command grouped layout with clean emnemo branding.
+                assert!(top.starts_with("emnemo —"), "missing emnemo header:\n{top}");
+                let start_here = top
+                    .find("Start here (5 everyday commands):")
+                    .expect("missing 5-command Start here header");
+                let knowledge = top
+                    .find("Knowledge & Provenance:")
+                    .expect("missing Knowledge & Provenance section");
+                let coord = top
+                    .find("Multi-Agent Coordination:")
+                    .expect("missing Multi-Agent Coordination section");
+                let storage = top
+                    .find("Storage, Sync & Crypto:")
+                    .expect("missing Storage, Sync & Crypto section");
+                assert!(start_here < knowledge && knowledge < coord && coord < storage);
+
+                let start_block = &top[start_here..knowledge];
+                for everyday in ["onboard", "recall", "remember", "why", "inspect"] {
+                    assert!(
+                        start_block.contains(&format!("  {everyday} ")),
+                        "Start here block missing `{everyday}`:\n{start_block}"
+                    );
+                }
+
+                // Every registered clap subcommand must appear in top-level `--help`.
+                for sub in root.get_subcommands() {
+                    let name = sub.get_name();
+                    assert!(
+                        top.contains(&format!("  {name} ")),
+                        "top-level --help missing subcommand `{name}`"
+                    );
+                }
+
+                // Recursively verify ZERO internal tag leaks across top-level + ALL subcommands
+                // (including remember, recall, essence render, task, confirm, commit, doctor,
+                // boot, onboard).
+                let mut audited = 0;
+                walk_subcommands("mnemo", &mut root, &mut audited);
+                assert!(
+                    audited >= 60,
+                    "expected >= 60 audited help surfaces, got {audited}"
+                );
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 }

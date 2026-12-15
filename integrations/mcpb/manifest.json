@@ -2,9 +2,9 @@
   "$schema": "https://raw.githubusercontent.com/modelcontextprotocol/mcpb/v2.1.2/schemas/mcpb-manifest-v0.3.schema.json",
   "manifest_version": "0.3",
   "name": "mnemo",
-  "display_name": "MNemo",
+  "display_name": "emnemo",
   "description": "Shared memory for your coding agents, in one encrypted file",
-  "long_description": "MNemo keeps what your coding agents learn in one encrypted `.mnemo` file: every session's turns, facts that keep their history, and a project essence, searched by meaning and keywords together. Several sessions coordinate through the same file with a task queue, an inbox, claims and review findings. This bundle runs `mnemo serve --mcp --shared` on the brain you choose, so other sessions and the `mnemo` CLI can use it at the same time. Create the brain first with `mnemo onboard` (in a repository) or `mnemo init`.",
+  "long_description": "emnemo keeps what your coding agents learn in one encrypted `.mnemo` file: every session's turns, facts that keep their history, and a project essence, searched by meaning and keywords together. Several sessions coordinate through the same file with a task queue, an inbox, claims and review findings. This bundle runs `mnemo serve --mcp --shared` on the brain you choose, so other sessions and the `mnemo` CLI can use it at the same time. Create the brain first with `mnemo onboard` (in a repository) or `mnemo init`.",
   "author": {
     "name": "Arch Kumar",
     "url": "https://github.com/toarchkumar"

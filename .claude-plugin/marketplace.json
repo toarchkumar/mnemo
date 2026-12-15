@@ -1,8 +1,8 @@
 {
   "name": "mnemo-engine",
-  "description": "MNemo, an encrypted single-file memory for AI agents",
+  "description": "emnemo, an encrypted single-file memory for AI agents",
   "owner": {
-    "name": "MNemo"
+    "name": "emnemo"
   },
   "plugins": [
     {

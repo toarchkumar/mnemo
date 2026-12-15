@@ -1,4 +1,4 @@
-This directory is the **Memory Nemo** Rust crate: encrypted single-file storage, the `mnemo` CLI, examples, and tests.
+This directory is the **emnemo** Rust crate (`mnemo-engine`): encrypted single-file storage, the `mnemo` CLI, examples, and tests.
 
 The repository overview and links to the landing page, Node.js/TypeScript bindings (`bindings/node/`), Python bindings (`../mnemo-python/`), and framework adapters (`../docs/integrations.md`) are in the [root README](../README.md).
 
@@ -54,7 +54,7 @@ legacy onboard entry in `~/.gemini/config/mcp_config.json`. If you also
 installed the global Antigravity plugin (`integrations/antigravity/`), the
 workspace plugin takes priority inside this repository; pathless `mnemo serve
 --mcp` also supports lazy startup and MCP `roots/list` binding for global
-plugins and non-MNemo workspaces.
+plugins and non-emnemo workspaces.
 
 ## For AI agents
 
@@ -633,7 +633,7 @@ lands with Phase 3's embedder integration. Until then callers own the
 embedding step, same as `remember` / `recall`.
 
 ---
-# Memory Nemo (MNemo)
+# emnemo (`mnemo-engine`)
 
 **An encrypted, single-file, portable agent-memory engine, written in Rust.**
 
@@ -645,11 +645,7 @@ the memory of an agent is as portable and as private as a SQLite database.
 This repository implements a real, compiling, tested **core**. See
 [Scope](#scope-what-is-and-isnt-here) for what is deliberately left as roadmap.
 
-> The product is **Memory Nemo (MNemo)**. The crate and Python package are
-> distributed as `mnemo-engine` (both `mnemo` and `mnemo-db` were already
-> taken by unrelated projects — see the "Breaking: import name" section in
-> CHANGELOG.md for the full rationale). **Starting in v0.7.0, the Rust
-> library name and Python import name are `mnemo_engine`:**
+> The product is **emnemo**, powered by the **`mnemo-engine`** crate and Python/Node.js packages (both `mnemo` and `mnemo-db` were already taken by unrelated projects — see the "Breaking: import name" section in CHANGELOG.md for the full rationale). **Starting in v0.7.0, the Rust library name and Python import name are `mnemo_engine`:**
 > `use mnemo_engine::...` and `import mnemo_engine` (or `import
 > mnemo_engine as mnemo` if you want call sites unchanged). Rust code
 > that wants to keep writing `use mnemo::...` can rename the dependency
@@ -666,7 +662,7 @@ This repository implements a real, compiling, tested **core**. See
 
 Agent frameworks usually bolt memory onto an external vector service: a
 network hop, a second thing to deploy, a second place secrets can leak.
-MNemo takes the SQLite position instead — memory is a *file*:
+emnemo takes the SQLite position instead — memory is a *file*:
 
 - **Single file.** No server, no daemon, no schema migration dance.
 - **Encrypted at rest.** Passphrase in, ciphertext on disk.
@@ -911,7 +907,7 @@ overlay so read-only reads can never return stale pre-recovery state.
 ### Snapshots & point-in-time recovery
 
 Because record, catalog, and index pages are only ever *appended*, every past
-flush's pages are still on disk. MNemo exploits this: each `flush` appends a
+flush's pages are still on disk. emnemo exploits this: each `flush` appends a
 small entry to a **snapshot manifest** recording where that transaction's
 catalog and index runs live. The manifest turns the append-only file into a
 navigable history.
@@ -1103,7 +1099,7 @@ everything above.
 
 ## Security model
 
-MNemo's threat model is **data at rest plus tamper-evidence**. The file on
+emnemo's threat model is **data at rest plus tamper-evidence**. The file on
 disk is opaque without the passphrase, and an attacker who modifies bytes
 in the file is detected — not allowed to silently substitute or roll back
 to a previous valid state.
@@ -1912,7 +1908,7 @@ rows stay as-is so improvements (or regressions) are visible.
 
 ## Scope: what is and isn't here
 
-This crate is a faithful build of the MNemo plan, built to actually compile,
+This crate is a faithful build of the emnemo architecture, built to actually compile,
 run, and pass tests. The storage engine, encryption, agent-memory model,
 multi-signal recall, the IVF+PQ approximate index (Phase 2), the write-ahead
 log (Phase 3), snapshot-based point-in-time recovery, the bounded LRU page

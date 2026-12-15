@@ -1,4 +1,4 @@
-# MNemo for Android
+# emnemo for Android
 
 An encrypted, single-file agent memory for Android apps, built on the
 `mnemo-uniffi` binding (MOBILE-1). This directory is the development
@@ -23,7 +23,7 @@ dependencies {
 }
 ```
 
-Then keep the app to the ABIs MNemo ships (see [ABIs](#abis)):
+Then keep the app to the ABIs emnemo ships (see [ABIs](#abis)):
 
 ```kotlin
 android {
@@ -339,7 +339,7 @@ val store = MnemoStore.importWithPassphrase(
 The AAR carries `libmnemo_uniffi.so` for `arm64-v8a` and `x86_64` only,
 which covers current phones and the emulator. JNA's AAR adds its dispatch
 library for five more ABIs (`armeabi`, `armeabi-v7a`, `mips`, `mips64`,
-`x86`). On those, an app would install and then fail to load MNemo. So
+`x86`). On those, an app would install and then fail to load emnemo. So
 filter the app to the two ABIs, as the sample does:
 
 ```kotlin
