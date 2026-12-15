@@ -52,6 +52,7 @@ Start here (5 everyday commands):
 
 Knowledge & Provenance:
   about          Print a brain's onboarding summary
+  absorb         Bootstrap a brain from local git history, ADRs, and Claude memory
   boot           Build a budgeted cold-start context packet
   brief          Generate a privacy-safe decision brief (for PRs or handoffs)
   commit         Atomically commit a JSON batch of facts, essence, and turns
@@ -94,7 +95,7 @@ Storage, Sync & Crypto:
   embedder       Install or inspect the built-in local embedding model
   export         Export a privacy-filtered Markdown snapshot (docs/brain.md)
   hook           Run editor lifecycle hooks installed by `mnemo onboard`
-  import         Import memories from JSONL, Claude memory, or Markdown
+  import         Import memories from JSONL, git history, Claude memory, or Markdown
   index          Build, rebuild, or drop the IVF+PQ approximate index
   info           Print database statistics
   init           Create a new empty encrypted brain
@@ -167,6 +168,7 @@ fn brain_arg(cmd: &mut Command) -> Option<&mut String> {
         | Command::Verify { path, .. }
         | Command::Backup { path, .. }
         | Command::Import { path, .. }
+        | Command::Absorb { path, .. }
         | Command::Remember { path, .. }
         | Command::About { path, .. }
         | Command::Boot { path, .. }
@@ -296,7 +298,7 @@ fn shift_get_args(cmd: &mut Command) -> std::result::Result<(), String> {
                     );
                 }
             }
-            import_cmd::ImportFrom::ClaudeMemory => {
+            import_cmd::ImportFrom::ClaudeMemory | import_cmd::ImportFrom::Git => {
                 if file.is_none() && !path.is_empty() && !path.ends_with(".mnemo") {
                     *file = Some(std::mem::take(path));
                 }
@@ -804,34 +806,51 @@ enum Command {
         #[arg(long)]
         recover: bool,
     },
-    /// Import memories from JSON Lines, Claude Code auto-memory, or Markdown files.
+    /// Import memories from JSON Lines, local git history, Claude Code auto-memory,
+    /// or Markdown files.
     ///
     /// Default (`--from jsonl`): each line is `{"content": "...", "vector": [..],
     /// "memory_type": "semantic", "agent_id": "...", "importance": 0.5}`.
+    /// With `--from git`: mines local git reverts and high-signal rationale
+    /// commits, staged as `[Hypothesis]` with deterministic commit keys.
     /// With `--from claude-memory`: imports `~/.claude/projects/<encoded>/memory`
     /// (auto-discovered when omitted, or an explicit path) using deterministic
     /// keys and secret redaction.
     /// With `--from markdown`: imports a single `.md` file (splitting on `##` H2
     /// headings when >1 H2 section exists) or walks a directory of `.md` files.
     Import {
-        /// Path to the `.mnemo` file. Optional for `--from claude-memory` and
-        /// `--from markdown` (defaults to this project's brain).
+        /// Path to the `.mnemo` file. Optional for `--from git`,
+        /// `--from claude-memory`, and `--from markdown` (defaults to this
+        /// project's brain).
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
         /// Source file or directory to import. Required for `--from jsonl` and
-        /// `--from markdown`; optional for `--from claude-memory` (auto-discovers
+        /// `--from markdown`; optional for `--from git` (defaults to this git
+        /// repository) and `--from claude-memory` (auto-discovers
         /// `~/.claude/projects/<encoded>/memory`).
         file: Option<String>,
-        /// Source format: `jsonl` (default), `claude-memory`, or `markdown`.
+        /// Source format: `jsonl` (default), `git`, `claude-memory`, or `markdown`.
         #[arg(long, value_enum, default_value_t = import_cmd::ImportFrom::Jsonl)]
         from: import_cmd::ImportFrom,
-        /// Override the default key prefix (`import.claude` or `import.md`).
+        /// Override the default key prefix (`import.claude`, `import.md`, or git key namespace).
         #[arg(long)]
         prefix: Option<String>,
+        /// Maximum git commits to scan (for `--from git`; default 200).
+        #[arg(long, default_value_t = import_cmd::DEFAULT_GIT_LIMIT)]
+        limit: usize,
+        /// Only scan git commits from the last N days (for `--from git`; default 90, 0 for all).
+        #[arg(long, default_value_t = import_cmd::DEFAULT_GIT_SINCE_DAYS)]
+        since_days: u64,
+        /// Maximum items to stage after deterministic priority ranking (for `--from git`; default 35).
+        #[arg(long, default_value_t = import_cmd::DEFAULT_MAX_ITEMS)]
+        max_items: usize,
         /// Preview what would be added, updated, unchanged, or skipped without
         /// writing to the brain (strictly read-only).
         #[arg(long)]
         dry_run: bool,
+        /// Output a structured JSON report (shorthand for `--format json`).
+        #[arg(long)]
+        json: bool,
         /// Output format: `text` (default) or `json`.
         #[arg(long, value_enum, default_value_t = import_cmd::ImportFormat::Text)]
         format: import_cmd::ImportFormat,
@@ -840,7 +859,7 @@ enum Command {
         #[arg(long)]
         agent: Option<String>,
         /// External embedder command (replaces the built-in embedder for
-        /// `claude-memory` / `markdown`).
+        /// `git`, `claude-memory`, and `markdown`).
         #[arg(long)]
         embed_cmd: Option<String>,
         /// Embedder name for `--embed-cmd`.
@@ -855,6 +874,73 @@ enum Command {
         /// Timeout in seconds for `--embed-cmd`.
         #[arg(long, default_value_t = 30)]
         embed_timeout: u64,
+        #[arg(long)]
+        passphrase: Option<String>,
+    },
+    /// Bootstrap a project brain from local git history, repository ADRs, and
+    /// Claude Code auto-memory, staging every mined item as `[Hypothesis]`.
+    ///
+    /// Combines local `git log` reverts and rationale commits, repository ADRs
+    /// (`docs/adr/`, `ADR/`, `DECISIONS.md`), and worktree-aware Claude Code
+    /// auto-memory (`~/.claude/projects/<encoded>/memory`) in one idempotent,
+    /// secret-redacted batch. Never auto-promotes staged items to `[Fact]` —
+    /// confirm keepers with `mnemo confirm <key>` or `mnemo inspect`.
+    Absorb {
+        /// Path to the `.mnemo` file. Leave it out for this project's brain,
+        /// `<git-common-dir>/mnemo/project.mnemo`, found from `-C`, else
+        /// `CLAUDE_PROJECT_DIR`, else the working directory.
+        #[arg(default_value = "", hide_default_value = true)]
+        path: String,
+        /// Preview what would be staged without writing to the brain (strictly read-only).
+        #[arg(long)]
+        dry_run: bool,
+        /// Maximum git commits to scan (default 200).
+        #[arg(long, default_value_t = import_cmd::DEFAULT_GIT_LIMIT)]
+        limit: usize,
+        /// Only scan git commits from the last N days (default 90; 0 for all).
+        #[arg(long, default_value_t = import_cmd::DEFAULT_GIT_SINCE_DAYS)]
+        since_days: u64,
+        /// Maximum total items to stage after deterministic priority ranking (default 35).
+        #[arg(long, default_value_t = import_cmd::DEFAULT_MAX_ITEMS)]
+        max_items: usize,
+        /// Skip local git history mining.
+        #[arg(long)]
+        no_git: bool,
+        /// Skip repository ADR and `DECISIONS.md` discovery.
+        #[arg(long)]
+        no_docs: bool,
+        /// Skip Claude Code auto-memory discovery.
+        #[arg(long)]
+        no_claude: bool,
+        /// Output a structured JSON report (shorthand for `--format json`).
+        #[arg(long)]
+        json: bool,
+        /// Output format: `text` (default) or `json`.
+        #[arg(long, value_enum, default_value_t = import_cmd::ImportFormat::Text)]
+        format: import_cmd::ImportFormat,
+        /// Store absorbed memories under this agent slot (defaults to the brain's
+        /// default agent).
+        #[arg(long)]
+        agent: Option<String>,
+        /// External embedder command (replaces the built-in embedder).
+        #[arg(long)]
+        embed_cmd: Option<String>,
+        /// Embedder name for `--embed-cmd`.
+        #[arg(long)]
+        embed_name: Option<String>,
+        /// L2-normalize vectors produced by `--embed-cmd`.
+        #[arg(long)]
+        embed_normalize: bool,
+        /// Query convention string for `--embed-cmd`.
+        #[arg(long)]
+        embed_query: Option<String>,
+        /// Timeout in seconds for `--embed-cmd`.
+        #[arg(long, default_value_t = 30)]
+        embed_timeout: u64,
+        /// Unlock with a raw key (32 bytes, or 64 hex digits) instead of a
+        /// passphrase.
+        #[arg(long, value_name = "PATH", conflicts_with = "passphrase")]
+        key_file: Option<String>,
         #[arg(long)]
         passphrase: Option<String>,
     },
@@ -2280,6 +2366,13 @@ enum Command {
         /// transcript capture, and PreToolUse edit guardrails.
         #[arg(long, conflicts_with = "start_hook")]
         no_start_hook: bool,
+        /// Run Day-1 auto-bootstrap (local git history, repo ADRs, and Claude
+        /// auto-memory staged as `[Hypothesis]`) even on an existing brain.
+        #[arg(long, conflicts_with = "no_bootstrap")]
+        bootstrap: bool,
+        /// Skip automatic Day-1 bootstrap on a freshly created project brain.
+        #[arg(long, conflicts_with = "bootstrap")]
+        no_bootstrap: bool,
         /// The guide's format: `markdown`; `llms-txt`, the site's `llms.txt`
         /// (the card and links, in the llms.txt shape); or `llms-full`, the
         /// site's `llms-full.txt` (the whole guide).
@@ -6144,7 +6237,11 @@ fn run() -> std::result::Result<(), String> {
             file,
             from,
             prefix,
+            limit,
+            since_days,
+            max_items,
             dry_run,
+            json,
             format,
             agent,
             embed_cmd,
@@ -6155,12 +6252,66 @@ fn run() -> std::result::Result<(), String> {
             passphrase: pp,
         } => {
             let secret = secret_for(&path, &pp, &None)?;
+            let format = if json {
+                import_cmd::ImportFormat::Json
+            } else {
+                format
+            };
             import_cmd::run(import_cmd::Opts {
                 path,
                 file,
                 from,
                 prefix,
                 dry_run,
+                format,
+                agent,
+                limit,
+                since_days,
+                max_items,
+                embed_cmd,
+                embed_name,
+                embed_normalize,
+                embed_query,
+                embed_timeout,
+                secret,
+                moved,
+            })?;
+        }
+        Command::Absorb {
+            path,
+            dry_run,
+            limit,
+            since_days,
+            max_items,
+            no_git,
+            no_docs,
+            no_claude,
+            json,
+            format,
+            agent,
+            embed_cmd,
+            embed_name,
+            embed_normalize,
+            embed_query,
+            embed_timeout,
+            key_file,
+            passphrase: pp,
+        } => {
+            let secret = secret_for(&path, &pp, &key_file)?;
+            let format = if json {
+                import_cmd::ImportFormat::Json
+            } else {
+                format
+            };
+            import_cmd::run_absorb(import_cmd::AbsorbOpts {
+                path,
+                dry_run,
+                limit,
+                since_days,
+                max_items,
+                no_git,
+                no_docs,
+                no_claude,
                 format,
                 agent,
                 embed_cmd,
@@ -9547,6 +9698,8 @@ fn run() -> std::result::Result<(), String> {
             no_guardrails,
             start_hook,
             no_start_hook,
+            bootstrap,
+            no_bootstrap,
             wake,
         } => {
             if !guide {
@@ -9571,6 +9724,13 @@ fn run() -> std::result::Result<(), String> {
                     start_hook: if start_hook {
                         Some(true)
                     } else if no_start_hook {
+                        Some(false)
+                    } else {
+                        None
+                    },
+                    bootstrap: if bootstrap {
+                        Some(true)
+                    } else if no_bootstrap {
                         Some(false)
                     } else {
                         None
