@@ -1,4 +1,4 @@
-# Memory Nemo (MNemo)
+# emnemo
 
 [![CI](https://github.com/toarchkumar/mnemo/actions/workflows/ci.yml/badge.svg)](https://github.com/toarchkumar/mnemo/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/mnemo-engine)](https://pypi.org/project/mnemo-engine/)
@@ -9,16 +9,16 @@
 [![crates.io downloads](https://img.shields.io/crates/d/mnemo-engine?label=crates.io%20downloads)](https://crates.io/crates/mnemo-engine)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-**Shared memory and decision provenance for your coding agents.** Works
-alongside `CLAUDE.md`, skills, and your repo docs — adding searchable session
-memory, decision provenance, and parallel-session coordination in one encrypted
-`.mnemo` file without turning Markdown into a junk drawer. Across seven editors
-with no server, no account, and zero extra API keys.
+**Drop-in local encrypted memory and decision provenance for coding agents.**
+One fast Rust binary — zero daemon, zero account, zero extra API keys. Works
+alongside `CLAUDE.md`, skills, and your repo docs to remember decisions,
+lineage, and past sessions across **eight editors and every Git worktree** in
+one encrypted `.mnemo` file without turning Markdown into a junk drawer.
 
 Keep static rules in `CLAUDE.md` / `AGENTS.md` and canonical specs in git
 Markdown. Everything your agents learn, supersede, and coordinate along the way
 goes into `.git/mnemo/project.mnemo` (and optionally an attached personal brain
-at `~/.mnemo/personal.mnemo`), encrypted locally and free under Apache-2.0.
+at `~/.mnemo/personal.mnemo`), encrypted locally under Apache-2.0.
 
 ```sh
 curl -fsSL https://emnemo.com/install.sh | sh
@@ -29,8 +29,8 @@ mnemo inspect                 # browse memories, lineage, history and findings i
 ```
 
 **Or point any coding agent at this repo** (Claude Code, Cursor, Antigravity,
-Codex, VS Code, Devin/Windsurf, Gemini CLI) — both paths produce the exact same
-setup and immediate Session 1 value (see [For AI agents](#for-ai-agents)):
+Codex, VS Code, Devin/Windsurf, Gemini CLI, or T3 Code) — both paths produce
+the exact same setup and immediate Session 1 value (see [For AI agents](#for-ai-agents)):
 
 - **Existing project:** after `mnemo onboard`, preview prior Claude notes
   (`mnemo import --from claude-memory --dry-run`) or Markdown docs
@@ -50,10 +50,12 @@ setup and immediate Session 1 value (see [For AI agents](#for-ai-agents)):
    - Keyed facts keep full supersession history (`history <key>`) plus typed
      artifact refs (`--ref file:…`, `git:…`, `pr:…`, `doc:…`), links, and
      staleness checks (`mnemo stale`, `mnemo doctor`, `mnemo dedupe`).
-   - **Seven editors out of the box:** `mnemo onboard` wires Claude Code,
+   - **Eight editors out of the box:** `mnemo onboard` wires Claude Code,
      Cursor, Antigravity, OpenAI Codex, VS Code (Copilot), Windsurf / Devin
-     Desktop, and Gemini CLI — with MCP tools, hooks where supported, and
-     `mnemo import --from claude-memory|markdown` for one-command migration.
+     Desktop, Gemini CLI, and [**T3 Code**](docs/integrations.md#7-t3-code-cross-worktree-shared-brain)
+     (shared memory across every isolated T3 Git worktree) — with MCP tools,
+     hooks where supported, and `mnemo import --from claude-memory|markdown`
+     for one-command migration.
    - **Attached brains:** keep global personal preferences or read-only team
      playbooks beside a project brain (`--attach`) while preserving one file =
      one trust boundary.
@@ -78,12 +80,11 @@ setup and immediate Session 1 value (see [For AI agents](#for-ai-agents)):
   commit a redacted `docs/brain.md` snapshot in Git, `mnemo brief --pr` for PR
   decision summaries, `mnemo snapshots diff` for commit-to-commit deltas, or
   `mnemo inspect` to browse locally in your browser.
-- **Multi-machine, teammates, and cloud agents:** committed `docs/brain.md`
-  gives teammates and cloud-scheduled agents immediate read access via
-  `git clone`; built-in `mnemo sync` moves E2EE change sets over iCloud Drive,
-  Dropbox, Syncthing, or a NAS; and a zero-trust hosted encrypted relay for
-  live teams and devices is coming next
-  ([join the waitlist](https://forms.gle/zBrWaECk4L7By4Bc6)).
+- **Multi-machine, teammates, and worktrees:** every linked Git worktree shares
+  `<git-common-dir>/mnemo/project.mnemo` automatically; committed
+  `docs/brain.md` gives teammates and cloud-scheduled agents read access via
+  `git clone`; and built-in `mnemo sync` moves E2EE change sets over iCloud
+  Drive, Dropbox, Syncthing, or a NAS.
 - **Preamble budget control:** tune SessionStart injection with
   `mnemo onboard --hook-budget 1500` (benchmarked avg `716 B` injected at an
   8 KB cap), or pass `mnemo onboard --no-start-hook` (or `--hook-budget 0`)
@@ -91,10 +92,10 @@ setup and immediate Session 1 value (see [For AI agents](#for-ai-agents)):
   and edit guardrails wired.
 
 **When `CLAUDE.md` alone is enough:** one short session on a small project.
-MNemo pays off once sessions accumulate, decisions evolve across commits, or
+emnemo pays off once sessions accumulate, decisions evolve across commits, or
 several agents share a repository. Site: **[emnemo.com](https://emnemo.com/)**
-(`emnemo` is the company and site; the engine package is `mnemo-engine`, and
-the CLI is `mnemo`).
+(`emnemo` is the product; `mnemo-engine` is the package on PyPI, npm, and
+crates.io; `mnemo` is the CLI).
 
 ## Install & quick start
 
@@ -121,7 +122,7 @@ import mnemo_engine
 with mnemo_engine.open("agent.mnemo") as db:  # key comes from OS keychain
     db.use_builtin_embedder()
     db.remember_text("the user prefers dark mode", "semantic", importance=0.8)
-    db.remember_text("the current release is v0.29.1", "semantic", key="current-release")
+    db.remember_text("the current release is v0.29.2", "semantic", key="current-release")
     for hit in db.recall_text("which theme does the user like?", top_k=5):
         print(round(hit["score"], 3), hit["content"])
 ```
@@ -132,30 +133,29 @@ Full API, CLI, integration, format, and security docs live in
 [`mnemo/bindings/node/README.md`](mnemo/bindings/node/README.md), and
 [`docs/integrations.md`](docs/integrations.md).
 
-## What's new in v0.29.1: unified onboarding & small-model foraging
+## What's new in v0.29.2: T3 Code, clean CLI & unified emnemo branding
 
-- **Unified human & agent onboarding (`v0.29.1`).** `mnemo onboard --yes`
-  (non-TTY agent runs) now prints the exact same restart and editor-scoped
-  workspace-trust `human step:` lines as interactive runs, emits passive
-  first-60s import/seed hints on newly created brains (Claude auto-memory,
-  existing docs, or brand-new repos), and adds a 3-line Quick Onboard block to
-  [`llms.txt`](llms.txt). Automated zero-secret npm OIDC publishing is enabled
-  (`npm install mnemo-engine`).
-- **Preceding-turn snippets on `thread search` (`--context <N>`).** Attach up
-  to 3 preceding same-thread non-marker turns (`<= 200 B` each, redacted via
-  `sanitize_for_share` + active `policy.privacy`, prioritizing primary hits
-  inside `max_bytes`, byte-identical JSON when `context=0`) across CLI, MCP,
-  Python, and Node.js.
-- **Unmistakable historical framing & clean stale refs.** `mnemo why` and
-  `mnemo brief` separate retired decisions under `[Superseded -- historical only,
-  not current]` so small local models never confuse past values with live truth,
-  and `local_repo_file_ref()` stops flagging bare task/finding/fact-key IDs
-  (`v0280-6`, `RB-028.1`, `spec.v0280`) as missing repo files.
-- **Smarter per-turn hooks & Track C benchmark.** Closed-allowlist ack filtering
-  plus `session_started_at`-anchored recent-fact suppression
-  (`MNEMO_RECENT_FACT_WINDOW_SECS`, working even under `--no-start-hook` and
-  `--hook-budget 0`), and a zero-API-key 4-age-bucket longitudinal benchmark
-  across all 6 local baselines in [`benchmarks/`](benchmarks/README.md).
+- **First-class T3 Code support (`v0.29.2`).** `mnemo onboard --client t3code`
+  (aliases `t3`, `t3-code`) and `mnemo mcp install --client t3code` wire
+  pathless `mnemo serve --mcp --shared` into `${T3CODE_HOME:-~/.t3}/userdata/settings.json`
+  with atomic non-destructive edits and clean `--undo` — sharing one encrypted
+  brain across every T3 Code Git worktree and Claude/Codex/Antigravity handoff
+  (see [`docs/integrations.md`](docs/integrations.md#7-t3-code-cross-worktree-shared-brain)).
+- **Clean 5-command CLI `--help` & unified `emnemo` branding (`v0.29.2`).**
+  `mnemo --help` now leads with the 5 everyday commands (`onboard`, `recall`,
+  `remember`, `why`, `inspect`), groups secondary commands cleanly, strips
+  internal tags across all 120 `--help` surfaces, and unifies all product copy
+  as `emnemo` powered by `mnemo-engine`.
+- **Unified onboarding & automated OIDC releases (`v0.29.1`).** Non-TTY agent
+  runs (`mnemo onboard --yes`) match interactive `human step:` output, emit
+  first-60s import/seed hints on fresh brains, and ship automatically via
+  zero-secret OIDC to npm (`npm install mnemo-engine`) and the official MCP
+  Registry.
+- **Small-model foraging & smarter hooks (`v0.29.0`).** `thread search --context <N>`,
+  `[Superseded -- historical only, not current]` framing in `why`/`brief`,
+  closed-allowlist ack filtering, `session_started_at`-anchored recent-fact
+  suppression, and the Track C longitudinal benchmark in
+  [`benchmarks/`](benchmarks/README.md).
 
 See **[CHANGELOG.md](CHANGELOG.md)** for the complete release history back to v0.1.
 
@@ -195,7 +195,7 @@ baselines win.
 
 ## For AI agents
 
-**To onboard a user's project into MNemo** (new or existing git repo — yields
+**To onboard a user's project into emnemo** (new or existing git repo — yields
 the exact same result as running `mnemo onboard` interactively):
 
 ```text
