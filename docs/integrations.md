@@ -1,6 +1,6 @@
 # Agent Framework Integrations
 
-MNemo ships **zero-bloat, zero-mandatory-dependency** official integrations for
+emnemo ships **zero-bloat, zero-mandatory-dependency** official integrations for
 TypeScript/Node.js and Python agent frameworks — all backed by the same
 encrypted, single-file `.mnemo` brain (AES-256-GCM + Argon2id, local hybrid
 semantic/BM25 recall, and v0.26.0 Decision Provenance).
@@ -200,7 +200,7 @@ with mnemo_engine.open("project.mnemo", passphrase="...", dimensions=384) as db:
 
 ## 6. Claude Agent SDK (Native MCP — Zero Adapter Code Needed)
 
-Claude Agent SDK consumes MCP servers natively. Because MNemo ships a built-in
+Claude Agent SDK consumes MCP servers natively. Because emnemo ships a built-in
 stdio MCP server (`mnemo serve --mcp`) exposing `recall`, `remember`, `why`,
 `brief`, `confirm`, `essence`, `task`, and `finding`, **no adapter library is
 needed**:

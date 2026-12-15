@@ -393,7 +393,7 @@ fn mcp_unbound_primary_serves_attached_read_only_and_refuses_unbound_writes() {
         resps[5]["error"]["message"]
             .as_str()
             .unwrap()
-            .contains("no MNemo project brain"),
+            .contains("no emnemo project brain"),
         "{}",
         resps[5]
     );

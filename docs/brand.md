@@ -27,15 +27,17 @@ Its four colors are fixed in both themes: shackle `#F0A35A`, file
   beside it.
 - It stays sharp down to 16 px (the favicon). Leave an eighth of its
   width clear around it next to the wordmark.
-- **The wordmark** is *em*nemo (user decision 2026-12-02,
-  decision.brand-emnemo): all lowercase, `em` in italics and `nemo`
-  upright (`<em>em</em>nemo` in HTML), in the system sans at weight 700,
-  letter spacing -0.01em to -0.025em, in `--ink`. emnemo is the company
-  and the site (https://emnemo.com); in running text write it plain, as
-  `emnemo`. The engine underneath stays `mnemo-engine`: code, the CLI, the
-  packages and the file stay `mnemo`, `mnemo-engine` and `.mnemo`. The
-  README keeps "MNemo" for the engine and mentions emnemo where it links
-  the two; the CLI's own text doesn't change.
+- **The wordmark** is *em*nemo (user decision 2026-12-14,
+  `decision.brand-emnemo`, superseding the 2026-12-02 partial split): all
+  lowercase, `em` in italics and `nemo` upright (`<em>em</em>nemo` in HTML),
+  in the system sans at weight 700, letter spacing -0.01em to -0.025em, in
+  `--ink`. **emnemo** is the overall product name across all user-facing copy
+  (site, READMEs, guides, docs, plugin metadata, and CLI banners) — never draw
+  a brand split between open-source and commercial/site naming. In running text
+  write it plain, as `emnemo`. Technical identifiers stay unchanged:
+  `mnemo-engine` is the package name (crates.io, PyPI, npm; `mnemo_engine`
+  Rust/Python imports; `@emnemo/mnemo-engine-*` native subpackages), `mnemo`
+  is the CLI executable, and `.mnemo` is the file extension.
 
 ## The colors
 

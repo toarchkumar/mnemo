@@ -64,22 +64,22 @@ pub enum Target {
     ClaudeCode,
     /// Cursor.
     Cursor,
-    /// Google Antigravity (v0.21.2, hooks in v0.23.0): workspace plugin
-    /// (MCP server + hooks), rule, and `agy` CLI allow rules.
+    /// Google Antigravity: workspace plugin (MCP server + hooks), rule, and
+    /// `agy` CLI allow rules.
     Antigravity,
-    /// OpenAI Codex (v0.23.0, REV-026.2): `.codex/config.toml` + `.codex/hooks.json`.
+    /// OpenAI Codex: `.codex/config.toml` + `.codex/hooks.json`.
     Codex,
-    /// VS Code / GitHub Copilot (v0.23.0, REV-026.3): `.vscode/mcp.json` +
+    /// VS Code / GitHub Copilot: `.vscode/mcp.json` +
     /// `.github/instructions/mnemo.instructions.md`.
     #[value(alias = "copilot")]
     Vscode,
-    /// Windsurf / Devin Desktop (v0.23.0, REV-026.3): `.devin/mcp_config*.json`,
+    /// Windsurf / Devin Desktop: `.devin/mcp_config*.json`,
     /// `.devin/rules/mnemo.md`, and `.devin/hooks.v1.json`.
     #[value(alias = "windsurf")]
     Devin,
-    /// Gemini CLI (v0.23.0, REV-026.5): MCP-only `.gemini/settings.json`.
+    /// Gemini CLI: MCP-only `.gemini/settings.json`.
     GeminiCli,
-    /// T3 Code (v0.29.2, REV-040.1): MCP-only environment-wide
+    /// T3 Code: MCP-only environment-wide
     /// `${T3CODE_HOME:-~/.t3}/userdata/settings.json` (strictly pathless).
     #[value(name = "t3code", alias = "t3", alias = "t3-code")]
     T3Code,
@@ -193,7 +193,7 @@ fn guardrail_matcher(client: Client) -> Option<&'static str> {
     }
 }
 
-/// 13a: `onboard --wake`: whether the Stop continuation is written.
+/// `onboard --wake`: whether the Stop continuation is written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 pub enum Wake {
     /// Write the Stop hook: an agent finishing a turn is kept going for a
@@ -4136,7 +4136,7 @@ fn person_steps(o: &Opts, human: &[String], clients: &[Target]) -> Vec<String> {
     if !o.undo {
         if clients.contains(&Target::Codex) {
             steps.push(
-                "In Codex, run /hooks once to trust MNemo hooks (and approve project trust if \
+                "In Codex, run /hooks once to trust emnemo hooks (and approve project trust if \
                  prompted)"
                     .into(),
             );

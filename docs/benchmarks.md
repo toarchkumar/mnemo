@@ -1,6 +1,6 @@
-# MNemo Public Benchmarks (`v0.26.0`)
+# emnemo Public Benchmarks (`v0.26.0`)
 
-Reproducible, zero-API-key benchmarks measuring **MNemo `v0.26.0` ("Decision Provenance")** against five fair local baselines (including a 20-line unencrypted **SQLite FTS5 + cosine RRF** hybrid steelman) using identical 384-dim local embeddings (`Snowflake/snowflake-arctic-embed-xs`), plus fresh `v0.26.0` Rust engine performance at 1K / 10K / 100K memories.
+Reproducible, zero-API-key benchmarks measuring **emnemo `v0.26.0` ("Decision Provenance")** against five fair local baselines (including a 20-line unencrypted **SQLite FTS5 + cosine RRF** hybrid steelman) using identical 384-dim local embeddings (`Snowflake/snowflake-arctic-embed-xs`), plus fresh `v0.26.0` Rust engine performance at 1K / 10K / 100K memories.
 
 Every number below comes directly from committed machine-readable JSON artifacts:
 - Track A (SWE Memory & Decision Provenance): [`benchmarks/results/v0.26.0-apple-m1-pro.json`](../benchmarks/results/v0.26.0-apple-m1-pro.json)
@@ -11,11 +11,11 @@ Every number below comes directly from committed machine-readable JSON artifacts
 
 ## Where Baselines Win
 
-Before looking at where MNemo wins, here is where simpler or unencrypted alternatives honestly beat MNemo:
+Before looking at where emnemo wins, here is where simpler or unencrypted alternatives honestly beat emnemo:
 
-- **Tiny, single-session repos (`CLAUDE.md`)**: When a repository has fewer than ~25 notes that fit inside a single 4 KB prompt header, a plain `CLAUDE.md` file needs zero tooling, zero binary installs, and zero query step (186 B/rec plaintext). MNemo pays off once a repo accumulates multi-session decisions, revisions, and cross-editor work where a full dump blows past prompt budgets (72 KB / ~18K tokens at 387 notes).
-- **Raw unencrypted exact-ID substring scan (`ripgrep` / `SQLite FTS5`)**: On plain exact-identifier Recall@5 (`RB-024.2`, `MNSYNC1`, `compute_preview_hash`), lexical-only `markdown_ripgrep` and `sqlite_fts5` hit **1.000** vs. MNemo's **0.880** (and take 188–699 B/rec without vectors or encryption), though both collapse on zero-overlap semantic paraphrases (**0.200–0.280** R@5) and leak **31.9–32.5%** superseded stale entries.
-- **Unversioned plaintext multi-session retrieval (`SQLite FTS5 + cosine RRF` steelman)**: On public MIT **LongMemEval-S** (plain chat transcripts with no keyed supersession, no encryption, and uncompressed `float32` vectors), a 20-line unencrypted RRF fusion over SQLite FTS5 + cosine edges encrypted `fp16` MNemo by **1.4 percentage points** on Overall Recall@5 (**0.900** vs. **0.886**) and **0.019** on MRR (**0.839** vs. **0.820**). On the same dataset, MNemo beats both single-signal baselines (`0.857` R@5) and outperforms RRF on **abstention score separation** by **+9.7 points AUROC** (**0.692** vs. **0.595**) while keeping every byte AES-256-GCM encrypted.
+- **Tiny, single-session repos (`CLAUDE.md`)**: When a repository has fewer than ~25 notes that fit inside a single 4 KB prompt header, a plain `CLAUDE.md` file needs zero tooling, zero binary installs, and zero query step (186 B/rec plaintext). emnemo pays off once a repo accumulates multi-session decisions, revisions, and cross-editor work where a full dump blows past prompt budgets (72 KB / ~18K tokens at 387 notes).
+- **Raw unencrypted exact-ID substring scan (`ripgrep` / `SQLite FTS5`)**: On plain exact-identifier Recall@5 (`RB-024.2`, `MNSYNC1`, `compute_preview_hash`), lexical-only `markdown_ripgrep` and `sqlite_fts5` hit **1.000** vs. emnemo's **0.880** (and take 188–699 B/rec without vectors or encryption), though both collapse on zero-overlap semantic paraphrases (**0.200–0.280** R@5) and leak **31.9–32.5%** superseded stale entries.
+- **Unversioned plaintext multi-session retrieval (`SQLite FTS5 + cosine RRF` steelman)**: On public MIT **LongMemEval-S** (plain chat transcripts with no keyed supersession, no encryption, and uncompressed `float32` vectors), a 20-line unencrypted RRF fusion over SQLite FTS5 + cosine edges encrypted `fp16` emnemo by **1.4 percentage points** on Overall Recall@5 (**0.900** vs. **0.886**) and **0.019** on MRR (**0.839** vs. **0.820**). On the same dataset, emnemo beats both single-signal baselines (`0.857` R@5) and outperforms RRF on **abstention score separation** by **+9.7 points AUROC** (**0.692** vs. **0.595**) while keeping every byte AES-256-GCM encrypted.
 - **Cold one-shot CLI vs. warm handle**: Cold CLI invocations pay process startup + loading the 91 MB local Candle embedding model (**324 ms** raw key / **341 ms** Argon2id passphrase). Use the long-lived MCP server (`mnemo serve --mcp`) or a warm Rust/Python handle for sub-millisecond (**0.16–2.55 ms**) search.
 
 ---
@@ -66,7 +66,7 @@ All 6 local baselines run on the exact same 387 chronological SWE records (`seed
 | `sqlite_fts5_cosine_rrf` (steelman) | No | 0.400 | **0.340** | 0.800 | 0.920 | 0.333 | 0.333 | 0.000 | 0.000 | 641 B (~160 tok) | 2,550.7 |
 | **`mnemo` v0.26.0** | **AES-256-GCM** | **0.480** | 0.318 | **0.840** | 0.880 | **0.958** | **0.000** | **1.000** | **0.000** | **716 B (~179 tok)** | **1,756.9** |
 
-*\*`claude_md` at an 8 KB tail window fits only 45 of 387 records (0% of older chains remain in-window); full dump is **72,135 B (~18,034 tokens)** — MNemo budgeted recall injects **99.0% fewer tokens** than full `CLAUDE.md` and **91.1% fewer** than an 8 KB window.*
+*\*`claude_md` at an 8 KB tail window fits only 45 of 387 records (0% of older chains remain in-window); full dump is **72,135 B (~18,034 tokens)** — emnemo budgeted recall injects **99.0% fewer tokens** than full `CLAUDE.md` and **91.1% fewer** than an 8 KB window.*
 *†Encrypted `mnemo` (`1,756.9 B/rec`, including AES-256-GCM pages, fp16 vectors, BM25 index, and snapshots) is **31.1% smaller on disk** than unencrypted `sqlite_fts5_cosine_rrf` (`2,550.7 B/rec`) and **16.6% smaller** than unencrypted `sqlite_cosine` (`2,106.2 B/rec`).*
 
 **Marker-turn folding (`mnemo compact`)**: Across 300 incrementally ingested session turns (240 marker-only tool/thinking turns + 60 substantive turns), `mnemo compact` folded **240 marker turns** for an **80.0% record reduction** (`300 -> 60` records). Because v0.24+ already omits vectors on marker-only turns at ingest time and 60 compressed turns sit near the v9 snapshot allocation granularity, raw file size changed from `458,752 B` to `475,136 B` (`-3.57%`) on this small 300-turn corpus; on legacy brains with embedded marker vectors, folding reclaims ~768 B/turn directly.
@@ -84,7 +84,7 @@ Evaluated on a deterministic stratified sample of **100 / 500** questions from `
 | `sqlite_fts5_cosine_rrf` (steelman) | **0.900** | **0.839** | **0.886** | 0.833 | **1.000** | **0.917** | 0.595 |
 | **`mnemo` v0.26.0 (AES-256-GCM + fp16)** | 0.886 | 0.820 | 0.857 | 0.833 | **1.000** | **0.917** | 0.692 |
 
-*Key takeaway*: Plaintext unencrypted `sqlite_fts5_cosine_rrf` holds a modest +1.4pp R@5 lead on unversioned chat transcripts, while rank-only RRF discards cosine magnitude and drops **9.7 points AUROC** on abstention separation (`0.595` vs. MNemo's `0.692`).
+*Key takeaway*: Plaintext unencrypted `sqlite_fts5_cosine_rrf` holds a modest +1.4pp R@5 lead on unversioned chat transcripts, while rank-only RRF discards cosine magnitude and drops **9.7 points AUROC** on abstention separation (`0.595` vs. emnemo's `0.692`).
 
 ---
 

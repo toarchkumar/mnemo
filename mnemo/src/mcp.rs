@@ -275,7 +275,7 @@ impl ServerDb {
 fn unbound_err(detail: Option<&str>) -> RpcError {
     let msg = match detail {
         Some(d) => d.to_string(),
-        None => "no MNemo project brain was found in this workspace; run `mnemo onboard` or \
+        None => "no emnemo project brain was found in this workspace; run `mnemo onboard` or \
                  `mnemo init` in the repository to create one"
             .to_string(),
     };

@@ -8,6 +8,78 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ## [Unreleased]
 
+## [0.29.2] — 2026-12-15
+
+"T3 Code Cross-Worktree Memory, Unified `emnemo` Branding & Clean 5-Command
+CLI Help": adds first-class T3 Code MCP onboarding (`mnemo onboard --client
+t3code` / `mnemo mcp install --client t3code`) and a cross-worktree shared
+brain recipe in `docs/integrations.md` (`REV-040.1`, `REV-040.2`), unifies all
+user-facing product copy under `emnemo` while keeping package/CLI/file
+identifiers unchanged (`decision.brand-emnemo`, `REV-041.1`), overhauls
+`mnemo --help` around the 5 everyday commands with zero leaked internal
+roadmap/phase/review tags (`REV-041.1`), and widens `release.yml`'s npm OIDC
+async-processing verification polling to `24 x 15s` (6 min) for both platform
+subpackages and root `mnemo-engine` (format stays v9; zero new crates).
+
+### Added
+
+- **First-class T3 Code MCP target (`onboard.rs`, `mcp_install.rs`, `v0292-1`,
+  `REV-040.1`):**
+  - Added `Target::T3Code` and `Client::T3Code` (clap primary name `t3code`,
+    aliases `t3`, `t3-code`; MCP-only, user scope only) writing canonical T3
+    `McpServerConfig` (`enabled: true`, `transport: {type: "stdio", command,
+    args, env: []}`) to `${T3CODE_HOME:-~/.t3}/userdata/settings.json` under
+    `mcpServers.mnemo`.
+  - Strict auto-detection in `mnemo onboard`: detects T3 Code only when
+    `<t3-home>/userdata` already exists (never creates `~/.t3` implicitly
+    unless `--client t3code|t3|t3-code` is explicitly passed).
+  - Enforced the pathless environment-wide invariant (`["serve", "--mcp",
+    "--shared"]` + optional `--attach`; never `-C <repo>` or a repo `.mnemo`
+    path), canonical + flat entry detection/idempotency/secret masking,
+    malformed-JSON refusal, lossless `--undo` (removes only `mcpServers.mnemo`,
+    never deletes `settings.json`, preserves `projectSettingsOverrides` and
+    other servers verbatim), and hot-reload guidance in TTY & non-TTY output.
+- **T3 Code cross-worktree shared brain recipe (`docs/integrations.md`,
+  `mnemo/guide/guide.md`, `llms.txt`, `v0292-1`/`v0292-2`, `REV-040.2`):**
+  - Added Section 7 ("T3 Code (Cross-Worktree Shared Brain)") covering
+    one-command setup, manual pathless `settings.json` snippet, why
+    `<git-common-dir>/mnemo/project.mnemo` shares decisions and coordination
+    across linked worktrees and provider handoffs, and both T3 caveats
+    (duplicate server toggle + fresh worktree lifecycle hooks).
+- **CLI `--help` hygiene regression test (`mnemo/src/bin/mnemo.rs`, `v0292-2`,
+  `REV-041.1`):**
+  - Added `cli_help_tests::help_leads_with_five_everyday_commands_and_leaks_zero_internal_tags`
+    recursively asserting that `mnemo --help` and every subcommand/nested
+    subcommand `--help` surface leak zero internal roadmap/phase/review tags
+    and that every registered subcommand appears in the grouped overview.
+
+### Changed
+
+- **Unified `emnemo` brand copy (`v0292-2`, `REV-041.1`,
+  `decision.brand-emnemo`):**
+  - Unified all Worker-owned user-facing copy to `emnemo` (`server.json` title,
+    `mnemo/README.md`, `mnemo-python/README.md`, `mnemo/bindings/{node,swift,kotlin}/README.md`,
+    `docs/integrations.md`, `docs/benchmarks.md`, `docs/brand.md`,
+    `mnemo/guide/guide.md`, `mnemo/src/guide.rs`, `llms.txt`, `llms-full.txt`,
+    `.claude-plugin/marketplace.json`, `integrations/` manifests/skills, and
+    CLI/MCP user-facing messages) while keeping technical identifiers
+    (`mnemo-engine`, `mnemo_engine`, `mnemo`, `.mnemo`, `_mnemo.*`, `MNEMO_*`,
+    `Mnemo-Ref:`, `io.github.toarchkumar/mnemo`) unchanged.
+- **5-command grouped `mnemo --help` overhaul (`mnemo/src/bin/mnemo.rs`,
+  `hook.rs`, `mcp_install.rs`, `onboard.rs`, `v0292-2`, `REV-041.1`):**
+  - Grouped top-level `mnemo --help` around **Start here (5 everyday
+    commands)** (`onboard`, `recall`, `remember`, `why`, `inspect`) followed by
+    `Knowledge & Provenance`, `Multi-Agent Coordination`, and `Storage, Sync &
+    Crypto`, and stripped all leaked internal phase, milestone, gate, decision,
+    spec, and review IDs from user-facing clap doc-comments with zero breaking
+    CLI or flag changes.
+- **Release workflow npm OIDC verification polling (`.github/workflows/release.yml`,
+  `v0292-2`):**
+  - Widened `publish-npm` registry availability checks from `6 x 10s` (60 s) to
+    `24 x 15s` (6 min, `timeout-minutes: 15`) with progress logging for both
+    the 5 `@emnemo/mnemo-engine-*` platform subpackages and root `mnemo-engine`
+    so async OIDC `--provenance` indexing passes on attempt 1.
+
 ## [0.29.1] — 2026-12-14
 
 "Unified Onboarding Parity & Instant First-Session Value": brings non-TTY

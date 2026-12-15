@@ -241,7 +241,7 @@ pub fn frame_federated_recall(result: &crate::FederatedRecallResult) -> String {
 }
 
 /// The one-line summary `llms.txt` opens with (`REV-035.1`, `REV-036.1`).
-pub const SUMMARY: &str = "MNemo is an encrypted, single-file memory engine for AI agents that \
+pub const SUMMARY: &str = "emnemo is an encrypted, single-file memory engine for AI agents that \
 works alongside `CLAUDE.md`, skills, and repo Markdown — never replacing them. Keep static rules \
 in `CLAUDE.md`/`SKILL.md`, canonical specs in git Markdown, and living session recall, decision \
 provenance, and parallel-session coordination in one local `.mnemo` file.";
@@ -258,7 +258,7 @@ pub const FULL_URL: &str = "https://emnemo.com/llms-full.txt";
 /// (`Docs` and `Optional`). Stays compact (`<= 45` lines, `< 2.5 KB`).
 pub fn llms_txt() -> String {
     let mut out = String::new();
-    out.push_str("# MNemo\n\n> ");
+    out.push_str("# emnemo\n\n> ");
     out.push_str(SUMMARY);
     out.push_str("\n\n");
     out.push_str(
@@ -277,11 +277,11 @@ pub fn llms_txt() -> String {
 ## Docs\n\n",
     );
     out.push_str(&format!(
-        "- [The MNemo guide]({FULL_URL}): setup, MCP tools, keys, provenance, essence, and coordination\n"
+        "- [The emnemo guide]({FULL_URL}): setup, MCP tools, keys, provenance, essence, and coordination\n"
     ));
     out.push_str(
-        "- [Engine README](https://github.com/toarchkumar/mnemo/blob/main/mnemo/README.md): CLI and Rust API\n\
-- [Integrations](https://github.com/toarchkumar/mnemo/blob/main/docs/integrations.md): Node.js (`mnemo-engine`), Python, Vercel AI, LangGraph, OpenAI Agents, Mastra\n\
+        "- [Engine README](https://github.com/toarchkumar/mnemo/blob/main/mnemo/README.md): CLI and Rust API (`mnemo-engine`)\n\
+- [Integrations](https://github.com/toarchkumar/mnemo/blob/main/docs/integrations.md): T3 Code, Node.js (`mnemo-engine`), Python, Vercel AI, LangGraph, OpenAI Agents, Mastra\n\
 \n## Optional\n\n\
 - [README](https://github.com/toarchkumar/mnemo/blob/main/README.md): install, benchmarks, Python, Node.js, mobile\n\
 - [Design notes](https://github.com/toarchkumar/mnemo/tree/main/docs/design): keys, shared access, retrieval, sync, onboarding\n",
@@ -415,7 +415,7 @@ mod tests {
         // llmstxt.org: an H1, a blockquote, no heading before the H2 lists,
         // and the H2 sections hold only links.
         let l = llms_txt();
-        assert!(l.starts_with("# MNemo\n\n> "));
+        assert!(l.starts_with("# emnemo\n\n> "));
         assert_eq!(l.matches("\n# ").count(), 0, "one H1");
         let mut sections = l.split("\n## ");
         let head = sections.next().unwrap();

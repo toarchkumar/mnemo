@@ -1,11 +1,11 @@
-# Memory Nemo (MNemo) — Python bindings
+# emnemo — Python bindings (`mnemo-engine`)
 
 Repository overview: [root README](../README.md) ·
 landing page: [index.html](../index.html) ·
 Node.js/TypeScript bindings: [mnemo/bindings/node](../mnemo/bindings/node/README.md) ·
 framework integrations: [docs/integrations.md](../docs/integrations.md).
 
-Python bindings for **Memory Nemo (MNemo)**, the encrypted single-file
+Python bindings for **emnemo** (distributed on PyPI as `mnemo-engine`), the encrypted single-file
 agent-memory engine. The package is a thin [PyO3](https://pyo3.rs) wrapper
 over the Rust core in the
 sibling `mnemo/` crate — the storage engine, AES-256-GCM encryption, the
@@ -385,7 +385,7 @@ matched on a message's start keeps working too.
 
 ## Result caching
 
-MNemo doubles as a durable result cache — memoize LLM tool-call outputs,
+emnemo doubles as a durable result cache — memoize LLM tool-call outputs,
 prompt→completion pairs, HTTP responses, anything reconstructible on miss —
 in the same encrypted single file that holds your agent memory. See the
 [core README's Result caching section](../mnemo/README.md) for the
@@ -572,7 +572,7 @@ your embedder's output — `text-embedding-3-small` is 1536-dim,
 `mnemo.open(path, pw, dimensions=1536)` on first creation.
 
 **Don't use this for:** multi-node fleets where the cache must be
-consistent across hosts (use Redis / DynamoDB DAX). MNemo's cache is
+consistent across hosts (use Redis / DynamoDB DAX). emnemo's cache is
 optimized for a single-host agent that owns its cache file.
 
 ### Recipe: `set_embedder` + text-only `remember` / `recall`

@@ -1,4 +1,4 @@
-# MNemo for Swift
+# emnemo for Swift
 
 An encrypted, single-file agent memory for iOS and macOS apps, built on the
 `mnemo-uniffi` binding (MOBILE-1). This directory is the development
