@@ -16,11 +16,13 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use clap::ValueEnum;
 use mnemo_engine::{
-    path_is_ignored, redact, Memory, MemoryType, MnemoIgnore, PolicyMode, PrivacyPolicy,
-    WriteOutcome, MNEMO_META_NS,
+    is_caller_key, path_is_ignored, redact, Memory, MemoryType, MnemoIgnore, PolicyMode,
+    PrivacyPolicy, WriteOutcome, MNEMO_META_CONFIRMED_AT, MNEMO_META_EPISTEMIC, MNEMO_META_NS,
+    MNEMO_META_REFS,
 };
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -29,6 +31,23 @@ use crate::inspect::Secret;
 use crate::{
     embed_first, fmt, memory_from_json, new_embedder, open_r, open_w, project, FlushNoting,
 };
+
+/// Default git commit scan cap for `mnemo import --from git` and `mnemo absorb`.
+pub(crate) const DEFAULT_GIT_LIMIT: usize = 200;
+/// Default git history lookback window in days.
+pub(crate) const DEFAULT_GIT_SINCE_DAYS: u64 = 90;
+/// Default cap on staged items for `mnemo import --from git` and `mnemo absorb`.
+pub(crate) const DEFAULT_MAX_ITEMS: usize = 35;
+/// Commits touching more than this many files suppress `file:<path>` refs to
+/// avoid monorepo / bulk-churn ref spam.
+const BULK_CHURN_FILE_LIMIT: usize = 20;
+/// Maximum `file:<path>` refs attached to a single mined commit.
+const MAX_REFS_PER_COMMIT: usize = 5;
+/// Minimum cleaned non-trailer body character count to qualify as a multi-line
+/// rationale commit.
+const MIN_RATIONALE_BODY_CHARS: usize = 60;
+/// Maximum character length kept per mined git commit content.
+const MAX_GIT_CONTENT_CHARS: usize = 2000;
 
 /// Maximum bytes read from a single `.md` file during import.
 const MAX_MD_FILE_BYTES: u64 = 1024 * 1024;
@@ -63,6 +82,8 @@ pub enum ImportFrom {
     ClaudeMemory,
     /// Single Markdown file (H2-split when >1 H2 section) or directory of `.md` files.
     Markdown,
+    /// Local git history (reverts and high-signal rationale commits staged as `[Hypothesis]`).
+    Git,
 }
 
 impl ImportFrom {
@@ -71,6 +92,7 @@ impl ImportFrom {
             Self::Jsonl => "jsonl",
             Self::ClaudeMemory => "claude-memory",
             Self::Markdown => "markdown",
+            Self::Git => "git",
         }
     }
 }
@@ -93,6 +115,9 @@ pub struct Opts {
     pub dry_run: bool,
     pub format: ImportFormat,
     pub agent: Option<String>,
+    pub limit: usize,
+    pub since_days: u64,
+    pub max_items: usize,
     pub embed_cmd: Option<String>,
     pub embed_name: Option<String>,
     pub embed_normalize: bool,
@@ -100,6 +125,61 @@ pub struct Opts {
     pub embed_timeout: u64,
     pub secret: Secret,
     pub moved: bool,
+}
+
+/// All options for `mnemo absorb`.
+pub struct AbsorbOpts {
+    pub path: String,
+    pub dry_run: bool,
+    pub limit: usize,
+    pub since_days: u64,
+    pub max_items: usize,
+    pub no_git: bool,
+    pub no_docs: bool,
+    pub no_claude: bool,
+    pub format: ImportFormat,
+    pub agent: Option<String>,
+    pub embed_cmd: Option<String>,
+    pub embed_name: Option<String>,
+    pub embed_normalize: bool,
+    pub embed_query: Option<String>,
+    pub embed_timeout: u64,
+    pub secret: Secret,
+    pub moved: bool,
+}
+
+/// Per-source counts for `mnemo absorb` and `mnemo onboard` bootstrap previews.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct AbsorbSourceCounts {
+    pub git_reverts: usize,
+    pub git_decisions: usize,
+    pub adr_notes: usize,
+    pub claude_notes: usize,
+    pub scanned_commits: usize,
+}
+
+impl AbsorbSourceCounts {
+    pub fn total(&self) -> usize {
+        self.git_reverts + self.git_decisions + self.adr_notes + self.claude_notes
+    }
+}
+
+/// Read-only Day-1 bootstrap preview used by `mnemo onboard`.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct BootstrapPreview {
+    pub counts: AbsorbSourceCounts,
+    pub shallow_note: Option<String>,
+}
+
+/// Outcome returned when `mnemo onboard` runs Day-1 bootstrap.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct BootstrapOutcome {
+    pub added: usize,
+    pub updated: usize,
+    pub unchanged: usize,
+    pub redacted_secrets: usize,
+    /// `(existing_rel_path, sample_key)` for `Try it now: mnemo why <file>`.
+    pub try_it_now: Option<(String, String)>,
 }
 
 #[derive(Debug, Serialize)]
@@ -113,6 +193,12 @@ pub struct ImportReport {
     pub unchanged: usize,
     pub skipped: usize,
     pub redacted_secrets: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shallow_note: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sources: Option<AbsorbSourceCounts>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub try_it_now: Option<String>,
     pub items: Vec<ImportItemReport>,
 }
 
@@ -171,7 +257,7 @@ pub fn run(opts: Opts) -> Result<(), String> {
 
     match opts.from {
         ImportFrom::Jsonl => run_jsonl(opts),
-        ImportFrom::ClaudeMemory | ImportFrom::Markdown => run_structured(opts),
+        ImportFrom::ClaudeMemory | ImportFrom::Markdown | ImportFrom::Git => run_structured(opts),
     }
 }
 
@@ -332,6 +418,9 @@ fn run_jsonl(opts: Opts) -> Result<(), String> {
                     unchanged: 0,
                     skipped,
                     redacted_secrets: redacted_total,
+                    shallow_note: None,
+                    sources: None,
+                    try_it_now: None,
                     items: Vec::new(),
                 };
                 println!(
@@ -367,6 +456,9 @@ fn run_jsonl(opts: Opts) -> Result<(), String> {
                 unchanged: 0,
                 skipped,
                 redacted_secrets: redacted_total,
+                shallow_note: None,
+                sources: None,
+                try_it_now: None,
                 items: Vec::new(),
             };
             println!(
@@ -379,23 +471,28 @@ fn run_jsonl(opts: Opts) -> Result<(), String> {
     Ok(())
 }
 
-/// Keyed, redacted, idempotent import for `--from claude-memory` and `--from markdown`.
+/// Keyed, redacted, idempotent import for `--from claude-memory`, `--from markdown`,
+/// and `--from git`.
 fn run_structured(opts: Opts) -> Result<(), String> {
     let default_prefix = match opts.from {
         ImportFrom::ClaudeMemory => "import.claude",
         ImportFrom::Markdown => "import.md",
+        ImportFrom::Git => "",
         ImportFrom::Jsonl => unreachable!(),
     };
-    let prefix = match opts.prefix.as_deref() {
+    let custom_prefix = match opts.prefix.as_deref() {
         Some(raw) => {
             let trimmed = raw.trim().trim_matches('.');
             if trimmed.is_empty() {
                 return Err("--prefix must not be empty".into());
             }
-            trimmed.to_string()
+            Some(trimmed.to_string())
         }
-        None => default_prefix.to_string(),
+        None => None,
     };
+    let prefix = custom_prefix
+        .clone()
+        .unwrap_or_else(|| default_prefix.to_string());
 
     let source_path = match opts.from {
         ImportFrom::ClaudeMemory => match opts.file.as_deref() {
@@ -408,6 +505,7 @@ fn run_structured(opts: Opts) -> Result<(), String> {
             })?;
             PathBuf::from(f)
         }
+        ImportFrom::Git => resolve_git_repo_root(opts.file.as_deref(), opts.moved)?,
         ImportFrom::Jsonl => unreachable!(),
     };
 
@@ -424,37 +522,114 @@ fn run_structured(opts: Opts) -> Result<(), String> {
         (pol, root, ws)
     };
 
-    let (candidates, skipped_files) = match opts.from {
-        ImportFrom::ClaudeMemory => load_claude_memory(
-            &source_path,
-            &prefix,
-            &policy,
-            &ws_ignore,
-            ignore_root.as_deref(),
-        )?,
-        ImportFrom::Markdown => load_markdown(
-            &source_path,
-            &prefix,
-            &policy,
-            &ws_ignore,
-            ignore_root.as_deref(),
-        )?,
+    let (candidates, skipped_files, shallow_note, source_counts) = match opts.from {
+        ImportFrom::ClaudeMemory => {
+            let (c, s) = load_claude_memory(
+                &source_path,
+                &prefix,
+                &policy,
+                &ws_ignore,
+                ignore_root.as_deref(),
+            )?;
+            (c, s, None, None)
+        }
+        ImportFrom::Markdown => {
+            let (c, s) = load_markdown(
+                &source_path,
+                &prefix,
+                &policy,
+                &ws_ignore,
+                ignore_root.as_deref(),
+            )?;
+            (c, s, None, None)
+        }
+        ImportFrom::Git => {
+            let mined = load_git_history(
+                &source_path,
+                custom_prefix.as_deref(),
+                opts.limit,
+                opts.since_days,
+                opts.max_items,
+                &policy,
+                &ws_ignore,
+            )?;
+            let counts = AbsorbSourceCounts {
+                git_reverts: mined.reverts,
+                git_decisions: mined.decisions,
+                adr_notes: 0,
+                claude_notes: 0,
+                scanned_commits: mined.scanned_commits,
+            };
+            (
+                mined.candidates,
+                mined.skipped,
+                mined.shallow_note,
+                Some(counts),
+            )
+        }
         ImportFrom::Jsonl => unreachable!(),
     };
 
+    let exec = ExecOpts {
+        brain_path: &opts.path,
+        secret: &opts.secret,
+        from_label: opts.from.as_str(),
+        source_label: &source_path.display().to_string(),
+        dry_run: opts.dry_run,
+        agent: opts.agent.as_deref(),
+        embed_cmd: opts.embed_cmd.as_deref(),
+        embed_name: opts.embed_name.as_deref(),
+        embed_normalize: opts.embed_normalize,
+        embed_query: opts.embed_query.as_deref(),
+        embed_timeout: opts.embed_timeout,
+        workspace_root: ignore_root.as_deref(),
+        try_it_now_root: (opts.from == ImportFrom::Git).then_some(source_path.as_path()),
+        shallow_note,
+        sources: source_counts,
+    };
+    let report = execute_candidates(exec, &candidates, &skipped_files)?;
+    print_report(&report, opts.format)?;
+    Ok(())
+}
+
+struct ExecOpts<'a> {
+    brain_path: &'a str,
+    secret: &'a Secret,
+    from_label: &'a str,
+    source_label: &'a str,
+    dry_run: bool,
+    agent: Option<&'a str>,
+    embed_cmd: Option<&'a str>,
+    embed_name: Option<&'a str>,
+    embed_normalize: bool,
+    embed_query: Option<&'a str>,
+    embed_timeout: u64,
+    workspace_root: Option<&'a Path>,
+    try_it_now_root: Option<&'a Path>,
+    shallow_note: Option<String>,
+    sources: Option<AbsorbSourceCounts>,
+}
+
+/// Shared two-phase, single-batch-embed, single-WAL-flush executor for
+/// `import --from claude-memory|markdown|git`, `absorb`, and `onboard` bootstrap.
+fn execute_candidates(
+    opts: ExecOpts<'_>,
+    candidates: &[Candidate],
+    skipped_files: &[SkippedFile],
+) -> Result<ImportReport, String> {
     // Phase 1: strictly read-only pre-check to resolve default agent and classify
     // each candidate as Add / Update / Unchanged without mutating the brain or
     // starting the embedder.
     let (agent, plans, existing_ids) = {
-        let mut ro = open_r(&opts.path, &opts.secret).map_err(fmt)?;
+        let mut ro = open_r(opts.brain_path, opts.secret).map_err(fmt)?;
         let dims = ro.dimensions();
-        let agent = match opts.agent.clone() {
-            Some(a) => Some(a),
+        let agent = match opts.agent {
+            Some(a) => Some(a.to_string()),
             None => ro.default_agent().map_err(fmt)?,
         };
         let mut plans = Vec::with_capacity(candidates.len());
         let mut existing_ids = Vec::with_capacity(candidates.len());
-        for cand in &candidates {
+        for cand in candidates {
             let live = ro
                 .history(&cand.key, agent.as_deref())
                 .map_err(fmt)?
@@ -467,7 +642,17 @@ fn run_structured(opts: Opts) -> Result<(), String> {
                     existing_ids.push(None);
                 }
                 Some(prev) => {
-                    if same_user_fields(&probe, &prev) {
+                    // Never demote a user-confirmed [Fact] back down to [Hypothesis]
+                    // on a repeated git import or absorb run.
+                    let incoming_is_hypothesis = probe
+                        .metadata
+                        .get(MNEMO_META_EPISTEMIC)
+                        .and_then(Value::as_str)
+                        == Some("hypothesis");
+                    let live_is_confirmed = prev.metadata.contains_key(MNEMO_META_CONFIRMED_AT);
+                    if (incoming_is_hypothesis && live_is_confirmed)
+                        || same_user_fields(&probe, &prev)
+                    {
                         plans.push(PlannedAction::Unchanged);
                         existing_ids.push(Some(prev.id.to_string()));
                     } else {
@@ -480,20 +665,27 @@ fn run_structured(opts: Opts) -> Result<(), String> {
         (agent, plans, existing_ids)
     };
 
+    let try_it_now_pair = opts
+        .try_it_now_root
+        .and_then(|root| pick_best_existing_file_ref(root, candidates));
+
     let mut report = ImportReport {
-        from: opts.from.as_str().to_string(),
-        source: source_path.display().to_string(),
-        brain: opts.path.clone(),
+        from: opts.from_label.to_string(),
+        source: opts.source_label.to_string(),
+        brain: opts.brain_path.to_string(),
         dry_run: opts.dry_run,
         added: 0,
         updated: 0,
         unchanged: 0,
         skipped: skipped_files.len(),
         redacted_secrets: candidates.iter().map(|c| c.redacted_secrets).sum(),
+        shallow_note: opts.shallow_note,
+        sources: opts.sources,
+        try_it_now: None,
         items: Vec::with_capacity(candidates.len() + skipped_files.len()),
     };
 
-    for sf in &skipped_files {
+    for sf in skipped_files {
         report.items.push(ImportItemReport {
             key: String::new(),
             source_file: sf.source_file.clone(),
@@ -537,8 +729,12 @@ fn run_structured(opts: Opts) -> Result<(), String> {
                 redacted_secrets: cand.redacted_secrets,
             });
         }
-        print_report(&report, opts.format)?;
-        return Ok(());
+        if !opts.dry_run && (report.added + report.updated + report.unchanged) > 0 {
+            if let Some((file, key)) = try_it_now_pair {
+                report.try_it_now = Some(format_try_it_now(&file, &key));
+            }
+        }
+        return Ok(report);
     }
 
     // Phase 2: embed only the candidates that need to be added or updated, while
@@ -547,26 +743,26 @@ fn run_structured(opts: Opts) -> Result<(), String> {
         .iter()
         .map(|&i| candidates[i].content.as_str())
         .collect();
-    let query = opts.embed_query.as_deref().unwrap_or_default();
+    let query = opts.embed_query.unwrap_or_default();
     let (mut db, vectors) = match embed_first(
-        &opts.path,
-        opts.embed_cmd.as_deref(),
-        opts.embed_name.as_deref(),
+        opts.brain_path,
+        opts.embed_cmd,
+        opts.embed_name,
         opts.embed_normalize,
         opts.embed_timeout,
         query,
         &texts,
     )? {
         Some((embedder, vectors)) => {
-            let mut db = open_w(&opts.path, &opts.secret, "import").map_err(fmt)?;
+            let mut db = open_w(opts.brain_path, opts.secret, opts.from_label).map_err(fmt)?;
             db.set_embedder(embedder).map_err(fmt)?;
             (db, vectors)
         }
         None => {
-            let mut db = open_w(&opts.path, &opts.secret, "import").map_err(fmt)?;
+            let mut db = open_w(opts.brain_path, opts.secret, opts.from_label).map_err(fmt)?;
             let embedder = new_embedder(
-                opts.embed_cmd.as_deref(),
-                opts.embed_name.as_deref(),
+                opts.embed_cmd,
+                opts.embed_name,
                 opts.embed_normalize,
                 opts.embed_timeout,
                 query,
@@ -581,6 +777,10 @@ fn run_structured(opts: Opts) -> Result<(), String> {
             (db, vectors)
         }
     };
+
+    if let Some(root) = opts.workspace_root {
+        db.set_workspace_root(Some(root.to_path_buf()));
+    }
 
     if vectors.len() != to_write_indices.len() {
         return Err(format!(
@@ -641,8 +841,22 @@ fn run_structured(opts: Opts) -> Result<(), String> {
         db.flush_noting()?;
     }
 
-    print_report(&report, opts.format)?;
-    Ok(())
+    if let Some((file, key)) = try_it_now_pair {
+        if report.added + report.updated + report.unchanged > 0 {
+            report.try_it_now = Some(format_try_it_now(&file, &key));
+        }
+    }
+
+    Ok(report)
+}
+
+/// Format the Day-1 proof line for `absorb`, `import --from git`, and `onboard`
+/// (plain text, zero Markdown backticks).
+pub(crate) fn format_try_it_now(existing_file: &str, sample_key: &str) -> String {
+    format!(
+        "Try it now: mnemo why {existing_file}  (staged as [Hypothesis] -- confirm keepers with \
+         mnemo confirm {sample_key} or mnemo inspect)"
+    )
 }
 
 fn print_report(report: &ImportReport, format: ImportFormat) -> Result<(), String> {
@@ -656,16 +870,41 @@ fn print_report(report: &ImportReport, format: ImportFormat) -> Result<(), Strin
         }
         ImportFormat::Text => {
             let prefix = if report.dry_run { "dry run: " } else { "" };
-            println!(
-                "{prefix}import from {} ({}): added {}, updated {}, unchanged {}, skipped {}, redacted_secrets {}",
-                report.from,
-                report.source,
-                report.added,
-                report.updated,
-                report.unchanged,
-                report.skipped,
-                report.redacted_secrets
-            );
+            if report.from == "absorb" {
+                println!(
+                    "{prefix}absorb ({}): added {}, updated {}, unchanged {}, skipped {}, redacted_secrets {} (staged as [Hypothesis])",
+                    report.source,
+                    report.added,
+                    report.updated,
+                    report.unchanged,
+                    report.skipped,
+                    report.redacted_secrets
+                );
+                if let Some(src) = &report.sources {
+                    println!(
+                        "  sources: {} git revert(s), {} git decision(s), {} ADR note(s), {} Claude memory note(s) (scanned {} commit(s))",
+                        src.git_reverts,
+                        src.git_decisions,
+                        src.adr_notes,
+                        src.claude_notes,
+                        src.scanned_commits
+                    );
+                }
+            } else {
+                println!(
+                    "{prefix}import from {} ({}): added {}, updated {}, unchanged {}, skipped {}, redacted_secrets {}",
+                    report.from,
+                    report.source,
+                    report.added,
+                    report.updated,
+                    report.unchanged,
+                    report.skipped,
+                    report.redacted_secrets
+                );
+            }
+            if let Some(note) = &report.shallow_note {
+                println!("  note: {note}");
+            }
             for item in &report.items {
                 if item.status == "skipped" {
                     let reason = item.reason.as_deref().unwrap_or("skipped");
@@ -681,6 +920,9 @@ fn print_report(report: &ImportReport, format: ImportFormat) -> Result<(), Strin
                         item.status, item.key, item.memory_type, item.source_file, redact_note
                     );
                 }
+            }
+            if let Some(try_line) = &report.try_it_now {
+                println!("{try_line}");
             }
         }
     }
@@ -699,7 +941,7 @@ fn build_memory(cand: &Candidate, vector: Vec<f32>, agent: Option<&str>) -> Memo
 }
 
 /// Compare all user-visible non-vector fields matching `Mnemo::is_identical_keyed_write`
-/// (with `inherit_levels`, since imported memories do not override `_mnemo.*` keys).
+/// (including caller-owned `_mnemo.*` keys such as `_mnemo.refs` and `_mnemo.epistemic`).
 fn same_user_fields(incoming: &Memory, live: &Memory) -> bool {
     if incoming.content != live.content {
         return false;
@@ -712,7 +954,7 @@ fn same_user_fields(incoming: &Memory, live: &Memory) -> bool {
     }
     let strip = |m: &Map<String, Value>| -> Map<String, Value> {
         m.iter()
-            .filter(|(k, _)| !k.starts_with(MNEMO_META_NS))
+            .filter(|(k, _)| !k.starts_with(MNEMO_META_NS) || is_caller_key(k))
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect()
     };
@@ -736,31 +978,80 @@ pub(crate) fn encode_claude_project_dir(path: &Path) -> String {
         .collect()
 }
 
-/// Count non-symlink Markdown files in `~/.claude/projects/<encoded>/memory`
-/// for `root` (checking canonical and plain forms of `root`, read-only metadata,
-/// `<1ms`). Used by `onboard` to suggest `mnemo import --from claude-memory --dry-run`
-/// on freshly created project brains (`v0.29.1`).
-pub(crate) fn count_claude_memory_notes(home: &Path, root: &Path) -> usize {
+/// Worktree-aware discovery of `~/.claude/projects/<encoded>/memory`
+/// directories for `root` and (in linked worktrees) the main worktree root
+/// derived from `<git-common-dir>/..`.
+///
+/// Returned directories are deduplicated by canonical path and guaranteed to
+/// exist as directories.
+pub(crate) fn discover_claude_memory_dirs(
+    home: &Path,
+    root: &Path,
+    common_dir: Option<&Path>,
+) -> Vec<PathBuf> {
     let projects_root = home.join(".claude").join("projects");
-    let mut roots: Vec<PathBuf> = Vec::with_capacity(2);
-    if let Ok(canon) = std::fs::canonicalize(root) {
-        let p = project::plain(canon);
-        if !roots.contains(&p) {
-            roots.push(p);
+    let mut candidate_roots: Vec<PathBuf> = Vec::with_capacity(4);
+    let mut push_root = |p: PathBuf| {
+        if let Ok(canon) = std::fs::canonicalize(&p) {
+            let cp = project::plain(canon);
+            if !candidate_roots.contains(&cp) {
+                candidate_roots.push(cp);
+            }
+        }
+        let plain = project::plain(p);
+        if !candidate_roots.contains(&plain) {
+            candidate_roots.push(plain);
+        }
+    };
+
+    push_root(root.to_path_buf());
+
+    // In a linked Git worktree, `<git-common-dir>` is `<main-repo>/.git`, so
+    // `<git-common-dir>/..` is the main worktree root where Claude auto-memory
+    // often lives (`REV-042.1`).
+    let owned_common;
+    let common = match common_dir {
+        Some(c) => Some(c),
+        None => {
+            owned_common = project::common_dir(root).ok();
+            owned_common.as_deref()
+        }
+    };
+    if let Some(cd) = common {
+        if let Some(main_root) = cd.parent().filter(|p| !p.as_os_str().is_empty()) {
+            push_root(main_root.to_path_buf());
         }
     }
-    let plain = project::plain(root.to_path_buf());
-    if !roots.contains(&plain) {
-        roots.push(plain);
-    }
-    for r in &roots {
+
+    let mut dirs = Vec::new();
+    let mut seen_canon: HashSet<PathBuf> = HashSet::new();
+    for r in &candidate_roots {
         let dir = projects_root
             .join(encode_claude_project_dir(r))
             .join("memory");
+        if !dir.is_dir() {
+            continue;
+        }
+        let key = std::fs::canonicalize(&dir)
+            .map(project::plain)
+            .unwrap_or_else(|_| dir.clone());
+        if seen_canon.insert(key) {
+            dirs.push(dir);
+        }
+    }
+    dirs
+}
+
+/// Count non-symlink Markdown files in worktree-aware
+/// `~/.claude/projects/<encoded>/memory` directories for `root` (read-only
+/// metadata, `<1ms`).
+pub(crate) fn count_claude_memory_notes(home: &Path, root: &Path) -> usize {
+    let mut total = 0usize;
+    for dir in discover_claude_memory_dirs(home, root, None) {
         let Ok(rd) = std::fs::read_dir(&dir) else {
             continue;
         };
-        let count = rd
+        total += rd
             .flatten()
             .filter(|e| {
                 let path = e.path();
@@ -770,11 +1061,8 @@ pub(crate) fn count_claude_memory_notes(home: &Path, root: &Path) -> usize {
                     && is_markdown_file(&path)
             })
             .count();
-        if count > 0 {
-            return count;
-        }
     }
-    0
+    total
 }
 
 fn user_home_dir() -> Result<PathBuf, String> {
@@ -792,47 +1080,34 @@ fn user_home_dir() -> Result<PathBuf, String> {
     Err("cannot determine home directory ($HOME / $USERPROFILE not set)".into())
 }
 
-/// Auto-discover `~/.claude/projects/<encoded>/memory` for the current repo / directory.
+/// Auto-discover `~/.claude/projects/<encoded>/memory` for the current repo /
+/// worktree (falling back to `<git-common-dir>/..` in linked worktrees).
 fn discover_claude_memory_dir(moved: bool) -> Result<PathBuf, String> {
     let home = user_home_dir()?;
     let (start, _) = project::start_dir(moved)?;
-    let mut roots: Vec<PathBuf> = Vec::new();
-    let mut push_unique = |p: PathBuf| {
-        let p = project::plain(p);
-        if !roots.contains(&p) {
-            roots.push(p);
-        }
-    };
+    let top = project::toplevel(&start).ok();
+    let common = project::common_dir(&start).ok();
+    let primary_root = top.as_deref().unwrap_or(&start);
 
-    if let Ok(top) = project::toplevel(&start) {
-        if let Ok(canon) = std::fs::canonicalize(&top) {
-            push_unique(canon);
+    let dirs = discover_claude_memory_dirs(&home, primary_root, common.as_deref());
+    if let Some(first) = dirs.into_iter().next() {
+        return Ok(first);
+    }
+    if top.is_some() {
+        let start_dirs = discover_claude_memory_dirs(&home, &start, common.as_deref());
+        if let Some(first) = start_dirs.into_iter().next() {
+            return Ok(first);
         }
-        push_unique(top);
     }
-    if let Ok(canon) = std::fs::canonicalize(&start) {
-        push_unique(canon);
-    }
-    push_unique(start);
 
     let projects_root = home.join(".claude").join("projects");
-    let mut tried = Vec::new();
-    for root in &roots {
-        let encoded = encode_claude_project_dir(root);
-        let candidate = projects_root.join(&encoded).join("memory");
-        if candidate.is_dir() {
-            return Ok(candidate);
-        }
-        tried.push(candidate);
-    }
-
-    let primary = tried
-        .first()
-        .map(|p| p.display().to_string())
-        .unwrap_or_else(|| projects_root.display().to_string());
+    let primary = projects_root
+        .join(encode_claude_project_dir(primary_root))
+        .join("memory");
     Err(format!(
-        "no Claude Code memory directory found at {primary}; pass an explicit path to \
-         `mnemo import --from claude-memory [PATH] <DIR>`"
+        "no Claude Code memory directory found at {}; pass an explicit path to \
+         `mnemo import --from claude-memory [PATH] <DIR>`",
+        primary.display()
     ))
 }
 
@@ -1620,6 +1895,1151 @@ fn dedup_key(base: String, used: &mut HashSet<String>) -> String {
     unreachable!()
 }
 
+// --- Local git history miner, repo ADR discovery, and `mnemo absorb` -----------------
+
+struct GitMineResult {
+    candidates: Vec<Candidate>,
+    skipped: Vec<SkippedFile>,
+    shallow_note: Option<String>,
+    scanned_commits: usize,
+    reverts: usize,
+    decisions: usize,
+}
+
+#[derive(Debug)]
+struct RankedCandidate {
+    /// Cross-source / git priority tier (lower = higher priority):
+    /// 1 = git revert (`dead_end.git.*`)
+    /// 2 = repo ADR or `Mnemo-Ref:` / ADR / security / breaking git decision
+    /// 3 = Claude auto-memory note
+    /// 4 = general multi-line git rationale commit
+    tier: u8,
+    has_mnemo_ref: bool,
+    has_strong_signal: bool,
+    signal_len: usize,
+    order_idx: usize,
+    source_kind: AbsorbKind,
+    candidate: Candidate,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AbsorbKind {
+    GitRevert,
+    GitDecision,
+    AdrNote,
+    ClaudeNote,
+}
+
+#[derive(Debug)]
+struct GitFileChange {
+    status: String,
+    path: String,
+}
+
+/// Resolve the git repository toplevel for `--from git` or `absorb`.
+fn resolve_git_repo_root(explicit: Option<&str>, moved: bool) -> Result<PathBuf, String> {
+    let start = match explicit {
+        Some(p) => {
+            let pb = PathBuf::from(p);
+            if !pb.exists() {
+                return Err(format!("source path does not exist: {}", pb.display()));
+            }
+            if pb.is_file() {
+                pb.parent()
+                    .filter(|d| !d.as_os_str().is_empty())
+                    .map(Path::to_path_buf)
+                    .unwrap_or(pb)
+            } else {
+                pb
+            }
+        }
+        None => project::start_dir(moved)?.0,
+    };
+    project::toplevel(&start).map_err(|e| format!("git repository not found: {e}"))
+}
+
+fn git_has_head(repo_root: &Path) -> bool {
+    Command::new("git")
+        .args(["rev-parse", "--verify", "--quiet", "HEAD"])
+        .current_dir(repo_root)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .is_ok_and(|o| o.status.success())
+}
+
+fn git_is_shallow(repo_root: &Path) -> bool {
+    Command::new("git")
+        .args(["rev-parse", "--is-shallow-repository"])
+        .current_dir(repo_root)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .is_some_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "true")
+}
+
+fn is_git_trailer_line(line: &str) -> bool {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    for prefix in [
+        "signed-off-by:",
+        "co-authored-by:",
+        "reviewed-by:",
+        "acked-by:",
+        "tested-by:",
+        "reported-by:",
+        "suggested-by:",
+        "change-id:",
+        "cherry-picked-from:",
+        "mnemo-ref:",
+        "git-svn-id:",
+    ] {
+        if lower.starts_with(prefix) {
+            return true;
+        }
+    }
+    // "(cherry picked from commit ...)" boilerplate
+    lower.starts_with("(cherry picked from commit ")
+}
+
+fn extract_mnemo_refs_from_body(body: &str) -> Vec<String> {
+    let mut refs = Vec::new();
+    for line in body.lines() {
+        let trimmed = line.trim();
+        let lower = trimmed.to_ascii_lowercase();
+        if let Some(rest) = lower.strip_prefix("mnemo-ref:") {
+            let orig_rest = &trimmed[trimmed.len() - rest.len()..];
+            for tok in orig_rest.split(|c: char| c == ',' || c.is_whitespace()) {
+                let r = tok.trim();
+                if !r.is_empty() && !refs.iter().any(|x| x == r) {
+                    refs.push(r.to_string());
+                }
+            }
+        }
+    }
+    refs
+}
+
+fn clean_commit_body(body: &str, is_merge: bool) -> String {
+    let mut lines = Vec::new();
+    let mut in_conflicts = false;
+    for raw in body.lines() {
+        let trimmed = raw.trim();
+        if is_merge {
+            if trimmed.starts_with("# Conflicts:") || trimmed.starts_with("Conflicts:") {
+                in_conflicts = true;
+                continue;
+            }
+            if in_conflicts {
+                if trimmed.is_empty() {
+                    in_conflicts = false;
+                }
+                continue;
+            }
+            if trimmed.starts_with("Merge pull request #")
+                || trimmed.starts_with("Merge branch ")
+                || trimmed.starts_with("Merge remote-tracking branch ")
+                || trimmed.starts_with("Merge tag ")
+                || trimmed.starts_with('#')
+            {
+                continue;
+            }
+        }
+        if is_git_trailer_line(trimmed) {
+            continue;
+        }
+        lines.push(raw.trim_end());
+    }
+    lines.join("\n").trim().to_string()
+}
+
+fn is_revert_subject(subject: &str) -> bool {
+    let t = subject.trim();
+    let lower = t.to_ascii_lowercase();
+    lower.starts_with("revert \"")
+        || lower.starts_with("revert '")
+        || lower.starts_with("revert:")
+        || lower.starts_with("revert(")
+        || (lower.starts_with("revert ") && lower.contains("commit "))
+}
+
+fn is_reformat_subject(subject: &str) -> bool {
+    let lower = subject.trim().to_ascii_lowercase();
+    for kw in [
+        "rustfmt",
+        "cargo fmt",
+        "gofmt",
+        "prettier",
+        "reformat",
+        "format all",
+        "auto-format",
+        "autoformat",
+        "mass rename",
+        "bulk rename",
+    ] {
+        if lower.contains(kw) {
+            return true;
+        }
+    }
+    lower.starts_with("fmt:")
+        || lower.starts_with("style:")
+        || lower.starts_with("format:")
+        || lower == "fmt"
+        || lower == "format"
+}
+
+fn is_automated_bump_subject(subject: &str) -> bool {
+    let lower = subject.trim().to_ascii_lowercase();
+    lower.starts_with("bump ")
+        || lower.starts_with("build(deps")
+        || lower.starts_with("chore(deps")
+        || lower.starts_with("deps:")
+        || lower.starts_with("deps(")
+        || lower.contains("dependabot")
+        || lower.contains("renovate[bot]")
+        || lower.starts_with("update dependency ")
+        || lower.starts_with("update dependencies")
+}
+
+fn is_noisy_one_liner_subject(subject: &str) -> bool {
+    let lower = subject.trim().to_ascii_lowercase();
+    if is_reformat_subject(&lower) || is_automated_bump_subject(&lower) {
+        return true;
+    }
+    for prefix in [
+        "chore:",
+        "chore(",
+        "ci:",
+        "ci(",
+        "lint:",
+        "lint(",
+        "typo:",
+        "fix typo",
+        "fix typos",
+        "typos",
+        "wip",
+        "fixup!",
+        "squash!",
+        "release v",
+        "prepare release",
+        "clippy",
+        "eslint",
+        "ruff",
+    ] {
+        if lower.starts_with(prefix) {
+            return true;
+        }
+    }
+    // Pure version-bump subjects like "v0.29.2" or "0.29.2"
+    let stripped = lower.strip_prefix('v').unwrap_or(&lower);
+    !stripped.is_empty()
+        && stripped
+            .chars()
+            .all(|c| c.is_ascii_digit() || c == '.' || c == '-')
+}
+
+fn has_strong_decision_signal(subject: &str, body: &str) -> bool {
+    let combined = format!(
+        "{}\n{}",
+        subject.to_ascii_lowercase(),
+        body.to_ascii_lowercase()
+    );
+    for kw in [
+        "adr",
+        "architecture",
+        "invariant",
+        "breaking change",
+        "breaking:",
+        "security",
+        "cve-",
+        "migration",
+        "migrate ",
+        "deprecate",
+        "rationale",
+        "tradeoff",
+        "trade-off",
+        "root cause",
+        "workaround",
+        "decision:",
+    ] {
+        if combined.contains(kw) {
+            return true;
+        }
+    }
+    false
+}
+
+fn subject_has_explicit_decision_keyword(subject: &str) -> bool {
+    let lower = subject.to_ascii_lowercase();
+    for kw in [
+        "adr",
+        "architecture",
+        "breaking change",
+        "breaking:",
+        "security:",
+        "cve-",
+        "migrate ",
+        "migration",
+        "deprecate ",
+    ] {
+        if lower.contains(kw) {
+            return true;
+        }
+    }
+    false
+}
+
+fn truncate_chars(s: &str, max_chars: usize) -> String {
+    if s.chars().count() <= max_chars {
+        return s.to_string();
+    }
+    let mut out: String = s.chars().take(max_chars.saturating_sub(3)).collect();
+    out.push_str("...");
+    out
+}
+
+fn parse_name_status_lines(raw: &str) -> Vec<GitFileChange> {
+    let mut out = Vec::new();
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let parts: Vec<&str> = trimmed.split('\t').collect();
+        if parts.len() < 2 {
+            continue;
+        }
+        let status = parts[0].trim();
+        if status.is_empty() {
+            continue;
+        }
+        // For rename/copy (`R100\told\tnew`), use the destination path (`parts[2]`).
+        let path = if (status.starts_with('R') || status.starts_with('C')) && parts.len() >= 3 {
+            parts[2].trim()
+        } else {
+            parts[1].trim()
+        };
+        if !path.is_empty() {
+            out.push(GitFileChange {
+                status: status.to_string(),
+                path: path.replace('\\', "/"),
+            });
+        }
+    }
+    out
+}
+
+fn ref_is_ignored(
+    r: &str,
+    policy: &PrivacyPolicy,
+    ws_ignore: &MnemoIgnore,
+    repo_root: &Path,
+) -> bool {
+    if let Some(rel) = r.strip_prefix("file:") {
+        return path_is_ignored(policy, ws_ignore, Some(repo_root), rel).is_some();
+    }
+    false
+}
+
+/// Mine local git history for reverts (`dead_end.git.<short-sha>`) and
+/// high-signal rationale commits (`decision.git.<short-sha>`), all staged as
+/// `[Hypothesis]`.
+fn load_git_history(
+    repo_root: &Path,
+    custom_prefix: Option<&str>,
+    limit: usize,
+    since_days: u64,
+    max_items: usize,
+    policy: &PrivacyPolicy,
+    ws_ignore: &MnemoIgnore,
+) -> Result<GitMineResult, String> {
+    if !git_has_head(repo_root) {
+        return Ok(GitMineResult {
+            candidates: Vec::new(),
+            skipped: Vec::new(),
+            shallow_note: None,
+            scanned_commits: 0,
+            reverts: 0,
+            decisions: 0,
+        });
+    }
+
+    let is_shallow = git_is_shallow(repo_root);
+    let mut cmd = Command::new("git");
+    cmd.args(["-c", "core.quotepath=false", "log", "--no-color"]);
+    if limit > 0 {
+        cmd.arg(format!("-n{limit}"));
+    }
+    if since_days > 0 {
+        cmd.arg(format!("--since={since_days} days ago"));
+    }
+    cmd.args([
+        "--name-status",
+        "--format=%x1e%H%x1f%h%x1f%P%x1f%cI%x1f%s%x1f%b%x1f",
+    ]);
+    cmd.current_dir(repo_root)
+        .stdin(std::process::Stdio::null());
+
+    let out = cmd
+        .output()
+        .map_err(|e| format!("failed to run git log in {}: {e}", repo_root.display()))?;
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        if stderr.contains("does not have any commits yet") || out.status.code() == Some(128) {
+            return Ok(GitMineResult {
+                candidates: Vec::new(),
+                skipped: Vec::new(),
+                shallow_note: is_shallow
+                    .then(|| "shallow clone: scanned 0 available commit(s)".to_string()),
+                scanned_commits: 0,
+                reverts: 0,
+                decisions: 0,
+            });
+        }
+        return Err(format!("git log failed: {}", stderr.trim()));
+    }
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let mut ranked: Vec<RankedCandidate> = Vec::new();
+    let mut skipped: Vec<SkippedFile> = Vec::new();
+    let mut scanned_commits = 0usize;
+
+    for (order_idx, raw_rec) in stdout.split('\x1e').skip(1).enumerate() {
+        let fields: Vec<&str> = raw_rec.splitn(7, '\x1f').collect();
+        if fields.len() < 6 {
+            continue;
+        }
+        scanned_commits += 1;
+
+        let full_sha = fields[0].trim();
+        let short_sha_raw = fields[1].trim();
+        let short_sha = if short_sha_raw.is_empty() {
+            &full_sha[..7.min(full_sha.len())]
+        } else {
+            short_sha_raw
+        };
+        if short_sha.is_empty() {
+            continue;
+        }
+        let parents: Vec<&str> = fields[2].split_whitespace().collect();
+        let is_merge = parents.len() > 1;
+        let date_iso = fields[3].trim();
+        let date_short = date_iso.get(..10).unwrap_or(date_iso);
+        let subject = fields[4].trim();
+        let raw_body = fields[5];
+        let name_status_raw = fields.get(6).copied().unwrap_or("");
+
+        if subject.is_empty() {
+            continue;
+        }
+
+        let files = parse_name_status_lines(name_status_raw);
+        let total_files = files.len();
+        let all_renames = !files.is_empty() && files.iter().all(|f| f.status.starts_with('R'));
+
+        // Filter touched files through union(policy.ignore, .mnemoignore).
+        // Only attach `file:<path>` refs for paths that still exist on disk at
+        // HEAD so Day-1 staged hypotheses are not immediately flagged
+        // `[Stale | drifted]` because an earlier commit also deleted a file.
+        let mut allowed_existing: Vec<String> = Vec::new();
+        let mut ignored_files = 0usize;
+        for f in &files {
+            if path_is_ignored(policy, ws_ignore, Some(repo_root), &f.path).is_some() {
+                ignored_files += 1;
+                continue;
+            }
+            if !f.status.starts_with('D')
+                && repo_root.join(&f.path).is_file()
+                && !allowed_existing.contains(&f.path)
+            {
+                allowed_existing.push(f.path.clone());
+            }
+        }
+        if total_files > 0 && ignored_files == total_files {
+            skipped.push(SkippedFile {
+                source_file: format!("git:{short_sha}"),
+                reason: "all touched paths excluded by .mnemoignore / privacy policy".into(),
+            });
+            continue;
+        }
+
+        let mnemo_refs = extract_mnemo_refs_from_body(raw_body);
+        let has_mnemo_ref = !mnemo_refs.is_empty();
+        let clean_body = clean_commit_body(raw_body, is_merge);
+        let clean_body_chars = clean_body.chars().count();
+        let is_revert = is_revert_subject(subject);
+
+        // Filter out noisy commits and bare merges without custom rationale.
+        if !is_revert {
+            if !has_mnemo_ref && is_automated_bump_subject(subject) {
+                continue;
+            }
+            if is_merge && !has_mnemo_ref && clean_body_chars < MIN_RATIONALE_BODY_CHARS {
+                continue;
+            }
+            if !has_mnemo_ref
+                && clean_body_chars < MIN_RATIONALE_BODY_CHARS
+                && is_noisy_one_liner_subject(subject)
+            {
+                continue;
+            }
+        }
+
+        let strong_signal = has_strong_decision_signal(subject, &clean_body);
+        let (tier, source_kind, memory_type, key, git_kind) = if is_revert {
+            let k = match custom_prefix {
+                Some(p) => format!("{p}.dead_end.{short_sha}"),
+                None => format!("dead_end.git.{short_sha}"),
+            };
+            (
+                1u8,
+                AbsorbKind::GitRevert,
+                MemoryType::Episodic,
+                k,
+                "revert",
+            )
+        } else {
+            let qualifies = has_mnemo_ref
+                || clean_body_chars >= MIN_RATIONALE_BODY_CHARS
+                || (subject_has_explicit_decision_keyword(subject)
+                    && (subject.chars().count() + clean_body_chars) >= 40);
+            if !qualifies {
+                continue;
+            }
+            let tier = if has_mnemo_ref || strong_signal {
+                2u8
+            } else {
+                4u8
+            };
+            let k = match custom_prefix {
+                Some(p) => format!("{p}.decision.{short_sha}"),
+                None => format!("decision.git.{short_sha}"),
+            };
+            (
+                tier,
+                AbsorbKind::GitDecision,
+                MemoryType::Semantic,
+                k,
+                "decision",
+            )
+        };
+
+        let raw_content = if clean_body.is_empty() {
+            format!("Git {git_kind} ({short_sha}, {date_short}): {subject}")
+        } else {
+            format!("Git {git_kind} ({short_sha}, {date_short}): {subject}\n\n{clean_body}")
+        };
+        let raw_content = truncate_chars(&raw_content, MAX_GIT_CONTENT_CHARS);
+
+        // Enforce inside-brain privacy policy + secret redaction. In `Reject`
+        // mode, skip the offending commit with a class-name-only reason (never
+        // echoing secret text) rather than crashing the whole bootstrap pass.
+        let (content, redacted_secrets) = match apply_import_text_policy(&raw_content, policy) {
+            Ok(pair) => pair,
+            Err(reason) => {
+                skipped.push(SkippedFile {
+                    source_file: format!("git:{short_sha}"),
+                    reason,
+                });
+                continue;
+            }
+        };
+
+        // Monorepo / bulk-churn ref guard (`REV-042.1`): commits touching >20
+        // files or pure rename/reformat commits attach ZERO `file:<path>` refs
+        // so unrelated files are never spammed in `mnemo why`.
+        let suppress_file_refs =
+            total_files > BULK_CHURN_FILE_LIMIT || all_renames || is_reformat_subject(subject);
+
+        let mut refs: Vec<String> = vec![format!("git:{short_sha}")];
+        if !suppress_file_refs {
+            for p in allowed_existing.iter().take(MAX_REFS_PER_COMMIT) {
+                let r = format!("file:{p}");
+                if !refs.contains(&r) {
+                    refs.push(r);
+                }
+            }
+        }
+        for extra in mnemo_refs {
+            if !ref_is_ignored(&extra, policy, ws_ignore, repo_root) && !refs.contains(&extra) {
+                refs.push(extra);
+            }
+        }
+
+        let mut metadata = Map::new();
+        metadata.insert("imported_from".into(), Value::String("git".into()));
+        metadata.insert("git_commit".into(), Value::String(short_sha.to_string()));
+        metadata.insert("git_date".into(), Value::String(date_short.to_string()));
+        metadata.insert("git_kind".into(), Value::String(git_kind.into()));
+        metadata.insert(
+            MNEMO_META_EPISTEMIC.into(),
+            Value::String("hypothesis".into()),
+        );
+        metadata.insert(
+            MNEMO_META_REFS.into(),
+            Value::Array(refs.into_iter().map(Value::String).collect()),
+        );
+
+        ranked.push(RankedCandidate {
+            tier,
+            has_mnemo_ref,
+            has_strong_signal: strong_signal,
+            signal_len: clean_body_chars,
+            order_idx,
+            source_kind,
+            candidate: Candidate {
+                key,
+                source_file: format!("git:{short_sha}"),
+                content,
+                memory_type,
+                metadata,
+                redacted_secrets,
+            },
+        });
+    }
+
+    sort_and_cap_ranked(&mut ranked, max_items);
+
+    let mut reverts = 0usize;
+    let mut decisions = 0usize;
+    let mut candidates = Vec::with_capacity(ranked.len());
+    for rc in ranked {
+        match rc.source_kind {
+            AbsorbKind::GitRevert => reverts += 1,
+            AbsorbKind::GitDecision => decisions += 1,
+            _ => {}
+        }
+        candidates.push(rc.candidate);
+    }
+
+    let shallow_note =
+        is_shallow.then(|| format!("shallow clone: scanned {scanned_commits} available commit(s)"));
+
+    Ok(GitMineResult {
+        candidates,
+        skipped,
+        shallow_note,
+        scanned_commits,
+        reverts,
+        decisions,
+    })
+}
+
+fn sort_and_cap_ranked(ranked: &mut Vec<RankedCandidate>, max_items: usize) {
+    ranked.sort_by(|a, b| {
+        a.tier
+            .cmp(&b.tier)
+            .then_with(|| b.has_mnemo_ref.cmp(&a.has_mnemo_ref))
+            .then_with(|| b.has_strong_signal.cmp(&a.has_strong_signal))
+            .then_with(|| b.signal_len.cmp(&a.signal_len))
+            .then_with(|| a.order_idx.cmp(&b.order_idx))
+            .then_with(|| a.candidate.key.cmp(&b.candidate.key))
+    });
+    if ranked.len() > max_items {
+        ranked.truncate(max_items);
+    }
+}
+
+/// Auto-discover repository ADRs (`docs/adr/`, `ADR/`, `DECISIONS.md`) under
+/// `repo_root`, staging every entry as `[Hypothesis]` with `file:<rel>` ref.
+fn load_repo_adrs(
+    repo_root: &Path,
+    policy: &PrivacyPolicy,
+    ws_ignore: &MnemoIgnore,
+) -> (Vec<Candidate>, Vec<SkippedFile>) {
+    let mut candidates = Vec::new();
+    let mut skipped = Vec::new();
+    let mut seen_files: HashSet<PathBuf> = HashSet::new();
+    let mut seen_keys: HashSet<String> = HashSet::new();
+
+    let mut md_files: Vec<PathBuf> = Vec::new();
+
+    // 1. ADR directories: `docs/adr`, `ADR`, `adr` (deduplicated by canonical path).
+    for rel_dir in ["docs/adr", "ADR", "adr"] {
+        let dir = repo_root.join(rel_dir);
+        if !dir.is_dir() {
+            continue;
+        }
+        if std::fs::symlink_metadata(&dir)
+            .map(|m| m.file_type().is_symlink())
+            .unwrap_or(true)
+        {
+            continue;
+        }
+        let Ok(rd) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut dir_files: Vec<PathBuf> = rd
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                std::fs::symlink_metadata(p)
+                    .map(|m| !m.file_type().is_symlink() && m.is_file())
+                    .unwrap_or(false)
+                    && is_markdown_file(p)
+            })
+            .collect();
+        dir_files.sort();
+        for p in dir_files {
+            let canon = std::fs::canonicalize(&p)
+                .map(project::plain)
+                .unwrap_or_else(|_| p.clone());
+            if seen_files.insert(canon) {
+                md_files.push(p);
+            }
+        }
+    }
+
+    // 2. Root-level `DECISIONS.md` / `decisions.md`.
+    for rel_file in ["DECISIONS.md", "decisions.md"] {
+        let p = repo_root.join(rel_file);
+        if std::fs::symlink_metadata(&p)
+            .map(|m| !m.file_type().is_symlink() && m.is_file())
+            .unwrap_or(false)
+        {
+            let canon = std::fs::canonicalize(&p)
+                .map(project::plain)
+                .unwrap_or_else(|_| p.clone());
+            if seen_files.insert(canon) {
+                md_files.push(p);
+            }
+        }
+    }
+
+    for path in md_files {
+        let rel = path
+            .strip_prefix(repo_root)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
+
+        if let Some(rule) = path_is_ignored(policy, ws_ignore, Some(repo_root), &rel) {
+            skipped.push(SkippedFile {
+                source_file: rel,
+                reason: format!("ignored by privacy policy / .mnemoignore ({rule})"),
+            });
+            continue;
+        }
+
+        match load_markdown(&path, "import.adr", policy, ws_ignore, Some(repo_root)) {
+            Ok((file_cands, file_skips)) => {
+                for mut c in file_cands {
+                    c.key = dedup_key(c.key, &mut seen_keys);
+                    c.source_file = rel.clone();
+                    c.metadata
+                        .insert("imported_from".into(), Value::String("adr".into()));
+                    c.metadata
+                        .insert("source_file".into(), Value::String(rel.clone()));
+                    c.metadata.insert(
+                        MNEMO_META_EPISTEMIC.into(),
+                        Value::String("hypothesis".into()),
+                    );
+                    c.metadata.insert(
+                        MNEMO_META_REFS.into(),
+                        Value::Array(vec![Value::String(format!("file:{rel}"))]),
+                    );
+                    candidates.push(c);
+                }
+                skipped.extend(file_skips);
+            }
+            Err(reason) => {
+                skipped.push(SkippedFile {
+                    source_file: rel,
+                    reason,
+                });
+            }
+        }
+    }
+
+    (candidates, skipped)
+}
+
+/// Load Claude auto-memory notes from all worktree-aware directories for
+/// `absorb`, staging every entry as `[Hypothesis]` and skipping policy-rejected
+/// files cleanly instead of aborting the whole bootstrap pass.
+fn load_claude_memory_for_absorb(
+    home: &Path,
+    repo_root: &Path,
+    common_dir: Option<&Path>,
+    policy: &PrivacyPolicy,
+    ws_ignore: &MnemoIgnore,
+) -> (Vec<Candidate>, Vec<SkippedFile>) {
+    let mut candidates = Vec::new();
+    let mut skipped = Vec::new();
+    let mut seen_keys: HashSet<String> = HashSet::new();
+
+    for dir in discover_claude_memory_dirs(home, repo_root, common_dir) {
+        match load_claude_memory(&dir, "import.claude", policy, ws_ignore, Some(repo_root)) {
+            Ok((cands, skips)) => {
+                for mut c in cands {
+                    if seen_keys.insert(c.key.clone()) {
+                        c.metadata.insert(
+                            MNEMO_META_EPISTEMIC.into(),
+                            Value::String("hypothesis".into()),
+                        );
+                        candidates.push(c);
+                    }
+                }
+                skipped.extend(skips);
+            }
+            Err(reason) => {
+                skipped.push(SkippedFile {
+                    source_file: dir.display().to_string(),
+                    reason,
+                });
+            }
+        }
+    }
+
+    (candidates, skipped)
+}
+
+/// Pick the most-referenced `file:<rel>` across `candidates` whose path
+/// **currently exists on disk at `repo_root`**, paired with a sample key
+/// referencing it (`REV-042.1` — never suggests a deleted file).
+fn pick_best_existing_file_ref(
+    repo_root: &Path,
+    candidates: &[Candidate],
+) -> Option<(String, String)> {
+    // Map existing rel path -> (ref_count, first_seen_idx, sample_key)
+    let mut counts: BTreeMap<String, (usize, usize, String)> = BTreeMap::new();
+    for (idx, cand) in candidates.iter().enumerate() {
+        let Some(arr) = cand.metadata.get(MNEMO_META_REFS).and_then(Value::as_array) else {
+            continue;
+        };
+        let mut seen_in_cand: HashSet<&str> = HashSet::new();
+        for v in arr {
+            let Some(raw) = v.as_str() else {
+                continue;
+            };
+            let Some(rel) = raw.strip_prefix("file:") else {
+                continue;
+            };
+            if rel.is_empty()
+                || rel.starts_with('/')
+                || rel.starts_with('\\')
+                || rel.contains("..")
+                || !seen_in_cand.insert(rel)
+            {
+                continue;
+            }
+            if !repo_root.join(rel).is_file() {
+                continue;
+            }
+            counts
+                .entry(rel.to_string())
+                .and_modify(|e| e.0 += 1)
+                .or_insert_with(|| (1, idx, cand.key.clone()));
+        }
+    }
+
+    counts
+        .into_iter()
+        .max_by(|(p_a, (c_a, idx_a, _)), (p_b, (c_b, idx_b, _))| {
+            c_a.cmp(c_b)
+                .then_with(|| idx_b.cmp(idx_a))
+                .then_with(|| p_b.cmp(p_a))
+        })
+        .map(|(rel, (_, _, key))| (rel, key))
+}
+
+struct CollectedAbsorb {
+    candidates: Vec<Candidate>,
+    skipped: Vec<SkippedFile>,
+    counts: AbsorbSourceCounts,
+    shallow_note: Option<String>,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_absorb_sources(
+    repo_root: &Path,
+    common_dir: Option<&Path>,
+    home: Option<&Path>,
+    limit: usize,
+    since_days: u64,
+    max_items: usize,
+    no_git: bool,
+    no_docs: bool,
+    no_claude: bool,
+    policy: &PrivacyPolicy,
+    ws_ignore: &MnemoIgnore,
+) -> Result<CollectedAbsorb, String> {
+    let mut ranked: Vec<RankedCandidate> = Vec::new();
+    let mut skipped: Vec<SkippedFile> = Vec::new();
+    let mut shallow_note: Option<String> = None;
+    let mut scanned_commits = 0usize;
+    let mut order_seq = 0usize;
+
+    if !no_git {
+        let mined = load_git_history(
+            repo_root, None, limit, since_days, max_items, policy, ws_ignore,
+        )?;
+        shallow_note = mined.shallow_note;
+        scanned_commits = mined.scanned_commits;
+        skipped.extend(mined.skipped);
+        for cand in mined.candidates {
+            let is_revert = cand.metadata.get("git_kind").and_then(Value::as_str) == Some("revert");
+            let has_strong = has_strong_decision_signal(&cand.content, "");
+            let tier = if is_revert {
+                1u8
+            } else if has_strong {
+                2u8
+            } else {
+                4u8
+            };
+            let source_kind = if is_revert {
+                AbsorbKind::GitRevert
+            } else {
+                AbsorbKind::GitDecision
+            };
+            let signal_len = cand.content.chars().count();
+            ranked.push(RankedCandidate {
+                tier,
+                has_mnemo_ref: false,
+                has_strong_signal: has_strong,
+                signal_len,
+                order_idx: order_seq,
+                source_kind,
+                candidate: cand,
+            });
+            order_seq += 1;
+        }
+    }
+
+    if !no_docs {
+        let (adr_cands, adr_skips) = load_repo_adrs(repo_root, policy, ws_ignore);
+        skipped.extend(adr_skips);
+        for cand in adr_cands {
+            let signal_len = cand.content.chars().count();
+            ranked.push(RankedCandidate {
+                tier: 2u8,
+                has_mnemo_ref: false,
+                has_strong_signal: true,
+                signal_len,
+                order_idx: order_seq,
+                source_kind: AbsorbKind::AdrNote,
+                candidate: cand,
+            });
+            order_seq += 1;
+        }
+    }
+
+    if !no_claude {
+        if let Some(h) = home {
+            let (cl_cands, cl_skips) =
+                load_claude_memory_for_absorb(h, repo_root, common_dir, policy, ws_ignore);
+            skipped.extend(cl_skips);
+            for cand in cl_cands {
+                let signal_len = cand.content.chars().count();
+                ranked.push(RankedCandidate {
+                    tier: 3u8,
+                    has_mnemo_ref: false,
+                    has_strong_signal: false,
+                    signal_len,
+                    order_idx: order_seq,
+                    source_kind: AbsorbKind::ClaudeNote,
+                    candidate: cand,
+                });
+                order_seq += 1;
+            }
+        }
+    }
+
+    sort_and_cap_ranked(&mut ranked, max_items);
+
+    let mut counts = AbsorbSourceCounts {
+        scanned_commits,
+        ..Default::default()
+    };
+    let mut candidates = Vec::with_capacity(ranked.len());
+    for rc in ranked {
+        match rc.source_kind {
+            AbsorbKind::GitRevert => counts.git_reverts += 1,
+            AbsorbKind::GitDecision => counts.git_decisions += 1,
+            AbsorbKind::AdrNote => counts.adr_notes += 1,
+            AbsorbKind::ClaudeNote => counts.claude_notes += 1,
+        }
+        candidates.push(rc.candidate);
+    }
+
+    Ok(CollectedAbsorb {
+        candidates,
+        skipped,
+        counts,
+        shallow_note,
+    })
+}
+
+/// Entry point for top-level `mnemo absorb`.
+pub fn run_absorb(opts: AbsorbOpts) -> Result<(), String> {
+    if let Some(a) = &opts.agent {
+        if !mnemo_engine::valid_agent_id(a) {
+            return Err(format!(
+                "--agent {a:?}: 1 to 64 of letters, digits, '.', '_' and '-'"
+            ));
+        }
+    }
+
+    let (start, _) = project::start_dir(opts.moved)?;
+    let repo_root = project::toplevel(&start).unwrap_or(start);
+    let common_dir = project::common_dir(&repo_root).ok();
+    let home = user_home_dir().ok();
+
+    let (policy, ws_ignore) = {
+        let mut ro = open_r(&opts.path, &opts.secret).map_err(fmt)?;
+        let pol = ro.privacy_policy().map_err(fmt)?;
+        let ws = MnemoIgnore::load_root(&repo_root);
+        (pol, ws)
+    };
+
+    let collected = collect_absorb_sources(
+        &repo_root,
+        common_dir.as_deref(),
+        home.as_deref(),
+        opts.limit,
+        opts.since_days,
+        opts.max_items,
+        opts.no_git,
+        opts.no_docs,
+        opts.no_claude,
+        &policy,
+        &ws_ignore,
+    )?;
+
+    let exec = ExecOpts {
+        brain_path: &opts.path,
+        secret: &opts.secret,
+        from_label: "absorb",
+        source_label: &repo_root.display().to_string(),
+        dry_run: opts.dry_run,
+        agent: opts.agent.as_deref(),
+        embed_cmd: opts.embed_cmd.as_deref(),
+        embed_name: opts.embed_name.as_deref(),
+        embed_normalize: opts.embed_normalize,
+        embed_query: opts.embed_query.as_deref(),
+        embed_timeout: opts.embed_timeout,
+        workspace_root: Some(&repo_root),
+        try_it_now_root: Some(&repo_root),
+        shallow_note: collected.shallow_note,
+        sources: Some(collected.counts),
+    };
+    let report = execute_candidates(exec, &collected.candidates, &collected.skipped)?;
+    print_report(&report, opts.format)?;
+    Ok(())
+}
+
+/// Fast, strictly read-only Day-1 bootstrap preview for `mnemo onboard`.
+/// Never initializes an embedder and never mutates the brain.
+pub(crate) fn preview_absorb_for_onboard(
+    repo_root: &Path,
+    common_dir: &Path,
+    home: &Path,
+    existing_brain: Option<&Path>,
+) -> BootstrapPreview {
+    let policy = existing_brain
+        .and_then(|b| {
+            let p = b.display().to_string();
+            let secret = crate::secret_for(&p, &None, &None).ok()?;
+            let mut ro = open_r(&p, &secret).ok()?;
+            ro.privacy_policy().ok()
+        })
+        .unwrap_or_default();
+    let ws_ignore = MnemoIgnore::load_root(repo_root);
+
+    match collect_absorb_sources(
+        repo_root,
+        Some(common_dir),
+        Some(home),
+        DEFAULT_GIT_LIMIT,
+        DEFAULT_GIT_SINCE_DAYS,
+        DEFAULT_MAX_ITEMS,
+        false,
+        false,
+        false,
+        &policy,
+        &ws_ignore,
+    ) {
+        Ok(collected) => BootstrapPreview {
+            counts: collected.counts,
+            shallow_note: collected.shallow_note,
+        },
+        Err(_) => BootstrapPreview::default(),
+    }
+}
+
+/// Execute Day-1 bootstrap during `mnemo onboard` using one batch embed + one
+/// WAL flush, returning counts and the verified existing-file `Try it now` pair.
+pub(crate) fn run_absorb_for_onboard(
+    brain: &Path,
+    repo_root: &Path,
+    common_dir: &Path,
+    home: &Path,
+    embed_cmd: Option<&str>,
+    embed_name: Option<&str>,
+) -> Result<BootstrapOutcome, String> {
+    let brain_str = brain.display().to_string();
+    let secret = crate::secret_for(&brain_str, &None, &None)?;
+
+    let (policy, ws_ignore) = {
+        let mut ro = open_r(&brain_str, &secret).map_err(fmt)?;
+        let pol = ro.privacy_policy().map_err(fmt)?;
+        let ws = MnemoIgnore::load_root(repo_root);
+        (pol, ws)
+    };
+
+    let collected = collect_absorb_sources(
+        repo_root,
+        Some(common_dir),
+        Some(home),
+        DEFAULT_GIT_LIMIT,
+        DEFAULT_GIT_SINCE_DAYS,
+        DEFAULT_MAX_ITEMS,
+        false,
+        false,
+        false,
+        &policy,
+        &ws_ignore,
+    )?;
+
+    let try_it_now_pair = pick_best_existing_file_ref(repo_root, &collected.candidates);
+
+    let exec = ExecOpts {
+        brain_path: &brain_str,
+        secret: &secret,
+        from_label: "absorb",
+        source_label: &repo_root.display().to_string(),
+        dry_run: false,
+        agent: None,
+        embed_cmd,
+        embed_name,
+        embed_normalize: true,
+        embed_query: None,
+        embed_timeout: 30,
+        workspace_root: Some(repo_root),
+        try_it_now_root: Some(repo_root),
+        shallow_note: collected.shallow_note,
+        sources: Some(collected.counts),
+    };
+
+    let report = execute_candidates(exec, &collected.candidates, &collected.skipped)?;
+    let try_it_now = if report.added + report.updated + report.unchanged > 0 {
+        try_it_now_pair
+    } else {
+        None
+    };
+
+    Ok(BootstrapOutcome {
+        added: report.added,
+        updated: report.updated,
+        unchanged: report.unchanged,
+        redacted_secrets: report.redacted_secrets,
+        try_it_now,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1690,5 +3110,38 @@ mod tests {
         assert!(s2[0].1.contains("## not a heading"));
         assert_eq!(s2[1].0.as_deref(), Some("second-topic"));
         assert!(s2[1].1.contains("Beta."));
+    }
+
+    #[test]
+    fn git_miner_helpers_parse_trailers_reverts_noise_and_name_status() {
+        assert!(is_revert_subject("Revert \"Enable async WAL\""));
+        assert!(is_revert_subject("revert: roll back cache"));
+        assert!(!is_revert_subject("Add retry backoff"));
+
+        assert!(is_noisy_one_liner_subject("Bump serde from 1.0 to 1.1"));
+        assert!(is_noisy_one_liner_subject("chore: fmt"));
+        assert!(is_noisy_one_liner_subject("fix typo"));
+        assert!(is_noisy_one_liner_subject("v0.29.2"));
+        assert!(!is_noisy_one_liner_subject(
+            "Use Argon2id for local key derivation"
+        ));
+
+        let body = "Chosen to resist offline cracking.\n\nMnemo-Ref: file:src/keys.rs, pr:42\nSigned-off-by: Dev <dev@example.com>\n";
+        assert_eq!(
+            extract_mnemo_refs_from_body(body),
+            vec!["file:src/keys.rs".to_string(), "pr:42".to_string()]
+        );
+        assert_eq!(
+            clean_commit_body(body, false),
+            "Chosen to resist offline cracking."
+        );
+
+        let ns = "M\tsrc/a.rs\nR100\tsrc/old.rs\tsrc/new.rs\nD\tsrc/gone.rs\n";
+        let parsed = parse_name_status_lines(ns);
+        assert_eq!(parsed.len(), 3);
+        assert_eq!(parsed[0].path, "src/a.rs");
+        assert_eq!(parsed[1].status, "R100");
+        assert_eq!(parsed[1].path, "src/new.rs");
+        assert_eq!(parsed[2].status, "D");
     }
 }

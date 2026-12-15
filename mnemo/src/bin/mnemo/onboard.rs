@@ -107,6 +107,11 @@ pub struct Opts {
     /// capture + PreToolUse guardrails, `None` enables on fresh onboard and
     /// preserves the prior choice on bare re-runs.
     pub start_hook: Option<bool>,
+    /// v0.30.0 (`REV-041.2`, `REV-042.1`): `Some(true)` runs Day-1 bootstrap
+    /// even on an existing brain (`--bootstrap`), `Some(false)` skips it on a
+    /// fresh brain (`--no-bootstrap`), `None` runs automatically on a freshly
+    /// created brain only.
+    pub bootstrap: Option<bool>,
     /// v0.25.0 (`REV-029.1`): attach personal brain as `:ro` (default).
     pub with_personal: bool,
     /// v0.25.0 (`REV-029.1`): implies `--with-personal` and attaches as `:rw`.
@@ -233,6 +238,9 @@ enum Item {
     /// Install the built-in model (only a build with `embed-candle` has one).
     #[cfg_attr(not(feature = "embed-candle"), allow(dead_code))]
     InstallModel(String),
+    /// Day-1 auto-bootstrap from local git history, repo ADRs, and Claude
+    /// auto-memory, staged strictly as `[Hypothesis]`.
+    Bootstrap(super::import_cmd::BootstrapPreview),
     /// A note in the plan (left alone, something to know): one to look at.
     Note(String),
     /// A note that something couldn't be read or merged.
@@ -317,6 +325,7 @@ impl Mark {
 enum Section {
     Brain,
     Model,
+    Bootstrap,
     ClaudeCode,
     Cursor,
     Antigravity,
@@ -334,6 +343,7 @@ impl Section {
         match self {
             Section::Brain => "Brain",
             Section::Model => "Model",
+            Section::Bootstrap => "Bootstrap",
             Section::ClaudeCode => "Claude Code",
             Section::Cursor => "Cursor",
             Section::Antigravity => "Antigravity",
@@ -355,6 +365,7 @@ impl Item {
             Item::CreateBrain
             | Item::CreatePersonalBrain(_, _)
             | Item::InstallModel(_)
+            | Item::Bootstrap(_)
             | Item::Remove { .. }
             | Item::Claude { .. } => true,
             Item::BrainOk(_)
@@ -3163,6 +3174,9 @@ fn show(ctx: &Ctx, items: &[Item], undo: bool) {
             ),
             Item::BrainOk(_) => println!("- brain: {} (its key opens it)", rel(ctx, &ctx.brain)),
             Item::InstallModel(size) => println!("- model: install the built-in model ({size})"),
+            Item::Bootstrap(preview) => {
+                println!("- bootstrap: {}", bootstrap_preview_summary(preview));
+            }
             Item::Note(n) | Item::Failed(n) | Item::Skip(n) => println!("- {n}"),
             Item::Ok { line, .. } => println!("- {line}"),
             Item::Write {
@@ -3251,6 +3265,9 @@ fn tty_lines(ctx: &Ctx, it: &Item) -> Vec<(Mark, String)> {
         Item::InstallModel(size) => {
             vec![(Mark::Add, format!("the built-in model ({size} download)"))]
         }
+        Item::Bootstrap(preview) => {
+            vec![(Mark::Add, bootstrap_preview_summary(preview))]
+        }
         Item::Note(n) => vec![(Mark::Warn, model(n))],
         Item::Failed(n) => vec![(Mark::Failed, n.clone())],
         Item::Skip(n) => vec![(Mark::Skip, model(n))],
@@ -3321,8 +3338,13 @@ fn view_lines(
                 }
             }
             for (mark, text) in base {
-                // The brain and the model each say it plainly.
-                if mark == Mark::Same && !matches!(section, Section::Brain | Section::Model) {
+                // The brain, model, and bootstrap each say it plainly.
+                if mark == Mark::Same
+                    && !matches!(
+                        section,
+                        Section::Brain | Section::Model | Section::Bootstrap
+                    )
+                {
                     same.push(text);
                 } else {
                     lines.push(ViewLine {
@@ -3386,6 +3408,7 @@ fn summary_tty(
     t3code_wired: bool,
     clients: &[Target],
     brain_created: bool,
+    bootstrap_out: Option<&super::import_cmd::BootstrapOutcome>,
 ) {
     let n = |k: usize, one: &str, many: &str| format!("{k} {}", if k == 1 { one } else { many });
     let counted: Vec<&Done> = done.iter().filter(|d| !d.plain_only).collect();
@@ -3429,7 +3452,9 @@ fn summary_tty(
     }
     steps.extend(person_steps(o, human, clients).iter().map(|s| sentence(s)));
     steps.extend(trust_step(ctx, clients));
-    if brain_created {
+    if let Some(proof) = bootstrap_proof_line(bootstrap_out) {
+        steps.push(proof);
+    } else if brain_created {
         steps.push(first_value_hint(ctx));
     }
     let pen = crate::term::Pen::new(
@@ -3526,20 +3551,26 @@ fn apply(
     ctx: &Ctx,
     items: &[Item],
     human: &mut Vec<String>,
-) -> (Vec<Done>, Vec<Outcome>, Option<String>) {
+) -> (
+    Vec<Done>,
+    Vec<Outcome>,
+    Option<super::import_cmd::BootstrapOutcome>,
+    Option<String>,
+) {
     let mut done = Vec::new();
     let mut outcomes = Vec::new();
+    let mut bootstrap_out = None;
     for (i, it) in items.iter().enumerate() {
-        match apply_one(ctx, it, human, &mut done) {
+        match apply_one(ctx, it, human, &mut done, &mut bootstrap_out) {
             Ok(o) => outcomes.push(o),
             Err(e) => {
                 outcomes.push(Outcome::Failed(e.clone()));
                 outcomes.extend((i + 1..items.len()).map(|_| Outcome::NotRun));
-                return (done, outcomes, Some(e));
+                return (done, outcomes, bootstrap_out, Some(e));
             }
         }
     }
-    (done, outcomes, None)
+    (done, outcomes, bootstrap_out, None)
 }
 
 fn apply_one(
@@ -3547,6 +3578,7 @@ fn apply_one(
     it: &Item,
     human: &mut Vec<String>,
     done: &mut Vec<Done>,
+    bootstrap_out: &mut Option<super::import_cmd::BootstrapOutcome>,
 ) -> Result<Outcome, String> {
     match it {
         Item::CreateBrain => {
@@ -3561,6 +3593,7 @@ fn apply_one(
             done.push(Done::file(format!("created personal: {}", p.display())));
         }
         Item::InstallModel(_) => return Ok(install_model(human, done)),
+        Item::Bootstrap(_) => return Ok(apply_bootstrap(ctx, done, bootstrap_out)),
         Item::Write { path, old, new, .. } => {
             if old.as_deref() == Some(new.as_str()) {
                 return Ok(Outcome::Done);
@@ -3632,6 +3665,196 @@ fn install_model(human: &mut Vec<String>, done: &mut Vec<Done>) -> Outcome {
         let _ = (human, done);
         Outcome::Done
     }
+}
+
+fn dev_bootstrap_embedder() -> Option<(String, String)> {
+    #[cfg(feature = "dev-hooks")]
+    if let Some(cmd) = std::env::var_os("MNEMO_DEV_HOOK_EMBED_CMD").filter(|v| !v.is_empty()) {
+        let name = std::env::var("MNEMO_DEV_HOOK_EMBED_NAME").unwrap_or_else(|_| "dev-hook".into());
+        return Some((cmd.to_string_lossy().into_owned(), name));
+    }
+    None
+}
+
+fn bootstrap_embedder_planned(no_model: bool) -> bool {
+    if no_model {
+        return false;
+    }
+    if dev_bootstrap_embedder().is_some() {
+        return true;
+    }
+    #[cfg(feature = "embed-candle")]
+    {
+        true
+    }
+    #[cfg(not(feature = "embed-candle"))]
+    {
+        false
+    }
+}
+
+fn bootstrap_preview_summary(preview: &super::import_cmd::BootstrapPreview) -> String {
+    let c = &preview.counts;
+    let mut parts = Vec::new();
+    if c.git_reverts > 0 {
+        parts.push(format!(
+            "{} revert{}",
+            c.git_reverts,
+            if c.git_reverts == 1 { "" } else { "s" }
+        ));
+    }
+    if c.git_decisions > 0 {
+        parts.push(format!(
+            "{} rationale commit{}",
+            c.git_decisions,
+            if c.git_decisions == 1 { "" } else { "s" }
+        ));
+    }
+    if c.adr_notes > 0 {
+        parts.push(format!(
+            "{} ADR note{}",
+            c.adr_notes,
+            if c.adr_notes == 1 { "" } else { "s" }
+        ));
+    }
+    if c.claude_notes > 0 {
+        parts.push(format!(
+            "{} Claude note{}",
+            c.claude_notes,
+            if c.claude_notes == 1 { "" } else { "s" }
+        ));
+    }
+    let breakdown = if parts.is_empty() {
+        "0 items".to_string()
+    } else {
+        parts.join(", ")
+    };
+    let mut line = format!(
+        "stage {} item(s) as [Hypothesis] ({breakdown}; redacted)",
+        c.total()
+    );
+    if let Some(shallow) = &preview.shallow_note {
+        line.push_str(&format!(" [{shallow}]"));
+    }
+    line
+}
+
+fn plan_bootstrap(
+    ctx: &Ctx,
+    o: &Opts,
+    brain_exists: bool,
+    sections: &mut Vec<(Section, usize)>,
+    items: &mut Vec<Item>,
+) {
+    if o.undo {
+        return;
+    }
+    let want = match o.bootstrap {
+        Some(true) => true,
+        Some(false) => false,
+        None => !brain_exists,
+    };
+    if !want {
+        if o.bootstrap == Some(false) && !brain_exists {
+            sections.push((Section::Bootstrap, items.len()));
+            items.push(Item::Skip("bootstrap: skipped (--no-bootstrap)".into()));
+        }
+        return;
+    }
+
+    let preview = super::import_cmd::preview_absorb_for_onboard(
+        &ctx.root,
+        &ctx.common,
+        &ctx.home,
+        brain_exists.then_some(ctx.brain.as_path()),
+    );
+
+    if preview.counts.total() == 0 {
+        if o.bootstrap == Some(true) {
+            sections.push((Section::Bootstrap, items.len()));
+            items.push(Item::Ok {
+                line: "bootstrap: nothing to absorb (0 reverts, 0 rationale commits, 0 ADRs, 0 Claude notes)".into(),
+                what: "nothing to absorb".into(),
+            });
+        }
+        return;
+    }
+
+    sections.push((Section::Bootstrap, items.len()));
+    if !bootstrap_embedder_planned(o.no_model) {
+        let msg = if o.no_model {
+            "bootstrap: skipped (--no-model; run mnemo absorb after installing the model)"
+        } else {
+            "bootstrap: skipped (embedder unavailable; run mnemo absorb with --embed-cmd)"
+        };
+        items.push(Item::Skip(msg.into()));
+        return;
+    }
+
+    items.push(Item::Bootstrap(preview));
+}
+
+fn apply_bootstrap(
+    ctx: &Ctx,
+    done: &mut Vec<Done>,
+    bootstrap_out: &mut Option<super::import_cmd::BootstrapOutcome>,
+) -> Outcome {
+    let dev = dev_bootstrap_embedder();
+    let runtime_ready = dev.is_some() || {
+        #[cfg(feature = "embed-candle")]
+        {
+            super::builtin_ready()
+        }
+        #[cfg(not(feature = "embed-candle"))]
+        {
+            false
+        }
+    };
+    if !runtime_ready {
+        done.push(Done::other(
+            "bootstrap: skipped (embedder unavailable; run mnemo absorb later)".into(),
+        ));
+        return Outcome::Done;
+    }
+
+    let (cmd, name) = match dev.as_ref() {
+        Some((c, n)) => (Some(c.as_str()), Some(n.as_str())),
+        None => (None, None),
+    };
+    match super::import_cmd::run_absorb_for_onboard(
+        &ctx.brain,
+        &ctx.root,
+        &ctx.common,
+        &ctx.home,
+        cmd,
+        name,
+    ) {
+        Ok(outcome) => {
+            let staged = outcome.added + outcome.updated + outcome.unchanged;
+            done.push(Done::other(format!(
+                "bootstrap: staged {staged} item(s) as [Hypothesis] ({} added, {} updated, {} unchanged, {} redacted)",
+                outcome.added, outcome.updated, outcome.unchanged, outcome.redacted_secrets
+            )));
+            *bootstrap_out = Some(outcome);
+            Outcome::Done
+        }
+        Err(e) => Outcome::Failed(format!("bootstrap skipped ({e})")),
+    }
+}
+
+fn bootstrap_proof_line(out: Option<&super::import_cmd::BootstrapOutcome>) -> Option<String> {
+    let o = out?;
+    let staged = o.added + o.updated + o.unchanged;
+    if staged == 0 {
+        return None;
+    }
+    if let Some((file, key)) = &o.try_it_now {
+        return Some(super::import_cmd::format_try_it_now(file, key));
+    }
+    Some(format!(
+        "Try it now: mnemo inspect  (staged {staged} item(s) as [Hypothesis] -- confirm keepers \
+         with mnemo confirm <key>)"
+    ))
 }
 
 fn create_personal_brain(
@@ -3710,6 +3933,7 @@ pub fn run(o: Opts) -> Result<(), String> {
     }
     sections.push((Section::Model, items.len()));
     plan_model(o.no_model, o.undo, &mut items);
+    plan_bootstrap(&ctx, &o, exists, &mut sections, &mut items);
     if clients.is_empty() {
         sections.push((Section::Other, items.len()));
         items.push(Item::Skip(
@@ -3803,7 +4027,7 @@ pub fn run(o: Opts) -> Result<(), String> {
         return Ok(());
     }
     let mut human = Vec::new();
-    let (done, outcomes) = if changes == 0 {
+    let (done, outcomes, bootstrap_out) = if changes == 0 {
         println!(
             "{}",
             if o.undo {
@@ -3812,7 +4036,7 @@ pub fn run(o: Opts) -> Result<(), String> {
                 "already set up"
             }
         );
-        (Vec::new(), Vec::new())
+        (Vec::new(), Vec::new(), None)
     } else {
         if !o.yes {
             if !interactive() {
@@ -3827,8 +4051,8 @@ pub fn run(o: Opts) -> Result<(), String> {
             }
         }
         match apply(&ctx, &items, &mut human) {
-            (_, _, Some(e)) => return Err(e),
-            (done, outcomes, None) => (done, outcomes),
+            (_, _, _, Some(e)) => return Err(e),
+            (done, outcomes, bootstrap_out, None) => (done, outcomes, bootstrap_out),
         }
     };
     let restart = changed_clients(&sections, &items, &outcomes);
@@ -3849,6 +4073,7 @@ pub fn run(o: Opts) -> Result<(), String> {
         t3code_wired,
         &clients,
         brain_created,
+        bootstrap_out.as_ref(),
     );
     if steps > 0 && !interactive() {
         println!(
@@ -3901,7 +4126,7 @@ fn run_person(v: &View, o: &Opts, changes: usize) -> Result<(), String> {
     if changes == 0 {
         show_tags(&view_lines(ctx, v.items, v.sections, None), v.pen);
         println!();
-        summary_tty(ctx, o, &[], &[], &[], false, v.clients, false);
+        summary_tty(ctx, o, &[], &[], &[], false, v.clients, false, None);
         return Ok(());
     }
     if o.print || !o.yes {
@@ -3923,7 +4148,7 @@ fn run_person(v: &View, o: &Opts, changes: usize) -> Result<(), String> {
         println!();
     }
     let mut human = Vec::new();
-    let (done, mut outcomes, err) = apply(ctx, v.items, &mut human);
+    let (done, mut outcomes, bootstrap_out, err) = apply(ctx, v.items, &mut human);
     // A reason names a path from the repository, as every line does.
     let root = format!("{}{}", ctx.root.display(), std::path::MAIN_SEPARATOR);
     for oc in &mut outcomes {
@@ -3949,6 +4174,7 @@ fn run_person(v: &View, o: &Opts, changes: usize) -> Result<(), String> {
         t3code_wired,
         v.clients,
         brain_created,
+        bootstrap_out.as_ref(),
     );
     match err {
         // The [FAILED ] line above names it.
@@ -4072,6 +4298,7 @@ fn summary(
     t3code_wired: bool,
     clients: &[Target],
     brain_created: bool,
+    bootstrap_out: Option<&super::import_cmd::BootstrapOutcome>,
 ) -> usize {
     println!();
     for d in done {
@@ -4093,8 +4320,12 @@ fn summary(
     if let Some(line) = keychain_delete_line(&ctx.brain) {
         println!("to delete this brain's keychain entry: {line}");
     }
-    if brain_created && !o.undo {
-        println!("next step: {}", first_value_hint(ctx));
+    if !o.undo {
+        if let Some(proof) = bootstrap_proof_line(bootstrap_out) {
+            println!("{proof}");
+        } else if brain_created {
+            println!("next step: {}", first_value_hint(ctx));
+        }
     }
     for s in &steps {
         println!("human step: {s}");
