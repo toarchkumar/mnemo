@@ -174,6 +174,31 @@ fn the_node_package_manifest_matches_this_version_and_all_five_targets() {
         oc_ext.iter().any(|e| e.as_str() == Some("./openclaw.mjs")),
         "openclaw.extensions must include ./openclaw.mjs"
     );
+    assert!(
+        pkg["openclaw"]["compat"]["pluginApi"]
+            .as_str()
+            .is_some_and(|s| !s.is_empty()),
+        "bindings/node/package.json missing openclaw.compat.pluginApi"
+    );
+    assert!(
+        pkg["openclaw"]["install"]["minHostVersion"]
+            .as_str()
+            .is_some_and(|s| !s.is_empty()),
+        "bindings/node/package.json missing openclaw.install.minHostVersion"
+    );
+    assert_eq!(
+        pkg["openclaw"]["icon"].as_str(),
+        Some("./assets/icon.png"),
+        "bindings/node/package.json missing openclaw.icon"
+    );
+    let icon_meta = std::fs::metadata(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("bindings/node/assets/icon.png"),
+    )
+    .expect("bindings/node/assets/icon.png must exist");
+    assert!(
+        icon_meta.len() > 0 && icon_meta.len() <= 512 * 1024,
+        "bindings/node/assets/icon.png must be non-empty and <= 512 KiB"
+    );
     let files = pkg["files"]
         .as_array()
         .expect("bindings/node/package.json missing files array");
@@ -183,6 +208,7 @@ fn the_node_package_manifest_matches_this_version_and_all_five_targets() {
         "openclaw.mjs",
         "openclaw.d.ts",
         "openclaw.d.mts",
+        "assets/icon.png",
     ] {
         assert!(
             files.iter().any(|f| f.as_str() == Some(required)),
