@@ -531,9 +531,9 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
   <div class="wrap hero-grid">
     <div>
       <div class="pills">
-        <a class="pill" href="https://github.com/toarchkumar/mnemo/blob/main/CHANGELOG.md"><span class="dot"></span>v0.30.0</a>
+        <a class="pill" href="https://github.com/toarchkumar/mnemo/blob/main/CHANGELOG.md"><span class="dot"></span>v0.31.0</a>
         <span class="pill">Open source · Apache-2.0</span>
-        <span class="pill">Claude Code · Cursor · Antigravity · Codex · VS Code · Devin · Gemini CLI · T3 Code</span>
+        <span class="pill">8 editors · OpenClaw · Hermes Agent · T3 Code</span>
       </div>
       <h1>Memory &amp; decision provenance, <span>in one encrypted file.</span></h1>
       <p class="sub">One fast Rust binary, zero daemon, zero extra API keys — works alongside <code>CLAUDE.md</code>, skills, and your repo docs so eight coding editors and every Git worktree share one encrypted file for what happened, what failed, and why decisions hold. <code>mnemo onboard</code> wires all eight and auto-bootstraps Day-1 memory from your repo in seconds.</p>
@@ -584,7 +584,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
           <div class="showcase-tabs" role="tablist" aria-label="Product views">
             <button role="tab" aria-selected="true" aria-controls="showcase-watch" data-showcase="watch" data-title="mnemo watch" data-caption="Live terminal dashboard: milestone progress, agent and waiter states, tasks, inbox, and findings in a borderless, phone-friendly layout.">Terminal</button>
             <button role="tab" aria-selected="false" aria-controls="showcase-inspect" data-showcase="inspect" data-title="mnemo inspect · 127.0.0.1" data-caption="Local browser dashboard with live agent/waiter status, epistemic badges, space breakdown, and 1-click decision confirmation (--read-only to disable).">Browser UI</button>
-            <button role="tab" aria-selected="false" aria-controls="showcase-session" data-showcase="session" data-title="~/my-app" data-caption="Multi-editor federated recall &amp; decision provenance in v0.30.0 — one encrypted project brain plus an optional read-only personal brain.">Session flow</button>
+            <button role="tab" aria-selected="false" aria-controls="showcase-session" data-showcase="session" data-title="~/my-app" data-caption="Multi-editor federated recall &amp; decision provenance in v0.31.0 — one encrypted project brain plus an optional read-only personal brain.">Session flow</button>
           </div>
         </div>
         <div class="showcase-panel" id="showcase-watch" role="tabpanel">
@@ -730,7 +730,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
       <div class="card">
         <div class="icon"><svg><use href="#i-search"/></svg></div>
         <h3>Recall that finds names</h3>
-        <p>Meaning and keywords together, so exact identifiers like <code>snapshot_list</code> or <code>v0.30.0</code> are found, and past sessions stay searchable with <code>--context</code> snippets without polluting fact search.</p>
+        <p>Meaning and keywords together, so exact identifiers like <code>snapshot_list</code> or <code>v0.31.0</code> are found, and past sessions stay searchable with <code>--context</code> snippets without polluting fact search.</p>
       </div>
       <div class="card">
         <div class="icon"><svg><use href="#i-in"/></svg></div>
@@ -876,7 +876,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
     </div>
     <p class="bench-note"><b>Where baselines win:</b> <code>CLAUDE.md</code> is simpler on tiny 1-session repos, <code>ripgrep</code>/<code>FTS5</code> hit 1.000 on unencrypted exact-ID scan, and plaintext float32 <code>SQLite+RRF</code> edges encrypted fp16 <code>mnemo</code> on unversioned <code>LongMemEval-S</code> R@5 (0.900 vs 0.886, while <code>mnemo</code> leads Abstention AUROC by +9.7 pp). <a href="https://github.com/toarchkumar/mnemo/blob/main/docs/benchmarks.md">Full 4-table report &rarr;</a></p>
     <div class="proof" aria-label="Project facts">
-      <span><b>54</b> tagged releases</span>
+      <span><b>55</b> tagged releases</span>
       <span>Memory-safe core, <b>no unsafe code</b></span>
       <span>On <b>PyPI</b>, <b>npm</b>, <b>crates.io</b>, <b>Swift PM</b> and <b>Maven Central</b></span>
       <span>Built using its own memory</span>
@@ -890,9 +890,9 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
     <div class="head">
       <p class="eyebrow">Also a library</p>
       <h2 class="title">Memory and a cache for your own agents</h2>
-      <p class="lead">The <code>mnemo-engine</code> package runs the same engine inside your app, in Python, TypeScript/Node.js, Rust, Swift and Kotlin, with official LangGraph, Vercel AI SDK, OpenAI Agents, and Mastra adapters plus a result cache for LLM and tool calls. These examples use v0.30.0. Guides: <a href="https://github.com/toarchkumar/mnemo/blob/main/docs/integrations.md">Agent frameworks &amp; T3 Code</a>, <a href="https://github.com/toarchkumar/mnemo/blob/main/mnemo/bindings/node/README.md">Node.js</a>, <a href="https://github.com/toarchkumar/mnemo/blob/main/mnemo/bindings/swift/README.md">Swift</a>, and <a href="https://github.com/toarchkumar/mnemo/blob/main/mnemo/bindings/kotlin/README.md">Android</a>.</p>
+      <p class="lead">The <code>mnemo-engine</code> package runs the same engine inside your app and agent platforms — in Python (incl. drop-in <b>Hermes Agent</b> <code>MemoryProvider</code>), TypeScript/Node.js (incl. drop-in <b>OpenClaw</b> memory plugin), Rust, Swift and Kotlin, plus official LangGraph, Vercel AI SDK, OpenAI Agents, and Mastra adapters. These examples use v0.31.0. Guides: <a href="https://github.com/toarchkumar/mnemo/blob/main/docs/integrations.md">OpenClaw, Hermes, T3 Code &amp; frameworks</a>, <a href="https://github.com/toarchkumar/mnemo/blob/main/mnemo/bindings/node/README.md">Node.js</a>, <a href="https://github.com/toarchkumar/mnemo/blob/main/mnemo/bindings/swift/README.md">Swift</a>, and <a href="https://github.com/toarchkumar/mnemo/blob/main/mnemo/bindings/kotlin/README.md">Android</a>.</p>
       <div class="chips" aria-label="Packages">
-        <span class="chip on">pip install mnemo-engine</span><span class="chip on">npm install mnemo-engine</span><span class="chip on">cargo add mnemo-engine</span>
+        <span class="chip on">pip install mnemo-engine</span><span class="chip on">npm install mnemo-engine</span><span class="chip on">openclaw plugins install npm:mnemo-engine</span><span class="chip on">cargo add mnemo-engine</span>
         <span class="chip">io.github.toarchkumar:mnemo-android</span><span class="chip">toarchkumar/mnemo-swift</span>
       </div>
     </div>
@@ -916,7 +916,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
         print(round(hit[<span class="s">"score"</span>], <span class="n">3</span>), hit[<span class="s">"content"</span>])
 
     <span class="c"># A fact that changes: the key replaces the old version, history is kept</span>
-    db.remember_text(<span class="s">"the current release is v0.30.0"</span>, <span class="s">"semantic"</span>, key=<span class="s">"current-release"</span>)
+    db.remember_text(<span class="s">"the current release is v0.31.0"</span>, <span class="s">"semantic"</span>, key=<span class="s">"current-release"</span>)
 
     <span class="c"># Cache an expensive call</span>
     prompt = <span class="s">"Summarize the release notes"</span>
@@ -995,28 +995,28 @@ console.log(why.rendered);
     </div>
     <div class="grid grid-3 road">
       <div class="card done-col">
-        <h3>Shipped <span class="status done">v0.30.0</span></h3>
+        <h3>Shipped <span class="status done">v0.31.0</span></h3>
         <ul>
+          <li><b>Drop-in OpenClaw &amp; Hermes Agent plugins:</b> <code>openclaw plugins install npm:mnemo-engine</code> (<code>plugins.slots.memory = "emnemo"</code>) and <code>pip install mnemo-engine</code> (<code>memory.provider: emnemo</code>) — zero cloud keys, zero extra deps</li>
           <li><b>Zero-homework Day-1 bootstrap &amp; 8 editors:</b> <code>mnemo onboard</code> + <code>mnemo absorb</code> mine local git reverts, rationale commits, ADRs, and Claude memory in &lt;3s, wire 8 editors (incl. T3 Code cross-worktree shared memory), and provide 5-command grouped <code>mnemo --help</code></li>
           <li><b>Automatic negative memory &amp; Markdown wiki mirror:</b> deterministic zero-API-key <code>dead_end.*</code> &amp; <code>lesson.*</code> staging in hooks plus <code>mnemo render --wiki</code> (5-file Obsidian &amp; GitHub wiki projection)</li>
-          <li><b>Provenance, policy &amp; pinned state:</b> atomic <code>mnemo commit</code>, <code>why</code> / <code>brief</code> / <code>confirm</code>, inside-brain <code>mnemo policy</code> + <code>.mnemoignore</code> + hard-deny <code>protect.read_only</code>, <code>--pin</code> invariants, and canonical links</li>
-          <li><b>Multi-agent coordination &amp; folder sync:</b> attached personal/playbook brains, tasks, inbox, claims, findings, live <code>mnemo watch</code> / <code>mnemo inspect</code>, and Kani-proved E2EE <code>mnemo sync</code></li>
-          <li><b>SDKs, agent frameworks &amp; benchmarks:</b> <code>mnemo-engine</code> on crates.io, PyPI, and npm (5 prebuilt native targets), Swift and Android libraries, zero-dep LangGraph / Vercel AI / OpenAI Agents / Mastra adapters, and 3-track reproducible benchmarks</li>
+          <li><b>Provenance, policy &amp; coordination:</b> atomic <code>mnemo commit</code>, <code>why</code> / <code>brief</code> / <code>confirm</code>, inside-brain <code>mnemo policy</code> + <code>.mnemoignore</code> + <code>protect.read_only</code>, <code>--pin</code> invariants, tasks, inbox, claims, live <code>mnemo watch</code> / <code>mnemo inspect</code>, and Kani-proved E2EE <code>mnemo sync</code></li>
+          <li><b>SDKs, frameworks &amp; benchmarks:</b> <code>mnemo-engine</code> on crates.io, PyPI, and npm (5 prebuilt native targets), Swift and Android libraries, zero-dep LangGraph / Vercel AI / OpenAI Agents / Mastra adapters, and 3-track reproducible benchmarks</li>
         </ul>
         <p class="more"><a href="https://github.com/toarchkumar/mnemo/blob/main/CHANGELOG.md">Full release history in CHANGELOG.md</a></p>
       </div>
       <div class="card next-col">
-        <h3>Next <span class="status next">v0.31.0</span></h3>
+        <h3>Next <span class="status next">community-driven</span></h3>
         <ul>
-          <li><b>Drop-in OpenClaw memory plugin:</b> zero-API-key encrypted local memory backend powered by <code>mnemo-engine</code> on npm</li>
-          <li><b>Drop-in Hermes Agent <code>MemoryProvider</code>:</b> zero-API-key encrypted local memory backend powered by <code>mnemo-engine</code> on PyPI</li>
+          <li><b>Real-world plugin polish:</b> tighten OpenClaw, Hermes Agent, and T3 Code workflows from live developer feedback</li>
+          <li><b>Public benchmarks &amp; recipes:</b> expanded longitudinal benchmarks and community agent framework adapters</li>
         </ul>
       </div>
       <div class="card">
-        <h3>Community &amp; future <span class="status later">exploring</span></h3>
+        <h3>Future <span class="status later">exploring</span></h3>
         <ul>
-          <li><b>More agent ecosystems &amp; benchmarks:</b> community adapter recipes, public longitudinal benchmarks, and expanded editor integrations</li>
-          <li><b>Multi-device &amp; team workflows:</b> encrypted cross-machine sync ergonomics built on the Kani-proved <code>mnemo sync</code> format</li>
+          <li><b>Multi-device &amp; team ergonomics:</b> encrypted cross-machine sync workflows built on the Kani-proved <code>mnemo sync</code> format</li>
+          <li><b>Mobile memory UI:</b> ready-made iOS and Android memory-management screens</li>
         </ul>
       </div>
     </div>

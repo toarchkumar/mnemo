@@ -107,10 +107,11 @@ crates.io; `mnemo` is the CLI).
 # CLI & MCP server (macOS / Linux; PowerShell: irm https://emnemo.com/install.ps1 | iex)
 curl -fsSL https://emnemo.com/install.sh | sh
 
-# Libraries (Python/Rust identifier: mnemo_engine; Node.js/TypeScript: mnemo-engine)
-pip install mnemo-engine
-npm install mnemo-engine
-cargo add mnemo-engine
+# Libraries & drop-in agent plugins (zero mandatory dependencies)
+pip install mnemo-engine                 # Python SDK + Hermes Agent (`memory.provider: emnemo`)
+npm install mnemo-engine                 # Node.js/TS SDK + Vercel AI / LangGraph / OpenAI Agents / Mastra
+openclaw plugins install npm:mnemo-engine # OpenClaw memory slot (`plugins.slots.memory = "emnemo"`)
+cargo add mnemo-engine                   # Rust crate (`mnemo_engine`)
 ```
 
 The install script checks SHA-256 and GitHub SLSA attestations, installing to
@@ -126,7 +127,7 @@ import mnemo_engine
 with mnemo_engine.open("agent.mnemo") as db:  # key comes from OS keychain
     db.use_builtin_embedder()
     db.remember_text("the user prefers dark mode", "semantic", importance=0.8)
-    db.remember_text("the current release is v0.30.0", "semantic", key="current-release")
+    db.remember_text("the current release is v0.31.0", "semantic", key="current-release")
     for hit in db.recall_text("which theme does the user like?", top_k=5):
         print(round(hit["score"], 3), hit["content"])
 ```
@@ -137,29 +138,31 @@ Full API, CLI, integration, format, and security docs live in
 [`mnemo/bindings/node/README.md`](mnemo/bindings/node/README.md), and
 [`docs/integrations.md`](docs/integrations.md).
 
-## What's new in v0.30.0: zero-homework Day-1 memory, negative memory & Markdown wiki
+## What's new in v0.31.0: drop-in OpenClaw & Hermes Agent memory plugins
 
-- **Zero-homework Day-1 auto-bootstrap (`mnemo onboard`, `mnemo absorb`, `mnemo import --from git`).**
-  Running `mnemo onboard` on an existing repository now mines local `git log`
-  reverts (`dead_end.git.*`), high-signal rationale commits (`decision.git.*`),
-  repo ADRs, and worktree-aware Claude auto-memory in `<3s` with zero API keys
-  (respecting `.mnemoignore` and `policy.privacy`, capped at 35 items, staged as
-  `[Hypothesis]`), and prints a concrete `Try it now: mnemo why <file>` command
-  right away (`--no-bootstrap` to skip).
-- **Automatic zero-API-key negative memory & user corrections in hooks.**
-  Hooks now deterministically stage `dead_end.*` lessons (from `git revert` /
-  abandoned failing edit-test cycles, TDD-safe so `red -> green` never triggers)
-  and explicit user rules (`lesson.*`) as `[Hypothesis]` (capped at 5/session,
-  post-redaction keys, zero extra `PostToolUse` processes, opt-out via
-  `--no-auto-stage` / `MNEMO_AUTO_STAGE=off`), surfacing softly as `[HEADS-UP]`
-  when an agent touches a referenced file.
-- **Obsidian- & GitHub-compatible Markdown wiki mirror (`mnemo render --wiki <dir>`).**
-  Deterministically projects your encrypted brain into 5 interlinked,
-  timestamp-free Markdown files (`index.md`, `decisions.md`, `dead-ends.md`,
-  `invariants.md`, `hypotheses.md`) with relative links, privacy redaction,
-  non-destructive preservation of sibling notes / `.obsidian/`, and 0-line Git
-  diffs on unchanged brains — also available via Python `db.render_wiki()` and
-  Node.js `await db.renderWiki()`.
+- **Drop-in OpenClaw memory plugin (`openclaw plugins install npm:mnemo-engine`).**
+  Shipped directly inside `mnemo-engine` on npm (`openclaw.plugin.json` +
+  `mnemo-engine/openclaw`, zero new npm packages, zero runtime dependencies):
+  activate via `plugins.slots.memory = "emnemo"` for zero-API-key encrypted
+  local memory with `memory_recall` / `memory_store` / `memory_forget` /
+  `memory_why`, `providerRuntime` read-authority isolation, incognito skip,
+  headless `0o600` keyfile (`emnemo.key`) / `MNEMO_PASSPHRASE` / `MNEMO_KEY`,
+  and live `mnemo inspect` / `mnemo render --wiki` alongside OpenClaw
+  ([Section 8](docs/integrations.md#8-openclaw-openclaw-plugins-install-npmmnemo-engine)).
+- **Drop-in Hermes Agent `MemoryProvider` (`pip install mnemo-engine`).**
+  Auto-discovered directly via the `hermes_agent.memory_providers` entry point
+  (`memory.provider: emnemo` in `~/.hermes/config.yaml`, zero mandatory PyPI
+  deps, plus `integrations/hermes/__init__.py` shim for `plugins.isolation: host`):
+  implements the full `MemoryProvider` ABC with profile multiplexing
+  (`hermes_home`), non-primary write suppression (`subagent`/`cron`/`flush`),
+  pre-key secret redaction, and live `mnemo inspect` / `mnemo render --wiki`
+  ([Section 9](docs/integrations.md#9-hermes-agent-pip-install-mnemo-engine)).
+- **Zero-homework Day-1 memory, negative memory & Markdown wiki (`v0.30.0`).**
+  `mnemo onboard` and `mnemo absorb` mine local git reverts, rationale commits,
+  ADRs, and Claude auto-memory in `<3s` with zero API keys; hooks auto-stage
+  `dead_end.*` & `lesson.*` rules (`--no-auto-stage` / `MNEMO_AUTO_STAGE=off`);
+  and `mnemo render --wiki <dir>` projects a 5-file Obsidian & GitHub Markdown
+  wiki mirror (also via Python `db.render_wiki()` and Node `db.renderWiki()`).
 - **Recent foundations (`v0.29.x`).** First-class T3 Code cross-worktree MCP
   target (`mnemo onboard --client t3code`), clean 5-command grouped
   `mnemo --help`, unified `emnemo` branding, and automated zero-secret OIDC
