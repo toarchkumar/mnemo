@@ -1,0 +1,36 @@
+name: emnemo
+version: "0.31.0"
+description: "Encrypted, single-file local memory & decision provenance provider with built-in CPU embeddings and zero cloud API keys."
+author: toarchkumar
+license: Apache-2.0
+homepage: https://emnemo.com
+repository: https://github.com/toarchkumar/mnemo
+requires_hermes: ">=0.19.0"
+tags: [memory, encryption, provenance, local-first, offline]
+python_dependencies:
+  - "mnemo-engine>=0.31.0,<1.0.0"
+requires_env: []
+optional_env:
+  - MNEMO_PASSPHRASE
+  - MNEMO_KEY
+  - MNEMO_HERMES_DB
+provides_tools:
+  - emnemo_recall
+  - emnemo_remember
+  - emnemo_why
+  - emnemo_forget
+provides_hooks:
+  - prefetch
+  - queue_prefetch
+  - sync_turn
+  - on_pre_compress
+  - on_session_switch
+  - on_session_end
+  - on_memory_write
+capabilities: []
+# Disclosure: stores one AES-256-GCM encrypted `.mnemo` brain (plus an optional
+# profile-scoped 0o600 `.key` fallback when MNEMO_PASSPHRASE, MNEMO_KEY, and OS
+# keychain are unset) strictly under `$HERMES_HOME/emnemo/`. Zero cloud LLM API
+# keys, zero background server/daemon, zero telemetry, zero self-updater, and
+# zero network calls after the one-time SHA-256-verified built-in CPU embedding
+# model cache download.

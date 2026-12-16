@@ -32,7 +32,16 @@
   "openclaw": {
     "extensions": [
       "./openclaw.mjs"
-    ]
+    ],
+    "compat": {
+      "pluginApi": ">=2026.1.0"
+    },
+    "install": {
+      "npmSpec": "mnemo-engine",
+      "defaultChoice": "npm",
+      "minHostVersion": ">=2026.1.0"
+    },
+    "icon": "./assets/icon.png"
   },
   "exports": {
     ".": {
@@ -108,6 +117,7 @@
     "openclaw.mjs",
     "openclaw.d.ts",
     "openclaw.d.mts",
+    "assets/icon.png",
     "README.md"
   ],
   "peerDependencies": {

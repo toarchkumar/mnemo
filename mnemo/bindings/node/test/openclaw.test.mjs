@@ -141,7 +141,11 @@ describe('mnemo-engine/openclaw drop-in OpenClaw memory plugin (v0310-1)', () =>
 
     const pkg = JSON.parse(fs.readFileSync(path.join(NODE_ROOT, 'package.json'), 'utf8'));
     assert.equal(pkg.dependencies, undefined, 'mnemo-engine must keep zero runtime dependencies');
-    assert.deepEqual(pkg.openclaw, { extensions: ['./openclaw.mjs'] });
+    assert.deepEqual(pkg.openclaw.extensions, ['./openclaw.mjs']);
+    assert.equal(pkg.openclaw.compat?.pluginApi, '>=2026.1.0');
+    assert.equal(pkg.openclaw.install?.npmSpec, 'mnemo-engine');
+    assert.equal(pkg.openclaw.install?.minHostVersion, '>=2026.1.0');
+    assert.equal(pkg.openclaw.icon, './assets/icon.png');
     assert.deepEqual(pkg.exports['./openclaw'], {
       import: { types: './openclaw.d.mts', default: './openclaw.mjs' },
       require: { types: './openclaw.d.ts', default: './openclaw.js' },
@@ -152,6 +156,7 @@ describe('mnemo-engine/openclaw drop-in OpenClaw memory plugin (v0310-1)', () =>
       'openclaw.mjs',
       'openclaw.d.ts',
       'openclaw.d.mts',
+      'assets/icon.png',
     ]) {
       assert.ok(pkg.files.includes(file), `package.json files missing ${file}`);
       assert.ok(fs.existsSync(path.join(NODE_ROOT, file)), `missing file ${file}`);
