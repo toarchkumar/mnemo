@@ -20,7 +20,7 @@ description = "Shared memory for your coding agents, in one encrypted file: Pyth
 readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "Apache-2.0" }
-keywords = ["mcp", "agent-memory", "encryption", "vector-search", "embedded-database"]
+keywords = ["mcp", "agent-memory", "hermes-agent", "encryption", "vector-search", "embedded-database"]
 # Checked against PyPI's list (pypi.org/pypi?:action=list_classifiers).
 # The OS list is the release's wheel targets (release.yml, build-wheels).
 classifiers = [
@@ -46,6 +46,9 @@ Repository = "https://github.com/toarchkumar/mnemo"
 Documentation = "https://github.com/toarchkumar/mnemo/blob/main/mnemo-python/README.md"
 Changelog = "https://github.com/toarchkumar/mnemo/blob/main/CHANGELOG.md"
 Issues = "https://github.com/toarchkumar/mnemo/issues"
+
+[project.entry-points."hermes_agent.memory_providers"]
+emnemo = "mnemo_engine.integrations.hermes"
 
 [tool.maturin]
 # NAME-1 (Option A): the wheel ships one package, the Rust extension
