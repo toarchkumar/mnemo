@@ -39,8 +39,9 @@ runtime dependencies).
     same-agent enforcement, and `host` denial).
   - Opens `~/.openclaw/memory/emnemo.mnemo` in shared mode (`Mnemo.openShared`)
     for concurrent `mnemo inspect` / `mnemo render --wiki` access, with
-    `MNEMO_PASSPHRASE` / `MNEMO_KEY` -> OS Keychain -> atomic `0o600` `.key`
-    fallback (refusing `.git` checkouts by default unless `allowGitKeyfile`).
+    `MNEMO_PASSPHRASE` / `MNEMO_KEY` -> OS Keychain -> atomic `0o600`
+    `emnemo.key` fallback (refusing `.git` checkouts by default unless
+    `allowGitKeyfile`).
 - **Drop-in Hermes Agent `MemoryProvider` plugin (`pip install mnemo-engine`,
   `hermes_agent.memory_providers`, `mnemo_engine.integrations.hermes`,
   `integrations/hermes/__init__.py`, `v0310-2`, `REV-041.4`, `REV-043.2`,

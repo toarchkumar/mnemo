@@ -66,14 +66,14 @@ _SECRET_RULES: Tuple[Tuple[str, re.Pattern], ...] = (
             r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----"
         ),
     ),
-    ("github-token", re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,255}\b")),
-    ("github-pat", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,255}\b")),
-    ("aws-access-key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
-    ("stripe-key", re.compile(r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b")),
-    ("openai-key", re.compile(r"\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}\b")),
-    ("anthropic-key", re.compile(r"\bsk-ant-[A-Za-z0-9_-]{20,}\b")),
-    ("slack-token", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b")),
-    ("google-api-key", re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")),
+    ("github-token", re.compile(r"(?<![A-Za-z0-9])(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,255}\b")),
+    ("github-pat", re.compile(r"(?<![A-Za-z0-9])github_pat_[A-Za-z0-9_]{20,255}\b")),
+    ("aws-access-key", re.compile(r"(?<![A-Za-z0-9])(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
+    ("stripe-key", re.compile(r"(?<![A-Za-z0-9])(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b")),
+    ("openai-key", re.compile(r"(?<![A-Za-z0-9])sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}\b")),
+    ("anthropic-key", re.compile(r"(?<![A-Za-z0-9])sk-ant-[A-Za-z0-9_-]{20,}\b")),
+    ("slack-token", re.compile(r"(?<![A-Za-z0-9])xox[baprs]-[A-Za-z0-9-]{10,}\b")),
+    ("google-api-key", re.compile(r"(?<![A-Za-z0-9])AIza[0-9A-Za-z_-]{35}\b")),
     ("bearer-token", re.compile(r"\bBearer\s+[A-Za-z0-9._~+/=-]{20,}\b")),
     (
         "db-url-secret",
@@ -392,7 +392,7 @@ _CAPTURE_TRIGGERS: Tuple[Tuple[str, str, str], ...] = (
 )
 
 
-def _normalized_capture_key(kind: str, redacted_text: str) -> str:
+def _slugify_key_part(redacted_text: str) -> str:
     lower = re.sub(r"[.!?;,\s]+$", "", redacted_text.strip()).lower()
     slug = re.sub(r"[^a-z0-9]+", "-", lower).strip("-")
     if not slug:
@@ -400,7 +400,52 @@ def _normalized_capture_key(kind: str, redacted_text: str) -> str:
     if len(slug) > 48:
         digest = hashlib.sha256(lower.encode("utf-8")).hexdigest()[:8]
         slug = f"{slug[:39].rstrip('-')}-{digest}"
-    return f"hermes.{kind}.{slug}"
+    return slug
+
+
+def _normalized_capture_key(kind: str, redacted_text: str) -> str:
+    return f"hermes.{kind}.{_slugify_key_part(redacted_text)}"
+
+
+def _select_live_history_entry(
+    hist: Optional[Sequence[Dict[str, Any]]],
+) -> Optional[Dict[str, Any]]:
+    """Select the live record from ``db.history()`` (newest-first, never ``hist[-1]``)."""
+    if not hist:
+        return None
+    for item in hist:
+        meta = item.get("metadata") or {}
+        if "_mnemo.superseded_by" not in meta:
+            return item
+    return hist[0]
+
+
+def _is_policy_reject_error(exc: BaseException) -> bool:
+    cls_name = type(exc).__name__
+    msg = str(exc).lower()
+    if cls_name in ("InvalidArgumentError", "ValueError", "MnemoError", "RuntimeError"):
+        return (
+            "privacy policy" in msg
+            or "policy rejected" in msg
+            or ("policy." in msg and "reserved" in msg)
+        )
+    return False
+
+
+def _is_not_found_or_invalid_id_error(exc: BaseException) -> bool:
+    cls_name = type(exc).__name__
+    if cls_name == "NotFoundError":
+        return True
+    msg = str(exc).lower()
+    if cls_name in ("InvalidArgumentError", "ValueError", "MnemoError", "RuntimeError"):
+        return (
+            "not found" in msg
+            or "ulid" in msg
+            or "invalid id" in msg
+            or "invalid memory id" in msg
+            or "deleted" in msg
+        )
+    return False
 
 
 def _extract_curated_captures(
@@ -913,145 +958,176 @@ class MnemoMemoryProvider(_Base):
             if self._closed or self._db is None:
                 return json.dumps({"ok": False, "error": "emnemo provider is not initialized or has shut down"})
 
-            if tool_name == "emnemo_recall":
-                query = str(params.get("query") or "").strip()
-                if not query:
-                    return json.dumps({"ok": False, "error": "query must be a non-empty string"})
-                self._ensure_embedder_locked()
-                top_k = max(1, min(50, int(params.get("top_k") or self._top_k)))
-                max_bytes = max(256, min(65536, int(params.get("max_bytes") or self._max_recall_bytes)))
-                raw_hits = self._db.recall_text(
-                    query,
-                    top_k=top_k,
-                    agent_id=agent_id,
-                    max_bytes=max_bytes,
-                    keywords=params.get("keywords"),
-                    confirmed_only=bool(params.get("confirmed_only", False)),
+            try:
+                return self._handle_tool_call_locked(tool_name, params, agent_id)
+            except Exception as exc:
+                return json.dumps({"ok": False, "error": str(exc)})
+
+    def _handle_tool_call_locked(
+        self, tool_name: str, params: Dict[str, Any], agent_id: Optional[str]
+    ) -> str:
+        if tool_name == "emnemo_recall":
+            query = str(params.get("query") or "").strip()
+            if not query:
+                return json.dumps({"ok": False, "error": "query must be a non-empty string"})
+            self._ensure_embedder_locked()
+            top_k = max(1, min(50, int(params.get("top_k") or self._top_k)))
+            max_bytes = max(256, min(65536, int(params.get("max_bytes") or self._max_recall_bytes)))
+            raw_hits = self._db.recall_text(
+                query,
+                top_k=top_k,
+                agent_id=agent_id,
+                max_bytes=max_bytes,
+                keywords=params.get("keywords"),
+                confirmed_only=bool(params.get("confirmed_only", False)),
+            )
+            hits = _unwrap_recall_hits(raw_hits)
+            framed, truncated = _format_framed_recall(hits, max_bytes)
+            return json.dumps(
+                {
+                    "ok": True,
+                    "count": len(hits),
+                    "truncated": truncated,
+                    "context": framed,
+                    "hits": [
+                        {
+                            "id": h.get("id"),
+                            "key": (h.get("metadata") or {}).get("_mnemo.key"),
+                            "content": h.get("content"),
+                            "score": h.get("score"),
+                            "similarity": h.get("similarity"),
+                            "memory_type": h.get("memory_type"),
+                        }
+                        for h in hits
+                    ],
+                }
+            )
+
+        if tool_name == "emnemo_remember":
+            if not self._can_write:
+                return json.dumps(
+                    {
+                        "ok": False,
+                        "error": f"writes are disabled in non-primary agent_context '{self._agent_context}'",
+                    }
                 )
+            raw_text = str(params.get("text") or "").strip()
+            if not raw_text:
+                return json.dumps({"ok": False, "error": "text must be a non-empty string"})
+            self._ensure_embedder_locked()
+            clean_text, redacted = redact_secrets(raw_text)
+            raw_key = params.get("key")
+            clean_key = redact_secrets(str(raw_key).strip())[0] if raw_key and str(raw_key).strip() else None
+            mtype = str(params.get("category") or "semantic")
+            importance = params.get("importance")
+            refs = params.get("refs")
+            if refs is not None:
+                refs = [str(r) for r in refs if isinstance(r, str)]
+            confirm = bool(params.get("confirm", False))
+
+            res = self._db.remember_text(
+                clean_text,
+                mtype,
+                agent_id=agent_id,
+                importance=float(importance) if isinstance(importance, (int, float)) else None,
+                key=clean_key,
+                refs=refs,
+                confirm=confirm,
+            )
+            self._db.flush()
+            if isinstance(res, dict):
+                rec_id = res.get("id")
+                outcome = res.get("outcome", "added")
+            elif isinstance(res, tuple):
+                rec_id, outcome = res[0], res[1]
+            else:
+                rec_id, outcome = res, "added"
+            return json.dumps(
+                {
+                    "ok": True,
+                    "id": rec_id,
+                    "key": clean_key,
+                    "outcome": outcome,
+                    "redacted_secrets": redacted,
+                }
+            )
+
+        if tool_name == "emnemo_why":
+            target = str(params.get("target") or "").strip()
+            if not target:
+                return json.dumps({"ok": False, "error": "target must be a non-empty string"})
+            self._ensure_embedder_locked()
+            why_kwargs: Dict[str, Any] = {}
+            if isinstance(params.get("as_of"), int):
+                why_kwargs["as_of"] = params["as_of"]
+            if isinstance(params.get("between"), str) and params["between"].strip():
+                why_kwargs["between"] = params["between"].strip()
+            if isinstance(params.get("budget_bytes"), int):
+                why_kwargs["budget_bytes"] = max(256, min(65536, params["budget_bytes"]))
+            report = self._db.why(target, **why_kwargs)
+            return json.dumps({"ok": True, "report": report})
+
+        if tool_name == "emnemo_forget":
+            if not self._can_write:
+                return json.dumps(
+                    {
+                        "ok": False,
+                        "error": f"writes are disabled in non-primary agent_context '{self._agent_context}'",
+                    }
+                )
+            rec_id = str(params.get("id") or "").strip() or None
+            key = str(params.get("key") or "").strip() or None
+            query = str(params.get("query") or "").strip() or None
+            if not rec_id and not key and not query:
+                return json.dumps(
+                    {"ok": False, "error": "emnemo_forget requires at least one of id, key, or query"}
+                )
+            if rec_id:
+                try:
+                    existing = self._db.get(rec_id)
+                except Exception as exc:
+                    if _is_not_found_or_invalid_id_error(exc):
+                        return json.dumps({"ok": True, "forgotten": False, "id": rec_id, "key": key})
+                    raise
+                if not existing:
+                    return json.dumps({"ok": True, "forgotten": False, "id": rec_id, "key": key})
+                owner_agent = str(existing.get("agent_id") or "").strip()
+                if agent_id and owner_agent and owner_agent.lower() != agent_id.lower():
+                    return json.dumps(
+                        {
+                            "ok": False,
+                            "forgotten": False,
+                            "id": rec_id,
+                            "error": "cross-agent forget denied: record belongs to a different agent namespace",
+                        }
+                    )
+                if key is None:
+                    key = (existing.get("metadata") or {}).get("_mnemo.key")
+            elif key:
+                hist = self._db.history(key, agent_id=agent_id)
+                live = _select_live_history_entry(hist)
+                if live is None:
+                    return json.dumps({"ok": True, "forgotten": False, "id": None, "key": key})
+                rec_id = live["id"]
+            elif query:
+                self._ensure_embedder_locked()
+                raw_hits = self._db.recall_text(query, top_k=1, agent_id=agent_id)
                 hits = _unwrap_recall_hits(raw_hits)
-                framed, truncated = _format_framed_recall(hits, max_bytes)
-                return json.dumps(
-                    {
-                        "ok": True,
-                        "count": len(hits),
-                        "truncated": truncated,
-                        "context": framed,
-                        "hits": [
-                            {
-                                "id": h.get("id"),
-                                "key": (h.get("metadata") or {}).get("_mnemo.key"),
-                                "content": h.get("content"),
-                                "score": h.get("score"),
-                                "similarity": h.get("similarity"),
-                                "memory_type": h.get("memory_type"),
-                            }
-                            for h in hits
-                        ],
-                    }
-                )
+                if not hits:
+                    return json.dumps({"ok": True, "forgotten": False, "id": None, "key": None})
+                rec_id = hits[0]["id"]
+                key = (hits[0].get("metadata") or {}).get("_mnemo.key")
 
-            if tool_name == "emnemo_remember":
-                if not self._can_write:
-                    return json.dumps(
-                        {
-                            "ok": False,
-                            "error": f"writes are disabled in non-primary agent_context '{self._agent_context}'",
-                        }
-                    )
-                raw_text = str(params.get("text") or "").strip()
-                if not raw_text:
-                    return json.dumps({"ok": False, "error": "text must be a non-empty string"})
-                self._ensure_embedder_locked()
-                clean_text, redacted = redact_secrets(raw_text)
-                raw_key = params.get("key")
-                clean_key = redact_secrets(str(raw_key).strip())[0] if raw_key and str(raw_key).strip() else None
-                mtype = str(params.get("category") or "semantic")
-                importance = params.get("importance")
-                refs = params.get("refs")
-                if refs is not None:
-                    refs = [str(r) for r in refs if isinstance(r, str)]
-                confirm = bool(params.get("confirm", False))
-
-                res = self._db.remember_text(
-                    clean_text,
-                    mtype,
-                    agent_id=agent_id,
-                    importance=float(importance) if isinstance(importance, (int, float)) else None,
-                    key=clean_key,
-                    refs=refs,
-                    confirm=confirm,
-                )
-                self._db.flush()
-                if isinstance(res, tuple):
-                    rec_id, outcome = res[0], res[1]
-                else:
-                    rec_id, outcome = res, "added"
-                return json.dumps(
-                    {
-                        "ok": True,
-                        "id": rec_id,
-                        "key": clean_key,
-                        "outcome": outcome,
-                        "redacted_secrets": redacted,
-                    }
-                )
-
-            if tool_name == "emnemo_why":
-                target = str(params.get("target") or "").strip()
-                if not target:
-                    return json.dumps({"ok": False, "error": "target must be a non-empty string"})
-                self._ensure_embedder_locked()
-                why_kwargs: Dict[str, Any] = {}
-                if isinstance(params.get("as_of"), int):
-                    why_kwargs["as_of"] = params["as_of"]
-                if isinstance(params.get("between"), str) and params["between"].strip():
-                    why_kwargs["between"] = params["between"].strip()
-                if isinstance(params.get("budget_bytes"), int):
-                    why_kwargs["budget_bytes"] = max(256, min(65536, params["budget_bytes"]))
-                report = self._db.why(target, **why_kwargs)
-                return json.dumps({"ok": True, "report": report})
-
-            if tool_name == "emnemo_forget":
-                if not self._can_write:
-                    return json.dumps(
-                        {
-                            "ok": False,
-                            "error": f"writes are disabled in non-primary agent_context '{self._agent_context}'",
-                        }
-                    )
-                rec_id = str(params.get("id") or "").strip() or None
-                key = str(params.get("key") or "").strip() or None
-                query = str(params.get("query") or "").strip() or None
-                if not rec_id and not key and not query:
-                    return json.dumps(
-                        {"ok": False, "error": "emnemo_forget requires at least one of id, key, or query"}
-                    )
-                if not rec_id and key:
-                    hist = self._db.history(key, agent_id=agent_id)
-                    live = None
-                    for item in hist or []:
-                        meta = item.get("metadata") or {}
-                        if "_mnemo.superseded_by" not in meta:
-                            live = item
-                            break
-                    if live is None and hist:
-                        live = hist[-1]
-                    if live is None:
-                        return json.dumps({"ok": True, "forgotten": False, "id": None, "key": key})
-                    rec_id = live["id"]
-                elif not rec_id and query:
-                    self._ensure_embedder_locked()
-                    hits = self._db.recall_text(query, top_k=1, agent_id=agent_id)
-                    if not hits:
-                        return json.dumps({"ok": True, "forgotten": False, "id": None, "key": None})
-                    rec_id = hits[0]["id"]
-                    key = (hits[0].get("metadata") or {}).get("_mnemo.key")
-
+            try:
                 self._db.delete(rec_id)
                 self._db.flush()
-                return json.dumps({"ok": True, "forgotten": True, "id": rec_id, "key": key})
+            except Exception as exc:
+                if _is_not_found_or_invalid_id_error(exc):
+                    return json.dumps({"ok": True, "forgotten": False, "id": rec_id, "key": key})
+                raise
+            return json.dumps({"ok": True, "forgotten": True, "id": rec_id, "key": key})
 
-            return json.dumps({"ok": False, "error": f"unknown tool '{tool_name}'"})
+        return json.dumps({"ok": False, "error": f"unknown tool '{tool_name}'"})
 
     def system_prompt_block(self) -> str:
         """Static guidance only (never dynamic per-turn recall)."""
@@ -1162,8 +1238,23 @@ class MnemoMemoryProvider(_Base):
             )
         if not batch:
             return 0
-        self._db.ingest_thread(thread_id, batch)
-        return len(batch)
+        try:
+            self._db.ingest_thread(thread_id, batch)
+            return len(batch)
+        except Exception as exc:
+            if not _is_policy_reject_error(exc):
+                raise
+            if len(batch) == 1:
+                return 0
+            written = 0
+            for entry in batch:
+                try:
+                    self._db.ingest_thread(thread_id, [entry])
+                    written += 1
+                except Exception as item_exc:
+                    if not _is_policy_reject_error(item_exc):
+                        raise
+            return written
 
     def sync_turn(
         self,
@@ -1209,6 +1300,7 @@ class MnemoMemoryProvider(_Base):
 
             captured_keys = self._session_captured_keys.setdefault(sid, set())
             candidates = _extract_curated_captures(user_texts, captured_keys)
+            captured_n = 0
             if candidates:
                 self._ensure_embedder_locked()
                 agent_id = self._effective_agent_id()
@@ -1219,17 +1311,22 @@ class MnemoMemoryProvider(_Base):
                     }
                     if isinstance(turn_author, dict) and turn_author.get("name"):
                         meta["hermes_author"] = str(turn_author["name"])
-                    self._db.remember_text(
-                        cand["content"],
-                        cand["memory_type"],
-                        agent_id=agent_id,
-                        key=cand["key"],
-                        epistemic="hypothesis",
-                        metadata=meta,
-                    )
-                    captured_keys.add(cand["key"])
+                    try:
+                        self._db.remember_text(
+                            cand["content"],
+                            cand["memory_type"],
+                            agent_id=agent_id,
+                            key=cand["key"],
+                            epistemic="hypothesis",
+                            metadata=meta,
+                        )
+                        captured_keys.add(cand["key"])
+                        captured_n += 1
+                    except Exception as exc:
+                        if not _is_policy_reject_error(exc):
+                            raise
 
-            if archived_n > 0 or candidates:
+            if archived_n > 0 or captured_n > 0:
                 self._db.flush()
 
     def on_session_switch(
@@ -1310,34 +1407,50 @@ class MnemoMemoryProvider(_Base):
             if self._closed or self._db is None or not self._can_write:
                 return
             act = str(action or "").strip().lower()
-            tgt = str(target or "").strip()
+            clean_tgt, _ = redact_secrets(str(target or "").strip())
+            clean_content, _ = (
+                redact_secrets(content.strip())
+                if isinstance(content, str) and content.strip()
+                else ("", 0)
+            )
             agent_id = self._effective_agent_id()
-            key = f"hermes.mirror.{_normalized_capture_key('mem', tgt or content)}"
+            key = f"hermes.mirror.{_slugify_key_part(clean_tgt or clean_content)}"
 
             if act in ("delete", "remove", "forget"):
                 hist = self._db.history(key, agent_id=agent_id)
-                if hist:
-                    self._db.delete(hist[-1]["id"])
-                    self._db.flush()
+                live = _select_live_history_entry(hist)
+                if live is not None:
+                    try:
+                        self._db.delete(live["id"])
+                        self._db.flush()
+                    except Exception as exc:
+                        if not _is_not_found_or_invalid_id_error(exc):
+                            raise
                 return
 
-            if not isinstance(content, str) or not content.strip():
+            if not clean_content:
                 return
             self._ensure_embedder_locked()
-            clean, _ = redact_secrets(content.strip())
-            meta = dict(metadata) if isinstance(metadata, dict) else {}
+            meta: Dict[str, Any] = {}
+            if isinstance(metadata, dict):
+                for mk, mv in metadata.items():
+                    meta[mk] = redact_secrets(mv)[0] if isinstance(mv, str) else mv
             meta["hermes_mirror_action"] = act or "add"
-            if tgt:
-                meta["hermes_mirror_target"] = tgt
-            self._db.remember_text(
-                clean,
-                "semantic",
-                agent_id=agent_id,
-                key=key,
-                epistemic="hypothesis",
-                metadata=meta,
-            )
-            self._db.flush()
+            if clean_tgt:
+                meta["hermes_mirror_target"] = clean_tgt
+            try:
+                self._db.remember_text(
+                    clean_content,
+                    "semantic",
+                    agent_id=agent_id,
+                    key=key,
+                    epistemic="hypothesis",
+                    metadata=meta,
+                )
+                self._db.flush()
+            except Exception as exc:
+                if not _is_policy_reject_error(exc):
+                    raise
 
     def get_config_schema(self) -> List[Dict[str, Any]]:
         """Config schema for ``hermes memory setup`` (never stores plaintext secrets)."""

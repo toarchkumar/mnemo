@@ -48,35 +48,35 @@ const SECRET_RULES = [
   },
   {
     name: 'github-token',
-    re: /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,255}\b/g,
+    re: /(?<![A-Za-z0-9])(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,255}\b/g,
   },
   {
     name: 'github-pat',
-    re: /\bgithub_pat_[A-Za-z0-9_]{20,255}\b/g,
+    re: /(?<![A-Za-z0-9])github_pat_[A-Za-z0-9_]{20,255}\b/g,
   },
   {
     name: 'aws-access-key',
-    re: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
+    re: /(?<![A-Za-z0-9])(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
   },
   {
     name: 'stripe-key',
-    re: /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b/g,
+    re: /(?<![A-Za-z0-9])(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b/g,
   },
   {
     name: 'openai-key',
-    re: /\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}\b/g,
+    re: /(?<![A-Za-z0-9])sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}\b/g,
   },
   {
     name: 'anthropic-key',
-    re: /\bsk-ant-[A-Za-z0-9_-]{20,}\b/g,
+    re: /(?<![A-Za-z0-9])sk-ant-[A-Za-z0-9_-]{20,}\b/g,
   },
   {
     name: 'slack-token',
-    re: /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g,
+    re: /(?<![A-Za-z0-9])xox[baprs]-[A-Za-z0-9-]{10,}\b/g,
   },
   {
     name: 'google-api-key',
-    re: /\bAIza[0-9A-Za-z_-]{35}\b/g,
+    re: /(?<![A-Za-z0-9])AIza[0-9A-Za-z_-]{35}\b/g,
   },
   {
     name: 'bearer-token',
@@ -429,6 +429,63 @@ function checkProviderReadAuthority(agentId, context) {
 // =========================================================================
 // Formatting, Byte-Budget Framing & Bounded Deterministic Auto-Capture
 // =========================================================================
+
+function selectLiveHistoryEntry(hist) {
+  if (!Array.isArray(hist) || hist.length === 0) {
+    return null;
+  }
+  return hist.find((m) => !m.metadata || !m.metadata['_mnemo.superseded_by']) || hist[0];
+}
+
+function isNotFoundOrInvalidIdError(err) {
+  if (!err || typeof err !== 'object') {
+    return false;
+  }
+  if (err.name === 'NotFoundError' || err.code === 'MNEMO_NOT_FOUND') {
+    return true;
+  }
+  const msg = String(err.message || '').toLowerCase();
+  if (
+    err.name === 'InvalidArgumentError' ||
+    err.code === 'MNEMO_INVALID_ARGUMENT' ||
+    err.name === 'MnemoError'
+  ) {
+    return (
+      msg.includes('not found') ||
+      msg.includes('ulid') ||
+      msg.includes('invalid id') ||
+      msg.includes('invalid memory id') ||
+      msg.includes('deleted')
+    );
+  }
+  return false;
+}
+
+function isPolicyRejectError(err) {
+  if (!err || typeof err !== 'object') {
+    return false;
+  }
+  const msg = String(err.message || '').toLowerCase();
+  return (
+    msg.includes('privacy policy') ||
+    msg.includes('policy rejected') ||
+    (msg.includes('policy.') && msg.includes('reserved'))
+  );
+}
+
+function isInternalOrPrivateRecord(mem) {
+  if (!mem || typeof mem !== 'object') {
+    return true;
+  }
+  if (mem.visibility === 'private') {
+    return true;
+  }
+  const meta = mem.metadata && typeof mem.metadata === 'object' ? mem.metadata : null;
+  if (meta && (meta['_mnemo.kind'] || meta['_mnemo.visibility'] === 'private')) {
+    return true;
+  }
+  return false;
+}
 
 function sanitizeForFrame(text) {
   return String(text || '')
@@ -902,9 +959,11 @@ function createOpenClawPlugin(opts = {}) {
           fs.mkdirSync(path.dirname(resolvedDbPath), { recursive: true });
           const exists = fs.existsSync(resolvedDbPath);
           const envPass = process.env[cfg.passphraseEnv];
+          const envKey = process.env.MNEMO_KEY;
           let opened = null;
 
-          // (a) Explicit environment passphrase (`MNEMO_PASSPHRASE` or custom `passphraseEnv`).
+          // (a) Explicit environment passphrase (`MNEMO_PASSPHRASE` or custom `passphraseEnv`)
+          //     or raw/hex 32-byte key (`MNEMO_KEY`).
           if (typeof envPass === 'string' && envPass.length > 0) {
             if (!exists) {
               const init = await Mnemo.create(resolvedDbPath, envPass, {
@@ -916,6 +975,21 @@ function createOpenClawPlugin(opts = {}) {
             }
             opened = await Mnemo.open(resolvedDbPath, {
               passphrase: envPass,
+              shared: true,
+            });
+          } else if (typeof envKey === 'string' && envKey.length > 0) {
+            const key = parseKeyBytes(Buffer.from(envKey, 'utf8'), 'MNEMO_KEY');
+            if (!exists) {
+              const init = await Mnemo.create(resolvedDbPath, '', {
+                dimensions: createDimensions,
+                kdf: factoryOpts.kdf,
+                key,
+              });
+              await init.flush();
+              await init.close();
+            }
+            opened = await Mnemo.open(resolvedDbPath, {
+              key,
               shared: true,
             });
           } else {
@@ -1129,16 +1203,43 @@ function createOpenClawPlugin(opts = {}) {
               let targetId = id;
               let targetKey = key || null;
 
-              if (!targetId && key) {
+              if (targetId) {
+                let existing = null;
+                try {
+                  existing = await handle.get(targetId);
+                } catch (err) {
+                  if (isNotFoundOrInvalidIdError(err)) {
+                    return { forgotten: false, id: targetId, key: targetKey };
+                  }
+                  throw err;
+                }
+                if (!existing) {
+                  return { forgotten: false, id: targetId, key: targetKey };
+                }
+                const ownerAgent = existing.agent || existing.agentId || '';
+                if (
+                  agentId &&
+                  ownerAgent &&
+                  normalizeAgentId(ownerAgent) !== normalizeAgentId(agentId)
+                ) {
+                  return {
+                    forgotten: false,
+                    id: targetId,
+                    key: targetKey,
+                    reason: 'cross-agent',
+                  };
+                }
+                if (!targetKey && existing.key) {
+                  targetKey = existing.key;
+                }
+              } else if (key) {
                 const hist = await handle.history(key, agentId);
-                const live = Array.isArray(hist)
-                  ? hist.find((m) => !m.metadata || !m.metadata['_mnemo.superseded_by']) || hist[hist.length - 1]
-                  : null;
+                const live = selectLiveHistoryEntry(hist);
                 if (!live) {
                   return { forgotten: false, id: null, key };
                 }
                 targetId = live.id;
-              } else if (!targetId && query) {
+              } else if (query) {
                 const hits = await handle.recallText(query, { topK: 1, agentId });
                 if (!hits || hits.length === 0) {
                   return { forgotten: false, id: null, key: null };
@@ -1147,12 +1248,25 @@ function createOpenClawPlugin(opts = {}) {
                 targetKey = hits[0].key || null;
               }
 
-              await handle.forget(targetId);
-              await handle.flush();
+              try {
+                await handle.forget(targetId);
+                await handle.flush();
+              } catch (err) {
+                if (isNotFoundOrInvalidIdError(err)) {
+                  return { forgotten: false, id: targetId, key: targetKey };
+                }
+                throw err;
+              }
               return { forgotten: true, id: targetId, key: targetKey };
             });
 
             if (!res.forgotten) {
+              if (res.reason === 'cross-agent') {
+                return textResult(
+                  'Cross-agent forget denied: record belongs to a different agent namespace.',
+                  res
+                );
+              }
               return textResult('No matching memory found to forget.', res);
             }
             return textResult(`Forgot memory ${res.key || res.id} (id=${res.id}).`, res);
@@ -1261,20 +1375,34 @@ function createOpenClawPlugin(opts = {}) {
                   let mem = null;
 
                   if (targetId) {
-                    mem = await handle.get(targetId);
+                    try {
+                      mem = await handle.get(targetId);
+                    } catch (err) {
+                      if (isNotFoundOrInvalidIdError(err)) {
+                        return null;
+                      }
+                      throw err;
+                    }
                   } else if (rawPath) {
                     const stripped = rawPath.replace(/^memory\//, '');
                     const hist = await handle.history(stripped, scopedAgentId);
                     if (Array.isArray(hist) && hist.length > 0) {
-                      mem = hist[hist.length - 1];
+                      mem = selectLiveHistoryEntry(hist);
                     } else {
-                      mem = await handle.get(stripped);
+                      try {
+                        mem = await handle.get(stripped);
+                      } catch (err) {
+                        if (isNotFoundOrInvalidIdError(err)) {
+                          return null;
+                        }
+                        throw err;
+                      }
                     }
                   } else {
                     throw new Error('provider.get requires `id` or `path`.');
                   }
 
-                  if (!mem) {
+                  if (!mem || isInternalOrPrivateRecord(mem)) {
                     return null;
                   }
                   // Enforce strict agent namespace isolation for owner-private reads.
@@ -1427,28 +1555,56 @@ function createOpenClawPlugin(opts = {}) {
                   : Math.floor(Date.now() / 1000),
             });
           }
+          let archivedCount = 0;
           if (turns.length > 0) {
-            await handle.threadAppend(threadId, turns);
+            try {
+              await handle.threadAppend(threadId, turns);
+              archivedCount = turns.length;
+            } catch (err) {
+              if (!isPolicyRejectError(err)) {
+                throw err;
+              }
+              if (turns.length > 1) {
+                for (const turn of turns) {
+                  try {
+                    await handle.threadAppend(threadId, [turn]);
+                    archivedCount += 1;
+                  } catch (itemErr) {
+                    if (!isPolicyRejectError(itemErr)) {
+                      throw itemErr;
+                    }
+                  }
+                }
+              }
+            }
           }
 
           // 2. Bounded deterministic capture (`<= 3` curated user items/turn,
           //    session deduped, secret-redacted, prompt-injection guarded).
           const capturedKeys = getSessionKeySet(sessionId);
           const candidates = extractCuratedCaptures(freshMessages, capturedKeys);
+          let capturedCount = 0;
           for (const cand of candidates) {
-            await handle.rememberKeyed(cand.key, cand.content, {
-              memoryType: cand.memoryType,
-              agentId,
-              epistemic: 'hypothesis',
-              metadata: {
-                openclaw_capture: cand.kind,
-                openclaw_session: sessionId,
-              },
-            });
-            capturedKeys.add(cand.key);
+            try {
+              await handle.rememberKeyed(cand.key, cand.content, {
+                memoryType: cand.memoryType,
+                agentId,
+                epistemic: 'hypothesis',
+                metadata: {
+                  openclaw_capture: cand.kind,
+                  openclaw_session: sessionId,
+                },
+              });
+              capturedKeys.add(cand.key);
+              capturedCount += 1;
+            } catch (err) {
+              if (!isPolicyRejectError(err)) {
+                throw err;
+              }
+            }
           }
 
-          if (turns.length > 0 || candidates.length > 0) {
+          if (archivedCount > 0 || capturedCount > 0) {
             await handle.flush();
           }
         });

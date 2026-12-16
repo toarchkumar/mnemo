@@ -696,4 +696,229 @@ describe('mnemo-engine/openclaw drop-in OpenClaw memory plugin (v0310-1)', () =>
     assert.equal(isPromptInjection('Always use cargo clippy --locked'), false);
     assert.equal(checkProviderReadAuthority('a', { authority: { kind: 'operator' } }).kind, 'operator');
   });
+
+  it('enforces RB-031.2 & RB-031.3 regressions (live hist[0] get, null on missing/internal/private, cross-agent forget, Reject-mode agent_end, MNEMO_KEY)', async () => {
+    const dir = makeTmpDir('mnemo-oc-rb031-');
+    const dbPath = path.join(dir, 'emnemo.mnemo');
+    const hexKey = '11'.repeat(32); // 64-char hex raw 32-byte key for MNEMO_KEY
+    const prevKey = process.env.MNEMO_KEY;
+    const prevPass = process.env.TEST_OC_RB031_PW;
+    delete process.env.TEST_OC_RB031_PW;
+    process.env.MNEMO_KEY = hexKey;
+    let reg;
+
+    try {
+      // 1. RB-031.3: MNEMO_KEY (64-char hex) creates & opens the brain without writing emnemo.key.
+      const plugin = createOpenClawPlugin({
+        embedder: TEST_EMBEDDER,
+        kdf: 'fast',
+        skipKeychain: true,
+      });
+      const mock = createMockOpenClawApi({
+        dbPath,
+        passphraseEnv: 'TEST_OC_RB031_PW',
+      });
+      reg = plugin.register(mock.api);
+      await reg.start();
+
+      // 2. RB-031.2: updated keyed memory returns latest live hist[0] in provider.get({ path }).
+      await mock.callTool(
+        'memory_store',
+        { text: 'Deploy cadence version one (Tuesdays).', key: 'pref.cadence' },
+        { agentId: 'alice' }
+      );
+      assert.equal(fs.existsSync(dbPath), true, 'MNEMO_KEY must create the encrypted brain on first use');
+      assert.equal(
+        fs.existsSync(path.join(dir, 'emnemo.key')),
+        false,
+        'MNEMO_KEY must not create a fallback emnemo.key file'
+      );
+      const v2 = await mock.callTool(
+        'memory_store',
+        { text: 'Deploy cadence version two (Thursdays).', key: 'pref.cadence' },
+        { agentId: 'alice' }
+      );
+      const bobRec = await mock.callTool(
+        'memory_store',
+        { text: 'Bob private release secret note.', key: 'pref.bob_only' },
+        { agentId: 'bob' }
+      );
+
+      const cap = mock.getCapability();
+      const { provider: aliceProvider } = await cap.providerRuntime.open({
+        agentId: 'alice',
+        context: {
+          authority: { kind: 'agent', audience: { kind: 'owner-private', agentId: 'alice' } },
+          assertCurrent() {},
+        },
+      });
+      const latestDoc = await aliceProvider.get({ path: 'memory/pref.cadence' });
+      assert.ok(latestDoc, 'provider.get must find updated keyed memory');
+      assert.equal(latestDoc.id, v2.details.id, 'provider.get must return live hist[0], not oldest superseded record');
+      assert.match(latestDoc.text, /version two/i);
+
+      // 3. RB-031.2: missing path, missing ULID, and non-ULID return null (do not throw).
+      assert.equal(await aliceProvider.get({ path: 'memory/does.not.exist' }), null);
+      assert.equal(await aliceProvider.get({ id: '01ARZ3NDEKTSV4RRFFQ69G5FAV' }), null);
+      assert.equal(await aliceProvider.get({ id: 'not-a-valid-ulid' }), null);
+
+      // 4. RB-031.2: internal (_mnemo.kind) and visibility='private' ULID lookups return null.
+      const directDb = await Mnemo.open(dbPath, { key: Buffer.from(hexKey, 'hex'), shared: true });
+      let privateId;
+      let internalId;
+      try {
+        directDb.setEmbedder(TEST_EMBEDDER.callback, TEST_EMBEDDER.identity);
+        privateId = await directDb.rememberText('Private vault note', {
+          agentId: 'alice',
+          visibility: 'private',
+        });
+        internalId = await directDb.essenceAdd({
+          project: true,
+          section: 'open',
+          text: 'Internal essence item',
+        });
+        await directDb.flush();
+      } finally {
+        await directDb.close();
+      }
+      assert.equal(
+        await aliceProvider.get({ id: privateId }),
+        null,
+        'provider.get must return null for visibility=private records'
+      );
+      assert.equal(
+        await aliceProvider.get({ id: internalId }),
+        null,
+        'provider.get must return null for internal _mnemo.kind records'
+      );
+
+      // 5. RB-031.2: memory_forget({ id }) denies cross-agent forget and handles unknown/invalid ULIDs cleanly.
+      const crossForget = await mock.callTool(
+        'memory_forget',
+        { id: bobRec.details.id },
+        { agentId: 'alice' }
+      );
+      assert.equal(crossForget.details.forgotten, false);
+      assert.equal(crossForget.details.reason, 'cross-agent');
+      const { provider: bobProvider } = await cap.providerRuntime.open({
+        agentId: 'bob',
+        context: {
+          authority: { kind: 'agent', audience: { kind: 'owner-private', agentId: 'bob' } },
+          assertCurrent() {},
+        },
+      });
+      assert.ok(
+        await bobProvider.get({ id: bobRec.details.id }),
+        'Bob record must remain intact after denied cross-agent forget'
+      );
+
+      const unknownForget = await mock.callTool(
+        'memory_forget',
+        { id: '01ARZ3NDEKTSV4RRFFQ69G5FAV' },
+        { agentId: 'alice' }
+      );
+      assert.equal(unknownForget.details.forgotten, false);
+      const invalidForget = await mock.callTool(
+        'memory_forget',
+        { id: 'not-a-ulid' },
+        { agentId: 'alice' }
+      );
+      assert.equal(invalidForget.details.forgotten, false);
+
+      // Verify memory_forget({ key }) tombstones live hist[0] on an updated key.
+      const keyForget = await mock.callTool(
+        'memory_forget',
+        { key: 'pref.cadence' },
+        { agentId: 'alice' }
+      );
+      assert.equal(keyForget.details.forgotten, true);
+      assert.equal(keyForget.details.id, v2.details.id);
+      assert.equal(await aliceProvider.get({ id: v2.details.id }), null);
+
+      await reg.stop();
+      reg = null;
+
+      // 6. RB-031.2: Reject-mode privacy policy in agent_end skips rejected items and flushes valid ones.
+      const policyDbPath = path.join(dir, 'policy.mnemo');
+      const rawDb = await Mnemo.create(policyDbPath, 'policy-pw', { dimensions: 8, kdf: 'fast' });
+      rawDb.setEmbedder(TEST_EMBEDDER.callback, TEST_EMBEDDER.identity);
+      let flushCount = 0;
+      const policyProxy = new Proxy(rawDb, {
+        get(target, prop, receiver) {
+          if (prop === 'rememberKeyed') {
+            return async (k, content, opts) => {
+              if (String(content).includes('FORBIDDEN_POLICY_ITEM')) {
+                const err = new Error('privacy policy rejected write: matched custom');
+                err.name = 'InvalidArgumentError';
+                err.code = 'MNEMO_INVALID_ARGUMENT';
+                throw err;
+              }
+              return target.rememberKeyed(k, content, opts);
+            };
+          }
+          if (prop === 'threadAppend') {
+            return async (threadId, turns) => {
+              for (const t of turns) {
+                if (String(t.content).includes('FORBIDDEN_POLICY_ITEM')) {
+                  const err = new Error('privacy policy rejected write: matched custom');
+                  err.name = 'InvalidArgumentError';
+                  err.code = 'MNEMO_INVALID_ARGUMENT';
+                  throw err;
+                }
+              }
+              return target.threadAppend(threadId, turns);
+            };
+          }
+          if (prop === 'flush') {
+            return async () => {
+              flushCount += 1;
+              return target.flush();
+            };
+          }
+          const val = Reflect.get(target, prop, target);
+          return typeof val === 'function' ? val.bind(target) : val;
+        },
+      });
+      const polPlugin = createOpenClawPlugin({
+        db: policyProxy,
+        embedder: TEST_EMBEDDER,
+        closeInjectedDb: false,
+      });
+      const polMock = createMockOpenClawApi({ dbPath: policyDbPath });
+      const polReg = polPlugin.register(polMock.api);
+      try {
+        await polMock.emit(
+          'agent_end',
+          {
+            success: true,
+            messages: [
+              { role: 'user', content: 'Always reject FORBIDDEN_POLICY_ITEM in production logs.' },
+              { role: 'user', content: 'Always verify lockfiles before tagging a release.' },
+            ],
+          },
+          { sessionKey: 'sess-policy', agentId: 'alice' }
+        );
+        assert.ok(flushCount >= 1, 'valid turn/capture must still flush after sibling Reject-mode error');
+        const mems = await rawDb.memories();
+        assert.ok(
+          mems.some((m) => m.content.includes('verify lockfiles')),
+          'valid candidate must persist despite sibling policy rejection'
+        );
+        assert.ok(
+          !mems.some((m) => m.content.includes('FORBIDDEN_POLICY_ITEM')),
+          'rejected candidate must not be stored'
+        );
+      } finally {
+        await polReg.stop();
+        await rawDb.close();
+      }
+    } finally {
+      if (reg) await reg.stop();
+      if (prevKey === undefined) delete process.env.MNEMO_KEY;
+      else process.env.MNEMO_KEY = prevKey;
+      if (prevPass === undefined) delete process.env.TEST_OC_RB031_PW;
+      else process.env.TEST_OC_RB031_PW = prevPass;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

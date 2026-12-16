@@ -536,6 +536,226 @@ def test_helper_predicates() -> None:
     print("ok  hermes: helper predicates")
 
 
+def test_rb031_1_regressions() -> None:
+    """RB-031.1: pre-redaction key/meta leak, live hist[0] delete, forget ownership/ULIDs, Reject-mode guards."""
+    with tempfile.TemporaryDirectory() as tmp:
+        home = Path(tmp) / "hermes-rb031"
+        home.mkdir(parents=True, exist_ok=True)
+        db_path = home / "emnemo" / "memory.mnemo"
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+
+        prev_pass = os.environ.get("MNEMO_PASSPHRASE")
+        os.environ["MNEMO_PASSPHRASE"] = "rb031-hermes-test-pass"
+        try:
+            # (a) on_memory_write with secret in target & content leaks zero raw or hyphenated
+            #     secret into _mnemo.key, hermes_mirror_target, or render_wiki(), and uses a
+            #     clean single prefix `hermes.mirror.<slug>`.
+            prov = MnemoMemoryProvider(
+                embedder=_det_embed,
+                embedder_identity=TEST_EMBED_IDENTITY,
+                dimensions=8,
+                skip_keychain=True,
+            )
+            prov.initialize("sess-rb031-a", hermes_home=str(home), agent_context="primary")
+            try:
+                gh_secret = "_".join(["ghp", "z9y8x7w6v5u4t3s2r1q0p9o8n7m6l5k4j3i2"])
+                stripe_secret = "_".join(["sk", "live", "abcdef1234567890abcdef1234"])
+                gh_hyphen = gh_secret.replace("_", "-").lower()
+                stripe_hyphen = stripe_secret.replace("_", "-").lower()
+
+                prov.on_memory_write(
+                    "add",
+                    f"cred_{gh_secret}",
+                    f"Use key {stripe_secret} for billing gateway.",
+                    metadata={"source_note": f"raw {gh_secret}"},
+                )
+                prov.on_memory_write(
+                    "add",
+                    "",
+                    f"Fallback token {gh_secret} never store raw.",
+                )
+
+                mems = prov._db.memories()
+                mirror_keys = [
+                    (m.get("metadata") or {}).get("_mnemo.key", "")
+                    for m in mems
+                    if ((m.get("metadata") or {}).get("_mnemo.key") or "").startswith("hermes.mirror.")
+                ]
+                assert len(mirror_keys) == 2, f"expected 2 mirror keys, got {mirror_keys}"
+                for k in mirror_keys:
+                    assert not k.startswith("hermes.mirror.hermes.mem."), f"double prefix in {k}"
+                    assert gh_secret not in k and gh_hyphen not in k, f"secret leaked into key: {k}"
+                    assert stripe_secret not in k and stripe_hyphen not in k, f"secret leaked into key: {k}"
+
+                for m in mems:
+                    blob = json.dumps(m)
+                    for needle in (gh_secret, gh_hyphen, stripe_secret, stripe_hyphen):
+                        assert needle not in blob, f"secret leaked in memory record: {needle}"
+
+                wiki_files = prov._db.render_wiki()
+                wiki_blob = json.dumps(wiki_files)
+                for needle in (gh_secret, gh_hyphen, stripe_secret, stripe_hyphen):
+                    assert needle not in wiki_blob, f"secret leaked in render_wiki(): {needle}"
+
+                # (b) Updating a mirrored key twice then calling on_memory_write("delete", ...)
+                #     tombstones the live hist[0] record so future prefetch/recall returns nothing.
+                prov.on_memory_write("add", "deploy_cadence", "Deploy cadence alpha version one.")
+                prov.on_memory_write("update", "deploy_cadence", "Deploy cadence beta version two.")
+                assert "version two" in prov.prefetch("deploy cadence version")
+
+                prov.on_memory_write("delete", "deploy_cadence", "")
+                after_del_prefetch = prov.prefetch("deploy cadence version")
+                assert "version two" not in after_del_prefetch and "version one" not in after_del_prefetch, (
+                    f"deleted mirror record still returned by prefetch: {after_del_prefetch}"
+                )
+                after_del_recall = json.loads(
+                    prov.handle_tool_call("emnemo_recall", {"query": "deploy cadence version"})
+                )
+                assert all(
+                    "deploy cadence" not in (h.get("content") or "").lower()
+                    for h in after_del_recall["hits"]
+                ), f"deleted mirror record still returned by recall: {after_del_recall}"
+
+                # (c) emnemo_forget invalid ULID, unknown ULID, cross-agent denial, & reserved policy.* error.
+                bad_ulid = json.loads(prov.handle_tool_call("emnemo_forget", {"id": "not-a-ulid"}))
+                assert bad_ulid["ok"] is True and bad_ulid["forgotten"] is False, bad_ulid
+
+                unknown_ulid = json.loads(
+                    prov.handle_tool_call("emnemo_forget", {"id": "01ARZ3NDEKTSV4RRFFQ69G5FAV"})
+                )
+                assert unknown_ulid["ok"] is True and unknown_ulid["forgotten"] is False, unknown_ulid
+
+                pol_err = json.loads(
+                    prov.handle_tool_call(
+                        "emnemo_remember",
+                        {"text": "attempt policy tamper", "key": "policy.privacy"},
+                    )
+                )
+                assert pol_err["ok"] is False and "error" in pol_err, pol_err
+            finally:
+                prov.shutdown()
+
+            # Cross-agent forget(id=...) denial: agent-a cannot forget agent-b's record by ULID.
+            prov_b = MnemoMemoryProvider(
+                embedder=_det_embed,
+                embedder_identity=TEST_EMBED_IDENTITY,
+                dimensions=8,
+                skip_keychain=True,
+            )
+            prov_b.initialize(
+                "sess-rb031-b",
+                hermes_home=str(home),
+                agent_context="primary",
+                agent_identity="agent-bob",
+            )
+            try:
+                bob_stored = json.loads(
+                    prov_b.handle_tool_call(
+                        "emnemo_remember",
+                        {"text": "Bob private canary deployment note.", "key": "bob.canary"},
+                    )
+                )
+                assert bob_stored["ok"] is True
+                bob_id = bob_stored["id"]
+            finally:
+                prov_b.shutdown()
+
+            prov_a = MnemoMemoryProvider(
+                embedder=_det_embed,
+                embedder_identity=TEST_EMBED_IDENTITY,
+                dimensions=8,
+                skip_keychain=True,
+            )
+            prov_a.initialize(
+                "sess-rb031-a2",
+                hermes_home=str(home),
+                agent_context="primary",
+                agent_identity="agent-alice",
+            )
+            try:
+                cross_res = json.loads(prov_a.handle_tool_call("emnemo_forget", {"id": bob_id}))
+                assert cross_res["ok"] is False and cross_res["forgotten"] is False, cross_res
+                assert "cross-agent" in cross_res["error"].lower(), cross_res
+                # Verify Bob's record is still intact.
+                assert prov_a._db.get(bob_id) is not None
+            finally:
+                prov_a.shutdown()
+
+            # (d) Reject-mode privacy policy in sync_turn and on_memory_write skips rejected
+            #     items without raising and still flushes valid items cleanly.
+            policy_db_path = Path(tmp) / "policy_guard.mnemo"
+            raw_db = mnemo_engine.open(str(policy_db_path), "policy-pw", dimensions=8)
+            try:
+                class _RejectPolicyProxy:
+                    def __init__(self, inner: Any) -> None:
+                        self._inner = inner
+                        self.flush_count = 0
+
+                    def __getattr__(self, name: str) -> Any:
+                        return getattr(self._inner, name)
+
+                    def remember_text(self, content: str, *args: Any, **kwargs: Any) -> Any:
+                        if "FORBIDDEN_POLICY_ITEM" in content:
+                            raise mnemo_engine.InvalidArgumentError(
+                                "privacy policy rejected write: matched custom"
+                            )
+                        return self._inner.remember_text(content, *args, **kwargs)
+
+                    def ingest_thread(self, thread_id: str, turns: Any) -> Any:
+                        for t in turns:
+                            if "FORBIDDEN_POLICY_ITEM" in str(t.get("content", "")):
+                                raise mnemo_engine.InvalidArgumentError(
+                                    "privacy policy rejected write: matched custom"
+                                )
+                        return self._inner.ingest_thread(thread_id, turns)
+
+                    def flush(self) -> None:
+                        self.flush_count += 1
+                        self._inner.flush()
+
+                proxy = _RejectPolicyProxy(raw_db)
+                prov_pol = MnemoMemoryProvider(
+                    db=proxy,
+                    embedder=_det_embed,
+                    embedder_identity=TEST_EMBED_IDENTITY,
+                    dimensions=8,
+                )
+                prov_pol.initialize("sess-policy", agent_context="primary")
+                try:
+                    # sync_turn with 1 rejected message + 1 valid rule message.
+                    prov_pol.sync_turn(
+                        "",
+                        "",
+                        session_id="sess-policy",
+                        messages=[
+                            {"role": "user", "content": "Always block FORBIDDEN_POLICY_ITEM in logs."},
+                            {"role": "user", "content": "Always run cargo fmt before opening a PR."},
+                        ],
+                    )
+                    assert proxy.flush_count >= 1, "valid turn/capture must still flush"
+                    mems = raw_db.memories()
+                    assert any("cargo fmt" in m["content"] for m in mems), (
+                        "valid capture must persist despite sibling policy rejection"
+                    )
+                    assert all("FORBIDDEN_POLICY_ITEM" not in m["content"] for m in mems)
+
+                    # on_memory_write with rejected item followed by valid item.
+                    prov_pol.on_memory_write("add", "bad_item", "Contains FORBIDDEN_POLICY_ITEM secret.")
+                    prov_pol.on_memory_write("add", "good_item", "Valid mirrored operational note.")
+                    mems2 = raw_db.memories()
+                    assert any("Valid mirrored operational note." in m["content"] for m in mems2)
+                finally:
+                    prov_pol.shutdown()
+            finally:
+                raw_db.close()
+        finally:
+            if prev_pass is None:
+                os.environ.pop("MNEMO_PASSPHRASE", None)
+            else:
+                os.environ["MNEMO_PASSPHRASE"] = prev_pass
+    print("ok  hermes: RB-031.1 regressions (redaction, live hist[0] delete, forget guards, Reject-mode policy)")
+
+
 def run_all() -> None:
     test_packaging_entry_point_package_dir_and_host_shim()
     test_conditional_abc_inheritance_and_register_ctx()
@@ -543,6 +763,7 @@ def run_all() -> None:
     test_sync_turn_capture_privacy_non_primary_and_lifecycle_hooks()
     test_concurrent_two_profile_multiplexing_and_restart_persistence()
     test_helper_predicates()
+    test_rb031_1_regressions()
 
 
 if __name__ == "__main__":
