@@ -21,7 +21,7 @@
 
 - [The emnemo guide](https://emnemo.com/llms-full.txt): setup, MCP tools, keys, provenance, essence, and coordination
 - [Engine README](https://github.com/toarchkumar/mnemo/blob/main/mnemo/README.md): CLI and Rust API (`mnemo-engine`)
-- [Integrations](https://github.com/toarchkumar/mnemo/blob/main/docs/integrations.md): T3 Code, Node.js (`mnemo-engine`), Python, Vercel AI, LangGraph, OpenAI Agents, Mastra
+- [Integrations](https://github.com/toarchkumar/mnemo/blob/main/docs/integrations.md): OpenClaw, Hermes Agent, T3 Code, Node.js (`mnemo-engine`), Python, Vercel AI, LangGraph, OpenAI Agents, Mastra
 
 ## Optional
 

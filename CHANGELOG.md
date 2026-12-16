@@ -8,6 +8,67 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ## [Unreleased]
 
+## [0.31.0] — 2026-12-16
+
+"Drop-in Ecosystem Plugins: OpenClaw & Hermes Agent": ships zero-cloud-API-key,
+single-file encrypted local memory plugins inside the existing `mnemo-engine`
+npm and PyPI packages for both OpenClaw (`openclaw plugins install
+npm:mnemo-engine`, `REV-041.4`, `REV-043.1`, `REV-043.3`) and Hermes Agent
+(`pip install mnemo-engine`, `REV-041.4`, `REV-043.2`, `REV-043.3`), with
+matching copy-paste recipes across `docs/integrations.md`, Node/Python READMEs,
+the embedded guide, and `llms.txt` (format stays v9; zero new core crates or
+runtime dependencies).
+
+### Added
+
+- **Drop-in OpenClaw memory plugin (`openclaw plugins install npm:mnemo-engine`,
+  `openclaw.plugin.json`, `mnemo-engine/openclaw`, `v0310-1`, `REV-041.4`,
+  `REV-043.1`, `REV-043.3`):**
+  - Bundled `openclaw.plugin.json` (`id: "emnemo"`, `kind: "memory"`, JSON
+    Schema `configSchema` with `additionalProperties: false`, `uiHints`, and
+    `toolMetadata`) and `openclaw.extensions` (`./openclaw.mjs`) inside the
+    existing `mnemo-engine` npm package, plus dual ESM/CJS `mnemo-engine/openclaw`
+    subpath exports (`openclaw.js`, `openclaw.mjs`, `openclaw.d.ts`,
+    `openclaw.d.mts`).
+  - Registered `memory_recall`, `memory_store`, `memory_forget`, and
+    `memory_why`, `before_prompt_build` bounded `<emnemo-memories>` recall
+    framed strictly as untrusted historical data, `agent_end` encrypted thread
+    archiving and bounded deterministic `[Hypothesis]` capture (with secret
+    redaction, prompt-injection filtering, and incognito-session skip), and
+    `providerRuntime` authority isolation (`operator`, `owner-private`
+    same-agent enforcement, and `host` denial).
+  - Opens `~/.openclaw/memory/emnemo.mnemo` in shared mode (`Mnemo.openShared`)
+    for concurrent `mnemo inspect` / `mnemo render --wiki` access, with
+    `MNEMO_PASSPHRASE` / `MNEMO_KEY` -> OS Keychain -> atomic `0o600` `.key`
+    fallback (refusing `.git` checkouts by default unless `allowGitKeyfile`).
+- **Drop-in Hermes Agent `MemoryProvider` plugin (`pip install mnemo-engine`,
+  `hermes_agent.memory_providers`, `mnemo_engine.integrations.hermes`,
+  `integrations/hermes/__init__.py`, `v0310-2`, `REV-041.4`, `REV-043.2`,
+  `REV-043.3`):**
+  - Registered `emnemo = "mnemo_engine.integrations.hermes"` under
+    `[project.entry-points."hermes_agent.memory_providers"]` in
+    `mnemo-python/pyproject.toml` for zero-copy auto-discovery in default
+    `in_process` mode (`memory.provider: emnemo` in `~/.hermes/config.yaml`),
+    plus the 11-line host-isolation shim at `integrations/hermes/__init__.py`
+    for `plugins.isolation: host`.
+  - Implemented `MnemoMemoryProvider` with strictly instance-scoped state and
+    per-instance `threading.RLock` bound to `hermes_home` (safe concurrent
+    profile multiplexing), non-primary (`agent_context != "primary"`) write
+    suppression, `emnemo_recall`/`emnemo_remember`/`emnemo_why`/`emnemo_forget`
+    raw OpenAI tool schemas, `prefetch`/`queue_prefetch`/`sync_turn`/
+    `on_pre_compress`/`on_session_end`/`shutdown` lifecycle hooks,
+    `get_config_schema`/`save_config` (`hermes memory setup`), shared-mode
+    opening (`shared=True`), secret redaction, prompt-injection filtering, and
+    atomic profile-scoped `0o600` `.key` fallback.
+- **OpenClaw & Hermes Agent setup recipes (`v0310-3`, `REV-041.4`,
+  `REV-043.1..3`):**
+  - Added Sections 8 (OpenClaw) and 9 (Hermes Agent) plus a top-level
+    integration table to `docs/integrations.md` (renumbering Obsidian & GitHub
+    Markdown Wiki Mirror to Section 10).
+  - Updated `mnemo/bindings/node/README.md`, `mnemo-python/README.md`,
+    `mnemo/guide/guide.md`, `mnemo/src/guide.rs`, `llms.txt` (`<= 30` lines),
+    and `llms-full.txt`.
+
 ## [0.30.0] — 2026-12-15
 
 "Zero-Homework Day-1 Auto-Bootstrap, Deterministic Negative Memory & Obsidian

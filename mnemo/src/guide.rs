@@ -281,7 +281,7 @@ pub fn llms_txt() -> String {
     ));
     out.push_str(
         "- [Engine README](https://github.com/toarchkumar/mnemo/blob/main/mnemo/README.md): CLI and Rust API (`mnemo-engine`)\n\
-- [Integrations](https://github.com/toarchkumar/mnemo/blob/main/docs/integrations.md): T3 Code, Node.js (`mnemo-engine`), Python, Vercel AI, LangGraph, OpenAI Agents, Mastra\n\
+- [Integrations](https://github.com/toarchkumar/mnemo/blob/main/docs/integrations.md): OpenClaw, Hermes Agent, T3 Code, Node.js (`mnemo-engine`), Python, Vercel AI, LangGraph, OpenAI Agents, Mastra\n\
 \n## Optional\n\n\
 - [README](https://github.com/toarchkumar/mnemo/blob/main/README.md): install, benchmarks, Python, Node.js, mobile\n\
 - [Design notes](https://github.com/toarchkumar/mnemo/tree/main/docs/design): keys, shared access, retrieval, sync, onboarding\n",
