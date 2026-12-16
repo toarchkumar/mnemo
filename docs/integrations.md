@@ -1,9 +1,23 @@
-# Agent Framework Integrations
+# Agent Framework & Runtime Integrations
 
 emnemo ships **zero-bloat, zero-mandatory-dependency** official integrations for
-TypeScript/Node.js and Python agent frameworks — all backed by the same
-encrypted, single-file `.mnemo` brain (AES-256-GCM + Argon2id, local hybrid
-semantic/BM25 recall, and v0.26.0 Decision Provenance).
+agent runtimes (**OpenClaw**, **Hermes Agent**, **T3 Code**) and TypeScript/Node.js
+and Python agent frameworks — all backed by the same encrypted, single-file
+`.mnemo` brain (AES-256-GCM + Argon2id, local hybrid semantic/BM25 recall, and
+v0.26.0 Decision Provenance).
+
+| # | Integration | Install / Entry Point |
+|---|---|---|
+| 1 | **Vercel AI SDK v5 / v6** | `npm install mnemo-engine` → `mnemo-engine/vercel-ai` |
+| 2 | **LangGraph.js** | `npm install mnemo-engine` → `mnemo-engine/langgraph` |
+| 3 | **OpenAI Agents JS & Mastra** | `npm install mnemo-engine` → `mnemo-engine/agents` |
+| 4 | **LangGraph Python** | `pip install mnemo-engine` → `mnemo_engine.integrations.langgraph` |
+| 5 | **PydanticAI, OpenAI Agents Python & CrewAI** | `pip install mnemo-engine` → `mnemo_engine.integrations.tools` |
+| 6 | **Claude Agent SDK & MCP Clients** | `mnemo serve --mcp` |
+| 7 | **T3 Code** | `mnemo onboard --client t3code` |
+| 8 | **OpenClaw** | `openclaw plugins install npm:mnemo-engine` (`plugins.slots.memory = "emnemo"`) |
+| 9 | **Hermes Agent** | `pip install mnemo-engine` (`memory.provider: emnemo`) |
+| 10 | **Obsidian & GitHub Wiki Mirror** | `mnemo render --wiki <dir>` |
 
 - **Zero mandatory framework runtime dependencies**:
   - npm `mnemo-engine` has **zero** `dependencies` (all framework
@@ -321,7 +335,172 @@ touching another repo's brain.
 
 ---
 
-## 8. Obsidian & GitHub Markdown Wiki Mirror (`mnemo render --wiki`)
+## 8. OpenClaw (`openclaw plugins install npm:mnemo-engine`)
+
+Drop **emnemo** (powered by `mnemo-engine`) directly into OpenClaw's `memory`
+plugin slot with **zero cloud API keys**, **zero external vector database**,
+and **one AES-256-GCM encrypted `.mnemo` file** (`openclaw.plugin.json` +
+`mnemo-engine/openclaw` ship inside the `mnemo-engine` npm package).
+
+### Install & verify
+
+```sh
+openclaw plugins install npm:mnemo-engine
+openclaw plugins inspect emnemo --runtime --json
+```
+
+### Minimal `openclaw.json`
+
+Activate `emnemo` in `plugins.slots.memory` (all `plugins.entries.emnemo.config`
+fields are optional):
+
+```json
+{
+  "plugins": {
+    "slots": {
+      "memory": "emnemo"
+    },
+    "entries": {
+      "emnemo": {
+        "enabled": true,
+        "config": {
+          "dbPath": "~/.openclaw/memory/emnemo.mnemo",
+          "passphraseEnv": "MNEMO_PASSPHRASE",
+          "autoRecall": true,
+          "autoCapture": true,
+          "maxRecallBytes": 4000,
+          "topK": 5,
+          "minScore": 0.2
+        }
+      }
+    }
+  }
+}
+```
+
+### Key & headless ergonomics
+
+Never put a plaintext passphrase in `openclaw.json`. The plugin resolves the
+brain secret in order:
+
+1. `process.env[config.passphraseEnv]` (default `MNEMO_PASSPHRASE`) or
+   `MNEMO_KEY` (32 raw bytes or 64 hex characters).
+2. OS Keychain (`Mnemo.openWithKeychain` when opening an existing brain).
+3. Headless fallback: atomically creates a `0o600` 32-byte keyfile at
+   `<dirname(dbPath)>/.key` (default `~/.openclaw/memory/.key`) using `O_CREAT | O_EXCL`
+   and refuses to create or read a fallback keyfile inside a `.git` checkout
+   unless `allowGitKeyfile: true` is explicitly configured.
+
+### Security, runtime isolation & live inspection
+
+- **Tools & hooks:** registers `memory_recall`, `memory_store`, `memory_forget`,
+  and `memory_why`, plus `before_prompt_build` (bounded `<emnemo-memories>`
+  recall framed strictly as untrusted historical data) and `agent_end`
+  (encrypted thread archiving + bounded deterministic rule/decision capture as
+  `[Hypothesis]`). Secrets are redacted before storage and prompt-injection
+  patterns are refused.
+- **`providerRuntime` authority isolation:** enforces OpenClaw's read authority
+  boundary (`operator` allowed, `owner-private` strictly scoped to its own
+  `agentId` with cross-agent reads denied, and `host` authority denied on
+  private agent memory).
+- **Incognito sessions:** when OpenClaw marks a session/context as incognito,
+  both `before_prompt_build` auto-recall and `agent_end` archiving/auto-capture
+  skip cleanly with zero brain writes.
+- **Shared-mode live inspection:** the plugin opens the brain in shared mode
+  (`Mnemo.openShared`), so you can inspect or mirror the live brain alongside a
+  running OpenClaw gateway without stopping it:
+
+```sh
+# With MNEMO_PASSPHRASE / OS keychain:
+mnemo inspect ~/.openclaw/memory/emnemo.mnemo
+mnemo render --wiki docs/openclaw-memory ~/.openclaw/memory/emnemo.mnemo
+
+# Or with the headless 0600 fallback keyfile:
+mnemo inspect --key-file ~/.openclaw/memory/.key ~/.openclaw/memory/emnemo.mnemo
+mnemo render --key-file ~/.openclaw/memory/.key --wiki docs/openclaw-memory ~/.openclaw/memory/emnemo.mnemo
+```
+
+---
+
+## 9. Hermes Agent (`pip install mnemo-engine`)
+
+Drop **emnemo** (powered by `mnemo-engine`) into Hermes Agent as a native
+`MemoryProvider` with **zero cloud API keys**, **zero external server**, and
+**automatic entry-point discovery** (`hermes_agent.memory_providers`).
+
+### Zero-copy setup (`in_process` mode)
+
+```sh
+pip install mnemo-engine
+```
+
+Then enable `emnemo` in `~/.hermes/config.yaml`:
+
+```yaml
+memory:
+  provider: emnemo
+```
+
+Hermes Agent discovers `emnemo` automatically via the
+`hermes_agent.memory_providers` entry point (`emnemo = "mnemo_engine.integrations.hermes"`),
+creating an encrypted local brain per profile at `$HERMES_HOME/emnemo/memory.mnemo`.
+Optionally run `hermes memory setup` to write profile-scoped settings to
+`$HERMES_HOME/emnemo/config.json` (`db_path`, `passphrase_env`,
+`max_recall_bytes`, `top_k`, `min_score`, `allow_git_keyfile`), or override the
+brain path directly via `MNEMO_HERMES_DB`.
+
+### Key & headless ergonomics
+
+1. `MNEMO_PASSPHRASE` (or the env var named by `passphrase_env`) / `MNEMO_KEY`.
+2. OS Keychain (when opening an existing brain).
+3. Headless fallback: atomically creates a profile-scoped `0o600` 32-byte
+   keyfile at `$HERMES_HOME/emnemo/.key` (`O_CREAT | O_EXCL`, refusing `.git`
+   checkouts unless `allow_git_keyfile: true`).
+
+### Host-isolation mode (`plugins.isolation: host`)
+
+When running Hermes Agent with `plugins.isolation: host`, copy the 11-line
+shim from [`integrations/hermes/__init__.py`](../integrations/hermes/__init__.py)
+into your profile's plugin directory:
+
+```sh
+mkdir -p "${HERMES_HOME:-$HOME/.hermes}/plugins/emnemo"
+cp integrations/hermes/__init__.py "${HERMES_HOME:-$HOME/.hermes}/plugins/emnemo/__init__.py"
+```
+
+### Multi-profile isolation, safety & live inspection
+
+- **Tools & lifecycle:** exposes `emnemo_recall`, `emnemo_remember`,
+  `emnemo_why`, and `emnemo_forget` as raw OpenAI function schemas, plus
+  `prefetch` / `queue_prefetch` (strictly framed `<emnemo-memories>` data
+  within `max_recall_bytes`), `sync_turn` (encrypted thread archiving + bounded
+  deterministic `[Hypothesis]` capture with secret redaction and injection
+  filtering), `on_pre_compress`, `on_session_end`, and `shutdown`.
+- **Profile multiplexing:** zero module/class-level mutable state — every
+  `register(ctx)` constructs a fresh `MnemoMemoryProvider` guarded by its own
+  `threading.RLock` and bound strictly to the `hermes_home` passed to
+  `initialize(session_id, ...)`, so one Hermes gateway safely multiplexes
+  multiple profiles concurrently without cross-profile bleed.
+- **Non-primary write suppression:** subagents and cron/delegated runs with
+  `agent_context != "primary"` can recall normally, while `sync_turn`,
+  `emnemo_remember`, and `emnemo_forget` suppress writes so delegated runs
+  cannot pollute the primary profile brain.
+- **Live inspection alongside Hermes:** opened with `shared=True`, so you can
+  browse or export a live Obsidian/GitHub wiki mirror while Hermes is running:
+
+```sh
+# With MNEMO_PASSPHRASE / OS keychain:
+mnemo inspect "${HERMES_HOME:-$HOME/.hermes}/emnemo/memory.mnemo"
+mnemo render --wiki docs/hermes-memory "${HERMES_HOME:-$HOME/.hermes}/emnemo/memory.mnemo"
+
+# Or with the headless profile keyfile:
+mnemo inspect --key-file "${HERMES_HOME:-$HOME/.hermes}/emnemo/.key" \
+  "${HERMES_HOME:-$HOME/.hermes}/emnemo/memory.mnemo"
+```
+
+---
+
+## 10. Obsidian & GitHub Markdown Wiki Mirror (`mnemo render --wiki`)
 
 Project any `.mnemo` brain deterministically into 5 interlinked Markdown files
 that open natively in both **Obsidian** (Graph View + backlinks) and

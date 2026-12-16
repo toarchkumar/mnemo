@@ -98,11 +98,42 @@ Available sync methods on `Mnemo` (plain and `shared=True` handles):
 `sync_set_dir`, `sync_status`, `sync_export`, `sync_import`,
 `sync_import_dry_run`, and `sync_folder`.
 
+### Hermes Agent Memory Provider (`mnemo_engine.integrations.hermes`, v0.31)
+
+Installing `mnemo-engine` automatically registers **emnemo** as a drop-in
+Hermes Agent `MemoryProvider` via the `hermes_agent.memory_providers` entry
+point (`emnemo = "mnemo_engine.integrations.hermes"`) — zero cloud API keys,
+zero external server, and one encrypted `.mnemo` file per profile
+(`$HERMES_HOME/emnemo/memory.mnemo`):
+
+```bash
+pip install mnemo-engine
+```
+
+Enable in `~/.hermes/config.yaml`:
+
+```yaml
+memory:
+  provider: emnemo
+```
+
+- Exposes `emnemo_recall`, `emnemo_remember`, `emnemo_why`, and `emnemo_forget`,
+  plus bounded `<emnemo-memories>` prefetch, encrypted thread archiving,
+  deterministic `[Hypothesis]` capture, secret redaction, prompt-injection
+  filtering, optional `hermes memory setup`, strict multi-profile isolation,
+  non-primary write suppression, and shared-mode live inspection (`mnemo inspect`
+  / `mnemo render --wiki`).
+- For `plugins.isolation: host`, copy [`integrations/hermes/__init__.py`](../integrations/hermes/__init__.py)
+  to `$HERMES_HOME/plugins/emnemo/__init__.py`.
+- Full setup recipe in [docs/integrations.md](../docs/integrations.md).
+
 ### Official agent framework integrations & Decision Provenance (v0.27)
 
-The `mnemo-engine` wheel ships two zero-dependency integration modules (zero
+The `mnemo-engine` wheel ships three zero-dependency integration modules (zero
 mandatory framework imports in `pyproject.toml`):
 
+- **`mnemo_engine.integrations.hermes.MnemoMemoryProvider`** — drop-in Hermes
+  Agent `MemoryProvider` auto-discovered via `hermes_agent.memory_providers`.
 - **`mnemo_engine.integrations.langgraph.MnemoStore`** — full sync + async
   LangGraph `BaseStore` (`get`/`aget`, `put`/`aput`, `delete`/`adelete`,
   `search`/`asearch`, `list_namespaces`/`alist_namespaces`, `batch`/`abatch`)

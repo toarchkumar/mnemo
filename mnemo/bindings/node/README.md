@@ -116,15 +116,46 @@ const pinned = await db.pinned({ scope: 'release' });
 const { policy, mergeConflict } = await db.policy();
 ```
 
+## OpenClaw Memory Plugin (`mnemo-engine/openclaw`)
+
+`mnemo-engine` ships a drop-in OpenClaw `memory` plugin (`openclaw.plugin.json` + `mnemo-engine/openclaw`) backed by a single AES-256-GCM encrypted `.mnemo` file with **zero cloud API keys** and **zero external vector database**:
+
+```bash
+openclaw plugins install npm:mnemo-engine
+openclaw plugins inspect emnemo --runtime --json
+```
+
+Activate in `openclaw.json`:
+
+```json
+{
+  "plugins": {
+    "slots": { "memory": "emnemo" },
+    "entries": {
+      "emnemo": {
+        "enabled": true,
+        "config": {
+          "dbPath": "~/.openclaw/memory/emnemo.mnemo",
+          "passphraseEnv": "MNEMO_PASSPHRASE"
+        }
+      }
+    }
+  }
+}
+```
+
+Provides `memory_recall`, `memory_store`, `memory_forget`, and `memory_why`, bounded `<emnemo-memories>` auto-recall (`before_prompt_build`), encrypted thread archiving and deterministic capture (`agent_end`), incognito-session skip, `providerRuntime` authority isolation, headless `0o600` fallback keyfile ergonomics, and shared-mode live inspection via `mnemo inspect` / `mnemo render --wiki`. Programmatic usage is also available via `import plugin, { createOpenClawPlugin } from 'mnemo-engine/openclaw'`.
+
 ## Official Zero-Dependency Framework Subpaths
 
 All framework adapters are bundled as zero-dependency subpath exports (all peer dependencies are optional):
 
+- **`mnemo-engine/openclaw`** — Drop-in OpenClaw memory slot plugin (`emnemo`) with `createOpenClawPlugin(opts?)` and bundled `openclaw.plugin.json`.
 - **`mnemo-engine/vercel-ai`** — Vercel AI SDK v5/v6 `mnemoTools(db, opts?)` (pure JSON Schema `inputSchema`, zero Zod dependency, optional `schemaFactory: jsonSchema`) and `mnemoMiddleware(db, opts?)` (`specificationVersion: 'v2' | 'v3'` for `transformParams` recall injection and `wrapGenerate` encrypted caching).
 - **`mnemo-engine/langgraph`** — LangGraph.js `BaseStore`-compatible `MnemoStore` (`get`, `put`, `delete`, `search`, `listNamespaces`, `batch`) with strict segment-boundary namespace isolation (`['user_1']` never matches `['user_10']`).
 - **`mnemo-engine/agents`** — Canonical `mnemoToolDefinitions(db)` plus zero-dependency converters `toOpenAIAgentsTools(db)` (`@openai/agents`) and `toMastraTools(db)` (`@mastra/core`).
 
-For copy-paste recipes across TypeScript, Python, and Claude Agent SDK (via native `mnemo serve --mcp`), see [`docs/integrations.md`](https://github.com/toarchkumar/mnemo/blob/main/docs/integrations.md).
+For copy-paste recipes across OpenClaw, Hermes Agent, TypeScript, Python, and Claude Agent SDK (via native `mnemo serve --mcp`), see [`docs/integrations.md`](https://github.com/toarchkumar/mnemo/blob/main/docs/integrations.md).
 
 ## Platform Notes (glibc / Alpine Linux)
 
