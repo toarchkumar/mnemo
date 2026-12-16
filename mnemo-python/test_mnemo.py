@@ -2491,8 +2491,10 @@ if __name__ == "__main__":
     test_sync_copy_guard_rebind_new_replica_and_dry_run()
     test_render_wiki_parity()
     from tests.test_brain_set import run_all as _run_brain_set_tests
+    from tests.test_hermes_provider import run_all as _run_hermes_tests
     from tests.test_integrations import run_all as _run_integrations_tests
 
     _run_brain_set_tests()
     _run_integrations_tests()
+    _run_hermes_tests()
     print("\nall Python binding tests passed")
