@@ -387,7 +387,7 @@ brain secret in order:
    `MNEMO_KEY` (32 raw bytes or 64 hex characters).
 2. OS Keychain (`Mnemo.openWithKeychain` when opening an existing brain).
 3. Headless fallback: atomically creates a `0o600` 32-byte keyfile at
-   `<dirname(dbPath)>/.key` (default `~/.openclaw/memory/.key`) using `O_CREAT | O_EXCL`
+   `<dirname(dbPath)>/emnemo.key` (default `~/.openclaw/memory/emnemo.key`) using `O_CREAT | O_EXCL`
    and refuses to create or read a fallback keyfile inside a `.git` checkout
    unless `allowGitKeyfile: true` is explicitly configured.
 
@@ -416,8 +416,8 @@ mnemo inspect ~/.openclaw/memory/emnemo.mnemo
 mnemo render --wiki docs/openclaw-memory ~/.openclaw/memory/emnemo.mnemo
 
 # Or with the headless 0600 fallback keyfile:
-mnemo inspect --key-file ~/.openclaw/memory/.key ~/.openclaw/memory/emnemo.mnemo
-mnemo render --key-file ~/.openclaw/memory/.key --wiki docs/openclaw-memory ~/.openclaw/memory/emnemo.mnemo
+mnemo inspect --key-file ~/.openclaw/memory/emnemo.key ~/.openclaw/memory/emnemo.mnemo
+mnemo render --key-file ~/.openclaw/memory/emnemo.key --wiki docs/openclaw-memory ~/.openclaw/memory/emnemo.mnemo
 ```
 
 ---
