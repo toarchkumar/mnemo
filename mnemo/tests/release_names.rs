@@ -161,10 +161,32 @@ fn the_node_package_manifest_matches_this_version_and_all_five_targets() {
             "mnemo-engine must have zero mandatory runtime dependencies: {deps:?}"
         );
     }
-    for subpath in [".", "./vercel-ai", "./langgraph", "./agents"] {
+    for subpath in [".", "./vercel-ai", "./langgraph", "./agents", "./openclaw"] {
         assert!(
             pkg["exports"].get(subpath).is_some(),
             "bindings/node/package.json missing export {subpath}"
+        );
+    }
+    let oc_ext = pkg["openclaw"]["extensions"]
+        .as_array()
+        .expect("bindings/node/package.json missing openclaw.extensions");
+    assert!(
+        oc_ext.iter().any(|e| e.as_str() == Some("./openclaw.mjs")),
+        "openclaw.extensions must include ./openclaw.mjs"
+    );
+    let files = pkg["files"]
+        .as_array()
+        .expect("bindings/node/package.json missing files array");
+    for required in [
+        "openclaw.plugin.json",
+        "openclaw.js",
+        "openclaw.mjs",
+        "openclaw.d.ts",
+        "openclaw.d.mts",
+    ] {
+        assert!(
+            files.iter().any(|f| f.as_str() == Some(required)),
+            "bindings/node/package.json files missing {required}"
         );
     }
 

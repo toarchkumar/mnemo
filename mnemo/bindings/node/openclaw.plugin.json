@@ -1,0 +1,128 @@
+{
+  "id": "emnemo",
+  "name": "emnemo",
+  "description": "Encrypted, single-file local memory and decision provenance for OpenClaw (powered by mnemo-engine).",
+  "kind": "memory",
+  "categories": [
+    "memory"
+  ],
+  "contracts": {
+    "tools": [
+      "memory_recall",
+      "memory_store",
+      "memory_forget"
+    ]
+  },
+  "toolMetadata": {
+    "memory_recall": {
+      "readOnly": true,
+      "sideEffecting": false
+    },
+    "memory_store": {
+      "sideEffecting": true
+    },
+    "memory_forget": {
+      "sideEffecting": true
+    },
+    "memory_why": {
+      "readOnly": true,
+      "sideEffecting": false
+    }
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "dbPath": {
+        "type": "string",
+        "default": "~/.openclaw/memory/emnemo.mnemo",
+        "description": "Path to the encrypted .mnemo brain file (supports ~ expansion)."
+      },
+      "passphraseEnv": {
+        "type": "string",
+        "default": "MNEMO_PASSPHRASE",
+        "description": "Environment variable name holding the brain passphrase. Never store plaintext passphrases in openclaw.json."
+      },
+      "autoRecall": {
+        "type": "boolean",
+        "default": true,
+        "description": "Automatically recall relevant memories before prompt build."
+      },
+      "autoCapture": {
+        "type": "boolean",
+        "default": true,
+        "description": "Archive turns into the encrypted thread log and capture bounded user rules/decisions at agent_end."
+      },
+      "maxRecallBytes": {
+        "type": "integer",
+        "minimum": 256,
+        "maximum": 65536,
+        "default": 4000,
+        "description": "Maximum UTF-8 byte budget for recalled memory context."
+      },
+      "topK": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 50,
+        "default": 5,
+        "description": "Maximum number of recall hits per lookup."
+      },
+      "minScore": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1,
+        "default": 0.2,
+        "description": "Minimum score threshold for auto-recall inclusion."
+      },
+      "agentScope": {
+        "type": "string",
+        "description": "Optional default agent namespace scope for stored and recalled memories."
+      },
+      "allowGitKeyfile": {
+        "type": "boolean",
+        "default": false,
+        "description": "Allow creating the fallback 0600 keyfile inside a git checkout (unsafe by default; keep false unless explicitly gitignored)."
+      }
+    }
+  },
+  "uiHints": {
+    "dbPath": {
+      "label": "Brain file path",
+      "placeholder": "~/.openclaw/memory/emnemo.mnemo",
+      "help": "Single encrypted .mnemo file shared live with `mnemo inspect` and `mnemo render --wiki`."
+    },
+    "passphraseEnv": {
+      "label": "Passphrase environment variable",
+      "placeholder": "MNEMO_PASSPHRASE",
+      "sensitive": false,
+      "help": "Name of the environment variable holding the passphrase (or leave unset to use OS keychain / 0600 keyfile fallback). Never paste a plaintext passphrase here."
+    },
+    "autoRecall": {
+      "label": "Auto-recall before prompts"
+    },
+    "autoCapture": {
+      "label": "Encrypted thread archive & bounded auto-capture"
+    },
+    "maxRecallBytes": {
+      "label": "Recall context byte budget",
+      "advanced": true
+    },
+    "topK": {
+      "label": "Recall top-K hits",
+      "advanced": true
+    },
+    "minScore": {
+      "label": "Minimum auto-recall score",
+      "advanced": true
+    },
+    "agentScope": {
+      "label": "Default agent namespace",
+      "advanced": true
+    },
+    "allowGitKeyfile": {
+      "label": "Allow keyfile inside git checkout",
+      "advanced": true,
+      "help": "Keep disabled unless the keyfile path is explicitly gitignored."
+    }
+  }
+}
