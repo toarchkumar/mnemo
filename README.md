@@ -172,36 +172,37 @@ See **[CHANGELOG.md](CHANGELOG.md)** for the complete release history back to v0
 
 ## Performance & public benchmarks
 
-Measured with **`v0.26.0`** (format v9, Apple M1 Pro, release build, 384-dim
-vectors, AES-256-GCM; full reproducible suite & methodology in
+Measured with **`v0.31.0`** (format v9, Apple M1 Pro, release build, 384-dim
+vectors, AES-256-GCM; full 5-table reproducible suite & methodology in
 [`docs/benchmarks.md`](docs/benchmarks.md), raw data in
 [`benchmarks/results/`](benchmarks/results/) and
-[`test/scripts/perf_v0.26.0.json`](test/scripts/perf_v0.26.0.json)):
+[`test/scripts/perf_v0.31.0.json`](test/scripts/perf_v0.31.0.json)):
 
 | Operation | 1K memories | 10K | 100K |
 |---|---:|---:|---:|
-| Open with OS keychain raw key | 0.36 ms | 2.83 ms | 26.13 ms |
-| Open with passphrase (Argon2id) | 15.65 ms | 18.21 ms | 40.83 ms |
-| First search after open | 0.64 ms | 4.39 ms | 12.32 ms |
-| Warm search | 0.23 ms | 2.41 ms | 2.55 ms |
-| Durable write (single / batch of 100) | 14.2 ms / 0.20 ms | 12.0 ms / 0.16 ms | 14.5 ms / 0.34 ms |
-| Resident RAM (handle RSS) | 3.8 MB | 20.1 MB | 112.9 MB |
+| Open with OS keychain raw key | 0.38 ms | 2.78 ms | 25.73 ms |
+| Open with passphrase (Argon2id) | 16.20 ms | 17.77 ms | 40.56 ms |
+| First search after open | 0.65 ms | 4.31 ms | 12.03 ms |
+| Warm search | 0.23 ms | 2.46 ms | 2.54 ms |
+| Durable write (single / batch of 100) | 15.9 ms / 0.20 ms | 14.0 ms / 0.23 ms | 13.6 ms / 0.51 ms |
+| Resident RAM (handle RSS) | 3.8 MB | 19.0 MB | 111.8 MB |
 | Disk per memory (AES-256-GCM) | 1.48 KB | 1.39 KB | 1.51 KB |
 
 **Head-to-head against local baselines** (identical 384-dim local embeddings,
 zero API keys; run `python3 benchmarks/run.py --full`):
-- **Latest-Truth@1 / Stale-Leak Rate:** `mnemo v0.26.0` achieves **`95.8%` / `0.0%`**
+- **Track A — Latest-Truth@1 / Stale-Leak Rate:** `emnemo v0.31.0` achieves **`95.8%` / `0.0%`**
   vs `SQLite FTS5 + cosine RRF` (`33.3%` / `33.3%`) and `markdown + ripgrep` (`79.2%` / `32.5%`).
+- **Track C — Longitudinal 4-Age-Bucket (`0–3m`, `3–12m`, `1–2y`, `2y+`):** **`100.0%` Latest-Truth@1 / `0.0%` Stale-Leak** across all 4 age buckets vs `100.0%` Stale-Leak on every indexed baseline (`SQLite+RRF` `58.3%`, `markdown+ripgrep` `83.3%`).
 - **`[Unknown]` Abstention / False-Abstention:** **`100.0%` / `0.0%`** vs `0.0%` on vector/RRF SQLite.
 - **Context & storage:** **`716 B`** avg injected at an 8 KB budget (**99.0% smaller** than
   full `CLAUDE.md`); **`1,757 B/rec`** encrypted (**31% smaller** than unencrypted SQLite+RRF);
   `compact` folds **80.0%** of marker-only turns.
-- **Public `LongMemEval-S` (100 stratified questions):** **`0.886` R@5** (`1.000` Temporal,
+- **Track B — Public `LongMemEval-S` (100 stratified questions):** **`0.886` R@5** (`1.000` Temporal,
   `0.917` Knowledge-Update) and **`0.692` Abstention AUROC** (+9.7 pp over SQLite+RRF;
   plaintext float32 SQLite+RRF edges unversioned R@5 at `0.900`).
 
-Exact-key cache hit: `1.07 µs`; 384-dim semantic cache hit: `0.37 ms`. See
-[`docs/benchmarks.md`](docs/benchmarks.md) for all four tables and where simpler
+Exact-key cache hit: `1.04 µs`; 384-dim semantic cache hit: `0.365 ms`. See
+[`docs/benchmarks.md`](docs/benchmarks.md) for all five tables and where simpler
 baselines win.
 
 ## For AI agents

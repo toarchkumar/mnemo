@@ -818,12 +818,12 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
   <div class="wrap">
     <div class="head">
       <p class="eyebrow">Benchmarks &amp; performance</p>
-      <h2 class="title">Measured on v0.26.0, reproducible with one command</h2>
-      <p class="lead">Run <code>python3 benchmarks/run.py --full</code> locally with zero API keys. Measured on an Apple M1 Pro (384-dim local embeddings, AES-256-GCM). <a href="https://github.com/toarchkumar/mnemo/blob/main/docs/benchmarks.md">Read the full benchmark report &amp; caveats &rarr;</a></p>
+      <h2 class="title">Measured on v0.31.0, reproducible with one command</h2>
+      <p class="lead">Run <code>python3 benchmarks/run.py --full</code> locally with zero API keys. Measured on an Apple M1 Pro (384-dim local embeddings, AES-256-GCM). <a href="https://github.com/toarchkumar/mnemo/blob/main/docs/benchmarks.md">Read the full 5-table benchmark report &amp; caveats &rarr;</a></p>
     </div>
     <div class="grid grid-3">
-      <div class="card stat"><div class="v">95.8<span>%</span></div><div class="l">Latest-Truth@1 · 0% stale leak</div><div class="d">Keyed supersession returns the current decision while keeping history. Plaintext <code>SQLite+RRF</code> scores 33.3% with 33.3% stale leaks; <code>ripgrep</code> leaks 32.5%.</div></div>
-      <div class="card stat"><div class="v">2.55<span> ms</span></div><div class="l">Warm search, 100K memories</div><div class="d">0.23 ms at 1K and 2.41 ms at 10K. Opening with an OS keychain key takes 0.36 ms at 1K, 2.83 ms at 10K, and 26.1 ms at 100K.</div></div>
+      <div class="card stat"><div class="v">95.8<span>%</span></div><div class="l">Latest-Truth@1 · 0% stale leak</div><div class="d">Keyed supersession returns the current decision while keeping history (and 100% / 0% across all 4 longitudinal age buckets). Plaintext <code>SQLite+RRF</code> scores 33.3% with 33.3% stale leaks; <code>ripgrep</code> leaks 32.5%.</div></div>
+      <div class="card stat"><div class="v">2.54<span> ms</span></div><div class="l">Warm search, 100K memories</div><div class="d">0.23 ms at 1K and 2.46 ms at 10K. Opening with an OS keychain key takes 0.38 ms at 1K, 2.78 ms at 10K, and 25.7 ms at 100K.</div></div>
       <div class="card stat"><div class="v">1.5<span> KB</span></div><div class="l">Encrypted disk per memory</div><div class="d">31% smaller than unencrypted <code>SQLite+RRF</code> (2.55 KB/rec) with full AES-256-GCM. Our own dogfood brain holds 43,000+ memories in one file.</div></div>
     </div>
     <div class="bench-wrap" aria-label="Track A SWE Memory and Decision Provenance benchmark comparison">
@@ -840,7 +840,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
         </thead>
         <tbody>
           <tr class="hl">
-            <td>mnemo v0.26.0 (AES-256-GCM)</td>
+            <td>emnemo v0.31.0 (AES-256-GCM)</td>
             <td class="num">95.8%</td>
             <td class="num">0.0%</td>
             <td class="num">100% / 0.0%</td>
@@ -874,7 +874,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
         </tbody>
       </table>
     </div>
-    <p class="bench-note"><b>Where baselines win:</b> <code>CLAUDE.md</code> is simpler on tiny 1-session repos, <code>ripgrep</code>/<code>FTS5</code> hit 1.000 on unencrypted exact-ID scan, and plaintext float32 <code>SQLite+RRF</code> edges encrypted fp16 <code>mnemo</code> on unversioned <code>LongMemEval-S</code> R@5 (0.900 vs 0.886, while <code>mnemo</code> leads Abstention AUROC by +9.7 pp). <a href="https://github.com/toarchkumar/mnemo/blob/main/docs/benchmarks.md">Full 4-table report &rarr;</a></p>
+    <p class="bench-note"><b>Where baselines win:</b> <code>CLAUDE.md</code> is simpler on tiny 1-session repos, <code>ripgrep</code>/<code>FTS5</code> hit 1.000 on unencrypted exact-ID scan, and plaintext float32 <code>SQLite+RRF</code> edges encrypted fp16 <code>emnemo</code> on unversioned <code>LongMemEval-S</code> R@5 (0.900 vs 0.886, while <code>emnemo</code> leads Abstention AUROC by +9.7 pp). <a href="https://github.com/toarchkumar/mnemo/blob/main/docs/benchmarks.md">Full 5-table report &rarr;</a></p>
     <div class="proof" aria-label="Project facts">
       <span><b>55</b> tagged releases</span>
       <span>Memory-safe core, <b>no unsafe code</b></span>
