@@ -48,14 +48,16 @@ describe('mnemo-engine CJS & dual-package identity', () => {
     }
   });
 
-  it('loads all 3 integration subpaths via CJS require() and ESM import() with zero dual-package hazard', async () => {
+  it('loads all 4 integration subpaths via CJS require() and ESM import() with zero dual-package hazard', async () => {
     const cjsVercel = require('../vercel-ai.js');
     const cjsLanggraph = require('../langgraph.js');
     const cjsAgents = require('../agents.js');
+    const cjsOpenClaw = require('../openclaw.js');
 
     const esmVercel = await import('../vercel-ai.mjs');
     const esmLanggraph = await import('../langgraph.mjs');
     const esmAgents = await import('../agents.mjs');
+    const esmOpenClaw = await import('../openclaw.mjs');
 
     assert.strictEqual(cjsVercel.mnemoTools, esmVercel.mnemoTools);
     assert.strictEqual(cjsVercel.mnemoMiddleware, esmVercel.mnemoMiddleware);
@@ -63,5 +65,7 @@ describe('mnemo-engine CJS & dual-package identity', () => {
     assert.strictEqual(cjsAgents.mnemoToolDefinitions, esmAgents.mnemoToolDefinitions);
     assert.strictEqual(cjsAgents.toOpenAIAgentsTools, esmAgents.toOpenAIAgentsTools);
     assert.strictEqual(cjsAgents.toMastraTools, esmAgents.toMastraTools);
+    assert.strictEqual(cjsOpenClaw.default, esmOpenClaw.default);
+    assert.strictEqual(cjsOpenClaw.createOpenClawPlugin, esmOpenClaw.createOpenClawPlugin);
   });
 });

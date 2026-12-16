@@ -15,17 +15,19 @@ import path from 'node:path';
 
 const require = createRequire(import.meta.url);
 
-// 1. ESM imports (root + all 3 official framework subpaths)
+// 1. ESM imports (root + all 4 official framework subpaths)
 const esmRoot = await import('mnemo-engine');
 const esmVercel = await import('mnemo-engine/vercel-ai');
 const esmLangGraph = await import('mnemo-engine/langgraph');
 const esmAgents = await import('mnemo-engine/agents');
+const esmOpenClaw = await import('mnemo-engine/openclaw');
 
-// 2. CJS requires (root + all 3 official framework subpaths)
+// 2. CJS requires (root + all 4 official framework subpaths)
 const cjsRoot = require('mnemo-engine');
 const cjsVercel = require('mnemo-engine/vercel-ai');
 const cjsLangGraph = require('mnemo-engine/langgraph');
 const cjsAgents = require('mnemo-engine/agents');
+const cjsOpenClaw = require('mnemo-engine/openclaw');
 
 // Zero dual-package hazard: ESM and CJS expose identical class/function references.
 assert.strictEqual(esmRoot.Mnemo, cjsRoot.Mnemo);
@@ -35,6 +37,10 @@ assert.strictEqual(esmVercel.mnemoMiddleware, cjsVercel.mnemoMiddleware);
 assert.strictEqual(esmLangGraph.MnemoStore, cjsLangGraph.MnemoStore);
 assert.strictEqual(esmAgents.toOpenAIAgentsTools, cjsAgents.toOpenAIAgentsTools);
 assert.strictEqual(esmAgents.toMastraTools, cjsAgents.toMastraTools);
+assert.strictEqual(esmOpenClaw.default, cjsOpenClaw.default);
+assert.strictEqual(esmOpenClaw.createOpenClawPlugin, cjsOpenClaw.createOpenClawPlugin);
+assert.equal(esmOpenClaw.default.id, 'emnemo');
+assert.equal(esmOpenClaw.default.kind, 'memory');
 
 // 3. Verify native addon loaded from @emnemo/mnemo-engine-<target> and buildInfo matches.
 const info = esmRoot.buildInfo();
@@ -108,6 +114,18 @@ try {
   const oaiRecall = esmAgents.toOpenAIAgentsTools(db).find((t) => t.name === 'recall');
   const oaiOut = JSON.parse(await oaiRecall.invoke({}, JSON.stringify({ query: 'encrypted npm' })));
   assert.ok(oaiOut.hits.length >= 1);
+
+  // OpenClaw drop-in plugin contract smoke (manifest + tool registration).
+  const ocPlugin = esmOpenClaw.createOpenClawPlugin({ db });
+  const ocTools = new Map();
+  ocPlugin.register({
+    registerTool(factory, meta) {
+      ocTools.set(meta.name, factory({}));
+    },
+  });
+  const ocWhy = await ocTools.get('memory_why').execute('smoke-1', { target: 'file:src/smoke.ts' });
+  assert.equal(ocWhy.content[0].type, 'text');
+  assert.equal(ocWhy.details.status, 'known');
 
   console.log(`ok: isolated packed npm smoke passed on ${process.platform}-${process.arch} (mnemo-engine ${info.version})`);
 } finally {

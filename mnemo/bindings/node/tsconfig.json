@@ -18,6 +18,8 @@
     "langgraph.d.mts",
     "agents.d.ts",
     "agents.d.mts",
+    "openclaw.d.ts",
+    "openclaw.d.mts",
     "test/types.ts"
   ]
 }

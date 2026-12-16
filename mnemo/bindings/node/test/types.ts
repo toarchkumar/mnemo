@@ -24,6 +24,10 @@ import {
   toOpenAIAgentsTools,
   toMastraTools,
 } from '../agents.js';
+import openClawPlugin, {
+  createOpenClawPlugin,
+  type OpenClawPluginDescriptor,
+} from '../openclaw.js';
 
 // Strict compile-time verification of the public TypeScript surface.
 async function typecheckSurface(): Promise<void> {
@@ -199,6 +203,13 @@ async function typecheckSurface(): Promise<void> {
   const wiki = await db.renderWiki();
   const wikiDecisionsCount: number = wiki.counts.decisions;
   const wikiIndex: string | undefined = wiki.files['index.md'];
+  const ocDefault: OpenClawPluginDescriptor = openClawPlugin;
+  const ocCustom: OpenClawPluginDescriptor = createOpenClawPlugin({
+    db,
+    config: { autoRecall: true, autoCapture: true, maxRecallBytes: 4000 },
+  });
+  void ocDefault;
+  void ocCustom;
   void wikiDecisionsCount;
   void wikiIndex;
   void defs;

@@ -16,6 +16,7 @@
     "mnemo",
     "agent-memory",
     "ai-agents",
+    "openclaw",
     "mcp",
     "vector-search",
     "encryption",
@@ -28,6 +29,11 @@
   },
   "main": "./index.js",
   "types": "./index.d.ts",
+  "openclaw": {
+    "extensions": [
+      "./openclaw.mjs"
+    ]
+  },
   "exports": {
     ".": {
       "import": {
@@ -68,9 +74,20 @@
         "types": "./agents.d.ts",
         "default": "./agents.js"
       }
+    },
+    "./openclaw": {
+      "import": {
+        "types": "./openclaw.d.mts",
+        "default": "./openclaw.mjs"
+      },
+      "require": {
+        "types": "./openclaw.d.ts",
+        "default": "./openclaw.js"
+      }
     }
   },
   "files": [
+    "openclaw.plugin.json",
     "index.js",
     "index.mjs",
     "index.d.ts",
@@ -87,6 +104,10 @@
     "agents.mjs",
     "agents.d.ts",
     "agents.d.mts",
+    "openclaw.js",
+    "openclaw.mjs",
+    "openclaw.d.ts",
+    "openclaw.d.mts",
     "README.md"
   ],
   "peerDependencies": {
