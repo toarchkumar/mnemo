@@ -1,6 +1,6 @@
 # mnemo export
 
-The brain's backup, written by mnemo 0.29.2 with `--git` to be committed beside the project, from a `.mnemo` file (format v9, 384 dimensions). It's plaintext: read the diff before committing.
+The brain's backup, written by mnemo 0.30.0 with `--git` to be committed beside the project, from a `.mnemo` file (format v9, 384 dimensions). It's plaintext: read the diff before committing.
 
 Keyed memories by key, then tasks, findings and the project essence, then the rest by id. Left out: vectors, thread turns, thread essence, messages, claims, presence, private records, access stats, and security findings until they're verified against a release.
 
@@ -1957,6 +1957,20 @@ User approved 'Go' for v0.29.1 (2026-12-14) — Unified Onboarding Parity & Inst
 
 ```text
 User approved Go (2026-12-15) for Sprint 2 v0.30.0 (The Product Leap): Pillar 1 zero-homework Day-1 auto-bootstrap on mnemo onboard / mnemo absorb / mnemo import --from git (REV-041.2); Pillar 2 deterministic zero-API-key <5ms negative memory (dead_end.* / lesson.*) staging in hooks + Obsidian-compatible Markdown wiki mirror mnemo render --wiki <dir> (REV-041.3).
+```
+
+## 01M9YTCPWVYGATHY7MHNXV1N1X
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `decision.v0310-go`
+- scope: private
+- created: 2026-12-16T06:59:44Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.confirmed_at":1797404384,"_mnemo.confirmed_by":"planner-a","_mnemo.confirmed_via":"cli","_mnemo.epistemic":"fact","_mnemo.first_hlc":1797404384155,"_mnemo.hlc":1797404384168,"_mnemo.hlc_prev":[[1797404384155,3256024990674393823]],"_mnemo.key":"decision.v0310-go","_mnemo.refs":["REV-041.4"],"_mnemo.updated_at":1797404384,"_mnemo.ver":2129156252994056754}`
+
+```text
+User approved Go (2026-12-15) for Sprint 3 v0.31.0 (Drop-in Ecosystem Plugins — OpenClaw & Hermes Agent): Pillar 1 OpenClaw zero-API-key encrypted local memory plugin backed by mnemo-engine (npm); Pillar 2 Hermes Agent zero-API-key MemoryProvider plugin backed by mnemo-engine (PyPI); plus unified docs/integrations.md recipes & onboarding guides. Pre-phase rev-043 verifies exact live upstream OpenClaw & Hermes Agent plugin contracts before code PRs.
 ```
 
 ## 01M7RXSC9R1RYP7Q6TZ9E2SFZR
@@ -10770,6 +10784,318 @@ CI Status:
 Deviations: None.
 ```
 
+## 01M9Y4JKNRGYJ4JK1780FGC9QK
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0300-5`
+- scope: private
+- created: 2026-12-16T00:38:28Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1797381508793,"_mnemo.hlc":1797404067236,"_mnemo.hlc_prev":[[1797381508793,2633254696601746605]],"_mnemo.invalid_at":1797404067,"_mnemo.key":"report.v0300-5","_mnemo.superseded_by":"01M9YT31CB55A7N1068X726S7V","_mnemo.ver":92893637452158874}`
+
+```text
+INTERIM REPORT — v0300-5 (v0.30.0 final release #54): WAITING on user GitHub release approval click.
+
+Recall at start: found (recalled v0300-4h, v0300-3f, v0292-3h, v0291-4 release steps).
+
+Completed Steps 1-3:
+1. Pre-tag release binary smoke check (mnemo/target/release/mnemo, built with --release --locked --features keychain,embed-candle; installed 0.29.2 untouched):
+   - --version == mnemo 0.30.0; --help leads with 5 everyday commands, lists absorb under Knowledge & Provenance, zero leaked internal tags.
+   - Throwaway repo smoke: absorb --dry-run --json and absorb staged dead_end.git.* (revert) + decision.git.* (rationale) as [Hypothesis]; render --wiki wrote all 5 timestamp-free interlinked files (index.md, decisions.md, dead-ends.md, invariants.md, hypotheses.md) with generated_by: emnemo, relative Markdown links, zero [[wikilinks]], and byte-for-byte idempotent rerun (0 written, 5 unchanged).
+   - Verified llms.txt (# emnemo, 29 lines), server.json (title='emnemo', version='0.30.0'), and cargo test --locked --test release_names (3/3 passed).
+   - Confirmed .github/release-npm == true, .github/release-mobile == false.
+2. Export, fast-forward main, tag & push:
+   - Exported docs/brain.md via installed official mnemo 0.29.2 (--git --output docs/brain.md): 1,283 memories exported, 10 private omitted, +1041/-13 diff; privacy-audited (zero private records, zero unverified SECURITY bodies, zero real secrets, zero literal local home paths); cargo test --locked --test brain_backup 2/2 passed.
+   - Committed faff566b901c8078728c3679097b80adcd90517b on release-0.30.0, fast-forwarded main under tree:checkout claim (released), created annotated tag v0.30.0 (8dcd638488bbd90b1ec16676322f1730b33469e3), pushed origin main v0.30.0.
+3. Workflow monitoring:
+   - pages.yml run 49677432796 (https://github.com/toarchkumar/mnemo/actions/runs/49677432796): completed / success.
+   - release.yml run 49677433366 (https://github.com/toarchkumar/mnemo/actions/runs/49677433366): all 32 pre-approval build, wheel, smoke, and artifact-check jobs passed on Attempt 1 (0 reruns, 2 mobile jobs skipped as expected).
+   - Now WAITING at job 'approve the release (v0.30.0, mobile false, npm true)' (job 153044124545).
+
+Waiting on user to approve deployment at https://github.com/toarchkumar/mnemo/actions/runs/49677433366.
+```
+
+## 01M9YT31CB55A7N1068X726S7V
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0300-5`
+- scope: private
+- created: 2026-12-16T06:54:27Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1797404067211,"_mnemo.hlc":1797404171716,"_mnemo.hlc_prev":[[1797404067211,3969213489327338082]],"_mnemo.invalid_at":1797404171,"_mnemo.key":"report.v0300-5","_mnemo.superseded_by":"01M9YT67DRVCTYPBRVN28Q5HYF","_mnemo.supersedes":"01M9Y4JKNRGYJ4JK1780FGC9QK","_mnemo.ver":3738616384865080454}`
+
+```text
+INTERIM REPORT (Step 5) — v0300-5 (v0.30.0 final release #54): All 6 surfaces verified LIVE and official mnemo 0.30.0 binary installed; WAITING on user macOS Keychain "Always Allow".
+
+Release & Pages Workflows:
+- release.yml run 49677433366 (https://github.com/toarchkumar/mnemo/actions/runs/49677433366): completed / success on Attempt 1 (all 32 pre-approval + all post-approval publish jobs green: attest 14s, Create GitHub Release 12s, PyPI 27s, attach engine assets 13s, crates.io 1m10s, npm 6m18s, MCP Registry OIDC 9s, engine published gate 3s; mobile skipped as expected).
+- pages.yml run 49677432796 (https://github.com/toarchkumar/mnemo/actions/runs/49677432796): completed / success on main (faff566b901c8078728c3679097b80adcd90517b, tag v0.30.0 8dcd638488bbd90b1ec16676322f1730b33469e3).
+
+All 6 Live Surfaces Verified:
+1. GitHub Release v0.30.0 (https://github.com/toarchkumar/mnemo/releases/tag/v0.30.0): 14 assets (incl. mnemo-v0.30.0.mcpb, server.json with title='emnemo' & version='0.30.0', checksums, CLI binaries, wheels/sdist) + SLSA v1 attestation verified (sha256:20aac15f03f667a2...).
+2. crates.io: mnemo-engine max_version == 0.30.0.
+3. PyPI: mnemo-engine == 0.30.0 (6 files).
+4. npm (OIDC + SLSA v1 provenance): mnemo-engine@0.30.0 + all 5 @emnemo/mnemo-engine-*@0.30.0 live on registry.npmjs.org with SLSA v1 dist.attestations.
+5. Official MCP Registry (OIDC): io.github.toarchkumar/mnemo latest == 0.30.0, title == 'emnemo'.
+6. https://emnemo.com/: v0.30.0, 54 releases, Day-1 auto-bootstrap + negative memory + render --wiki, and refreshed 29-line https://emnemo.com/llms.txt (# emnemo).
+
+Official Binary Installed:
+- Backed up official 0.29.2 to /tmp/mnemo-0.29.2-backup.
+- Installed official v0.30.0 via curl -fsSL https://emnemo.com/install.sh | sh (SHA-256 and SLSA v1 attestation verified by install.sh).
+- Installed binary SHA-256: ac6dbc7b4b005cb1892452ba1117dd3516b866b9355dbae66c6dbf68d588de18 (--version == mnemo 0.30.0).
+
+Waiting on user to grant macOS Keychain "Always Allow" for the new mnemo 0.30.0 binary (SHA-256 ac6dbc7b4b005cb1892452ba1117dd3516b866b9355dbae66c6dbf68d588de18).
+```
+
+## 01M9YT67DRVCTYPBRVN28Q5HYF
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0300-5`
+- scope: private
+- created: 2026-12-16T06:56:11Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1797404171705,"_mnemo.hlc":1797404171705,"_mnemo.key":"report.v0300-5","_mnemo.supersedes":"01M9YT31CB55A7N1068X726S7V","_mnemo.ver":86508325642827882}`
+
+```text
+DONE: v0300-5 — v0.30.0 (release #54: Zero-Homework Day-1 Auto-Bootstrap, Automatic Zero-API-Key Negative Memory & Obsidian/GitHub Markdown Wiki Mirror) shipped, verified live across all 6 surfaces, official binary installed & Keychain Always Allowed, and release-0.30.0 cleaned up.
+
+Recall at start: found (recalled v0300-4h, v0300-3f, v0292-3h, v0291-4 release procedures).
+
+Commits & Tag:
+- Brain snapshot commit: faff566b901c8078728c3679097b80adcd90517b (chore(v0.30.0): export project brain snapshot (v0300-5); exported via official mnemo 0.29.2: 1,283 memories, 10 private omitted, privacy-audited, brain_backup 2/2 passed).
+- main fast-forwarded to faff566b901c8078728c3679097b80adcd90517b under tree:checkout claim (released).
+- Annotated tag v0.30.0: 8dcd638488bbd90b1ec16676322f1730b33469e3 ("v0.30.0: Zero-Homework Day-1 Auto-Bootstrap, Negative Memory & Markdown Wiki Mirror").
+
+Workflows:
+- release.yml run 49677433366 (https://github.com/toarchkumar/mnemo/actions/runs/49677433366): completed / success on Attempt 1 (all 32 pre-approval + all post-approval publish jobs green: attest 14s, Create GitHub Release 12s, PyPI 27s, attach engine assets 13s, crates.io 1m10s, npm 6m18s, MCP Registry OIDC 9s, engine published gate 3s; mobile skipped as configured).
+- pages.yml run 49677432796 (https://github.com/toarchkumar/mnemo/actions/runs/49677432796): completed / success on main.
+
+All 6 Live Surfaces Verified:
+1. GitHub Release v0.30.0 (https://github.com/toarchkumar/mnemo/releases/tag/v0.30.0): 14 assets (incl. mnemo-v0.30.0.mcpb, server.json with title='emnemo' & version='0.30.0', checksums, CLI binaries, wheels/sdist) + SLSA v1 attestation verified (sha256:20aac15f03f667a2...).
+2. crates.io: mnemo-engine max_version == 0.30.0.
+3. PyPI: mnemo-engine == 0.30.0 (6 files).
+4. npm (OIDC + SLSA v1 provenance): mnemo-engine@0.30.0 + all 5 @emnemo/mnemo-engine-*@0.30.0 live on registry.npmjs.org with SLSA v1 dist.attestations.
+5. Official MCP Registry (OIDC): io.github.toarchkumar/mnemo latest == 0.30.0, title == 'emnemo'.
+6. https://emnemo.com/: v0.30.0, 54 releases, Day-1 auto-bootstrap + negative memory + render --wiki, and refreshed 29-line https://emnemo.com/llms.txt (# emnemo).
+
+Official Binary & Final Cleanup:
+- Installed official v0.30.0 via curl -fsSL https://emnemo.com/install.sh | sh (SHA-256 and SLSA v1 attestation verified).
+- Official binary SHA-256: ac6dbc7b4b005cb1892452ba1117dd3516b866b9355dbae66c6dbf68d588de18.
+- Verified after Keychain Always Allow: mnemo --version == mnemo 0.30.0; mnemo stats opened .git/mnemo/project.mnemo cleanly (43,864 memories); mnemo absorb --dry-run --json succeeded cleanly on the repo (200 commits scanned, 24 git decisions, 11 Claude notes, 1 skipped MEMORY.md index).
+- Deleted release-0.30.0 locally and remotely under tree:checkout claim (released), leaving main cleanly checked out at faff566.
+- Removed /tmp/mnemo-0.29.2-backup.
+
+Deviations: None.
+```
+
+## 01M9YTE6AKMJTWFE93FHXVXP14
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0310-0`
+- scope: private
+- created: 2026-12-16T07:00:32Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1797404432723,"_mnemo.hlc":1797404432723,"_mnemo.key":"report.v0310-0","_mnemo.ver":1619724996483824174}`
+
+```text
+DONE: v0310-0 — cut and pushed release-0.31.0 from clean main (faff566b901c8078728c3679097b80adcd90517b).
+
+Recall at start: found (recalled spec.v0310 rev 1 and Sprint 3 v0.31.0 Go decision for OpenClaw & Hermes Agent drop-in plugins).
+
+Verification:
+- Verified clean main at faff566b901c8078728c3679097b80adcd90517b.
+- Confirmed .github/release-npm == true and .github/release-mobile == false.
+- Created and pushed release-0.31.0 (tracking origin/release-0.31.0) under tree:checkout claim (released cleanly).
+
+Deviations: None. Ready for v0.31.0 PR 1.
+```
+
+## 01M9YWZGC3QM5F278FFEK9EQKA
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0310-1`
+- scope: private
+- created: 2026-12-16T07:44:57Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1797407097219,"_mnemo.hlc":1797407097219,"_mnemo.key":"report.v0310-1","_mnemo.ver":636195343512972092}`
+
+```text
+DONE: v0310-1 — v0.31.0 PR 1 (drop-in OpenClaw memory plugin inside mnemo-engine npm; REV-041.4, REV-043.1, REV-043.3) is complete and squash-merged into release-0.31.0.
+
+Recall at start: found (recalled spec.v0310 rev 2, Sprint 3 Go decision, v0310-0 report, and REV-043.1/043.3).
+
+PR & Commits:
+- PR #287 (https://github.com/toarchkumar/mnemo/pull/287, v0310-1-openclaw-plugin -> release-0.31.0): squash-merged as 6b4594cdcbbd6f513f9d605fbc7e8c4834aae987; feature branch deleted locally and remotely; working tree cleanly on release-0.31.0.
+- Original commit squashed: 7c2e262.
+
+Summary of Changes (12 files; zero Rust core changes, zero Planner-owned files touched, zero npm runtime dependencies):
+1. Packaging & Manifest (mnemo/bindings/node/):
+   - Added openclaw.plugin.json (3.8 kB <= 256 KiB; id='emnemo', name='emnemo', kind='memory', categories=['memory'], contracts.tools=['memory_recall','memory_store','memory_forget'], toolMetadata marking store/forget sideEffecting: true, full configSchema with additionalProperties: false and no plaintext passphrase, plus uiHints).
+   - Updated package.json with "openclaw": { "extensions": ["./openclaw.mjs"] }, dual ESM/CJS "./openclaw" export, and "files" entries (openclaw.plugin.json, openclaw.{js,mjs,d.ts,d.mts}); kept "dependencies" absent.
+   - Updated tsconfig.json, mnemo/tests/release_names.rs, test/cjs.test.cjs, test/types.ts, and scripts/smoke-packed.mjs.
+2. OpenClaw Plugin (mnemo/bindings/node/openclaw.{js,mjs,d.ts,d.mts}):
+   - Default plain OpenClaw plugin descriptor + named createOpenClawPlugin(opts?) and helper exports with zero dual-package hazard across ESM and CJS.
+   - Shared-mode (shared: true) DB opening with key resolution: env (passphraseEnv default MNEMO_PASSPHRASE) -> existing OS keychain -> atomic O_CREAT|O_EXCL 0o600 keyfile (<db-dir>/emnemo.key) refusing paths inside a .git checkout unless allowGitKeyfile === true; refuses plaintext passphrase in openclaw.json.
+   - Tools (memory_recall, memory_store with pre-write secret redaction, memory_forget by id/key/query, memory_why) returning OpenClaw { content: [{ type: 'text', text }], details }.
+   - Capability registerMemoryCapability({ recallToolNames, deterministicRecallToolName, providerRuntime }) enforcing strict read authority (operator and matching owner-private allowed; host and cross-agent denied, incl. owner namespace verification on provider.get).
+   - Lifecycle hooks: before_prompt_build ({ requiresToolAuthority: true }, toolAuthority check, incognito & trivial prompt skip, byte-budgeted framed { prependContext } never systemPrompt), agent_end (encrypted thread archival via threadAppend, bounded <=3 curated user capture/turn with pre-key secret redaction & prompt-injection guard, never dumping assistant replies into fact recall), session_end (skips compaction, clears session state otherwise).
+   - Per-instance write promise queue + registerService({ id: 'emnemo', start, stop }) + lifecycle.onDispose(stop) with idempotent flush+close.
+3. Verification & CI:
+   - Local: npm test (27/27 incl. 7 OpenClaw suites in test/openclaw.test.mjs with zero OpenClaw package installed), tsc --project tsconfig.json --noEmit --strict (clean), npm pack --dry-run (23 files), cargo test --locked --test release_names (3/3).
+   - GitHub Actions on PR #287 (7c2e262): 35/35 green on first run (0 failing, 0 cancelled):
+     - CI run 49742148605: 29/29 green (incl. node bindings Ubuntu/macOS/Windows Node 20 + Node 22 + strict tsc + isolated npm pack smoke).
+     - Mobile CI run 49742148475: 6/6 green.
+
+Deviations: None. Ready for v0.31.0 PR 2 (Hermes Agent MemoryProvider).
+```
+
+## 01M9YYW9CPR76WVN1SW9WVAXMZ
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0310-2`
+- scope: private
+- created: 2026-12-16T08:18:08Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1797409088918,"_mnemo.hlc":1797409088918,"_mnemo.key":"report.v0310-2","_mnemo.ver":3720938998141246297}`
+
+```text
+DONE: v0310-2 — v0.31.0 PR 2 (drop-in Hermes Agent MemoryProvider plugin in mnemo-engine PyPI; REV-041.4, REV-043.2, REV-043.3) is complete and squash-merged into release-0.31.0.
+
+Recall at start: found (recalled spec.v0310 rev 2, Sprint 3 Go decision, v0310-0 report, and REV-043.2/043.3).
+
+PR & Commits:
+- PR #288 (https://github.com/toarchkumar/mnemo/pull/288, v0310-2-hermes-provider -> release-0.31.0): squash-merged as 1e3e250f28e4ce583a367274a69debc272d3763f; feature branch deleted locally and remotely; working tree cleanly on release-0.31.0.
+- Original commit squashed: 89345ae.
+
+Summary of Changes (6 files; zero Rust core changes, zero Planner-owned files touched, zero PyPI mandatory runtime deps):
+1. Packaging & Entry Point (mnemo-python/ + integrations/hermes/):
+   - Added Python package mnemo-python/python/mnemo_engine/integrations/hermes/__init__.py (package dir with __init__.py for Hermes find_provider_dir()), exporting MnemoMemoryProvider and register(ctx), and exposed MnemoMemoryProvider from mnemo_engine.integrations.
+   - Registered [project.entry-points."hermes_agent.memory_providers"] emnemo = "mnemo_engine.integrations.hermes" in mnemo-python/pyproject.toml (zero mandatory runtime dependencies).
+   - Added thin copy-paste host-isolation shim at integrations/hermes/__init__.py for $HERMES_HOME/plugins/emnemo/__init__.py.
+2. MnemoMemoryProvider Implementation:
+   - Conditional ABC inheritance from agent.memory_provider.MemoryProvider + RecallStatus so isinstance(p, MemoryProvider) is True inside Hermes and standalone imports work with zero Hermes dep.
+   - Zero module/class-level mutable state; every register(ctx) constructs a fresh per-profile instance with per-instance threading.RLock, binding strictly to hermes_home from initialize(session_id, **kwargs) (never hardcoding ~/.hermes).
+   - Shared-mode (shared=True) opens with key resolution: MNEMO_PASSPHRASE / MNEMO_KEY env -> existing OS keychain -> atomic O_CREAT|O_EXCL 0o600 keyfile at <hermes_home>/emnemo/.key (refusing .git checkouts unless allow_git_keyfile=True).
+   - Exact verified MemoryProvider signatures: name, is_available(), unavailable_reason(), initialize(session_id, **kwargs), get_tool_schemas() (4 OpenAI function schemas without outer type:function wrapper: emnemo_recall, emnemo_remember, emnemo_why, emnemo_forget), handle_tool_call(tool_name, args, **kwargs) -> str, system_prompt_block(), prefetch(query, *, session_id=""), queue_prefetch, recall_status() (None on 0 hits), sync_turn (skipping durable writes in non-primary agent_context, encrypted thread archival, <=3 curated user capture/turn with pre-key secret redaction & prompt-injection guard, never dumping assistant replies into fact recall), on_session_switch, on_session_end, on_pre_compress, on_memory_write, get_config_schema() (env_var="MNEMO_PASSPHRASE"), save_config() (stripping plaintext secrets), and idempotent shutdown().
+3. Tests & CI:
+   - Added mnemo-python/tests/test_hermes_provider.py (6 test suites covering standalone + synthetic ABC inheritance & RecallStatus, 2-profile concurrent thread multiplexing & restart persistence, non-primary write suppression, 0o600 keyfile + .git guard, secret redaction, <=3/turn cap, host shim, and wheel importlib.metadata entry point verification), wired into mnemo-python/test_mnemo.py.
+   - Local: test_hermes_provider.py (6/6), test_integrations.py, pyproject.toml entry-point check, py_compile all green.
+   - GitHub Actions CI run 49747632084 on PR #288 (89345ae): 29/29 green on first run (incl. python bindings maturin wheel build + pip install + entry_points.txt + full test_mnemo.py + test_hermes_provider.py!).
+
+Deviations: None. Ready for v0.31.0 PR 3 (READY: docs/guide/llms parity + 0.31.0 bump + CHANGELOG).
+```
+
+## 01M9Z18DA14VQGJKE05KFS4YD8
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0310-3`
+- scope: private
+- created: 2026-12-16T08:59:43Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1797411583297,"_mnemo.hlc":1797411583297,"_mnemo.key":"report.v0310-3","_mnemo.ver":2160566504237309131}`
+
+```text
+v0310-3 READY: OpenClaw & Hermes docs/guide/llms parity, 16-manifest 0.31.0 bump & CHANGELOG (REV-041.4, REV-043.1..3).
+
+Recall at task start: found (spec.v0310 rev 2, report.v0310-1, report.v0310-2, decision.brand-emnemo, 16-manifest bump checklist).
+
+PR & Commits:
+- PR #289 (base: release-0.31.0, head: v0310-3-docs-ready, feature branch deleted locally & remotely)
+- Branch commit: afb5956 (24 files, +344/-38)
+- Squash commit on release-0.31.0: 5b72e8e40ffb8a31be09001653e3af85811b807b
+
+Deliverables:
+1. docs/integrations.md: added top-level 10-row integration overview table, Section 8 (OpenClaw: openclaw plugins install npm:mnemo-engine, openclaw plugins inspect emnemo --runtime --json, minimal openclaw.json with plugins.slots.memory=emnemo, zero cloud API keys, single AES-256 encrypted .mnemo file, shared-mode live mnemo inspect/render --wiki, providerRuntime authority isolation, incognito skip, headless 0o600 keyfile / MNEMO_PASSPHRASE), and Section 9 (Hermes Agent: pip install mnemo-engine, memory.provider: emnemo, hermes_agent.memory_providers entry point, optional hermes memory setup / MNEMO_PASSPHRASE / profile-scoped 0o600 .key, plugins.isolation: host shim integrations/hermes/__init__.py -> $HERMES_HOME/plugins/emnemo/__init__.py, profile multiplexing, non-primary write suppression, live mnemo inspect/render --wiki); renumbered existing Obsidian & GitHub Markdown Wiki Mirror section to Section 10.
+2. Crate/binding READMEs, guide & llms files: updated mnemo/bindings/node/README.md (OpenClaw section + mnemo-engine/openclaw subpath), mnemo-python/README.md (Hermes Agent section + mnemo_engine.integrations.hermes), mnemo/guide/guide.md, mnemo/src/guide.rs, llms.txt (29 lines <= 30, OpenClaw & Hermes Agent added under Integrations link), and llms-full.txt (regenerated from built mnemo v0.31.0 binary).
+3. 0.31.0 bump & CHANGELOG: bumped all 16 manifests/lockfiles 0.30.0 -> 0.31.0 (mnemo/Cargo.toml, mnemo/Cargo.lock, mnemo/bindings/node/Cargo.toml, mnemo/bindings/node/package.json + 5 @emnemo/mnemo-engine-* optionalDependencies, mnemo/bindings/uniffi/Cargo.toml, mnemo/bindings/kotlin/gradle.properties, mnemo-python/Cargo.toml, mnemo-python/Cargo.lock, mnemo-python/pyproject.toml, server.json incl. v0.31.0/mnemo-v0.31.0.mcpb identifier, gemini-extension.json, integrations/antigravity/plugin.json, integrations/claude-code/.claude-plugin/plugin.json, integrations/codex/plugin.json, examples/mobile/android/app/build.gradle.kts, examples/mobile/ios/project.yml); left .github/release-npm=true and .github/release-mobile=false untouched; cut ## [0.31.0] — 2026-12-16 in CHANGELOG.md. Zero Planner-owned files touched.
+
+Verification:
+- Local: cargo fmt --all --check (both workspaces) pass; cargo clippy --locked --all-targets -- -D warnings (core, embed-candle, mnemo-node, mnemo-python) pass; cargo test --locked --test guide (6/6) & --test release_names (3/3) pass; Node npm test (mnemo-engine@0.31.0) 27/27 pass; Python test_hermes_provider.py 6/6 pass.
+- GitHub Actions (PR #289):
+  - CI run 49753140977 (attempt 2, rerun after transient macOS runner queue cancellation on node bindings macos-latest with 0 steps): 29/29 green.
+  - Mobile CI run 49753140508 (attempt 1): 6/6 green.
+  - pages run 49753140705 (attempt 1): 1/1 green (deploy skipped on PR).
+
+Deviations: none (existing docs/integrations.md Section 8 Obsidian Wiki Mirror preserved and renumbered cleanly to Section 10 so OpenClaw is Section 8 and Hermes Agent is Section 9).
+```
+
+## 01M9Z4D9594REWZMWEENKFEN5F
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0310-3f`
+- scope: private
+- created: 2026-12-16T09:54:48Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1797414888617,"_mnemo.hlc":1797414888617,"_mnemo.key":"report.v0310-3f","_mnemo.ver":3842358994597989434}`
+
+```text
+v0310-3f READY: Fixed all 3 RB-031 findings (RB-031.1, RB-031.2, RB-031.3) on release-0.31.0.
+
+Recall at task start: found (report.v0310-3, report.v0310-2, report.v0310-1, spec.v0310 rev 2, v0300-3f precedent).
+
+PR & Commits:
+- PR #290 (base: release-0.31.0, head: v0310-3f-rb031-fixes, feature branch deleted locally & remotely)
+- Branch commit: f485957 (6 files, +916/-200)
+- Squash commit on release-0.31.0: 0dfb3367dd5c1de20d65ea9c056099c91a6f5954
+
+Fixes implemented:
+1. RB-031.1 (mnemo-python/python/mnemo_engine/integrations/hermes/__init__.py & mnemo-python/tests/test_hermes_provider.py):
+   - In on_memory_write: run redact_secrets on both target and content (and string metadata values) BEFORE deriving clean single-prefixed key hermes.mirror.<slug> (no double prefix) and before setting meta['hermes_mirror_target']; tightened secret lookbehind (?<![A-Za-z0-9]) so underscore-prefixed secrets also redact cleanly.
+   - Added _select_live_history_entry picking first entry without _mnemo.superseded_by, else hist[0] (never hist[-1]) for on_memory_write delete and emnemo_forget.
+   - In emnemo_forget(id=...): verify agent_id ownership (denying cross-agent delete), return {ok: True, forgotten: False} cleanly for invalid/unknown/deleted ULIDs; wrapped handle_tool_call so engine/policy errors return JSON {ok: False, error: ...}; fixed dict-unwrapping for keyed remember_text return value (bonus bug caught while testing live v0.31.0); guarded per-item Reject-mode privacy policy errors in sync_turn, _archive_turns_locked, and on_memory_write so valid sibling items still flush.
+   - Added test_rb031_1_regressions covering secret redaction (incl. render_wiki()), live hist[0] delete after 2 updates, invalid/unknown/cross-agent forget + policy.* error JSON, and Reject-mode privacy policy guards.
+2. RB-031.2 (mnemo/bindings/node/openclaw.js & mnemo/bindings/node/test/openclaw.test.mjs):
+   - In provider.get: select live record via selectLiveHistoryEntry (never hist[hist.length - 1]), catch NotFoundError / non-ULID InvalidArgumentError returning null, and return null for internal (_mnemo.kind) or visibility='private' direct ULID lookups.
+   - In memory_forget({ id }): fetch first (returning { forgotten: false } cleanly on missing/invalid/deleted ULID), enforce per-agent namespace isolation ({ forgotten: false, reason: 'cross-agent' }), and fix history() fallback to live hist[0].
+   - In agent_end: guard per-item Reject-mode privacy policy errors on threadAppend and rememberKeyed so valid sibling turns/captures still flush.
+   - Added RB-031.2 regression test suite covering all cases.
+3. RB-031.3 (docs/integrations.md, CHANGELOG.md, mnemo/bindings/node/openclaw.js, mnemo/bindings/node/test/openclaw.test.mjs):
+   - Updated OpenClaw docs/CHANGELOG keyfile paths to <dirname(dbPath)>/emnemo.key (~/.openclaw/memory/emnemo.key).
+   - Wired process.env.MNEMO_KEY (via parseKeyBytes) in openclaw.js ensureDb() right after envPass and verified 64-char hex MNEMO_KEY creation/open without creating emnemo.key.
+
+Verification:
+- Local: Node npm test 28/28 pass; strict tsc --noEmit pass; npm pack --dry-run (23 files) pass; Python test_hermes_provider.py 7/7 pass against freshly built live v0.31.0 mnemo-python; Rust cargo test --locked --test guide (6/6) & --test release_names (3/3) pass.
+- GitHub Actions (PR #290):
+  - CI run 49762730896 (attempt 1): 29/29 green.
+  - Mobile CI run 49762731012 (attempt 2, rerun after transient macOS runner queue cancellation on swift with 0 executed steps): 6/6 green.
+
+Deviations: none (bonus fix in emnemo_remember dict-unwrapping for keyed remember_text included inside RB-031.1).
+```
+
+## 01M9Z4NBABKEYZ2CEHXFGKV460
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0310-4h`
+- scope: private
+- created: 2026-12-16T09:59:12Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1797415152971,"_mnemo.hlc":1797415152971,"_mnemo.key":"report.v0310-4h","_mnemo.ver":2609326196222107010}`
+
+```text
+v0310-4h READY: Planner doc hand-off of root README.md and index.html merged into release-0.31.0.
+
+Recall at task start: found (v0300-4h, v0292-3h, v0291-2h, v0290-4h hand-off precedents).
+
+PR & Commits:
+- PR: https://github.com/toarchkumar/mnemo/pull/291 (base: release-0.31.0, head: v0310-4h-docs-handoff, feature branch deleted locally & remotely)
+- Branch commit: fceda76 (README.md, index.html only; 2 files, +49/-46; git diff --check clean)
+- Squash commit on release-0.31.0: ccd1a3fc8b2709e54ca452733055397e13bec706
+
+CI Status:
+- pages run 49769473255 (attempt 1): assemble the site passed (deploy skipped on PR).
+
+Working tree: on release-0.31.0 at ccd1a3f, clean (only untracked .claude/). Deviations: none.
+```
+
 ## 01M9HHJF24FS13SX2S1W6Z90F3
 
 - type: semantic
@@ -12065,6 +12391,82 @@ Pillar 2b (PR 3: v0300-3, REV-041.3 Part 2 + REV-042.3 — Obsidian-Compatible M
 - Docs & help updates: `guide.md`, `llms.txt` (<=30 lines), `llms-full.txt`, `mnemo/README.md`, `docs/integrations.md`, and keep recursive `--help` zero-internal-tag test 100% green.
 ```
 
+## 01M9YTCQDMKTJK48HSTEY4HTHT
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `spec.v0310`
+- scope: private
+- created: 2026-12-16T06:59:44Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.confirmed_at":1797404384,"_mnemo.confirmed_by":"planner-a","_mnemo.confirmed_via":"cli","_mnemo.epistemic":"fact","_mnemo.first_hlc":1797404384692,"_mnemo.hlc":1797404791051,"_mnemo.hlc_prev":[[1797404384704,152112370078403866],[1797404384692,416767891799559893]],"_mnemo.invalid_at":1797404791,"_mnemo.key":"spec.v0310","_mnemo.refs":["REV-041.4"],"_mnemo.superseded_by":"01M9YTS480WR5WEA48928EDD9F","_mnemo.updated_at":1797404384,"_mnemo.ver":911337610817872384}`
+
+```text
+spec.v0310 rev 1 (Sprint 3 — Drop-in Ecosystem Plugins: OpenClaw & Hermes Agent, REV-041.4):
+Goal: Ship zero-API-key, zero-daemon, single-file AES-256-GCM encrypted local memory plugins for OpenClaw (396K stars) and Hermes Agent (272K stars) directly powered by our existing zero-dependency `mnemo-engine` npm & PyPI packages (zero core Rust engine rewrite, zero new npm/PyPI OIDC bootstrap friction).
+
+Pillar 1 (PR 1: v0310-1 — OpenClaw Memory Plugin):
+- Thin Apache-2.0 TypeScript/JS adapter shipped as `mnemo-engine/openclaw` subpath export (dual ESM/CJS + bundled `.d.ts`/`.d.mts`, zero mandatory runtime deps) + OpenClaw plugin manifest (`openclaw.plugin.json` / `integrations/openclaw/` and `package.json` `openclaw` field if supported by live `openclaw plugins install mnemo-engine`, to be confirmed by `rev-043`).
+- Implements OpenClaw's live memory slot contract (`plugins.slots.memory`, `api.registerMemoryCapability()` / `registerContextEngine()` / lifecycle hooks per live `openclaw/openclaw` source verified by `rev-043`).
+- Backed by `Mnemo.open()` + built-in local CPU embedder (`useBuiltinEmbedder()`), single encrypted `.mnemo` file, OS keychain / env passphrase (zero plaintext secrets in OpenClaw config), strict byte-budgeted context injection, negative-memory/decision provenance recall, graceful clean close on shutdown.
+- Full Node.js contract test suite (mock OpenClaw plugin API exercising registration, recall/prefetch, turn sync/capture, compaction/shutdown, budget caps, secret redaction, ESM+CJS parity).
+
+Pillar 2 (PR 2: v0310-2 — Hermes Agent MemoryProvider Plugin):
+- Thin Apache-2.0 Python adapter `mnemo_engine.integrations.hermes` (`MnemoMemoryProvider` subclassing/duck-typing Hermes Agent's `MemoryProvider` ABC: `initialize`, `system_prompt_block`, `prefetch`, `sync_turn`, `on_session_end`, `on_pre_compress`, `shutdown` — exact live method signatures & plugin discovery verified by `rev-043`) + `integrations/hermes/` drop-in plugin shim/installer snippet.
+- Zero mandatory Hermes runtime dependency (`mnemo-engine` keeps zero mandatory PyPI deps; works seamlessly with or without `hermes_agent` installed).
+- Backed by `mnemo_engine.open()` + `use_builtin_embedder()`, single encrypted `.mnemo` file, budget-capped `system_prompt_block` & `prefetch`, lossless thread archive + curated fact recall, privacy-redacted turn sync, clean shutdown.
+- Full pytest contract test suite verifying every `MemoryProvider` method, budget enforcement, secret redaction, persistence across restarts, and clean teardown.
+
+Pillar 3 (PR 3: v0310-3 — READY: Docs, `docs/integrations.md`, `guide.md`, `llms.txt`, `0.31.0` 16-manifest bump & `CHANGELOG [0.31.0]`):
+- Crisp copy-paste setup recipes for OpenClaw and Hermes Agent in `docs/integrations.md` (Sections 8 & 9), `mnemo/bindings/node/README.md`, `mnemo-python/README.md`, `mnemo/guide/guide.md`, and 29-line `llms.txt`.
+- 16-manifest bump `0.30.0 -> 0.31.0` + `CHANGELOG.md [0.31.0]` -> `rb-031` audit -> Planner `README.md`/`index.html` hand-off -> `v0.31.0` release!
+```
+
+## 01M9YTS480WR5WEA48928EDD9F
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `spec.v0310`
+- scope: private
+- created: 2026-12-16T07:06:31Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.confirmed_at":1797404791,"_mnemo.confirmed_by":"planner-a","_mnemo.confirmed_via":"cli","_mnemo.epistemic":"fact","_mnemo.first_hlc":1797404791040,"_mnemo.hlc":1797404791052,"_mnemo.hlc_prev":[[1797404791040,2087624842688377652]],"_mnemo.key":"spec.v0310","_mnemo.refs":["REV-041.4","REV-043.1","REV-043.2","REV-043.3"],"_mnemo.supersedes":"01M9YTCQDMKTJK48HSTEY4HTHT","_mnemo.updated_at":1797404791,"_mnemo.ver":2210618189335693435}`
+
+```text
+spec.v0310 rev 2 (Sprint 3 — Drop-in Ecosystem Plugins: OpenClaw & Hermes Agent; REV-041.4, REV-043.1..3):
+Zero core Rust engine changes; zero new npm/PyPI packages; zero mandatory runtime deps in either `mnemo-engine` npm or PyPI!
+
+Pillar 1 (PR 1: v0310-1, REV-043.1 + REV-043.3 — OpenClaw Memory Plugin inside `mnemo-engine` npm):
+1. Packaging:
+   - Add `mnemo/bindings/node/openclaw.plugin.json` (valid JSON <=256 KiB: `id: "emnemo"`, `name: "emnemo"`, `kind: "memory"`, `categories: ["memory"]`, `contracts: { tools: ["memory_recall", "memory_store", "memory_forget"] }`, `toolMetadata` marking store/forget `sideEffecting: true`, full `configSchema` + `uiHints`).
+   - Add `"openclaw": { "extensions": ["./openclaw.mjs"] }`, `"./openclaw"` dual ESM/CJS export (`openclaw.{mjs,js,d.mts,d.ts}`), and include `openclaw.plugin.json` + `openclaw.{js,mjs,d.ts,d.mts}` in `package.json` `"files"`. Keep `"dependencies"` absent/empty!
+   - Install UX: `openclaw plugins install npm:mnemo-engine` + `plugins.slots.memory = "emnemo"`.
+2. Export & exact upstream contracts:
+   - Default export plain OpenClaw plugin descriptor `{ id: "emnemo", name: "emnemo", description, kind: "memory", configSchema, register(api) }` + named `createOpenClawPlugin(opts?)`.
+   - Tools (`api.registerTool`): `memory_recall`, `memory_store`, `memory_forget`, and `memory_why` returning `{ content: [{ type: "text", text }], details }` (plain JSON Schema `parameters`).
+   - Capability (`api.registerMemoryCapability?.({ recallToolNames: ["memory_recall"], deterministicRecallToolName: "memory_recall", providerRuntime })`): `providerRuntime.open(params)` receives `{ agentId, context: { authority, assertCurrent(), signal } }` and enforces read authority — allow `authority.kind === "operator"` OR (`authority.audience?.kind === "owner-private"` matching normalized `agentId`); DENY `authority.kind === "host"` and cross-agent reads!
+   - Hooks:
+     * `api.on("before_prompt_build", ..., { requiresToolAuthority: true })`: check `ctx.toolAuthority?.assertActive()` & `allows("memory_recall")`; skip incognito (`ctx.sessionKey`) & trivial/short prompts (<5 chars); return `{ prependContext }` (strictly byte-budgeted, framed as data, never instructions) or `undefined`.
+     * `api.on("agent_end", ...)`: check `event.success && event.messages?.length` & non-incognito; archive raw turns in encrypted thread (`threadAppend`), run bounded deterministic capture (<=3 curated items/turn, session dedupe, secret redaction), NEVER dump raw assistant replies into fact recall.
+     * `api.on("session_end", ...)`: skip when `event.reason === "compaction"`, else clear per-session state.
+   - Lifecycle & concurrency: `api.registerService({ id: "emnemo", start, stop })` + `api.lifecycle?.onDispose?.(stop)`. Open with `{ shared: true }`, serialize writes via per-instance promise queue, idempotent `stop()` draining in-flight writes + `flush()` + `close()`.
+   - Key/passphrase resolution (never in `openclaw.json`): (a) `process.env[cfg.passphraseEnv ?? "MNEMO_PASSPHRASE"]`; (b) if `.mnemo` exists, try `Mnemo.openWithKeychain(dbPath, { shared: true })`; (c) fallback: 32-byte key from `generateKey()` stored in `<resolved-db-dir>/emnemo.key` created atomically with `O_CREAT|O_EXCL` mode `0o600` (refusing paths inside a `.git` checkout unless explicitly configured!). Default `dbPath`: `api.resolvePath("~/.openclaw/memory/emnemo.mnemo")`.
+
+Pillar 2 (PR 2: v0310-2, REV-043.2 + REV-043.3 — Hermes Agent MemoryProvider inside `mnemo-engine` PyPI):
+1. Packaging:
+   - Python PACKAGE `mnemo-python/python/mnemo_engine/integrations/hermes/__init__.py` (NOT a bare `.py` file so Hermes `find_provider_dir` resolves cleanly!), exporting `MnemoMemoryProvider` and `register(ctx)` (`ctx.register_memory_provider(MnemoMemoryProvider())`).
+   - Register `[project.entry-points."hermes_agent.memory_providers"]` `emnemo = "mnemo_engine.integrations.hermes"` in `mnemo-python/pyproject.toml`. Keep zero mandatory PyPI runtime deps!
+   - Also ship thin 5-line shim `integrations/hermes/__init__.py` for `plugins.isolation: host` under `$HERMES_HOME/plugins/emnemo/`.
+2. Exact upstream `MemoryProvider` ABC contract:
+   - Conditional ABC inheritance: `try: from agent.memory_provider import MemoryProvider as _Base, RecallStatus except ImportError: _Base = object; RecallStatus = None`.
+   - Implement exact verified signatures: `name` (`"emnemo"`), `is_available()` (fast/side-effect-free), `unavailable_reason()`, `initialize(self, session_id: str, **kwargs)`, `get_tool_schemas()` (`emnemo_recall`, `emnemo_remember`, `emnemo_why`, `emnemo_forget` without outer `{"type":"function"}`), `handle_tool_call(tool_name, args, **kwargs) -> str` (JSON string), `system_prompt_block()` (static guidance only), `prefetch(query, *, session_id="") -> str` (skip trivial/slash prompts, byte-budgeted, framed data), `queue_prefetch(query, *, session_id="")`, `recall_status()` (last prefetch only, `None` when 0 hits), `sync_turn(user_content, assistant_content, *, session_id="", messages=None, turn_author=None)`, `on_session_switch(new_session_id, *, parent_session_id="", reset=False, rewound=False, **kwargs)`, `on_session_end(messages)`, `on_pre_compress(messages) -> str`, `on_memory_write(action, target, content, metadata=None)`, `get_config_schema()` (with `env_var="MNEMO_PASSPHRASE"`), `save_config(values, hermes_home)`, `shutdown()`.
+   - Strict profile multiplexing & safety: ZERO module/class-level mutable state; every `register(ctx)` constructs a fresh instance bound strictly to `hermes_home` (`Path(hermes_home) / "emnemo" / "memory.mnemo"` unless overridden); skip durable writes when `agent_context` is not `None` and not `"primary"` (`"subagent" | "cron" | "flush"`); open with `shared=True`; serialize writes with `threading.RLock`; idempotent `shutdown()`; key order: `MNEMO_PASSPHRASE`/`MNEMO_KEY` env -> existing keychain `open(path, shared=True)` -> atomic `0o600` keyfile at `Path(hermes_home) / "emnemo" / ".key"` (refusing `.git` checkouts).
+
+Pillar 3 (PR 3: v0310-3 — READY: Docs, `docs/integrations.md`, READMEs, `guide.md`, `llms.txt`, `0.31.0` 16-manifest bump & `CHANGELOG [0.31.0]`):
+- Sections 8 (OpenClaw) & 9 (Hermes Agent) in `docs/integrations.md`, updates to `mnemo/bindings/node/README.md`, `mnemo-python/README.md`, `mnemo/guide/guide.md`, 29-line `llms.txt`, `llms-full.txt`, 16-manifest bump `0.30.0 -> 0.31.0`, `CHANGELOG.md [0.31.0]`.
+- `rb-031` audit covering all 5 `REV-043.3` invariants -> Planner `README.md` + `index.html` hand-off -> `v0.31.0` release!
+```
+
 ## 01M7T8MPYWH528MY8WC0AYSD8Y
 
 - type: episodic
@@ -13129,6 +13531,20 @@ v0.29.1 (release #52: Unified Onboarding Parity, Instant First-Session Value & A
 v0.29.2 (release #53: First-Class T3 Code Support, Unified emnemo Branding & 5-Command CLI Help) shipped 2026-12-15 at main e6f6089 (tag v0.29.2 86e37d2, release.yml 49510368496, pages.yml 49510366595). All 6 surfaces live & unified as emnemo (package: mnemo-engine) on Attempt 1 post-approval: GitHub Release (14 assets + SLSA v1), crates.io, PyPI (6 files), npm (6/6 packages with SLSA v1 provenance via widened 24x15s OIDC polling), Official MCP Registry (io.github.toarchkumar/mnemo@0.29.2 title='emnemo'), and emnemo.com (53 releases, 8 editors incl. T3 Code, zero waitlist banner). Official binary SHA-256 8eeb76b22158027e0584ce8b26f6abc45cbe6c8e703cbee8cfc97393d671920e installed & Keychain Always Allowed.
 ```
 
+## 01M9YT7N7HP9WQRGZW91B6VA2G
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `status.v0300-shipped`
+- scope: private
+- created: 2026-12-16T06:56:58Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.confirmed_at":1797404218,"_mnemo.confirmed_by":"planner-a","_mnemo.confirmed_via":"cli","_mnemo.epistemic":"fact","_mnemo.first_hlc":1797404218609,"_mnemo.hlc":1797404218619,"_mnemo.hlc_prev":[[1797404218609,3012821678244233130]],"_mnemo.key":"status.v0300-shipped","_mnemo.refs":["v0300-5","REV-041.2","REV-041.3","RB-030.1","RB-030.2","RB-030.3"],"_mnemo.updated_at":1797404218,"_mnemo.ver":2124396828602486327}`
+
+```text
+v0.30.0 (release #54: Zero-Homework Day-1 Auto-Bootstrap, Automatic Zero-API-Key Negative Memory & Obsidian/GitHub Markdown Wiki Mirror) shipped 2026-12-16 at main faff566 (tag v0.30.0 8dcd638, release.yml 49677433366 Attempt-1 green, pages.yml 49677432796). All 6 surfaces live: GitHub Release (14 assets + SLSA v1), crates.io, PyPI (6 files incl. render_wiki), npm (6/6 SLSA v1 provenance incl. renderWiki), Official MCP Registry (io.github.toarchkumar/mnemo@0.30.0 title='emnemo'), and emnemo.com (54 releases, 29-line llms.txt). Official binary SHA-256 ac6dbc7b4b005cb1892452ba1117dd3516b866b9355dbae66c6dbf68d588de18 installed & Keychain Always Allowed.
+```
+
 ## 01M7NT5YYT1X243FM6KGJ4RZQ5
 
 - type: procedural
@@ -13850,6 +14266,66 @@ Start with recall and `mnemo finding list`. Confirm specifically:
 Confirm whether all 3 `RB-030` findings are resolved and `Hold v0.30.0 tag: No` (do NOT call `finding verify` yet — those get verified against tag `v0.30.0` once tagged). Set `rb-030r` `ready` with a summary note and post `REVIEW DONE: RB-030R` to `planner-a`.
 ```
 
+## 01M9Z19EVPNQZ44GDR4FQJV5G7
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-16T09:00:17Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0310-3"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1797411617654,"_mnemo.hlc":1797412256214,"_mnemo.hlc_prev":[[1797412201675,212838811543703047],[1797412200937,1997748617851089991],[1797411643170,4491604545831701645],[1797411617654,3018880776652730056]],"_mnemo.kind":"task","_mnemo.owner":"reviewer-b","_mnemo.pre_approved":false,"_mnemo.refs":["REV-041.4","REV-043.3"],"_mnemo.role":"reviewer","_mnemo.slug":"rb-031","_mnemo.status":"done","_mnemo.status_history":[{"at":1797411643,"by":"reviewer-b","from":"queued","to":"active"},{"at":1797412200,"by":"reviewer-b","from":"active","note":"Batch RB-031 READY audit complete on release-0.31.0 (faff566..5b72e8e, PRs #287-#289). Recall: found (spec.v0310 rev 2, REV-043.1..3, report.v0310-1..3). Shipped RB-030.1..3 verified against tag v0.30.0 (faff566). Audited all 40 changed files (+5067/-44) and ran isolated CARGO_TARGET_DIR=/private/tmp/rb-target --locked clippy across mnemo workspace (mnemo-engine, mnemo-node, mnemo-uniffi), embed-candle, and mnemo-python (0 warnings), Rust guide (6/6) + release_names (3/3) tests, and Python py_compile (clean). Confirmed zero mandatory runtime deps in package.json/pyproject.toml, zero core Rust/format/crypto/WAL/.github/Planner-owned edits, 16-manifest 0.31.0 parity, llms.txt=29 lines, 0 personal path leaks, shared-mode opens, 0o600 O_CREAT|O_EXCL keyfile + git-checkout guards, OpenClaw before_prompt_build/incognito/checkProviderReadAuthority, and Hermes conditional ABC/profile multiplexing/non-primary write skip. Recorded 3 findings holding v0.31.0 tag: RB-031.1 (CORRECTNESS HIGH: Hermes on_memory_write derives _mnemo.key and hermes_mirror_target before redact_secrets, tombstones oldest superseded hist[-1] instead of live hist[0] on delete, and handle_tool_call/hooks lack engine error guards), RB-031.2 (CORRECTNESS HIGH: OpenClaw provider.get returns oldest superseded hist[hist.length-1], throws NotFoundError/InvalidArgumentError instead of null on missing id/path and returns internal/private records by ULID, and memory_forget({id}) skips agentId ownership check), RB-031.3 (DX/DOCS MEDIUM: docs/integrations.md + CHANGELOG.md name ~/.openclaw/memory/.key and MNEMO_KEY whereas openclaw.js writes emnemo.key and ignores MNEMO_KEY). Hold v0.31.0 tag: Yes (RB-031.1, RB-031.2, RB-031.3).","to":"ready"},{"at":1797412256,"by":"planner-a","from":"ready","note":"Verified all 3 RB-031 findings (RB-031.1 HIGH, RB-031.2 HIGH, RB-031.3 MEDIUM) against live code and accepted into surgical fix PR v0310-3f before tagging v0.31.0. Also noted RB-030.1..3 verified against v0.30.0.","to":"done"}],"_mnemo.ver":2800267522228799765}`
+
+```text
+REVIEWER-B: v0.31.0 minor-release READY audit on release-0.31.0 (PRs #287-#289; batch RB-031)
+
+Minor-release READY audit for `v0.31.0` on `release-0.31.0` (commits `6b4594c` PR #287, `1e3e250` PR #288, `5b72e8e` PR #289 vs `main` `faff566`; batch `RB-031`) per AGENTS.md Reviewer rule 4. `worker-a` has no PR open, so you may build/test with `CARGO_TARGET_DIR=/tmp/rb-target` and `--locked` if helpful.
+
+Start with recall, `mnemo finding list`, `mnemo history .git/mnemo/project.mnemo --key spec.v0310` (rev 2), and `mnemo finding get REV-043.3`.
+
+First, verify your shipped `v0.30.0` findings (`RB-030.1`, `RB-030.2`, `RB-030.3`) against release tag `v0.30.0` (`mnemo finding verify <id> --ref v0.30.0`) after confirming on `v0.30.0` (`faff566`).
+
+Then audit `git diff faff566..5b72e8e` specifically against all 5 `REV-043.3` READY invariants + security/correctness:
+1. **Zero mandatory runtime deps & zero core Rust changes:** verify `mnemo/bindings/node/package.json` has no `"dependencies"`, `mnemo-python/pyproject.toml` has no mandatory dependencies, zero format/crypto/WAL/core-Rust changes crept in, and standalone Node + Python tests pass with neither OpenClaw nor Hermes installed.
+2. **OpenClaw multi-agent, authority, incognito & keyfile isolation (`mnemo/bindings/node/openclaw.*`, `openclaw.plugin.json`):**
+   - `providerRuntime.open(params)` enforces read authority (allows `operator` and matching `owner-private`, DENIES `host` and cross-agent reads, including `provider.get` owner check).
+   - `before_prompt_build` checks `toolAuthority`, skips incognito & trivial prompts, returns `{ prependContext }` (never `systemPrompt`), strictly byte-budgeted and framed as untrusted data.
+   - `agent_end` archives raw turns in encrypted thread (never dumping assistant replies into fact recall), caps curated capture `<=3/turn`, redacts secrets BEFORE computing keys (no `RB-030.1`-style key leak!), guards prompt injections; `session_end` skips `compaction`.
+   - `0o600` keyfile uses atomic `O_CREAT|O_EXCL`, refuses `.git` checkouts by default, refuses plaintext passphrase in `openclaw.json`, opens with `{ shared: true }`.
+3. **Hermes Agent profile multiplexing, ABC & safety (`mnemo-python/python/mnemo_engine/integrations/hermes/__init__.py`, `integrations/hermes/__init__.py`):**
+   - ZERO module/class-level mutable state; every `register(ctx)` constructs a fresh instance bound strictly to `hermes_home` (never hardcodes `~/.hermes`).
+   - Conditional ABC inheritance (`isinstance(p, MemoryProvider)` holds when `agent.memory_provider` exists; standalone import works without it).
+   - Non-primary `agent_context` (`subagent`/`cron`/`flush`) skips durable writes; `get_tool_schemas()` has NO outer `{"type":"function"}`; `handle_tool_call()` returns JSON string & accepts `**kwargs`; `recall_status()` returns `None` on 0 hits; pre-key secret redaction; `0o600` keyfile + `.git` refusal; `save_config()` refuses plaintext secrets; opens with `shared=True`.
+4. **Manifest, packaging & 16-manifest `0.31.0` parity:**
+   - `openclaw.plugin.json` valid JSON `<= 256 KiB` with `id`/`kind`/`contracts.tools`/`configSchema`, listed in `package.json` `"files"`, `"openclaw": { "extensions": ["./openclaw.mjs"] }` matches packed file.
+   - `pyproject.toml` `[project.entry-points."hermes_agent.memory_providers"]` points to package `mnemo_engine.integrations.hermes` with `__init__.py` included in wheel.
+   - All 16 manifests at `0.31.0`, `llms.txt <= 30` lines, zero personal path leaks, zero Planner-owned files touched.
+5. **Concurrency & idempotent shutdown:** per-instance JS promise queue & Python `RLock`, idempotent `stop()`/`onDispose()`/`shutdown()` draining writes + flush + close.
+
+File any findings under batch `RB-031` (`RB-031.1`, ...), clearly stating for each whether it holds the `v0.31.0` tag (or confirm clean pass with 0 findings). Set `rb-031` `ready` with a summary note and post `REVIEW DONE: RB-031` to `planner-a`.
+```
+
+## 01M9Z4GKSYJD9ZV543EM6CHRWX
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-16T09:56:37Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0310-3f"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1797414997822,"_mnemo.hlc":1797415121488,"_mnemo.hlc_prev":[[1797415101871,121885308452982221],[1797415101541,1301421863830535706],[1797415025182,1033687029469547831],[1797414997822,3686753250409566218]],"_mnemo.kind":"task","_mnemo.owner":"reviewer-b","_mnemo.pre_approved":false,"_mnemo.refs":["RB-031.1","RB-031.2","RB-031.3"],"_mnemo.role":"reviewer","_mnemo.slug":"rb-031r","_mnemo.status":"done","_mnemo.status_history":[{"at":1797415025,"by":"reviewer-b","from":"queued","to":"active"},{"at":1797415101,"by":"reviewer-b","from":"active","note":"Batch RB-031R complete on 0dfb336 (PR #290, v0310-3f) via read-only git show (no builds/benchmarks run while worker-a opens v0310-4h). Recall: found (report.v0310-3f, spec.v0310 rev 2, RB-031.1..3). Verified: (1) RB-031.1 resolved — hermes/__init__.py tightens secret lookbehind (?<![A-Za-z0-9]) (69-76), runs redact_secrets on target, content, and string metadata values BEFORE deriving single-prefixed hermes.mirror.<slug> via _slugify_key_part (395-404, 1410-1440), picks live entry via _select_live_history_entry (410-420: first without _mnemo.superseded_by, else hist[0], never hist[-1]) in on_memory_write delete (1421) and emnemo_forget (1097), enforces agent_id ownership and handles unknown/invalid ULIDs cleanly in emnemo_forget (1046-1117), wraps handle_tool_call exceptions into JSON + unwraps dict return on keyed remember_text (961-964, 1040-1046), and guards per-item Reject-mode policy errors in _archive_turns_locked/sync_turn/on_memory_write (1241-1257, 1314-1330, 1441-1454); covered by test_rb031_1_regressions (test_hermes_provider.py:539-760). (2) RB-031.2 resolved — openclaw.js selects live hist[0] via selectLiveHistoryEntry (433-438, 1237, 1391), catches NotFoundError/InvalidArgumentError as null and filters _mnemo.kind + visibility=private records via isInternalOrPrivateRecord in provider.get (440-488, 1378-1410), enforces agentId ownership and missing/invalid ULID handling in memory_forget({id}) (1206-1271), and guards per-item Reject-mode policy errors in agent_end (1560-1619); covered by test/openclaw.test.mjs (700-924). (3) RB-031.3 resolved — docs/integrations.md (390, 419-420) & CHANGELOG.md (42-43) use emnemo.key (~/.openclaw/memory/emnemo.key) and openclaw.js (965, 978-992) wires process.env.MNEMO_KEY via parseKeyBytes. 0 personal path leaks; finding verify deferred until v0.31.0 tag. Findings: 0 new. Hold v0.31.0 tag: No.","to":"ready"},{"at":1797415121,"by":"planner-a","from":"ready","note":"Verified RB-031R clean sign-off on 0dfb336 (PR #290): all 3 RB-031 findings resolved, 0 new findings, Hold v0.31.0 tag: No.","to":"done"}],"_mnemo.ver":3159595891968483542}`
+
+```text
+REVIEWER-B: fast read-only verification of RB-031.1..3 fixes in 0dfb336 (batch RB-031R)
+
+Fast read-only verification pass ONLY for commit `0dfb3367dd5c1de20d65ea9c056099c91a6f5954` (PR #290, `v0310-3f` fixing `RB-031.1`, `RB-031.2`, `RB-031.3`) on `release-0.31.0` (batch `RB-031R`). `worker-a` is concurrently opening a docs-only PR (`v0310-4h`), so inspect via `git show 0dfb336` only and do NOT run builds/benchmarks.
+
+Start with recall and `mnemo finding list`. Confirm specifically:
+1. `RB-031.1`: Hermes `on_memory_write` runs `redact_secrets` on target/content/metadata BEFORE deriving clean single-prefix `hermes.mirror.<slug>`, `_select_live_history_entry` picks live `hist[0]` (never `hist[-1]`), `emnemo_forget(id=...)` enforces `agent_id` ownership & returns JSON cleanly on missing/invalid ULID, `handle_tool_call` wraps engine errors into JSON, and per-item Reject-mode privacy policy guards exist in `sync_turn`/`on_memory_write`.
+2. `RB-031.2`: OpenClaw `provider.get` picks live `hist[0]`, returns `null` on missing/non-ULID/internal/private records, `memory_forget({id})` verifies agent ownership & handles missing ULID cleanly, and `agent_end` guards per-item Reject-mode policy errors.
+3. `RB-031.3`: `docs/integrations.md` & `CHANGELOG.md` use `emnemo.key` (`~/.openclaw/memory/emnemo.key`) and `openclaw.js` wires `process.env.MNEMO_KEY`.
+
+Confirm whether all 3 `RB-031` findings are resolved and `Hold v0.31.0 tag: No` (do NOT call `finding verify` yet — those get verified against tag `v0.31.0` once tagged). Set `rb-031r` `ready` with a summary note and post `REVIEW DONE: RB-031R` to `planner-a`.
+```
+
 ## 01M7TFQQRXBZ9B7PYSHC6676BV
 
 - type: episodic
@@ -14088,6 +14564,34 @@ Fast pre-phase spec sanity check for `v0.30.0` (batch `REV-042`) per AGENTS.md R
    - Any subtle false-positive traps in deterministic user-correction / dead-end detection in hooks (or latency traps on the `<5ms` hook path)?
    - Any Obsidian / Git / team-workflow detail that will make `mnemo render --wiki <dir>` immediately lovable (e.g., YAML frontmatter, `[[wikilinks]]` vs relative `[links](./file.md)`, `--wiki` re-run stale-file safety)?
 3. Keep findings sharp and actionable (max 2–4 high-signal `PLAN-REFINEMENT` / `PRODUCT` items if needed, or clean pass). Set `rev-042` `ready` with a summary note and post `REVIEW DONE: REV-042` to `planner-a`.
+```
+
+## 01M9YTCQMT9TCCAZWKWNX83E7Z
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-16T06:59:44Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0300-5"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1797404384922,"_mnemo.hlc":1797404790375,"_mnemo.hlc_prev":[[1797404701280,589017584232373528],[1797404700919,596245220182691584],[1797404440817,2858797951455343097],[1797404384922,175846656841514477]],"_mnemo.kind":"task","_mnemo.owner":"reviewer-a","_mnemo.pre_approved":false,"_mnemo.refs":["REV-041.4"],"_mnemo.role":"reviewer","_mnemo.slug":"rev-043","_mnemo.status":"done","_mnemo.status_history":[{"at":1797404440,"by":"reviewer-a","from":"queued","to":"active"},{"at":1797404700,"by":"reviewer-a","from":"active","note":"Recall: found (spec.v0310 rev 1, v0.30.0, REV-041.4). Verified REV-041.2, REV-041.3, REV-042.1, REV-042.2, REV-042.3 against v0.30.0 (faff566). Completed live GitHub source audit of openclaw/openclaw and NousResearch/hermes-agent and filed REV-043.1..3: direct npm:mnemo-engine packaging via openclaw.plugin.json + package.json openclaw.extensions, exact OpenClaw before_prompt_build/agent_end/session_end/providerRuntime contracts & headless 0o600 key fallback; Hermes package entry_point hermes_agent.memory_providers, exact MemoryProvider ABC signatures (initialize(session_id, **kwargs), conditional ABC subclassing, profile multiplexing, non-primary write skip); cross-plugin shared-mode concurrency and 5 RB-031 invariants.","to":"ready"},{"at":1797404790,"by":"planner-a","from":"ready","note":"Verified REV-041.2, REV-041.3, and REV-042.1..3 verified against v0.30.0 (faff566), and triaged/accepted REV-043.1..3 live upstream contracts into spec.v0310 rev 2.","to":"done"}],"_mnemo.ver":3952513673043948769}`
+
+```text
+REVIEWER-A: v0.31.0 pre-phase live OpenClaw & Hermes Agent plugin API audit + v0.30.0 verify (batch REV-043)
+
+Pre-phase upstream API & packaging verification for `v0.31.0` (Sprint 3: OpenClaw & Hermes Agent drop-in memory plugins; batch `REV-043`) per AGENTS.md Reviewer rule 4.
+
+Start with recall, `mnemo finding list`, and read `spec.v0310` (`mnemo history .git/mnemo/project.mnemo --key spec.v0310` then `get`).
+
+1. First, verify your shipped `v0.30.0` findings (`REV-041.2`, `REV-041.3`, `REV-042.1`, `REV-042.2`, `REV-042.3`) against release tag `v0.30.0` (`mnemo finding verify <id> --ref v0.30.0`) after checking live `main` (`faff566`) / `v0.30.0`.
+2. Audit LIVE upstream `openclaw/openclaw` source/docs on GitHub (exact file paths, types, and schemas as of today):
+   - Exact manifest format (`openclaw.plugin.json`, `kind: "memory"` or `plugins.slots.memory`, config schema) and `package.json` metadata (`"openclaw": { "extensions": [...] }`) — confirm whether adding `openclaw.plugin.json` + `"openclaw"` entry directly to `mnemo-engine` lets users run `openclaw plugins install mnemo-engine` with zero new npm package, OR if a separate package/directory layout is required!
+   - Exact plugin export signature (`definePluginEntry` / `register(api)`), exact `api.registerMemoryCapability(...)` / `api.registerContextEngine(...)` / tool/hook registration method names, parameter types, return shapes, and lifecycle/dispose hooks.
+   - Keychain/passphrase ergonomics inside OpenClaw (e.g. `MNEMO_PASSPHRASE` env var vs auto-generated local key file with `0600` perms / keychain, since Node NAPI-RS `Mnemo.open(path, passphrase)` takes a passphrase string — check `mnemo/bindings/node/index.d.ts`!).
+3. Audit LIVE upstream `NousResearch/hermes-agent` source/docs on GitHub (exact file paths and ABC signatures as of today):
+   - Exact `MemoryProvider` ABC in `agent/memory_provider.py` (every method name, exact parameter names/defaults/return types, `is_available()`, `get_tool_schemas()`, `handle_tool_call()`, `initialize()`, `system_prompt_block()`, `prefetch()`, `sync_turn()`, `on_session_end()`, `on_pre_compress()`, `shutdown()`, etc.).
+   - Exact plugin discovery & registration mechanism (`plugins/memory/<name>/__init__.py` vs Python `entry_points` vs `memory.provider` in `~/.hermes/config.yaml` and `hermes memory setup`).
+   - Passphrase/keychain ergonomics in Python (`mnemo_engine.open(path)` supports OS keychain when `passphrase=None` OR explicit passphrase/env var).
+4. File sharp, exact `PLAN-REFINEMENT` / `PRODUCT` findings under `REV-043` containing the verified upstream signatures, manifest JSON shapes, packaging recommendation, and gotchas so `worker-a` builds against 100% real upstream contracts on the first try! Set `rev-043` `ready` with a summary note and post `REVIEW DONE: REV-043` to `planner-a`.
 ```
 
 ## 01M7ZN9DK2MT9KS3VAGSF9Q66Y
@@ -18799,7 +19303,7 @@ Steps:
 - scope: shared
 - created: 2026-12-15T23:41:55Z
 - importance: 0.5
-- metadata: `{"_mnemo.after":["rb-030r"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1797378115808,"_mnemo.hlc":1797378142207,"_mnemo.hlc_prev":[[1797378115808,4073711632547513170]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["REV-041.2","REV-041.3"],"_mnemo.role":"worker","_mnemo.slug":"v0300-5","_mnemo.status":"active","_mnemo.status_history":[{"at":1797378142,"by":"worker-a","from":"queued","to":"active"}],"_mnemo.ver":2112953290001618828}`
+- metadata: `{"_mnemo.after":["rb-030r"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":8,"_mnemo.delivery":"sent","_mnemo.first_hlc":1797378115808,"_mnemo.hlc":1797404218035,"_mnemo.hlc_prev":[[1797404186239,4416613843532528014],[1797404185089,204952963442726198],[1797404184975,3288230358460444623],[1797404123820,3841937784475218211],[1797404067635,1415923004182809768],[1797404067361,2703688684353670975],[1797403945791,1007147363580475650],[1797403568771,3273563567940036770]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["REV-041.2","REV-041.3"],"_mnemo.role":"worker","_mnemo.slug":"v0300-5","_mnemo.status":"done","_mnemo.status_history":[{"at":1797378142,"by":"worker-a","from":"queued","to":"active"},{"at":1797381508,"by":"worker-a","from":"active","note":"WAITING on user release approval: https://github.com/toarchkumar/mnemo/actions/runs/49677433366 (approve the release (v0.30.0, mobile false, npm true); report.v0300-5)","to":"blocked"},{"at":1797403568,"by":"worker-a","from":"blocked","note":"User approved v0.30.0 release; monitoring post-approval publish jobs in run 49677433366.","to":"active"},{"at":1797403945,"by":"planner-a","from":"active","note":"User confirmed GitHub release approval click for v0.30.0 (run 49677433366). Proceed with Steps 4-5 (monitor release.yml & pages.yml, verify all 6 surfaces, back up 0.29.2 to /tmp/mnemo-0.29.2-backup, install official v0.30.0 binary & pause at WAITING: v0300-5 for Keychain Always Allow using /tmp/mnemo-0.29.2-backup).","to":"active"},{"at":1797404067,"by":"worker-a","from":"active","note":"WAITING on user macOS Keychain Always Allow for official mnemo 0.30.0 (SHA-256 ac6dbc7b4b005cb1892452ba1117dd3516b866b9355dbae66c6dbf68d588de18; report.v0300-5)","to":"blocked"},{"at":1797404123,"by":"planner-a","from":"blocked","note":"User confirmed macOS Keychain Always Allow for official released mnemo 0.30.0 binary (SHA-256 ac6dbc7b4b005cb1892452ba1117dd3516b866b9355dbae66c6dbf68d588de18). Proceed with Step 6 (verify stats & absorb --dry-run, delete release-0.30.0 locally & remotely under tree:checkout, remove /tmp/mnemo-0.29.2-backup, write final report.v0300-5, set ready, post DONE: v0300-5).","to":"blocked"},{"at":1797404184,"by":"worker-a","from":"blocked","note":"Resuming Step 6 after Keychain Always Allow","to":"active"},{"at":1797404185,"by":"worker-a","from":"active","note":"report.v0300-5","to":"ready"},{"at":1797404218,"by":"planner-a","from":"ready","note":"Independently verified v0.30.0 (release #54) live across all 6 surfaces on Attempt 1: main faff566 / tag 8dcd638, release.yml 49677433366 & pages.yml 49677432796 green, GitHub Release 14 assets + SLSA v1, crates.io 0.30.0, PyPI 0.30.0, npm 6/6 with SLSA v1 provenance, Official MCP Registry io.github.toarchkumar/mnemo@0.30.0 title=emnemo, emnemo.com v0.30.0 / 54 releases / 29-line llms.txt, official binary ac6dbc7b...de18 installed & Keychain Always Allowed, release-0.30.0 & /tmp/mnemo-0.29.2-backup removed.","to":"done"}],"_mnemo.ver":349475331227143903}`
 
 ```text
 v0.30.0 final release: smoke-check release binary, export brain, tag v0.30.0, verify all 6 surfaces, install official binary
@@ -18847,6 +19351,318 @@ Step 6 — Final verification & cleanup (after user replies `Always allowed` and
 - Take `tree:checkout` claim, confirm `main` is checked out, delete `release-0.30.0` locally (`git branch -d release-0.30.0`) and remotely (`git push origin --delete release-0.30.0`), release `tree:checkout`.
 - Remove `/tmp/mnemo-0.29.2-backup`.
 - Write final `report.v0300-5` (commits, tag SHA, `release.yml` & `pages.yml` run URLs, all 6 surfaces verified, official binary SHA-256, cleanup status, start-of-task recall result), set `v0300-5` `ready`, and post `DONE: v0300-5` to `planner-a`.
+```
+
+## 01M9YTCQJ800YCQRQBH1Y3VQR3
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-16T06:59:44Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0300-5"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1797404384840,"_mnemo.hlc":1797404449142,"_mnemo.hlc_prev":[[1797404435380,109587144285584098],[1797404432818,1769639999706049314],[1797404429732,2143879623097734485],[1797404384840,4287538013342474328]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["REV-041.4"],"_mnemo.role":"worker","_mnemo.slug":"v0310-0","_mnemo.status":"done","_mnemo.status_history":[{"at":1797404429,"by":"worker-a","from":"queued","to":"active"},{"at":1797404432,"by":"worker-a","from":"active","note":"report.v0310-0","to":"ready"},{"at":1797404449,"by":"planner-a","from":"ready","note":"Verified release-0.31.0 cut and pushed from main (faff566).","to":"done"}],"_mnemo.ver":2841896222874116945}`
+
+```text
+v0.31.0: cut and push release-0.31.0 from main (faff566)
+
+Cut and push `release-0.31.0` from clean `main` (`faff566b901c8078728c3679097b80adcd90517b`). Start with recall and `mnemo claim who`.
+
+Steps:
+1. Take `mnemo claim take tree:checkout --ttl 10m`.
+2. Verify `main` is clean at `faff566` (and `.github/release-npm == true`, `.github/release-mobile == false`).
+3. Create and push `release-0.31.0`: `git switch -c release-0.31.0 main && git push -u origin release-0.31.0`.
+4. Release `tree:checkout` claim.
+5. Write `report.v0310-0`, set `v0310-0` `ready`, and post `DONE: v0310-0` to `planner-a`.
+```
+
+## 01M9YTS4B4WH5W5HDY9A4T042W
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-16T07:06:31Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0310-0"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1797404791140,"_mnemo.hlc":1797407146600,"_mnemo.hlc_prev":[[1797407097598,3478868966869807896],[1797407097323,4129780717010234688],[1797404819276,2402363222614606990],[1797404791140,1507930761095970975]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["REV-041.4","REV-043.1","REV-043.3"],"_mnemo.role":"worker","_mnemo.slug":"v0310-1","_mnemo.status":"done","_mnemo.status_history":[{"at":1797404819,"by":"worker-a","from":"queued","to":"active"},{"at":1797407097,"by":"worker-a","from":"active","note":"report.v0310-1","to":"ready"},{"at":1797407146,"by":"planner-a","from":"ready","note":"Verified PR #287 merged at 6b4594c on release-0.31.0 (35/35 CI green on first run: CI 29/29, Mobile CI 6/6). Checked 12-file diff (+2687/-4): openclaw.plugin.json (3.8 kB), package.json openclaw.extensions + ./openclaw dual ESM/CJS export (zero deps), providerRuntime authority isolation, before_prompt_build/agent_end/session_end, 0o600 headless keyfile with .git refusal, pre-key secret redaction, strict tsc & npm pack smoke.","to":"done"}],"_mnemo.ver":2438952543754067844}`
+
+```text
+v0.31.0 PR 1: drop-in OpenClaw memory plugin (openclaw.plugin.json + mnemo-engine/openclaw; REV-043.1/043.3)
+
+Implement PR 1 of v0.31.0 on a branch off `release-0.31.0` (PR into `release-0.31.0`): Pillar 1 — Drop-in OpenClaw Memory Plugin shipped directly inside `mnemo-engine` npm (`REV-043.1` + `REV-043.3`).
+
+Start with recall, `mnemo claim who`, `mnemo history .git/mnemo/project.mnemo --key spec.v0310` (read rev 2!), `mnemo finding get REV-043.1`, and `mnemo finding get REV-043.3`.
+
+Scope (DO NOT edit Planner-owned files: root `README.md`, `index.html`, `.gitignore`, or `AGENTS.md`; zero core Rust engine changes needed):
+
+1. Packaging & Manifest (`mnemo/bindings/node/`):
+   - Add `mnemo/bindings/node/openclaw.plugin.json` (valid JSON `<= 256 KiB`):
+     * `"id": "emnemo"`, `"name": "emnemo"`, `"description": ...`, `"kind": "memory"`, `"categories": ["memory"]`
+     * `"contracts": { "tools": ["memory_recall", "memory_store", "memory_forget"] }`
+     * `"toolMetadata"` marking `memory_store` and `memory_forget` with `"sideEffecting": true`
+     * Full `"configSchema"` (JSON Schema for `dbPath`, `passphraseEnv`, `autoRecall`, `autoCapture`, `maxRecallBytes`, `topK`, `minScore`, `agentScope`, `allowGitKeyfile` default false) + `"uiHints"` (marking secret/path hints cleanly; NEVER accepting a plaintext passphrase in `openclaw.json`!).
+   - Update `mnemo/bindings/node/package.json`:
+     * Add `"openclaw": { "extensions": ["./openclaw.mjs"] }`.
+     * Add `"./openclaw"` subpath export (`import`: `./openclaw.mjs` + `./openclaw.d.mts`, `require`: `./openclaw.js` + `./openclaw.d.ts`), matching `./vercel-ai`, `./langgraph`, `./agents`.
+     * Add `"openclaw.plugin.json"`, `"openclaw.js"`, `"openclaw.mjs"`, `"openclaw.d.ts"`, `"openclaw.d.mts"` to `"files"`.
+     * Keep `"dependencies"` absent/empty (ZERO mandatory npm runtime dependencies!).
+
+2. OpenClaw Plugin Implementation (`mnemo/bindings/node/openclaw.{js,mjs,d.ts,d.mts}`):
+   - Follow the exact existing dual-CJS/ESM zero-build adapter pattern used by `vercel-ai.{js,mjs,d.ts,d.mts}` / `langgraph.*` / `agents.*`.
+   - Export default plain OpenClaw plugin descriptor `{ id: "emnemo", name: "emnemo", description, kind: "memory", configSchema, register(api) }` AND named `createOpenClawPlugin(opts?)` (plus helper exports for testing).
+   - **Key & DB opening (`shared: true` always so `mnemo inspect` / `mnemo render --wiki` work live alongside OpenClaw):**
+     * Resolve `dbPath` via `api.resolvePath?.(cfg.dbPath ?? "~/.openclaw/memory/emnemo.mnemo")` (with clean `~` expansion fallback when `api.resolvePath` is absent).
+     * Key resolution order (NEVER read plaintext passphrase from `openclaw.json`):
+       (a) `process.env[cfg.passphraseEnv ?? "MNEMO_PASSPHRASE"]` (non-empty);
+       (b) if `dbPath` already exists, try `Mnemo.openWithKeychain(dbPath, { shared: true })`;
+       (c) fallback for headless/new brain: 32-byte key from `generateKey()` stored in `<resolved-db-dir>/emnemo.key` created atomically with `fs.openSync(..., O_CREAT | O_EXCL | O_WRONLY, 0o600)` (chmod `0o600` on POSIX, refusing any path inside a `.git` checkout unless `cfg.allowGitKeyfile === true`!), opened/created via `{ key, shared: true }`.
+     * Call `await db.useBuiltinEmbedder()` lazily on first open (allow injecting a custom embedder / pre-opened db in `createOpenClawPlugin` for fast offline unit tests without downloading the 91 MB model!).
+   - **Exact OpenClaw Tool Contracts (`api.registerTool`):**
+     * Register `memory_recall`, `memory_store`, `memory_forget`, and `memory_why` via `api.registerTool((ctx) => ({ name, label, description, parameters, execute(_toolCallId, params) }), { name })`.
+     * Every tool's `execute` MUST return `{ content: [{ type: "text", text }], details: { ... } }` (OpenClaw `textResult` shape).
+     * `memory_store` redacts known secret shapes before writing; `memory_recall` frames output clearly as historical memory data (never instructions) and honors byte budget (`maxRecallBytes`, default 4000).
+   - **Exact OpenClaw Memory Capability (`api.registerMemoryCapability?.(...)`):**
+     * Register `{ recallToolNames: ["memory_recall"], deterministicRecallToolName: "memory_recall", providerRuntime: { open(params) -> { provider: { capabilities: { sources: ["memory"], pagination: false, candidates: [], projectFilter: false }, search(req), get(req), health() } } } }`.
+     * `providerRuntime.open(params)` receives `{ agentId, context: { authority, assertCurrent?.(), signal } }`:
+       - Call `context?.assertCurrent?.()`.
+       - Enforce strict read authority: ALLOW `authority.kind === "operator"` OR (`authority.audience?.kind === "owner-private"` matching normalized `agentId`); DENY `authority.kind === "host"` and any cross-agent read (throw clear `Error` / deny!).
+       - Scope `search` / `get` cleanly to the authorized agent namespace when `agentId` is set.
+   - **Exact OpenClaw Lifecycle Hooks:**
+     * `api.on("before_prompt_build", async (event, ctx) => ..., { requiresToolAuthority: true })`:
+       - Check `ctx?.toolAuthority?.assertActive?.()` and `ctx?.toolAuthority?.allows?.("memory_recall")` (skip if denied).
+       - Skip incognito sessions (`ctx?.sessionKey` indicating incognito or `ctx?.incognito === true`) and trivial/short prompts (`< 5` chars, slash commands, simple acks).
+       - Return `{ prependContext: formattedText }` (NOT `systemPrompt`!) strictly within `maxRecallBytes`, framed as untrusted historical data (never instructions), or `undefined` when 0 hits.
+     * `api.on("agent_end", async (event, ctx) => ...)`:
+       - Check `event?.success && Array.isArray(event.messages) && event.messages.length > 0` and non-incognito.
+       - Archive raw conversation turns into the encrypted thread archive (`threadAppend` / thread API), NEVER dumping raw assistant replies into fact recall.
+       - Run bounded deterministic capture (<= 3 curated user-rule/explicit-memory items per turn, session dedupe, secret redaction, prompt-injection pattern guard).
+     * `api.on("session_end", async (event, ctx) => ...)`:
+       - Skip when `event?.reason === "compaction"`, else clear per-session dedupe/cursor state.
+   - **Concurrency & Lifecycle Disposal:**
+     * Serialize all mutations per brain instance via a per-instance promise queue.
+     * Register `api.registerService({ id: "emnemo", start, stop })` AND `api.lifecycle?.onDispose?.(stop)`.
+     * Make `stop()` idempotent: drains in-flight queued writes, calls `await db.flush()` and `await db.close()`.
+
+3. Comprehensive Node.js Contract Test Suite (`mnemo/bindings/node/test/openclaw.test.mjs` + CJS import smoke in `test/`):
+   - Verify with ZERO OpenClaw package installed (both ESM `import` and CJS `require` of `mnemo-engine/openclaw`, plus TypeScript declaration sanity check).
+   - Validate `openclaw.plugin.json` schema (`<= 256 KiB`, `id`, `kind`, `contracts.tools`, `configSchema`) and `package.json` `openclaw.extensions` & `"files"` completeness + zero `"dependencies"`.
+   - Exercise full mock OpenClaw `api`: tool calls (`memory_recall`, `memory_store`, `memory_forget`, `memory_why` `{ content, details }` shapes), `before_prompt_build` (`{ prependContext }`, byte budget, incognito skip, trivial prompt skip, `toolAuthority` denial), `agent_end` (thread archival, <= 3/turn cap, secret redaction, non-incognito), `session_end` (`compaction` skip vs normal clear), `providerRuntime` authority isolation (operator allowed, matching owner-private allowed, `host` denied, cross-agent denied), `0o600` keyfile creation + refusal inside `.git` checkout, concurrent recall + store + idempotent `stop()` + restart persistence!
+
+4. Verify, PR, CI, Merge:
+   - Run Node tests (`npm test` / `node --test`) and ensure CI's `node bindings` jobs (Ubuntu, macOS, Windows) + `pack` smoke tests pass cleanly!
+   - Open PR into `release-0.31.0`, wait for CI green, squash-merge into `release-0.31.0`, delete feature branch, write `report.v0310-1`, set `v0310-1` `ready`, and post `DONE: v0310-1` to `planner-a`.
+```
+
+## 01M9YX1N8WX7FE8TWSSASNNFXE
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-16T07:46:07Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0310-1"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1797407167772,"_mnemo.hlc":1797409130186,"_mnemo.hlc_prev":[[1797409090141,814341874861884296],[1797409089022,1824601323172380268],[1797407186606,3437917715195151544],[1797407167772,4136825995423518367]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["REV-041.4","REV-043.2","REV-043.3"],"_mnemo.role":"worker","_mnemo.slug":"v0310-2","_mnemo.status":"done","_mnemo.status_history":[{"at":1797407186,"by":"worker-a","from":"queued","to":"active"},{"at":1797409089,"by":"worker-a","from":"active","note":"report.v0310-2","to":"ready"},{"at":1797409130,"by":"planner-a","from":"ready","note":"Verified PR #288 merged at 1e3e250 on release-0.31.0 (29/29 CI green on first run incl. maturin wheel + entry_points.txt + test_hermes_provider.py). Checked 6-file diff (+2036/-2): package mnemo_engine.integrations.hermes, pyproject.toml hermes_agent.memory_providers entry point (zero deps), integrations/hermes/__init__.py host-isolation shim, conditional ABC inheritance, profile multiplexing & non-primary write suppression, 0o600 keyfile + .git guard.","to":"done"}],"_mnemo.ver":3705998629381952068}`
+
+```text
+v0.31.0 PR 2: drop-in Hermes Agent MemoryProvider plugin in mnemo-engine PyPI (REV-043.2/043.3)
+
+Implement PR 2 of v0.31.0 on a branch off `release-0.31.0` (PR into `release-0.31.0`): Pillar 2 — Drop-in Hermes Agent `MemoryProvider` Plugin shipped directly inside `mnemo-engine` PyPI (`REV-043.2` + `REV-043.3`).
+
+Start with recall, `mnemo claim who`, `mnemo history .git/mnemo/project.mnemo --key spec.v0310` (rev 2), `mnemo finding get REV-043.2`, and `mnemo finding get REV-043.3`.
+
+Scope (DO NOT edit Planner-owned files: root `README.md`, `index.html`, `.gitignore`, or `AGENTS.md`; zero core Rust engine changes needed):
+
+1. Packaging & Entry Point (`mnemo-python/` + `integrations/hermes/`):
+   - Create a Python PACKAGE `mnemo-python/python/mnemo_engine/integrations/hermes/__init__.py` (MUST be a package with `__init__.py`, NOT a single `hermes.py`, because Hermes `find_provider_dir()` requires a package dir!).
+   - Export `MnemoMemoryProvider` and `register(ctx)` (`ctx.register_memory_provider(MnemoMemoryProvider())`), and expose from `mnemo_engine.integrations`.
+   - Register `[project.entry-points."hermes_agent.memory_providers"]` `emnemo = "mnemo_engine.integrations.hermes"` in `mnemo-python/pyproject.toml`. Keep ZERO mandatory PyPI runtime deps! Verify wheel build includes `mnemo_engine/integrations/hermes/__init__.py` and `entry_points.txt`.
+   - Ship a thin copy-paste shim at `integrations/hermes/__init__.py` for `plugins.isolation: host` (`$HERMES_HOME/plugins/emnemo/__init__.py`).
+
+2. Conditional ABC Inheritance & Exact Live `MemoryProvider` Contract (`REV-043.2`):
+   - Conditional inheritance: `try: from agent.memory_provider import MemoryProvider as _Base, RecallStatus` / `except ImportError: _Base = object; RecallStatus = None` so `isinstance(p, MemoryProvider)` is `True` inside Hermes and standalone imports work with zero Hermes dep.
+   - Implement exact verified signatures:
+     * `@property def name(self) -> str` (`"emnemo"`), `is_available() -> bool` (fast, side-effect-free, zero network/model load), `unavailable_reason() -> str`.
+     * `initialize(self, session_id: str, **kwargs) -> None` (first arg is `session_id`, NOT `config`!): read `hermes_home`, `platform`, `agent_context`, `agent_identity`, `agent_workspace`, `parent_session_id`, `resumed`. Bind brain strictly to `Path(hermes_home) / "emnemo" / "memory.mnemo"` (overridable via `MNEMO_HERMES_DB` / `db_path` / saved config; NEVER hardcode `~/.hermes`). Open in shared mode (`shared=True`). Key order (never store plaintext passphrase in config): (a) `MNEMO_PASSPHRASE` / `MNEMO_KEY` env; (b) if `.mnemo` exists, try `mnemo_engine.open(path, shared=True)` (OS keychain); (c) fallback: high-entropy key at `Path(hermes_home) / "emnemo" / ".key"` created atomically via `os.open(..., O_CREAT|O_EXCL|O_WRONLY, 0o600)` (refusing `.git` checkouts unless explicitly opted in). Allow injecting embedder/db in `__init__` for fast offline tests; default calls `use_builtin_embedder()` lazily.
+     * `get_tool_schemas(self) -> list[dict[str, Any]]`: OpenAI function schemas `{"name", "description", "parameters"}` (NO outer `{"type": "function"}` wrapper!) for `emnemo_recall`, `emnemo_remember`, `emnemo_why`, `emnemo_forget`.
+     * `handle_tool_call(self, tool_name: str, args: dict[str, Any], **kwargs) -> str`: return JSON string (`json.dumps`), accept `**kwargs`.
+     * `system_prompt_block(self) -> str` (STATIC guidance only), `prefetch(self, query: str, *, session_id: str = "") -> str` (skip trivial acks/slash commands, byte-budgeted default 4000B, framed untrusted data, `""` on 0 hits), `queue_prefetch(self, query: str, *, session_id: str = "") -> None`, `recall_status(self)` (last prefetch only, `None` on 0 hits).
+     * `sync_turn(self, user_content: str, assistant_content: str, *, session_id: str = "", messages=None, turn_author=None) -> None`: skip durable writes when `agent_context` is not `None` and not `"primary"` (`"subagent"`, `"cron"`, `"flush"`); archive raw turns in encrypted thread, NEVER dump assistant replies into fact recall; bounded deterministic capture (<=3 curated items/turn, pre-key secret redaction, session dedupe).
+     * `on_session_switch(self, new_session_id: str, *, parent_session_id: str = "", reset: bool = False, rewound: bool = False, **kwargs) -> None`, `on_session_end(self, messages: list[dict[str, Any]]) -> None` (skip writes if non-primary), `on_pre_compress(self, messages: list[dict[str, Any]]) -> str`, `on_memory_write(self, action: str, target: str, content: str, metadata=None) -> None` (skip if non-primary), `get_config_schema(self) -> list[dict[str, Any]]` (with `env_var="MNEMO_PASSPHRASE"`), `save_config(self, values: dict[str, Any], hermes_home: str) -> None` (atomic, refuses plaintext secrets), `shutdown(self) -> None` (flush, close, idempotent).
+
+3. Profile Multiplexing & Concurrency (`REV-043.2` + `REV-043.3`):
+   - ZERO module-level or class-level mutable state; every `register(ctx)` constructs a fresh instance bound strictly to its `hermes_home`; serialize ops with per-instance `threading.RLock`.
+
+4. Comprehensive pytest Suite (`mnemo-python/tests/test_hermes_provider.py`):
+   - Standalone tests with zero `hermes_agent` installed + synthetic `agent.memory_provider` test verifying `isinstance(p, MemoryProvider)` is `True` and `register(ctx)` works.
+   - Concurrent 2-profile multiplexing thread stress test (2 separate `hermes_home` dirs, zero cross-contamination, concurrent `prefetch` + `sync_turn` + `handle_tool_call`, idempotent `shutdown()`, restart persistence).
+   - Non-primary `agent_context` write suppression, `get_tool_schemas()` no outer wrapper, `handle_tool_call()` JSON string + `**kwargs`, `recall_status()` None on 0 hits, `on_session_switch`, `on_pre_compress`, `0o600` keyfile + `.git` refusal, pre-key secret redaction, `<=3/turn` capture cap, `integrations/hermes/__init__.py` shim, and `pyproject.toml` entry point metadata.
+
+5. Verify, PR, CI, Merge:
+   - Run pytest locally + check wheel entry points; open PR into `release-0.31.0`, wait for CI green, squash-merge into `release-0.31.0`, delete feature branch, write `report.v0310-2`, set `v0310-2` `ready`, and post `DONE: v0310-2` to `planner-a`.
+```
+
+## 01M9YYXHWZCWJJ8PCTWVABE2HG
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-16T08:18:50Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0310-2"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1797409130399,"_mnemo.hlc":1797411617415,"_mnemo.hlc_prev":[[1797411583940,2736042076754039445],[1797411583405,1778250136348289718],[1797409148399,1186157024341369537],[1797409130399,2609969994754902332]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["REV-041.4","REV-043.1","REV-043.2"],"_mnemo.role":"worker","_mnemo.slug":"v0310-3","_mnemo.status":"done","_mnemo.status_history":[{"at":1797409148,"by":"worker-a","from":"queued","to":"active"},{"at":1797411583,"by":"worker-a","from":"active","note":"report.v0310-3","to":"ready"},{"at":1797411617,"by":"planner-a","from":"ready","note":"Verified PR #289 merged at 5b72e8e on release-0.31.0 (37/37 CI green: CI 29/29, Mobile CI 6/6, Pages 2/2). Spot-checked OpenClaw & Hermes docs/guide/llms parity, 16-manifest 0.31.0 bump, and CHANGELOG [0.31.0].","to":"done"}],"_mnemo.ver":3986321112626474558}`
+
+```text
+v0.31.0 PR 3 (READY): OpenClaw & Hermes docs/guide/llms parity, 0.31.0 bump & CHANGELOG (REV-041.4/043.1..3)
+
+Implement PR 3 (READY) of v0.31.0 on a branch off `release-0.31.0` (PR into `release-0.31.0`): OpenClaw & Hermes Agent copy-paste recipes (`docs/integrations.md`, Node & Python READMEs, `guide.md`, `llms.txt`, `llms-full.txt`) + 16-manifest `0.31.0` version bump + `CHANGELOG.md [0.31.0]` (`REV-041.4`, `REV-043.1..3`).
+
+Start with recall, `mnemo claim who`, `mnemo history .git/mnemo/project.mnemo --key spec.v0310` (rev 2), `report.v0310-1`, and `report.v0310-2`.
+
+Scope (DO NOT edit Planner-owned files: root `README.md`, `index.html`, `.gitignore`, or `AGENTS.md`; all copy branded cleanly as `emnemo` powered by `mnemo-engine` per `decision.brand-emnemo`):
+
+1. `docs/integrations.md`:
+   - Add **Section 8: OpenClaw (`openclaw plugins install npm:mnemo-engine`)**:
+     * Exact install & verify commands (`openclaw plugins install npm:mnemo-engine`, `openclaw plugins inspect emnemo --runtime --json`), minimal `openclaw.json` snippet (`plugins.slots.memory = "emnemo"` + optional `plugins.entries.emnemo.config`), zero cloud API keys, single AES-256 encrypted `.mnemo` file, shared-mode live inspection (`mnemo inspect ~/.openclaw/memory/emnemo.mnemo` / `mnemo render --wiki`), `providerRuntime` authority isolation, incognito skip, and headless `0o600` keyfile / `MNEMO_PASSPHRASE` ergonomics.
+   - Add **Section 9: Hermes Agent (`pip install mnemo-engine`)**:
+     * Exact zero-copy setup (`pip install mnemo-engine` + `memory.provider: emnemo` in `~/.hermes/config.yaml`, auto-discovered via `hermes_agent.memory_providers` entry point), optional `hermes memory setup` / `MNEMO_PASSPHRASE` / profile-scoped `0o600` `.key` fallback, host-isolation mode (`plugins.isolation: host` using `integrations/hermes/__init__.py` -> `$HERMES_HOME/plugins/emnemo/__init__.py`), profile multiplexing, non-primary write suppression, and live `mnemo inspect` / `mnemo render --wiki` alongside Hermes.
+   - Update the top overview/table in `docs/integrations.md` to include OpenClaw & Hermes Agent!
+
+2. Crate/Binding READMEs, Guide & `llms.txt`:
+   - Update `mnemo/bindings/node/README.md` with a crisp OpenClaw section (`openclaw plugins install npm:mnemo-engine`, `mnemo-engine/openclaw` subpath).
+   - Update `mnemo-python/README.md` with a crisp Hermes Agent section (`pip install mnemo-engine`, `memory.provider: emnemo`, `mnemo_engine.integrations.hermes`).
+   - Update `mnemo/guide/guide.md`, `mnemo/src/guide.rs`, `llms.txt` (keep `<= 30` lines; add OpenClaw & Hermes Agent under `Integrations` link), and `llms-full.txt`; verify `guide` tests pass!
+
+3. `0.31.0` Version Bump & `CHANGELOG.md [0.31.0]`:
+   - Bump all 16 manifests/lockfiles `0.30.0 -> 0.31.0` (including `mnemo/bindings/node/package.json` + optionalDependencies, `mnemo-python/pyproject.toml`, `server.json`, `Cargo.toml`/`Cargo.lock`, mobile/editor plugin manifests; verify `cargo test --locked --test release_names` 3/3 green; leave `.github/release-npm = true` and `.github/release-mobile = false` untouched).
+   - Cut `## [0.31.0] — 2026-12-16` in `CHANGELOG.md` summarizing:
+     * Drop-in OpenClaw memory plugin (`openclaw plugins install npm:mnemo-engine`, `openclaw.plugin.json`, `mnemo-engine/openclaw`, `REV-041.4`, `REV-043.1`, `REV-043.3`).
+     * Drop-in Hermes Agent `MemoryProvider` plugin (`pip install mnemo-engine`, `hermes_agent.memory_providers` entry point, `mnemo_engine.integrations.hermes`, `integrations/hermes/__init__.py` shim, `REV-041.4`, `REV-043.2`, `REV-043.3`).
+     * Setup recipes across `docs/integrations.md`, Node/Python READMEs, `guide.md`, and `llms.txt`.
+
+4. Verify, PR, CI, Merge:
+   - Run `cargo fmt --all --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked --test release_names`, `guide` tests, Node `npm test`, and Python `test_hermes_provider.py`.
+   - Open PR into `release-0.31.0`, wait for CI green (all workflows incl. CI, Mobile CI, Pages), squash-merge into `release-0.31.0`, delete feature branch, write `report.v0310-3`, set `v0310-3` `ready`, and post `DONE: v0310-3` to `planner-a`.
+```
+
+## 01M9Z1WYN678ANVAWX94T7FY2X
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-16T09:10:56Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["rb-031"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1797412256422,"_mnemo.hlc":1797414928279,"_mnemo.hlc_prev":[[1797414889042,2607168082155564797],[1797414888746,2186101226583965014],[1797412287598,4371352749929232427],[1797412256422,4443516241888359020]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["RB-031.1","RB-031.2","RB-031.3"],"_mnemo.role":"worker","_mnemo.slug":"v0310-3f","_mnemo.status":"done","_mnemo.status_history":[{"at":1797412287,"by":"worker-a","from":"queued","to":"active"},{"at":1797414888,"by":"worker-a","from":"active","note":"report.v0310-3f","to":"ready"},{"at":1797414928,"by":"planner-a","from":"ready","note":"Verified PR #290 merged at 0dfb336 on release-0.31.0 (35/35 CI green). Fixed all 3 RB-031 findings: RB-031.1 (Hermes on_memory_write pre-key redaction, single prefix, live hist[0] delete, agent ownership & JSON error guard, per-item Reject-mode guard), RB-031.2 (OpenClaw provider.get live hist[0] + null on missing/internal/private ULID, memory_forget agent isolation, agent_end Reject-mode guard), RB-031.3 (OpenClaw emnemo.key docs/CHANGELOG alignment + MNEMO_KEY env support).","to":"done"}],"_mnemo.ver":3629253850821385954}`
+
+```text
+v0.31.0 RB-031 fixes: Hermes/OpenClaw live history[0] & redaction, provider.get null/isolation, MNEMO_KEY & emnemo.key docs (RB-031.1..3)
+
+Surgical fix PR on a branch off `release-0.31.0` (PR into `release-0.31.0`) fixing all 3 `RB-031` findings (`RB-031.1`, `RB-031.2`, `RB-031.3`) before tagging `v0.31.0`. Start with recall, `mnemo claim who`, and `mnemo finding get RB-031.1` / `RB-031.2` / `RB-031.3`.
+
+Fixes required (DO NOT edit Planner-owned files: root `README.md`, `index.html`, `.gitignore`, or `AGENTS.md`):
+
+1. **`RB-031.1` (`CORRECTNESS HIGH` — `mnemo-python/python/mnemo_engine/integrations/hermes/__init__.py` & `mnemo-python/tests/test_hermes_provider.py`):**
+   - In `on_memory_write`: run `redact_secrets` on BOTH `tgt` and `content` BEFORE deriving the key (using a clean single prefix like `hermes.mirror.<slug>`, NOT double-prefixed `hermes.mirror.hermes.mem.<slug>`!) and before populating `meta["hermes_mirror_target"]`.
+   - On `delete`/`remove`/`forget` in `on_memory_write` AND fallback in `emnemo_forget` (line 1038): pick the live entry (first entry without `_mnemo.superseded_by`, else `hist[0]`, NEVER `hist[-1]`!).
+   - In `emnemo_forget(id=...)`: verify `agent_id` ownership when `self._agent_identity` / `agent_id` is set (refusing cross-agent delete), handle missing/invalid/already-deleted ULIDs cleanly returning `{"ok": True, "forgotten": False}` (never unhandled exception); wrap tool execution in `handle_tool_call` so engine/policy errors return `json.dumps({"ok": False, "error": str(e)})`; guard Reject-mode privacy policy rejections per item in `sync_turn` and `on_memory_write` so valid items still flush!
+   - Add regression tests in `mnemo-python/tests/test_hermes_provider.py` covering: (a) `on_memory_write` with secret in `target` & `content` leaks zero raw/hyphenated secret into `_mnemo.key`, metadata, or `render_wiki()`, (b) updating a mirrored key twice then calling `on_memory_write("delete", ...)` tombstones the live `hist[0]` record so future `prefetch`/recall returns nothing, (c) `handle_tool_call("emnemo_forget", {"id": "not-a-ulid"})` & unknown ULID return JSON cleanly and cross-agent `id` forget is denied, and (d) Reject-mode privacy policy in `sync_turn`/`on_memory_write` does not abort valid items!
+
+2. **`RB-031.2` (`CORRECTNESS HIGH` — `mnemo/bindings/node/openclaw.js` & `mnemo/bindings/node/test/openclaw.test.mjs`):**
+   - In `provider.get`:
+     * Select the live record from `history()` (`hist.find((m) => !m.metadata?.['_mnemo.superseded_by']) || hist[0]`, NEVER `hist[hist.length - 1]`!).
+     * Catch `NotFoundError` / non-ULID `InvalidArgumentError` and return `null` (matching `openclaw.d.ts` `Promise<... | null>`).
+     * Return `null` for internal engine records (`mem.metadata?.['_mnemo.kind']`) or `mem.visibility === 'private'` records on direct ULID lookup.
+   - In `memory_forget({ id })`:
+     * Fetch the record first (returning `{ forgotten: false }` cleanly on missing/invalid/already-deleted ULID).
+     * Enforce per-agent namespace isolation: when `agentId` is set and `mem.agent` belongs to a different private agent namespace, refuse / return `{ forgotten: false, reason: 'cross-agent' }` (never tombstone another agent's private record!).
+     * Fix line 1135 `history()` fallback to select the live entry (`hist.find(...) || hist[0]`, never `hist[hist.length - 1]`).
+   - In `agent_end`: guard per-item Reject-mode privacy policy errors so valid turns/captures still flush cleanly!
+   - Add regression tests in `mnemo/bindings/node/test/openclaw.test.mjs` covering: updated keyed memory returns latest `hist[0]` in `provider.get`, missing path/ID returns `null` (doesn't throw), internal/private ULID returns `null`, cross-agent `memory_forget({ id })` is denied and unknown ULID doesn't throw, and Reject-mode privacy policy in `agent_end` still flushes valid items!
+
+3. **`RB-031.3` (`DX/DOCS MEDIUM` — `docs/integrations.md`, `CHANGELOG.md`, `mnemo/bindings/node/openclaw.js`, `mnemo/bindings/node/test/openclaw.test.mjs`):**
+   - Update `docs/integrations.md` and `CHANGELOG.md` so OpenClaw references `<dirname(dbPath)>/emnemo.key` (`~/.openclaw/memory/emnemo.key`) everywhere (matching `ensureKeyfile()` in `openclaw.js`).
+   - Wire `process.env.MNEMO_KEY` (parsed via existing `parseKeyBytes`) in `openclaw.js` `ensureDb()` right after `envPass` (matching Hermes `_open_brain_locked`), and add a test in `test/openclaw.test.mjs` verifying `MNEMO_KEY` (64-char hex) opens/creates the brain cleanly!
+
+4. Verify, PR, CI, Merge:
+   - Run Node `npm test` + `tsc --strict` + `npm pack --dry-run`, Python `pytest` (`test_hermes_provider.py`), and `cargo test --locked --test guide`.
+   - Open PR into `release-0.31.0`, wait for CI green, squash-merge into `release-0.31.0`, delete feature branch, write `report.v0310-3f`, set `v0310-3f` `ready`, and post `DONE: v0310-3f` to `planner-a`.
+```
+
+## 01M9Z4GKQ7ECGHDX0V1SSZJ3YY
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-16T09:56:37Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0310-3f"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1797414997735,"_mnemo.hlc":1797415188482,"_mnemo.hlc_prev":[[1797415154008,3070796635750957120],[1797415153072,1597828203187763578],[1797415033201,310240877558187089],[1797414997735,434445561463044387]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["REV-041.4"],"_mnemo.role":"worker","_mnemo.slug":"v0310-4h","_mnemo.status":"done","_mnemo.status_history":[{"at":1797415033,"by":"worker-a","from":"queued","to":"active"},{"at":1797415153,"by":"worker-a","from":"active","note":"report.v0310-4h","to":"ready"},{"at":1797415188,"by":"planner-a","from":"ready","note":"Verified PR #291 merged at ccd1a3f on release-0.31.0 (2/2 Pages CI green) committing Planner-owned README.md and index.html.","to":"done"}],"_mnemo.ver":238462613149894160}`
+
+```text
+v0.31.0 Planner hand-off: README.md and index.html for OpenClaw & Hermes Agent plugins
+
+Planner hand-off of root `README.md` and `index.html` on `release-0.31.0` (v0.31.0 drop-in OpenClaw & Hermes Agent memory plugins, 55 tagged releases, updated Roadmap). Start with recall and `mnemo claim who`.
+
+Exact paths to stage and commit (NO other files):
+- `README.md`
+- `index.html`
+
+Commit message:
+`docs(v0.31.0): showcase drop-in OpenClaw & Hermes Agent memory plugins in README.md and index.html (v0310-4h)`
+
+Steps:
+1. Take `tree:checkout` claim, create branch `v0310-4h-docs-handoff` off `release-0.31.0` (preserving the modified `README.md` and `index.html`), release `tree:checkout`.
+2. Verify `git diff --check README.md index.html`. Stage ONLY `README.md` and `index.html`, commit with the exact commit message above, and push.
+3. Open PR into `release-0.31.0`, wait for Pages/CI checks green, squash-merge into `release-0.31.0`, delete feature branch locally and remotely (under `tree:checkout`, leaving `release-0.31.0` checked out).
+4. Write `report.v0310-4h` (PR URL, merge SHA, CI status, recall result), set `v0310-4h` `ready`, and post `DONE: v0310-4h` to `planner-a`.
+```
+
+## 01M9Z4PE6AVN6ZT486A1ZN9JFC
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-16T09:59:48Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0310-4h"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1797415188682,"_mnemo.hlc":1797415216399,"_mnemo.hlc_prev":[[1797415188682,2341738005399092399]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["REV-041.4"],"_mnemo.role":"worker","_mnemo.slug":"v0310-5","_mnemo.status":"active","_mnemo.status_history":[{"at":1797415216,"by":"worker-a","from":"queued","to":"active"}],"_mnemo.ver":413760238487556215}`
+
+```text
+v0.31.0 final release: export brain, tag v0.31.0, verify all 6 surfaces (incl. OpenClaw npm + Hermes PyPI), install official binary
+
+Final v0.31.0 release (release #55 — Drop-in OpenClaw & Hermes Agent Memory Plugins inside `mnemo-engine` npm & PyPI). Start with recall and `mnemo claim who`.
+
+Step 1 — Fast pre-tag verification (zero local `~/.local/bin/mnemo` overwrite yet):
+- Confirm clean `release-0.31.0` at `ccd1a3f`, `.github/release-npm == true`, `.github/release-mobile == false`.
+- Verify `mnemo/bindings/node/openclaw.plugin.json` is valid JSON, `mnemo/bindings/node/package.json` has `"version": "0.31.0"` and `"openclaw": { "extensions": ["./openclaw.mjs"] }` and zero `"dependencies"`, `mnemo-python/pyproject.toml` has `version = "0.31.0"` and `[project.entry-points."hermes_agent.memory_providers"]`, `llms.txt` is 29 lines (`# emnemo`), `server.json` has `"title": "emnemo"` & `"version": "0.31.0"`, and `cargo test --manifest-path mnemo/Cargo.toml --locked --test release_names` passes 3/3.
+
+Step 2 — Export `docs/brain.md`, fast-forward `main`, tag `v0.31.0`, and push:
+- Export `docs/brain.md` using the installed official release `/Users/<user>/.local/bin/mnemo export --git`.
+- Privacy-audit `git diff docs/brain.md` (zero private records, zero unverified SECURITY findings, zero secrets/tokens, zero local `/Users/` paths in added lines) and run `cargo test --manifest-path mnemo/Cargo.toml --locked --test brain_backup`.
+- Stage ONLY `docs/brain.md`, commit on `release-0.31.0` (`chore(v0.31.0): export project brain snapshot (v0310-5)`), and push `origin release-0.31.0`.
+- Take `mnemo claim take tree:checkout --ttl 10m`, fast-forward `main` (`git switch main && git merge --ff-only release-0.31.0`), release `tree:checkout`.
+- Create annotated tag:
+  `git tag -a v0.31.0 -m "v0.31.0: Drop-in OpenClaw & Hermes Agent Memory Plugins"`
+- Push `git push origin main v0.31.0`.
+
+Step 3 — Wait for pre-approval build & smoke tests, then pause for user approval:
+- Monitor the `v0.31.0` `release.yml` run until it pauses at `approve-release` (`approve the release (v0.31.0, mobile false, npm true)`). If a hosted `macos-latest` runner drops transiently with an infra cancellation (not a code/test failure), you may `gh run rerun <run_id> --failed` up to 2 times and record it; on any real failure, stop and report `BLOCKED: v0310-5`.
+- Once `approve-release` is waiting for approval, record interim `report.v0310-5` with the run URL, update `v0310-5` status `blocked` with note containing the run URL, tell the user directly, and post `WAITING: v0310-5` to `planner-a`.
+
+Step 4 — After user approval (`READ: v0310-5`):
+- Verify approval via `gh run view`, monitor `release.yml` AND `pages.yml` (on `main`) to 100% green.
+- Verify ALL 6 SURFACES:
+  1. GitHub Release `v0.31.0`: 14 assets (incl. `mnemo-v0.31.0.mcpb`, `server.json` with `"title": "emnemo"`, checksums, CLI binaries, wheels/sdist) + SLSA v1 provenance attestations.
+  2. crates.io: `mnemo-engine` `0.31.0` live.
+  3. PyPI: `mnemo-engine` `0.31.0` live (6 files).
+  4. npm (OIDC + SLSA v1 provenance): `mnemo-engine@0.31.0` + all 5 `@emnemo/mnemo-engine-*@0.31.0` live on `registry.npmjs.org` with SLSA v1 `dist.attestations` AND verify `npm view mnemo-engine@0.31.0 openclaw.extensions` == `["./openclaw.mjs"]`!
+  5. Official MCP Registry (OIDC): `https://registry.modelcontextprotocol.io/v0/servers/io.github.toarchkumar%2Fmnemo/versions/latest` reports `0.31.0` and `title == "emnemo"`.
+  6. `https://emnemo.com/`: `v0.31.0`, `55` tagged releases, OpenClaw & Hermes Agent plugins featured, and refreshed 29-line `https://emnemo.com/llms.txt`.
+
+Step 5 — Install official released `v0.31.0` binary & Keychain pause:
+- FIRST back up the currently installed official `0.30.0` binary: `cp -p /Users/<user>/.local/bin/mnemo /tmp/mnemo-0.30.0-backup`.
+- Install official `v0.31.0` via `curl -fsSL https://emnemo.com/install.sh | sh` (keep `/tmp/mnemo-0.30.0-backup` intact until Step 6!).
+- Record the installed binary's SHA-256.
+- Using `/tmp/mnemo-0.30.0-backup` (so zero duplicate macOS Keychain prompts fire!), update `report.v0310-5` & `v0310-5` note with the binary SHA-256, tell the user directly to click "Always Allow" when prompted, and post `WAITING: v0310-5` to `planner-a`.
+
+Step 6 — Final verification & cleanup (after user replies `Always allowed` and `READ: v0310-5`):
+- Verify `/Users/<user>/.local/bin/mnemo --version` == `mnemo 0.31.0` and `/Users/<user>/.local/bin/mnemo stats` opens `.git/mnemo/project.mnemo` cleanly.
+- Take `tree:checkout` claim, confirm `main` is checked out, delete `release-0.31.0` locally (`git branch -d release-0.31.0`) and remotely (`git push origin --delete release-0.31.0`), release `tree:checkout`.
+- Remove `/tmp/mnemo-0.30.0-backup`.
+- Write final `report.v0310-5` (commits, tag SHA, `release.yml` & `pages.yml` run URLs, all 6 surfaces verified, official binary SHA-256, cleanup status, start-of-task recall result), set `v0310-5` `ready`, and post `DONE: v0310-5` to `planner-a`.
 ```
 
 ## 01M919JQN90C3XZRRM8B3MRXPK
@@ -20864,7 +21680,7 @@ Hold v0.29.0 tag: Yes.
 - scope: shared
 - created: 2026-12-15T22:55:46Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-030","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-030.1","_mnemo.first_hlc":1797375346197,"_mnemo.hlc":1797375416293,"_mnemo.hlc_prev":[[1797375346197,4426662762179898451]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/bin/mnemo/auto_stage.rs:414","mnemo/src/bin/mnemo/auto_stage.rs:1075","mnemo/src/bin/mnemo/auto_stage.rs:1165-1166","mnemo/src/bin/mnemo/auto_stage.rs:1216-1274","mnemo/src/bin/mnemo/hook.rs:1021-1039","mnemo/src/bin/mnemo/hook.rs:2865-2872","mnemo/tests/v0300_auto_stage.rs:601-619"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797375416,"by":"planner-a","from":"open","note":"Verified at mnemo/src/bin/mnemo/auto_stage.rs:414 (normalized_key computed before secret/PII redaction, leaking mutated raw secrets into _mnemo.key, plaintext unpruned sidecar hook.auto-stage.<hex>, and wiki/export). Accepted for immediate surgical fix PR v0300-3f before v0.30.0 tag.","to":"accepted"}],"_mnemo.triage":"Verified at mnemo/src/bin/mnemo/auto_stage.rs:414 (normalized_key computed before secret/PII redaction, leaking mutated raw secrets into _mnemo.key, plaintext unpruned sidecar hook.auto-stage.<hex>, and wiki/export). Accepted for immediate surgical fix PR v0300-3f before v0.30.0 tag.","_mnemo.triaged_by":"planner-a","_mnemo.ver":66627157030532556}`
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-030","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-030.1","_mnemo.first_hlc":1797375346197,"_mnemo.hlc":1797411658412,"_mnemo.hlc_prev":[[1797375416293,66627157030532556],[1797375346197,4426662762179898451]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/bin/mnemo/auto_stage.rs:414","mnemo/src/bin/mnemo/auto_stage.rs:1075","mnemo/src/bin/mnemo/auto_stage.rs:1165-1166","mnemo/src/bin/mnemo/auto_stage.rs:1216-1274","mnemo/src/bin/mnemo/hook.rs:1021-1039","mnemo/src/bin/mnemo/hook.rs:2865-2872","mnemo/tests/v0300_auto_stage.rs:601-619"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1797375416,"by":"planner-a","from":"open","note":"Verified at mnemo/src/bin/mnemo/auto_stage.rs:414 (normalized_key computed before secret/PII redaction, leaking mutated raw secrets into _mnemo.key, plaintext unpruned sidecar hook.auto-stage.<hex>, and wiki/export). Accepted for immediate surgical fix PR v0300-3f before v0.30.0 tag.","to":"accepted"},{"at":1797411658,"by":"reviewer-b","from":"accepted","note":"v0.30.0","to":"verified"}],"_mnemo.triage":"Verified at mnemo/src/bin/mnemo/auto_stage.rs:414 (normalized_key computed before secret/PII redaction, leaking mutated raw secrets into _mnemo.key, plaintext unpruned sidecar hook.auto-stage.<hex>, and wiki/export). Accepted for immediate surgical fix PR v0300-3f before v0.30.0 tag.","_mnemo.triaged_by":"planner-a","_mnemo.ver":3135011931443899910,"_mnemo.verified_by":"reviewer-b","_mnemo.verified_ref":"v0.30.0"}`
 
 ```text
 auto_stage computes normalized_key before secret/PII redaction, leaking mutated raw secrets into _mnemo.key, sidecar notes, and wiki
@@ -20889,7 +21705,7 @@ Hold v0.30.0 tag: Yes.
 - scope: shared
 - created: 2026-12-15T22:55:46Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-030","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-030.2","_mnemo.first_hlc":1797375346318,"_mnemo.hlc":1797375416395,"_mnemo.hlc_prev":[[1797375346318,2955829349829362588]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["mnemo/src/bin/mnemo/import_cmd.rs:800","mnemo/src/bin/mnemo/import_cmd.rs:1997-2056","mnemo/src/bin/mnemo/import_cmd.rs:2235-2245","mnemo/src/bin/mnemo/import_cmd.rs:2466-2470","mnemo/src/bin/mnemo/import_cmd.rs:2783-2809","mnemo/src/store/policy.rs:361-375"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797375416,"by":"planner-a","from":"open","note":"Verified at mnemo/src/bin/mnemo/import_cmd.rs:2241 (ref_is_ignored only checks file: prefix, missing bare Mnemo-Ref ignored paths and aborting batch write) and collect_absorb_sources Mnemo-Ref tier demotion. Accepted for v0300-3f before v0.30.0 tag.","to":"accepted"}],"_mnemo.triage":"Verified at mnemo/src/bin/mnemo/import_cmd.rs:2241 (ref_is_ignored only checks file: prefix, missing bare Mnemo-Ref ignored paths and aborting batch write) and collect_absorb_sources Mnemo-Ref tier demotion. Accepted for v0300-3f before v0.30.0 tag.","_mnemo.triaged_by":"planner-a","_mnemo.ver":1697849520100856967}`
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-030","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-030.2","_mnemo.first_hlc":1797375346318,"_mnemo.hlc":1797411658514,"_mnemo.hlc_prev":[[1797375416395,1697849520100856967],[1797375346318,2955829349829362588]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["mnemo/src/bin/mnemo/import_cmd.rs:800","mnemo/src/bin/mnemo/import_cmd.rs:1997-2056","mnemo/src/bin/mnemo/import_cmd.rs:2235-2245","mnemo/src/bin/mnemo/import_cmd.rs:2466-2470","mnemo/src/bin/mnemo/import_cmd.rs:2783-2809","mnemo/src/store/policy.rs:361-375"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1797375416,"by":"planner-a","from":"open","note":"Verified at mnemo/src/bin/mnemo/import_cmd.rs:2241 (ref_is_ignored only checks file: prefix, missing bare Mnemo-Ref ignored paths and aborting batch write) and collect_absorb_sources Mnemo-Ref tier demotion. Accepted for v0300-3f before v0.30.0 tag.","to":"accepted"},{"at":1797411658,"by":"reviewer-b","from":"accepted","note":"v0.30.0","to":"verified"}],"_mnemo.triage":"Verified at mnemo/src/bin/mnemo/import_cmd.rs:2241 (ref_is_ignored only checks file: prefix, missing bare Mnemo-Ref ignored paths and aborting batch write) and collect_absorb_sources Mnemo-Ref tier demotion. Accepted for v0300-3f before v0.30.0 tag.","_mnemo.triaged_by":"planner-a","_mnemo.ver":3802110123325878404,"_mnemo.verified_by":"reviewer-b","_mnemo.verified_ref":"v0.30.0"}`
 
 ```text
 git miner ref_is_ignored misses bare Mnemo-Ref ignored paths (aborting batch write) and collect_absorb_sources demotes Mnemo-Ref tier
@@ -20917,7 +21733,7 @@ Hold v0.30.0 tag: Yes.
 - scope: shared
 - created: 2026-12-15T22:55:46Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-030","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-030.3","_mnemo.first_hlc":1797375346445,"_mnemo.hlc":1797375416515,"_mnemo.hlc_prev":[[1797375346445,4255482564964011648]],"_mnemo.kind":"finding","_mnemo.priority":"LOW","_mnemo.refs":["mnemo-python/src/lib.rs:2735","mnemo/src/bin/mnemo/auto_stage.rs:760","mnemo/src/transcript.rs:438-441"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797375416,"by":"planner-a","from":"open","note":"Verified at mnemo-python/src/lib.rs:2735 (clippy::redundant_closure) and mnemo/src/bin/mnemo/auto_stage.rs:760 (array-shaped Claude tool_result bodies ignored). Accepted for v0300-3f before v0.30.0 tag.","to":"accepted"}],"_mnemo.triage":"Verified at mnemo-python/src/lib.rs:2735 (clippy::redundant_closure) and mnemo/src/bin/mnemo/auto_stage.rs:760 (array-shaped Claude tool_result bodies ignored). Accepted for v0300-3f before v0.30.0 tag.","_mnemo.triaged_by":"planner-a","_mnemo.ver":241990416976858852}`
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-030","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-030.3","_mnemo.first_hlc":1797375346445,"_mnemo.hlc":1797411658602,"_mnemo.hlc_prev":[[1797375416515,241990416976858852],[1797375346445,4255482564964011648]],"_mnemo.kind":"finding","_mnemo.priority":"LOW","_mnemo.refs":["mnemo-python/src/lib.rs:2735","mnemo/src/bin/mnemo/auto_stage.rs:760","mnemo/src/transcript.rs:438-441"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1797375416,"by":"planner-a","from":"open","note":"Verified at mnemo-python/src/lib.rs:2735 (clippy::redundant_closure) and mnemo/src/bin/mnemo/auto_stage.rs:760 (array-shaped Claude tool_result bodies ignored). Accepted for v0300-3f before v0.30.0 tag.","to":"accepted"},{"at":1797411658,"by":"reviewer-b","from":"accepted","note":"v0.30.0","to":"verified"}],"_mnemo.triage":"Verified at mnemo-python/src/lib.rs:2735 (clippy::redundant_closure) and mnemo/src/bin/mnemo/auto_stage.rs:760 (array-shaped Claude tool_result bodies ignored). Accepted for v0300-3f before v0.30.0 tag.","_mnemo.triaged_by":"planner-a","_mnemo.ver":4095953347111608382,"_mnemo.verified_by":"reviewer-b","_mnemo.verified_ref":"v0.30.0"}`
 
 ```text
 mnemo-python render_wiki fails cargo clippy -D warnings (redundant_closure) and auto_stage drops array-shaped Claude tool_result bodies
@@ -20933,6 +21749,106 @@ Recommendation:
 - In mnemo/src/bin/mnemo/auto_stage.rs:760, extract text from both Value::String and Value::Array of text blocks before calling result_text_exit_signals.
 
 Hold v0.30.0 tag: Yes.
+```
+
+## 01M9Z1TT6R7ADXQT9607M9CGZQ
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-16T09:09:46Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-031","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-031.1","_mnemo.first_hlc":1797412186328,"_mnemo.hlc":1797412255880,"_mnemo.hlc_prev":[[1797412186328,1651798417933922610]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo-python/python/mnemo_engine/integrations/hermes/__init__.py","mnemo-python/tests/test_hermes_provider.py","mnemo-python/src/lib.rs"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797412255,"by":"planner-a","from":"open","note":"Verified at mnemo-python/python/mnemo_engine/integrations/hermes/__init__.py:1315-1320 (pre-redaction key/metadata derivation in on_memory_write, inverted hist[-1] delete leaving live hist[0] active, and unguarded engine errors in handle_tool_call/hooks). Accepted for v0310-3f before v0.31.0 tag.","to":"accepted"}],"_mnemo.triage":"Verified at mnemo-python/python/mnemo_engine/integrations/hermes/__init__.py:1315-1320 (pre-redaction key/metadata derivation in on_memory_write, inverted hist[-1] delete leaving live hist[0] active, and unguarded engine errors in handle_tool_call/hooks). Accepted for v0310-3f before v0.31.0 tag.","_mnemo.triaged_by":"planner-a","_mnemo.ver":4063387891046382487}`
+
+```text
+Hermes on_memory_write leaks raw secrets into _mnemo.key before redaction and tombstones oldest superseded record on delete
+
+EVIDENCE:
+1. Pre-redaction key derivation & metadata leak in on_memory_write (mnemo-python/python/mnemo_engine/integrations/hermes/__init__.py:1313-1339):
+   - Line 1315 derives key = f"hermes.mirror.{_normalized_capture_key('mem', tgt or content)}" BEFORE line 1327 runs clean, _ = redact_secrets(content.strip()), and lines 1330-1331 store unredacted meta['hermes_mirror_target'] = tgt.
+   - When target is empty or contains a secret token, _normalized_capture_key (lines 395-403) lowercases and hyphenates the raw secret (e.g. ghp_... -> ghp-..., sk_live_... -> sk-live-..., plus hashing raw secret bytes when len(slug) > 48) directly into _mnemo.key. Because Mnemo::remember_keyed (mnemo/src/store/keyed.rs:212-220) stamps _mnemo.key after enforce_write_policy and hyphenated prefixes evade read-time sanitize_for_share, raw/mutated secrets persist in _mnemo.key and leak into mnemo render --wiki and export --git (RB-030.1 class). Also note f'hermes.mirror.{_normalized_capture_key(...)}' double-prefixes keys as hermes.mirror.hermes.mem.<slug>.
+2. Inverted history() indexing on delete leaves live record active (hermes/__init__.py:1317-1322, 1038):
+   - Mnemo.history(key, agent_id=...) (mnemo-python/src/lib.rs:2024-2026) returns newest first: hist[0] is the live record and hist[-1] is the oldest superseded record.
+   - On action in ('delete', 'remove', 'forget'), line 1320 calls self._db.delete(hist[-1]['id']), which tombstones the oldest already-superseded record whenever len(hist) >= 2 and leaves the live hist[0] record active in future prefetch/recall! Line 1038 in emnemo_forget also has fallback live = hist[-1] instead of hist[0].
+3. Unhandled engine exceptions in handle_tool_call & hooks (hermes/__init__.py:975-984, 1050, 1208-1230, 1271, 1332):
+   - handle_tool_call is required by Hermes MemoryProvider ABC to return a JSON string, but emnemo_forget({ 'id': '<unknown-or-invalid-ulid>' }) raises NotFoundError/InvalidArgumentError out of self._db.delete(rec_id) (and lacks an agent_id ownership check when self._agent_identity is set), and Reject-mode privacy policy rejections in remember_text/ingest_thread raise unhandled exceptions out of handle_tool_call and sync_turn/on_memory_write.
+
+FINDING:
+Hermes on_memory_write leaks mutated raw secrets into _mnemo.key/metadata, fails to delete live records once superseded, and handle_tool_call/hooks can raise unhandled exceptions on invalid/unknown IDs or Reject-mode policies.
+
+RECOMMENDATION:
+1. In on_memory_write, run redact_secrets on both tgt and content BEFORE deriving the key (using a clean single prefix such as hermes.mirror.<slug>) and before populating meta['hermes_mirror_target'].
+2. On delete in on_memory_write (and fallback in emnemo_forget), pick the live entry (first entry without _mnemo.superseded_by, else hist[0], never hist[-1]).
+3. In emnemo_forget(id=...), verify agent ownership when agent_id is set and handle missing/deleted ULIDs cleanly; wrap tool execution in handle_tool_call so engine errors return json.dumps({'ok': False, 'error': ...}) and guard Reject-mode policy rejections per item in sync_turn/on_memory_write. Add regression tests in mnemo-python/tests/test_hermes_provider.py.
+
+HOLD v0.31.0 TAG? Yes.
+```
+
+## 01M9Z1TT9YJPFXG8YW0P81GQZN
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-16T09:09:46Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-031","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-031.2","_mnemo.first_hlc":1797412186430,"_mnemo.hlc":1797412255976,"_mnemo.hlc_prev":[[1797412186430,4114842906266194839]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/bindings/node/openclaw.js","mnemo/bindings/node/test/openclaw.test.mjs","mnemo/bindings/node/src/mnemo_class.rs"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797412255,"by":"planner-a","from":"open","note":"Verified at mnemo/bindings/node/openclaw.js:1268-1271 (provider.get returns oldest superseded hist[hist.length-1], throws NotFoundError/InvalidArgumentError instead of null, exposes internal/private ULIDs) and memory_forget({id}) skipping agentId ownership check + agent_end Reject-mode batch guard. Accepted for v0310-3f before v0.31.0 tag.","to":"accepted"}],"_mnemo.triage":"Verified at mnemo/bindings/node/openclaw.js:1268-1271 (provider.get returns oldest superseded hist[hist.length-1], throws NotFoundError/InvalidArgumentError instead of null, exposes internal/private ULIDs) and memory_forget({id}) skipping agentId ownership check + agent_end Reject-mode batch guard. Accepted for v0310-3f before v0.31.0 tag.","_mnemo.triaged_by":"planner-a","_mnemo.ver":15830954250493340}`
+
+```text
+OpenClaw provider.get returns oldest superseded version, throws on missing path/id, and memory_forget(id) bypasses agent isolation
+
+EVIDENCE:
+1. provider.get returns oldest superseded record on keyed lookups (mnemo/bindings/node/openclaw.js:1265-1270, 1135):
+   - Mnemo.prototype.history(key, agentId) (mnemo/bindings/node/src/mnemo_class.rs:710-724, mnemo/src/store/keyed.rs:681-711) returns the chain newest first: hist[0] is the live record and hist[hist.length - 1] is the oldest superseded record.
+   - At openclaw.js:1268-1269, provider.get({ path: 'memory/<key>' }) assigns mem = hist[hist.length - 1], returning the oldest stale superseded version whenever a keyed memory has been updated at least once (memory_forget line 1135 also falls back to hist[hist.length - 1] instead of hist[0]).
+2. provider.get throws instead of returning null on missing ID or missing path, and exposes internal/private records by ULID (openclaw.js:1263-1298, openclaw.d.ts:106-112):
+   - openclaw.d.ts:106-112 types provider.get as Promise<{ ... } | null> and line 1277 checks if (!mem) return null, but Mnemo.prototype.get(id) (mnemo_class.rs:681-689) never returns null: unknown/tombstoned ULIDs reject with NotFoundError (MNEMO_NOT_FOUND), and provider.get({ path: 'memory/missing.key' }) gets hist = [] then calls handle.get('missing.key') at line 1271, rejecting with InvalidArgumentError (invalid ULID) instead of returning null.
+   - Direct ULID lookup handle.get(id) also returns internal engine records (mem.metadata['_mnemo.kind'], e.g. thread turns/tombstones) or mem.visibility === 'private' records unless filtered out.
+3. memory_forget({ id }) bypasses multi-agent namespace isolation (openclaw.js:1117-1153):
+   - memory_forget scopes key (line 1133) and query (line 1142) lookups to agentId = resolveAgentId(ctx, cfg), but when params.id is passed directly (lines 1129, 1150) it calls handle.forget(targetId) without checking the record's owning mem.agent against agentId, allowing one OpenClaw agent to tombstone another agent's private record by ULID (and throwing NotFoundError on already-deleted/unknown ULIDs).
+   - Also in agent_end (openclaw.js:1430-1450), an active inside-brain Reject-mode privacy policy on one turn/candidate rejects the entire hook promise, skipping remaining candidates and flush().
+
+FINDING:
+OpenClaw provider.get serves stale superseded facts on updated keys and throws on missing keys/IDs instead of returning null, while memory_forget({ id }) bypasses per-agent isolation.
+
+RECOMMENDATION:
+1. In provider.get, select the live record from history (hist.find(m => !m.metadata?.['_mnemo.superseded_by']) || hist[0]), catch NotFoundError / non-ULID InvalidArgumentError as null, and return null for internal (_mnemo.kind) or private (mem.visibility === 'private') records.
+2. In memory_forget({ id }), fetch the record first (returning { forgotten: false } if not found), refuse or return { forgotten: false } when agentId is set and mem.agent belongs to a different private agent namespace, and update line 1135 fallback to hist[0].
+3. Guard per-item Reject-mode policy errors in agent_end so valid turns/captures still flush, and add regression tests in mnemo/bindings/node/test/openclaw.test.mjs.
+
+HOLD v0.31.0 TAG? Yes.
+```
+
+## 01M9Z1TTD0PCQZ5CWX4KJTP5Q0
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-16T09:09:46Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-031","_mnemo.category":"DX/DOCS","_mnemo.finding_id":"RB-031.3","_mnemo.first_hlc":1797412186528,"_mnemo.hlc":1797412256093,"_mnemo.hlc_prev":[[1797412186528,973479811262678901]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["docs/integrations.md","CHANGELOG.md","mnemo/bindings/node/openclaw.js"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797412256,"by":"planner-a","from":"open","note":"Verified openclaw.js writes emnemo.key and ignores MNEMO_KEY while docs/integrations.md & CHANGELOG.md cite .key & MNEMO_KEY. Accepted for v0310-3f before v0.31.0 tag.","to":"accepted"}],"_mnemo.triage":"Verified openclaw.js writes emnemo.key and ignores MNEMO_KEY while docs/integrations.md & CHANGELOG.md cite .key & MNEMO_KEY. Accepted for v0310-3f before v0.31.0 tag.","_mnemo.triaged_by":"planner-a","_mnemo.ver":3491409186553890460}`
+
+```text
+OpenClaw docs/CHANGELOG reference ~/.openclaw/memory/.key and MNEMO_KEY, but openclaw.js writes emnemo.key and ignores MNEMO_KEY
+
+EVIDENCE:
+1. Keyfile path mismatch breaks copy-paste CLI commands:
+   - mnemo/bindings/node/openclaw.js:328 (ensureKeyfile) creates and reads path.join(resolvedDir, 'emnemo.key') (default ~/.openclaw/memory/emnemo.key, asserted in mnemo/bindings/node/test/openclaw.test.mjs:219).
+   - However, docs/integrations.md:400, 429-430 and CHANGELOG.md:42 state that OpenClaw creates <dirname(dbPath)>/.key (default ~/.openclaw/memory/.key) and provide copy-paste commands:
+       mnemo inspect --key-file ~/.openclaw/memory/.key ~/.openclaw/memory/emnemo.mnemo
+       mnemo render --key-file ~/.openclaw/memory/.key --wiki docs/openclaw-memory ~/.openclaw/memory/emnemo.mnemo
+     which fail immediately with file-not-found against an OpenClaw brain.
+2. Documented MNEMO_KEY env fallback missing in openclaw.js:
+   - docs/integrations.md:396-397 and CHANGELOG.md:42 document that OpenClaw checks process.env[config.passphraseEnv] (default MNEMO_PASSPHRASE) OR MNEMO_KEY (32 raw bytes or 64 hex characters), matching Hermes (hermes/__init__.py:658, 670-680).
+   - However, mnemo/bindings/node/openclaw.js:904-950 only reads process.env[cfg.passphraseEnv] and ignores process.env.MNEMO_KEY (even though parseKeyBytes already exists at openclaw.js:308-319).
+
+FINDING:
+Copy-pasting the documented OpenClaw --key-file CLI commands fails because openclaw.js writes emnemo.key rather than .key, and MNEMO_KEY is documented for OpenClaw but unimplemented in openclaw.js.
+
+RECOMMENDATION:
+1. Update docs/integrations.md (lines 400, 429-430) and CHANGELOG.md (line 42) to name <dirname(dbPath)>/emnemo.key (~/.openclaw/memory/emnemo.key).
+2. Wire process.env.MNEMO_KEY (parsed via parseKeyBytes) in openclaw.js ensureDb() right after envPass (matching Hermes _open_brain_locked) and cover it in test/openclaw.test.mjs.
+
+HOLD v0.31.0 TAG? Yes (trivial fix alongside RB-031.1 and RB-031.2 so shipped docs and copy-paste commands work on day 1).
 ```
 
 ## 01M7TM3Q6J50CY1S5RAQXSXEK5
@@ -22431,7 +23347,7 @@ HOLD TAG? No -- ship in the immediate post-v0.29.1 polish sprint alongside REV-0
 - scope: shared
 - created: 2026-12-15T04:30:23Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-041","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-041.2","_mnemo.first_hlc":1797309023727,"_mnemo.hlc":1797315574527,"_mnemo.hlc_prev":[[1797309023727,2720251856370042698]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/bin/mnemo/onboard.rs","mnemo/src/bin/mnemo/import.rs","README.md"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797315574,"by":"planner-a","from":"open","note":"Verified against live onboard.rs (fresh brain has zero pre-seeded repo history) and import.rs. User-aligned 2026-12-14. Accepted as headline Pillar 1 of v0.30.0 (Sprint 2: zero-homework Day-1 auto-bootstrap from local git reverts/decisions + Claude/Codex/ADR auto-discovery, strict PII/secret & .mnemoignore enforcement, all auto-mined records tagged [Hypothesis]).","to":"accepted"}],"_mnemo.triage":"Verified against live onboard.rs (fresh brain has zero pre-seeded repo history) and import.rs. User-aligned 2026-12-14. Accepted as headline Pillar 1 of v0.30.0 (Sprint 2: zero-homework Day-1 auto-bootstrap from local git reverts/decisions + Claude/Codex/ADR auto-discovery, strict PII/secret & .mnemoignore enforcement, all auto-mined records tagged [Hypothesis]).","_mnemo.triaged_by":"planner-a","_mnemo.ver":3564771256954960431}`
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-041","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-041.2","_mnemo.first_hlc":1797309023727,"_mnemo.hlc":1797404634898,"_mnemo.hlc_prev":[[1797315574527,3564771256954960431],[1797309023727,2720251856370042698]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/bin/mnemo/onboard.rs","mnemo/src/bin/mnemo/import.rs","README.md"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1797315574,"by":"planner-a","from":"open","note":"Verified against live onboard.rs (fresh brain has zero pre-seeded repo history) and import.rs. User-aligned 2026-12-14. Accepted as headline Pillar 1 of v0.30.0 (Sprint 2: zero-homework Day-1 auto-bootstrap from local git reverts/decisions + Claude/Codex/ADR auto-discovery, strict PII/secret & .mnemoignore enforcement, all auto-mined records tagged [Hypothesis]).","to":"accepted"},{"at":1797404634,"by":"reviewer-a","from":"accepted","note":"v0.30.0","to":"verified"}],"_mnemo.triage":"Verified against live onboard.rs (fresh brain has zero pre-seeded repo history) and import.rs. User-aligned 2026-12-14. Accepted as headline Pillar 1 of v0.30.0 (Sprint 2: zero-homework Day-1 auto-bootstrap from local git reverts/decisions + Claude/Codex/ADR auto-discovery, strict PII/secret & .mnemoignore enforcement, all auto-mined records tagged [Hypothesis]).","_mnemo.triaged_by":"planner-a","_mnemo.ver":892251767797349795,"_mnemo.verified_by":"reviewer-a","_mnemo.verified_ref":"v0.30.0"}`
 
 ```text
 Zero-homework Day-1 auto-bootstrap on mnemo onboard (local git-log revert/decision mining and existing Claude/Codex/ADR history import)
@@ -22469,7 +23385,7 @@ HOLD TAG? No -- headline Pillar 1 of the post-v0.29.1 open-source pull release (
 - scope: shared
 - created: 2026-12-15T04:30:35Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-041","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-041.3","_mnemo.first_hlc":1797309035485,"_mnemo.hlc":1797315574619,"_mnemo.hlc_prev":[[1797309035485,2204852279537274809]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/bin/mnemo/hook.rs","mnemo/src/bin/mnemo/render.rs","mnemo/src/inspect.rs"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797315574,"by":"planner-a","from":"open","note":"Verified against live hook.rs (saves raw turns without deterministic dead-end/correction staging) and render.rs (flat prefix tables, no --wiki directory projection). User-aligned 2026-12-14. Accepted as headline Pillar 2 of v0.30.0 (Sprint 2: deterministic <5ms zero-API-key dead_end.*/lesson.* [Hypothesis] staging with --no-auto-stage opt-out + mnemo render --wiki Obsidian-compatible Markdown mirror).","to":"accepted"}],"_mnemo.triage":"Verified against live hook.rs (saves raw turns without deterministic dead-end/correction staging) and render.rs (flat prefix tables, no --wiki directory projection). User-aligned 2026-12-14. Accepted as headline Pillar 2 of v0.30.0 (Sprint 2: deterministic <5ms zero-API-key dead_end.*/lesson.* [Hypothesis] staging with --no-auto-stage opt-out + mnemo render --wiki Obsidian-compatible Markdown mirror).","_mnemo.triaged_by":"planner-a","_mnemo.ver":925130194890621815}`
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-041","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-041.3","_mnemo.first_hlc":1797309035485,"_mnemo.hlc":1797404634980,"_mnemo.hlc_prev":[[1797315574619,925130194890621815],[1797309035485,2204852279537274809]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["mnemo/src/bin/mnemo/hook.rs","mnemo/src/bin/mnemo/render.rs","mnemo/src/inspect.rs"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1797315574,"by":"planner-a","from":"open","note":"Verified against live hook.rs (saves raw turns without deterministic dead-end/correction staging) and render.rs (flat prefix tables, no --wiki directory projection). User-aligned 2026-12-14. Accepted as headline Pillar 2 of v0.30.0 (Sprint 2: deterministic <5ms zero-API-key dead_end.*/lesson.* [Hypothesis] staging with --no-auto-stage opt-out + mnemo render --wiki Obsidian-compatible Markdown mirror).","to":"accepted"},{"at":1797404634,"by":"reviewer-a","from":"accepted","note":"v0.30.0","to":"verified"}],"_mnemo.triage":"Verified against live hook.rs (saves raw turns without deterministic dead-end/correction staging) and render.rs (flat prefix tables, no --wiki directory projection). User-aligned 2026-12-14. Accepted as headline Pillar 2 of v0.30.0 (Sprint 2: deterministic <5ms zero-API-key dead_end.*/lesson.* [Hypothesis] staging with --no-auto-stage opt-out + mnemo render --wiki Obsidian-compatible Markdown mirror).","_mnemo.triaged_by":"planner-a","_mnemo.ver":317061727238887946,"_mnemo.verified_by":"reviewer-a","_mnemo.verified_ref":"v0.30.0"}`
 
 ```text
 Automatic zero-API-key negative memory (dead ends & user corrections) in hooks plus optional Markdown wiki mirror (mnemo render --wiki)
@@ -22539,7 +23455,7 @@ HOLD TAG? No -- roadmap re-sequencing decision for Planner triage after v0.29.1 
 - scope: shared
 - created: 2026-12-15T17:51:31Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-042","_mnemo.category":"PLAN-REFINEMENT","_mnemo.finding_id":"REV-042.1","_mnemo.first_hlc":1797357091074,"_mnemo.hlc":1797358283182,"_mnemo.hlc_prev":[[1797357091074,4583298991543666244]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["spec.v0300","mnemo/src/bin/mnemo/import_cmd.rs","mnemo/src/bin/mnemo/onboard.rs","mnemo/src/provenance.rs"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797358283,"by":"planner-a","from":"open","note":"Verified against live import_cmd.rs, onboard.rs, provenance.rs. Folded all 5 Pillar 1 guards (unborn HEAD, shallow clone note, >20-file ref cap, zero-waste cold path, worktree-aware Claude discovery, and existing-file Day-1 why framing) into spec.v0300 rev 2 for v0300-1.","to":"accepted"}],"_mnemo.triage":"Verified against live import_cmd.rs, onboard.rs, provenance.rs. Folded all 5 Pillar 1 guards (unborn HEAD, shallow clone note, >20-file ref cap, zero-waste cold path, worktree-aware Claude discovery, and existing-file Day-1 why framing) into spec.v0300 rev 2 for v0300-1.","_mnemo.triaged_by":"planner-a","_mnemo.ver":1322141165534094167}`
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-042","_mnemo.category":"PLAN-REFINEMENT","_mnemo.finding_id":"REV-042.1","_mnemo.first_hlc":1797357091074,"_mnemo.hlc":1797404635070,"_mnemo.hlc_prev":[[1797358283182,1322141165534094167],[1797357091074,4583298991543666244]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["spec.v0300","mnemo/src/bin/mnemo/import_cmd.rs","mnemo/src/bin/mnemo/onboard.rs","mnemo/src/provenance.rs"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1797358283,"by":"planner-a","from":"open","note":"Verified against live import_cmd.rs, onboard.rs, provenance.rs. Folded all 5 Pillar 1 guards (unborn HEAD, shallow clone note, >20-file ref cap, zero-waste cold path, worktree-aware Claude discovery, and existing-file Day-1 why framing) into spec.v0300 rev 2 for v0300-1.","to":"accepted"},{"at":1797404635,"by":"reviewer-a","from":"accepted","note":"v0.30.0","to":"verified"}],"_mnemo.triage":"Verified against live import_cmd.rs, onboard.rs, provenance.rs. Folded all 5 Pillar 1 guards (unborn HEAD, shallow clone note, >20-file ref cap, zero-waste cold path, worktree-aware Claude discovery, and existing-file Day-1 why framing) into spec.v0300 rev 2 for v0300-1.","_mnemo.triaged_by":"planner-a","_mnemo.ver":2742109922732673175,"_mnemo.verified_by":"reviewer-a","_mnemo.verified_ref":"v0.30.0"}`
 
 ```text
 spec.v0300 Pillar 1 traps: unborn-HEAD/shallow-clone safety, monorepo >20-file ref-spam cap, worktree Claude discovery, and Day-1 why framing
@@ -22573,7 +23489,7 @@ HOLD TAG? No -- pre-phase spec refinement for v0300-1.
 - scope: shared
 - created: 2026-12-15T17:52:02Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-042","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"REV-042.2","_mnemo.first_hlc":1797357122365,"_mnemo.hlc":1797358283272,"_mnemo.hlc_prev":[[1797357122365,4563660053374728634]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["spec.v0300","mnemo/src/bin/mnemo/hook.rs","mnemo/src/bin/mnemo/onboard.rs"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797358283,"by":"planner-a","from":"open","note":"Verified against live hook.rs (stop() early-return & GUARDRAIL_REFS_NOTE) and onboard.rs (no PostToolUse). Folded exact hook placement (user_prompt_inner <1ms non-match + cached-only on match + save_transcript newly-ingested slice for solo users), strict false-positive & TDD-safe dead-end guards, and GUARDRAIL_REFS_NOTE invalidation test into spec.v0300 rev 2 for v0300-2.","to":"accepted"}],"_mnemo.triage":"Verified against live hook.rs (stop() early-return & GUARDRAIL_REFS_NOTE) and onboard.rs (no PostToolUse). Folded exact hook placement (user_prompt_inner <1ms non-match + cached-only on match + save_transcript newly-ingested slice for solo users), strict false-positive & TDD-safe dead-end guards, and GUARDRAIL_REFS_NOTE invalidation test into spec.v0300 rev 2 for v0300-2.","_mnemo.triaged_by":"planner-a","_mnemo.ver":3482014153074002120}`
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-042","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"REV-042.2","_mnemo.first_hlc":1797357122365,"_mnemo.hlc":1797404635159,"_mnemo.hlc_prev":[[1797358283272,3482014153074002120],[1797357122365,4563660053374728634]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["spec.v0300","mnemo/src/bin/mnemo/hook.rs","mnemo/src/bin/mnemo/onboard.rs"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1797358283,"by":"planner-a","from":"open","note":"Verified against live hook.rs (stop() early-return & GUARDRAIL_REFS_NOTE) and onboard.rs (no PostToolUse). Folded exact hook placement (user_prompt_inner <1ms non-match + cached-only on match + save_transcript newly-ingested slice for solo users), strict false-positive & TDD-safe dead-end guards, and GUARDRAIL_REFS_NOTE invalidation test into spec.v0300 rev 2 for v0300-2.","to":"accepted"},{"at":1797404635,"by":"reviewer-a","from":"accepted","note":"v0.30.0","to":"verified"}],"_mnemo.triage":"Verified against live hook.rs (stop() early-return & GUARDRAIL_REFS_NOTE) and onboard.rs (no PostToolUse). Folded exact hook placement (user_prompt_inner <1ms non-match + cached-only on match + save_transcript newly-ingested slice for solo users), strict false-positive & TDD-safe dead-end guards, and GUARDRAIL_REFS_NOTE invalidation test into spec.v0300 rev 2 for v0300-2.","_mnemo.triaged_by":"planner-a","_mnemo.ver":2827009270518178676,"_mnemo.verified_by":"reviewer-a","_mnemo.verified_ref":"v0.30.0"}`
 
 ```text
 spec.v0300 Pillar 2a traps: solo-user stop() early-return, unwired PostToolUse, cold-embed <5ms budget conflict, and TDD/quote false positives
@@ -22618,7 +23534,7 @@ HOLD TAG? No -- pre-phase spec refinement for v0300-2.
 - scope: shared
 - created: 2026-12-15T18:10:07Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-042","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-042.3","_mnemo.first_hlc":1797358207630,"_mnemo.hlc":1797358283359,"_mnemo.hlc_prev":[[1797358207630,3157629301839973309]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["spec.v0300","mnemo/src/render.rs","mnemo/src/bin/mnemo/v0280_cmd.rs"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797358283,"by":"planner-a","from":"open","note":"Verified against live render.rs and v0280_cmd.rs. Folded relative Markdown links, timestamp-free YAML frontmatter, 5-file non-destructive skip-if-identical re-run safety, clean partitioning, and strict CLI flag exclusivity into spec.v0300 rev 2 for v0300-3.","to":"accepted"}],"_mnemo.triage":"Verified against live render.rs and v0280_cmd.rs. Folded relative Markdown links, timestamp-free YAML frontmatter, 5-file non-destructive skip-if-identical re-run safety, clean partitioning, and strict CLI flag exclusivity into spec.v0300 rev 2 for v0300-3.","_mnemo.triaged_by":"planner-a","_mnemo.ver":485313836723213676}`
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-042","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-042.3","_mnemo.first_hlc":1797358207630,"_mnemo.hlc":1797404635303,"_mnemo.hlc_prev":[[1797358283359,485313836723213676],[1797358207630,3157629301839973309]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["spec.v0300","mnemo/src/render.rs","mnemo/src/bin/mnemo/v0280_cmd.rs"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1797358283,"by":"planner-a","from":"open","note":"Verified against live render.rs and v0280_cmd.rs. Folded relative Markdown links, timestamp-free YAML frontmatter, 5-file non-destructive skip-if-identical re-run safety, clean partitioning, and strict CLI flag exclusivity into spec.v0300 rev 2 for v0300-3.","to":"accepted"},{"at":1797404635,"by":"reviewer-a","from":"accepted","note":"v0.30.0","to":"verified"}],"_mnemo.triage":"Verified against live render.rs and v0280_cmd.rs. Folded relative Markdown links, timestamp-free YAML frontmatter, 5-file non-destructive skip-if-identical re-run safety, clean partitioning, and strict CLI flag exclusivity into spec.v0300 rev 2 for v0300-3.","_mnemo.triaged_by":"planner-a","_mnemo.ver":4396797286193556417,"_mnemo.verified_by":"reviewer-a","_mnemo.verified_ref":"v0.30.0"}`
 
 ```text
 spec.v0300 Pillar 2b polish: Obsidian+GitHub relative links, timestamp-free YAML frontmatter, non-destructive 5-file stale safety, and clean partitioning
@@ -22648,6 +23564,151 @@ Specify these 4 exact contracts in spec.v0300 Pillar 2b before `v0300-3`:
 4. Strict flag exclusivity: make `--wiki <DIR>` mutually exclusive with `--prefix`, `--pinned`, `--scope`, `--columns`, `--format csv`, and `--out` with clear CLI errors (never silently ignore incompatible flags).
 
 HOLD TAG? No -- pre-phase spec refinement for v0300-3.
+```
+
+## 01M9YTMZKZKD82VX5WXY4H1TTE
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-16T07:04:15Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-043","_mnemo.category":"PLAN-REFINEMENT","_mnemo.finding_id":"REV-043.1","_mnemo.first_hlc":1797404655231,"_mnemo.hlc":1797404790063,"_mnemo.hlc_prev":[[1797404655231,1850112599472511057]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["openclaw/openclaw","spec.v0310","mnemo/bindings/node/package.json","mnemo/bindings/node/index.d.ts"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797404790,"by":"planner-a","from":"open","note":"Verified live openclaw/openclaw contract (direct npm:mnemo-engine via openclaw.plugin.json + package.json openclaw.extensions, exact before_prompt_build/agent_end/session_end/providerRuntime authority isolation, headless 0o600 keyfile fallback). Folded into spec.v0310 rev 2 for v0310-1.","to":"accepted"}],"_mnemo.triage":"Verified live openclaw/openclaw contract (direct npm:mnemo-engine via openclaw.plugin.json + package.json openclaw.extensions, exact before_prompt_build/agent_end/session_end/providerRuntime authority isolation, headless 0o600 keyfile fallback). Folded into spec.v0310 rev 2 for v0310-1.","_mnemo.triaged_by":"planner-a","_mnemo.ver":1932965646441991412}`
+
+```text
+Live openclaw/openclaw plugin contract: direct npm:mnemo-engine packaging, openclaw.plugin.json, exact hooks/tools/providerRuntime, and headless key ergonomics
+
+EVIDENCE (live audit of openclaw/openclaw on GitHub, 2026-12-16):
+1. Packaging & install (`src/plugins/manifest.ts:44-47`, `src/plugins/package-manifest.ts:29-65`, `extensions/memory-lancedb/package.json`, `docs/tools/plugin.md:107-125`):
+   - OpenClaw resolves npm plugins via root `openclaw.plugin.json` (`PLUGIN_MANIFEST_FILENAME`, max 256 KiB, `kind: "memory"` or `["memory", "context-engine"]`) AND `package.json` `"openclaw": { "extensions": ["./openclaw.mjs"] }`.
+   - Direct npm install works on our existing `mnemo-engine` package with ZERO new npm package needed! IMPORTANT CLI nuance (`docs/tools/plugin.md:116-122`): bare `openclaw plugins install mnemo-engine` searches ClawHub with no npm fallback; direct npm install uses `openclaw plugins install npm:mnemo-engine` (local dev: `openclaw plugins install --link ./mnemo/bindings/node`), activated via `plugins.slots.memory = "emnemo"` in `openclaw.json`.
+2. Export & registration shape (`extensions/memory-lancedb/index.ts:115-720`, `extensions/memory-core/index.ts:340-430`, `extensions/memory-lancedb/provider-runtime.ts:88-260`):
+   - `definePluginEntry(...)` returns a plain object `{ id, name, description, kind: "memory", configSchema, register(api) }`; exporting that plain descriptor directly (plus named `createOpenClawPlugin(opts?)`) keeps ZERO mandatory npm dependencies (no runtime `openclaw` or `typebox` dep; plain JSON Schema `parameters` objects work directly).
+   - Tools via `api.registerTool((ctx) => ({ name, label, description, parameters, execute(_toolCallId, params) }), { name })`:
+     * Standard memory contract tools: `memory_recall`, `memory_store`, `memory_forget` (plus optional `memory_why`).
+     * `execute` MUST return `{ content: [{ type: "text", text }], details: { ... } }` (OpenClaw textResult shape).
+   - Capability via `api.registerMemoryCapability?.({ recallToolNames: ["memory_recall"], deterministicRecallToolName: "memory_recall", providerRuntime: { open(params) -> { provider: { capabilities: { sources: ["memory"], pagination: false, candidates: [], projectFilter: false }, search(req), get(req), health() } } } })`.
+     * `providerRuntime.open(params)` receives `{ agentId, context: { authority, assertCurrent(), signal } }` and MUST enforce read authority: allow `authority.kind === "operator"` or (`authority.audience?.kind === "owner-private"` matching normalized `agentId`), deny `authority.kind === "host"` and cross-agent reads!
+   - Exact lifecycle hook names & return shapes:
+     * `api.on("before_prompt_build", async (event, ctx) => ..., { requiresToolAuthority: true })`: check `ctx.toolAuthority?.assertActive()` and `ctx.toolAuthority?.allows("memory_recall")`; skip incognito sessions (`ctx.sessionKey`) and trivial/short prompts (<5 chars); return `{ prependContext: formattedText }` (NOT `systemPrompt`!) or `undefined`.
+     * `api.on("agent_end", async (event, ctx) => ...)`: check `event.success && event.messages?.length` and non-incognito; run bounded deterministic capture (<=3 items/turn, session dedupe, privacy-redacted) + thread turn archive.
+     * `api.on("session_end", async (event, ctx) => ...)`: skip when `event.reason === "compaction"`, else clear per-session cursor state.
+   - Service + disposal: `api.registerService({ id: "emnemo", start, stop })` AND `api.lifecycle?.onDispose?.(stop)` draining queued writes, calling `db.flush()` and `db.close()`.
+3. Keychain & headless key ergonomics (`mnemo/bindings/node/Cargo.toml:20`, `mnemo/bindings/node/index.d.ts:731-747`):
+   - `Mnemo.openWithKeychain(path, { shared: true })` is ALREADY compiled in Node bindings (`default = ["keychain", "embed-candle"]`), AND `Mnemo.create`/`Mnemo.open` accept raw 32-byte `{ key: Buffer }` via `generateKey()`.
+   - Headless Linux / Docker OpenClaw gateways often lack an OS keychain daemon; never store plaintext passphrases in `openclaw.json`.
+
+FINDING:
+Shipping `openclaw.plugin.json` + `"openclaw": { "extensions": ["./openclaw.mjs"] }` directly inside `mnemo-engine` eliminates a separate npm package while implementing OpenClaw exact `memory-lancedb`/`memory-core` contracts on the first try.
+
+RECOMMENDATION (update spec.v0310 Pillar 1 before v0310-1):
+1. Add `mnemo/bindings/node/openclaw.plugin.json` (`id: "emnemo"`, `kind: "memory"`, `categories: ["memory"]`, `contracts.tools: ["memory_recall", "memory_store", "memory_forget"]`, `toolMetadata` marking store/forget `sideEffecting: true`, full `configSchema` + `uiHints`) and add `"openclaw": { "extensions": ["./openclaw.mjs"] }`, `"./openclaw"` export, and `"openclaw.plugin.json"` + `openclaw.{js,mjs,d.ts,d.mts}` to `package.json` `"files"`. Keep `"dependencies"` absent/empty!
+2. Implement exact OpenClaw hook/tool/capability signatures verified above (`before_prompt_build` returning `{ prependContext }`, `agent_end`, `session_end`, `registerMemoryCapability?.({ providerRuntime })` with `context.authority` isolation, `registerService` + `lifecycle?.onDispose`, `textResult` `{ content, details }` tool outputs).
+3. Passphrase/key resolution order (never in `openclaw.json`):
+   (a) env var `process.env[cfg.passphraseEnv ?? "MNEMO_PASSPHRASE"]`;
+   (b) if `.mnemo` exists, try `Mnemo.openWithKeychain(dbPath, { shared: true })`;
+   (c) fallback for headless/new brain: 32-byte key from `generateKey()` stored in a `0o600` keyfile alongside the state DB (`<resolved-db-dir>/emnemo.key`, created atomically with `O_CREAT|O_EXCL` mode `0o600`, refusing paths inside a `.git` checkout unless explicitly configured) opened with `{ key, shared: true }`.
+   Resolve default `dbPath` via `api.resolvePath("~/.openclaw/memory/emnemo.mnemo")`.
+4. Document exact install command `openclaw plugins install npm:mnemo-engine` (plus `openclaw plugins inspect emnemo --runtime --json` verification step) and `plugins.slots.memory: "emnemo"`.
+
+HOLD TAG? No -- pre-phase upstream contract spec for v0310-1.
+```
+
+## 01M9YTNMYCZB3HE610BN1VNYT4
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-16T07:04:37Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-043","_mnemo.category":"PLAN-REFINEMENT","_mnemo.finding_id":"REV-043.2","_mnemo.first_hlc":1797404677068,"_mnemo.hlc":1797404790183,"_mnemo.hlc_prev":[[1797404677068,664996139720073163]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["NousResearch/hermes-agent","spec.v0310","mnemo-python/pyproject.toml","mnemo-python/src/lib.rs"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797404790,"by":"planner-a","from":"open","note":"Verified live NousResearch/hermes-agent MemoryProvider ABC contract (package entry_point hermes_agent.memory_providers, conditional ABC subclassing, exact initialize(session_id, **kwargs) & lifecycle signatures, profile multiplexing & non-primary write skip, 0o600 key fallback, host-isolation shim). Folded into spec.v0310 rev 2 for v0310-2.","to":"accepted"}],"_mnemo.triage":"Verified live NousResearch/hermes-agent MemoryProvider ABC contract (package entry_point hermes_agent.memory_providers, conditional ABC subclassing, exact initialize(session_id, **kwargs) & lifecycle signatures, profile multiplexing & non-primary write skip, 0o600 key fallback, host-isolation shim). Folded into spec.v0310 rev 2 for v0310-2.","_mnemo.triaged_by":"planner-a","_mnemo.ver":1605172563702172227}`
+
+```text
+Live NousResearch/hermes-agent MemoryProvider ABC contract: package entry_point discovery, exact method signatures, conditional ABC subclassing, and profile multiplexing
+
+EVIDENCE (live audit of NousResearch/hermes-agent on GitHub, 2026-12-16):
+1. Discovery & entry points (`plugins/memory/__init__.py:273-303, 407-489, 609-646`, `hermes_cli/plugin_isolation.py:3-10`):
+   - Hermes discovers memory providers in order: bundled `plugins/memory/<name>/`, user `$HERMES_HOME/plugins/<name>/`, project `./.hermes/plugins/<name>/` (opt-in), then pip entry points in group `"hermes_agent.memory_providers"`.
+   - Default `plugins.isolation` is `"in_process"` (entry points work out of the box with `pip install mnemo-engine` + `memory.provider: emnemo`!). Under `plugins.isolation: "host"`, pip entry points are refused in-process (`plugins/memory/__init__.py:516-521`), so a 3-line `$HERMES_HOME/plugins/emnemo/__init__.py` shim handles isolated-host mode too.
+   - CRITICAL package-dir rule (`plugins/memory/__init__.py:435-454`): `find_provider_dir(name)` resolves an entry point package dir ONLY when the entry point target is a Python PACKAGE (`__init__.py`), NOT a single `.py` file!
+   - CRITICAL type check (`plugins/memory/__init__.py:601, 616-619`): `_load_provider_from_entry_point` and `_instantiate_subclass` check `isinstance(obj, MemoryProvider)` / `issubclass(cls, MemoryProvider)` AND also support `register(ctx)` calling `ctx.register_memory_provider(instance)`.
+2. Exact live `MemoryProvider` ABC (`agent/memory_provider.py:47-271`):
+   - Abstract members (MUST implement):
+     * `@property def name(self) -> str` (return `"emnemo"`)
+     * `def is_available(self) -> bool` (fast, side-effect-free, zero network, zero heavy model load)
+     * `def initialize(self, session_id: str, **kwargs) -> None` (NOTE: first positional arg is `session_id: str`, NOT `config`! `kwargs` ALWAYS carries `hermes_home` and `platform`, and optionally `agent_context` (`"primary" | "subagent" | "cron" | "flush"`), `agent_identity`, `agent_workspace`, `parent_session_id`, `resumed`, `message_count`, `notice_callback`)
+     * `def get_tool_schemas(self) -> list[dict[str, Any]]` (OpenAI function schemas `{"name", "description", "parameters"}`, NO outer `{"type":"function"}` wrapper!)
+   - Key concrete lifecycle & hook methods with EXACT verified signatures:
+     * `def unavailable_reason(self) -> str`
+     * `def system_prompt_block(self) -> str` (STATIC guidance only; return `""` to skip; NEVER put dynamic per-turn recall here)
+     * `def prefetch(self, query: str, *, session_id: str = "") -> str` (keyword-only `session_id`; skip trivial prompts matching Hermes `TRIVIAL_PROMPT_RE` / slash commands; return `""` if none)
+     * `def queue_prefetch(self, query: str, *, session_id: str = "") -> None`
+     * `def recall_status(self) -> Optional[RecallStatus]` (must reflect ONLY the last `prefetch`, returning `None` when last prefetch had 0 hits)
+     * `def sync_turn(self, user_content: str, assistant_content: str, *, session_id: str = "", messages: Optional[list[dict[str, Any]]] = None, turn_author: Optional[dict[str, Any]] = None) -> None`
+     * `def handle_tool_call(self, tool_name: str, args: dict[str, Any], **kwargs) -> str` (MUST return a JSON string via `json.dumps`; MUST accept `**kwargs` for `hermes_home`/`agent_identity`/`caller_gsk`)
+     * `def on_session_switch(self, new_session_id: str, *, parent_session_id: str = "", reset: bool = False, rewound: bool = False, **kwargs) -> None` (rebinds per-session state on `/resume`, `/branch`, `/reset`, `/new`)
+     * `def on_session_end(self, messages: list[dict[str, Any]]) -> None` (takes `messages`!)
+     * `def on_pre_compress(self, messages: list[dict[str, Any]]) -> str` (takes `messages`, returns `str` fed into compression prompt!)
+     * `def on_memory_write(self, action: str, target: str, content: str, metadata: Optional[dict[str, Any]] = None) -> None`
+     * `def get_config_schema(self) -> list[dict[str, Any]]` (fields with `key`, `description`, `env_var`, `secret`, `default`, `type` for `hermes memory setup`)
+     * `def save_config(self, values: dict[str, Any], hermes_home: str) -> None`
+     * `def shutdown(self) -> None`
+   - CRITICAL Profile Multiplexing Contract (`agent/memory_provider.py:85-100, 121-123`):
+     * One gateway serves multiple profiles concurrently on different threads. Every `register(ctx)` MUST construct a fresh `MnemoMemoryProvider()` instance with ZERO module/class-level mutable state.
+     * NEVER hardcode `~/.hermes`; bind brain path strictly from `initialize` `hermes_home` (`Path(hermes_home) / "emnemo" / "memory.mnemo"`, overridable via env/config).
+     * When `kwargs.get("agent_context")` is not `None` and not `"primary"` (i.e. `"subagent"`, `"cron"`, `"flush"`), SKIP durable writes (`sync_turn` / `on_session_end` / `on_memory_write`) per docstring line 123!
+
+FINDING:
+Shipping `mnemo_engine.integrations.hermes` as a Python PACKAGE (`__init__.py`) registered under `[project.entry-points."hermes_agent.memory_providers"]` with conditional `MemoryProvider` inheritance + `register(ctx)` gives Hermes users zero-copy `pip install mnemo-engine` discovery while matching every live ABC signature and multiplexing invariant.
+
+RECOMMENDATION (update spec.v0310 Pillar 2 before v0310-2):
+1. Create package `mnemo-python/python/mnemo_engine/integrations/hermes/__init__.py` (NOT bare `hermes.py`), exporting `MnemoMemoryProvider` and `register(ctx)` (`ctx.register_memory_provider(MnemoMemoryProvider())`), and register `emnemo = "mnemo_engine.integrations.hermes"` under `[project.entry-points."hermes_agent.memory_providers"]` in `mnemo-python/pyproject.toml`. Keep zero mandatory PyPI runtime deps!
+2. Use conditional ABC inheritance: `try: from agent.memory_provider import MemoryProvider as _Base, RecallStatus except ImportError: _Base = object; RecallStatus = None` so `isinstance(p, MemoryProvider)` is `True` inside Hermes and standalone imports work with zero Hermes dependency!
+3. Implement exact verified signatures above (especially `initialize(self, session_id: str, **kwargs)`, `is_available()`, `get_tool_schemas()` with `emnemo_recall`/`emnemo_remember`/`emnemo_why`/`emnemo_forget`, `handle_tool_call(...) -> str` JSON string, `prefetch(query, *, session_id="")`, `recall_status()`, `sync_turn(..., messages=None, turn_author=None)`, `on_session_switch(...)`, `on_session_end(messages)`, `on_pre_compress(messages) -> str`, `get_config_schema()` with `env_var="MNEMO_PASSPHRASE"`, `shutdown()`).
+4. Passphrase/keychain ergonomics (remember systemd/headless Hermes gateways warn that `~/.hermes/.env` and OS keychain may be unavailable, `agent_init_memory_provider.py:42`):
+   (a) check `MNEMO_PASSPHRASE` / `MNEMO_KEY` env var;
+   (b) if brain exists, try `mnemo_engine.open(path, shared=True)` (uses OS keychain);
+   (c) fallback: auto-generated high-entropy key stored in `Path(hermes_home) / "emnemo" / ".key"` created atomically with `os.open(..., O_CREAT|O_EXCL, 0o600)` (strictly profile-scoped under `hermes_home`, never inside git repos).
+5. Also ship a tiny 5-line copy-paste shim under `integrations/hermes/__init__.py` (or docs snippet) for users running `plugins.isolation: host` under `$HERMES_HOME/plugins/emnemo/`.
+
+HOLD TAG? No -- pre-phase upstream contract spec for v0310-2.
+```
+
+## 01M9YTP2XRF8VNKZ1KH453D2AZ
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-16T07:04:51Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-043","_mnemo.category":"PLAN-REFINEMENT","_mnemo.finding_id":"REV-043.3","_mnemo.first_hlc":1797404691384,"_mnemo.hlc":1797404790278,"_mnemo.hlc_prev":[[1797404691384,1283957001874728479]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["spec.v0310","mnemo/bindings/node/package.json","mnemo-python/pyproject.toml"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1797404790,"by":"planner-a","from":"open","note":"Adopted shared-mode concurrency (JS promise queue / Python RLock), anti-bloat thread archival + <=3/turn capture parity, and all 5 RB-031 READY audit invariants into spec.v0310 rev 2.","to":"accepted"}],"_mnemo.triage":"Adopted shared-mode concurrency (JS promise queue / Python RLock), anti-bloat thread archival + <=3/turn capture parity, and all 5 RB-031 READY audit invariants into spec.v0310 rev 2.","_mnemo.triaged_by":"planner-a","_mnemo.ver":1996249741068859269}`
+
+```text
+v0.31.0 cross-plugin concurrency, anti-bloat capture parity, and RB-031 READY audit invariants
+
+EVIDENCE:
+1. Both OpenClaw (`before_prompt_build`, `agent_end`, `providerRuntime`, tool calls) and Hermes Agent (`prefetch`, `sync_turn`, `handle_tool_call`, multiplexed profile threads) run hooks and tool calls concurrently while users may also run `mnemo inspect` / `mnemo watch` / `mnemo render --wiki` against the same `.mnemo` file.
+2. Live `openclaw/openclaw` (`memory-lancedb`) and `NousResearch/hermes-agent` (`memory_provider.py`) enforce strict privacy & security invariants: OpenClaw incognito sessions + `providerRuntime` `context.authority` read checks + prompt-injection blocking; Hermes `agent_context != "primary"` write suppression + profile isolation across concurrent `HERMES_HOME` homes + trivial prompt filtering (`TRIVIAL_PROMPT_RE`).
+3. Both ecosystems support zero-new-package discovery directly from our already-published npm (`mnemo-engine`) and PyPI (`mnemo-engine`) packages, preserving zero mandatory runtime deps and zero extra OIDC publish risk.
+
+FINDING:
+Locking concurrency serialization, shared-mode opens, anti-bloat turn archival, and 5 crisp RB-031 READY verification targets up front keeps v0.31.0 lean (3 PRs, zero Rust core changes) and rock-solid on first release.
+
+RECOMMENDATION:
+1. Concurrency & live CLI inspectability:
+   - Both plugins MUST open the brain in shared mode (`shared: true` in Node; `shared=True` in Python) so users can run `mnemo inspect <path>` or `mnemo render --wiki` live alongside OpenClaw or Hermes without lock errors.
+   - Serialize writes per brain instance (per-instance promise queue in JS; `threading.RLock` in Python) and make `stop()` / `onDispose()` / `shutdown()` drain in-flight tasks, flush, close, and stay idempotent on repeated calls.
+2. Anti-bloat & privacy parity:
+   - Store raw conversation turns in the encrypted thread archive (`threadAppend` / `ingest_thread`), NEVER dumping raw assistant replies into fact recall.
+   - Cap auto-capture strictly (<=3 curated items per turn), skip trivial acks/slash commands, redact secrets before writes, and treat recalled context strictly as framed data (never instructions).
+3. Target 5 concrete invariants for RB-031 READY audit:
+   (a) Zero mandatory runtime deps in both `mnemo/bindings/node/package.json` and `mnemo-python/pyproject.toml` (standalone import & tests pass with neither OpenClaw nor Hermes installed);
+   (b) OpenClaw multi-agent & incognito isolation (`providerRuntime` denies cross-agent/host reads; incognito skips recall & capture; `0o600` keyfile refuses git checkouts);
+   (c) Hermes profile multiplexing isolation (zero module/class-level mutable state; every `register(ctx)` constructs a fresh instance bound strictly to `hermes_home`; non-primary `agent_context` skips writes; `isinstance(p, MemoryProvider)` holds when `agent.memory_provider` exists);
+   (d) Manifest & packaging completeness (`openclaw.plugin.json` valid JSON <=256 KiB with `id`/`kind`/`configSchema` and listed in `package.json` `"files"`, `openclaw.extensions` matches packed file; `pyproject.toml` entry point points to package `mnemo_engine.integrations.hermes` with `__init__.py` included in wheel);
+   (e) Clean idempotent shutdown & concurrency stress tests (concurrent recall + sync + shutdown leaves clean flushed brain readable across restart).
+
+HOLD TAG? No -- v0.31.0 scope & RB-031 audit checklist.
 ```
 
 ## 01M9V49WFMJ69ZWA6JBVV70MVQ
@@ -22702,17 +23763,17 @@ Brand & positioning (decision.brand-emnemo, REV-035.1): emnemo is the overall pr
 Every task starts with a recall; its report says found, partial, not stored or not found. Unfixed SECURITY findings are private records, named by id only anywhere else.
 ```
 
-## 01M9X7Y27QHWXFT62X4J16WV6F
+## 01M9YT7ND25Y2V0HSR69DEYSSW
 
 - type: semantic
 - agent: `default`
 - scope: private
-- created: 2026-12-15T16:17:55Z
+- created: 2026-12-16T06:56:58Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1797351475447,"_mnemo.hlc":1797351475447,"_mnemo.kind":"essence","_mnemo.section":"state","_mnemo.status":"open","_mnemo.status_history":[{"at":1797351475,"status":"open"}],"_mnemo.ver":4413283893490299605}`
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1797404218786,"_mnemo.hlc":1797404218786,"_mnemo.kind":"essence","_mnemo.section":"state","_mnemo.status":"open","_mnemo.status_history":[{"at":1797404218,"status":"open"}],"_mnemo.ver":950153706201457718}`
 
 ```text
-2026-12-15: v0.29.2 released (#53 — T3 Code --client t3code, unified emnemo branding, 5-cmd --help, Attempt-1 OIDC npm & MCP Registry title=emnemo; main e6f6089, run 49510368496; 0.29.2 installed).
+2026-12-16: v0.30.0 released (#54 — Day-1 auto-bootstrap, deterministic negative memory, Obsidian/GitHub render --wiki, RB-030.1..3 fixed; main faff566, run 49677433366 Attempt-1 green; 0.30.0 installed).
 ```
 
 ## 01M7PEZZ06ZB9C0VRTDF2P6PE5
@@ -22728,17 +23789,17 @@ Every task starts with a recall; its report says found, partial, not stored or n
 Carried: the shared_lock and EmbedQueueTests timing flakes (logged, change only if they recur); KEYCHAIN-REPROMPT; WAKE-SOCKET; PY-SDIST; RB-006.12 (daemon design, SECURITY.local.md); the Planner's sync design note.
 ```
 
-## 01M9X7Y2EA97T2GP947B15Z042
+## 01M9YT7NKRDPH9FN5Y6CRB85CQ
 
 - type: semantic
 - agent: `default`
 - scope: private
-- created: 2026-12-15T16:17:55Z
+- created: 2026-12-16T06:56:59Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1797351475658,"_mnemo.hlc":1797356418770,"_mnemo.hlc_prev":[[1797351475658,608739327485104911]],"_mnemo.kind":"essence","_mnemo.section":"next","_mnemo.status":"open","_mnemo.status_history":[{"at":1797351475,"status":"open"}],"_mnemo.updated_at":1797356418,"_mnemo.ver":231870300570068893}`
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1797404219000,"_mnemo.hlc":1797404385337,"_mnemo.hlc_prev":[[1797404219000,2091091292089174008]],"_mnemo.kind":"essence","_mnemo.section":"next","_mnemo.status":"open","_mnemo.status_history":[{"at":1797404219,"status":"open"}],"_mnemo.updated_at":1797404385,"_mnemo.ver":2138113630219459761}`
 
 ```text
-OSS pull roadmap (REV-041.4): Sprint 2 v0.30.0 IN FLIGHT (spec.v0300 rev 1; v0300-0 & rev-042 dispatched — Day-1 auto-bootstrap, negative memory & --wiki); then Sprint 3 v0.31.0 (OpenClaw + Hermes plugins).
+OSS pull roadmap (REV-041.4): Sprint 3 v0.31.0 IN FLIGHT (spec.v0310 rev 1; v0310-0 & rev-043 dispatched — OpenClaw TS memory plugin + Hermes Agent Python MemoryProvider).
 ```
 
 ## 01M7PEZYPDHB7CVQMFQJ01P16S
@@ -22949,6 +24010,19 @@ SEO step 1 live 2026-11-21: Pages publishes through GitHub Actions (site-1, site
 2026-12-15: v0.29.1 released (#52 — Unified Onboarding Parity + first live automated OIDC publishes on BOTH npm (6/6) & MCP Registry; main 680fbc5, run 49454421068; 0.29.1 installed).
 ```
 
+## 01M9X7Y27QHWXFT62X4J16WV6F
+
+- type: semantic
+- agent: `default`
+- scope: private
+- created: 2026-12-15T16:17:55Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1797351475447,"_mnemo.hlc":1797404218692,"_mnemo.hlc_prev":[[1797351475447,4413283893490299605]],"_mnemo.kind":"essence","_mnemo.section":"state","_mnemo.status":"resolved","_mnemo.status_history":[{"at":1797351475,"status":"open"},{"at":1797404218,"status":"resolved"}],"_mnemo.updated_at":1797404218,"_mnemo.ver":3080260196795046672}`
+
+```text
+2026-12-15: v0.29.2 released (#53 — T3 Code --client t3code, unified emnemo branding, 5-cmd --help, Attempt-1 OIDC npm & MCP Registry title=emnemo; main e6f6089, run 49510368496; 0.29.2 installed).
+```
+
 ## 01M7YZFDNEGTP8BNX33DPB9GAV
 
 - type: semantic
@@ -23129,6 +24203,19 @@ v0.21.2 (decision.v0212-scope): v0212-3 as/role (in flight, REV-022.2), v0212-4 
 
 ```text
 OSS pull roadmap (REV-041.4): Sprint 1 v0.29.2 IN FLIGHT (emnemo brand sweep, 5-cmd --help, T3 Code); Sprint 2 v0.30.0 (Day-1 auto-bootstrap, negative memory, --wiki); Sprint 3 v0.31.0 (OpenClaw + Hermes plugins). Hosted sync & mobile UI paused.
+```
+
+## 01M9X7Y2EA97T2GP947B15Z042
+
+- type: semantic
+- agent: `default`
+- scope: private
+- created: 2026-12-15T16:17:55Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1797351475658,"_mnemo.hlc":1797404218912,"_mnemo.hlc_prev":[[1797356418770,231870300570068893],[1797351475658,608739327485104911]],"_mnemo.kind":"essence","_mnemo.section":"next","_mnemo.status":"resolved","_mnemo.status_history":[{"at":1797351475,"status":"open"},{"at":1797404218,"status":"resolved"}],"_mnemo.updated_at":1797404218,"_mnemo.ver":1030889397865855148}`
+
+```text
+OSS pull roadmap (REV-041.4): Sprint 2 v0.30.0 IN FLIGHT (spec.v0300 rev 1; v0300-0 & rev-042 dispatched — Day-1 auto-bootstrap, negative memory & --wiki); then Sprint 3 v0.31.0 (OpenClaw + Hermes plugins).
 ```
 
 ## 01KSGPG9WA2CP74CWHH44SRE4D
