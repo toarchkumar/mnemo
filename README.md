@@ -41,7 +41,7 @@ Devin/Windsurf, Gemini CLI, or T3 Code; see [For AI agents](#for-ai-agents)):
   `intent` (`mnemo essence add --project --section intent --text "…"`) and
   initial stack decision (`mnemo remember --key decision.stack --confirm --text "…"`).
 
-![mnemo watch on a demo brain: the emnemo sealed-file padlock mark, milestone progress bar, aligned live agent and waiter statuses, active and queued tasks, and unread inbox and findings summary.](docs/img/watch.png)
+![emnemo CLI demo: remembering a decision with file refs, superseding it cleanly, and asking mnemo why to get verified provenance with zero stale leaks.](docs/img/demo.gif)
 
 ## Three layers
 
@@ -66,6 +66,8 @@ Devin/Windsurf, Gemini CLI, or T3 Code; see [For AI agents](#for-ai-agents)):
      with a dependency-aware task queue, inbox, file claims, and triaged review
      findings (`mnemo watch` in the terminal, `mnemo inspect` in the browser,
      `mnemo export --git` for a commit-safe markdown backup).
+
+   ![mnemo watch on a demo brain: the emnemo sealed-file padlock mark, milestone progress bar, aligned live agent and waiter statuses, active and queued tasks, and unread inbox and findings summary.](docs/img/watch.png)
 3. **The encrypted engine underneath.**
    - Page-level AES-256-GCM encryption, WAL crash safety, restorable snapshots,
      OS keychain keys with recovery codes, shared multi-process locks, a
