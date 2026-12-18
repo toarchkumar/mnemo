@@ -181,6 +181,12 @@ fn the_node_package_manifest_matches_this_version_and_all_five_targets() {
         "bindings/node/package.json missing openclaw.compat.pluginApi"
     );
     assert!(
+        pkg["openclaw"]["build"]["openclawVersion"]
+            .as_str()
+            .is_some_and(|s| !s.is_empty()),
+        "bindings/node/package.json missing openclaw.build.openclawVersion"
+    );
+    assert!(
         pkg["openclaw"]["install"]["minHostVersion"]
             .as_str()
             .is_some_and(|s| !s.is_empty()),
