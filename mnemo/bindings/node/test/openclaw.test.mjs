@@ -143,6 +143,7 @@ describe('mnemo-engine/openclaw drop-in OpenClaw memory plugin (v0310-1)', () =>
     assert.equal(pkg.dependencies, undefined, 'mnemo-engine must keep zero runtime dependencies');
     assert.deepEqual(pkg.openclaw.extensions, ['./openclaw.mjs']);
     assert.equal(pkg.openclaw.compat?.pluginApi, '>=2026.1.0');
+    assert.equal(pkg.openclaw.build?.openclawVersion, '2026.12.14');
     assert.equal(pkg.openclaw.install?.npmSpec, 'mnemo-engine');
     assert.equal(pkg.openclaw.install?.minHostVersion, '>=2026.1.0');
     assert.equal(pkg.openclaw.icon, './assets/icon.png');
