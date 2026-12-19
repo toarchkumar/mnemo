@@ -489,7 +489,7 @@ function isInternalOrPrivateRecord(mem) {
 
 function sanitizeForFrame(text) {
   return String(text || '')
-    .replace(/<\s*\/?\s*emnemo-memories\s*>/gi, '[emnemo-memories]')
+    .replace(/<\s*\/?\s*emnemo-memories\b[^>]*>?/gi, '[emnemo-memories]')
     .replace(/\r?\n+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -502,7 +502,7 @@ function sanitizeForFrame(text) {
  */
 function sanitizeFrameLabel(value) {
   return String(value == null ? '' : value)
-    .replace(/<\s*\/?\s*emnemo-memories\s*>/gi, '')
+    .replace(/<\s*\/?\s*emnemo-memories\b[^>]*>?/gi, '')
     .replace(/[\u0000-\u001F\u007F-\u009F\r\n]+/g, ' ')
     .replace(/[<>\[\]]/g, '')
     .replace(/\s+/g, ' ')
@@ -1312,22 +1312,31 @@ function createOpenClawPlugin(opts = {}) {
             if (!target) {
               throw new Error('memory_why requires a non-empty `target` string.');
             }
-            const hasCtxAgentKey = Boolean(
-              ctx &&
-                typeof ctx === 'object' &&
-                Object.prototype.hasOwnProperty.call(ctx, 'agentId')
-            );
-            const ctxAgentValid =
-              hasCtxAgentKey && typeof ctx.agentId === 'string' && ctx.agentId.trim().length > 0;
-            if (hasCtxAgentKey && !ctxAgentValid) {
-              throw new Error(
-                'memory_why denied: agent-scoped invocation is missing a valid non-empty ctx.agentId.'
-              );
+            const hasCtxObj = Boolean(ctx && typeof ctx === 'object');
+            const hasCtxAgentKey =
+              hasCtxObj && Object.prototype.hasOwnProperty.call(ctx, 'agentId');
+            if (hasCtxAgentKey && ctx.agentId !== undefined) {
+              if (typeof ctx.agentId !== 'string' || ctx.agentId.trim().length === 0) {
+                throw new Error(
+                  'memory_why denied: agent-scoped invocation has an empty or invalid ctx.agentId.'
+                );
+              }
             }
             const agentId = resolveAgentId(ctx, cfg);
-            if (cfg.requireAgentScope && !agentId) {
+            const hasRuntimeCtxKeys =
+              hasCtxObj &&
+              [
+                'agentId',
+                'sessionKey',
+                'sessionId',
+                'toolAuthority',
+                'workspaceDir',
+                'agentDir',
+                'config',
+              ].some((k) => Object.prototype.hasOwnProperty.call(ctx, k));
+            if (!agentId && (cfg.requireAgentScope || hasRuntimeCtxKeys)) {
               throw new Error(
-                'memory_why denied: requireAgentScope is enabled and no valid agentId or agentScope is available.'
+                'memory_why denied: agent-scoped invocation requires a valid non-empty ctx.agentId or cfg.agentScope.'
               );
             }
             const handle = await ensureDb();

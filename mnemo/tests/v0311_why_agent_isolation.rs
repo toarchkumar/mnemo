@@ -473,4 +473,58 @@ fn why_agent_id_enforced_through_shared_mnemo_and_brain_set() {
         .iter()
         .any(|f| f.content.contains("Attached fact for agent-a")));
     assert_no_agent_b_leak(&fed_rep, &["SECRET_PRIMARY_B", "SECRET_ATTACHED_B"]);
+
+    // RB-032.2: empty or whitespace agent_id MUST fail closed (never widen to unscoped)
+    // across Mnemo::why, SharedMnemo::why, and BrainSet::why (including unbound primary).
+    for bad in ["", "   ", "\t\n"] {
+        let err = set
+            .why(&WhyOptions::new("file:src/app.rs").agent_id(bad))
+            .unwrap_err();
+        assert!(
+            err.to_string().contains("agent_id must not be empty"),
+            "BrainSet::why should fail closed on bad='{bad:?}', got: {err}"
+        );
+    }
+    let mut unbound = BrainSet::new(None).unwrap();
+    let err_unbound = unbound
+        .why(&WhyOptions::new("file:src/app.rs").agent_id("   "))
+        .unwrap_err();
+    assert!(err_unbound
+        .to_string()
+        .contains("agent_id must not be empty"));
+}
+
+#[test]
+fn rb032_2_why_empty_or_whitespace_agent_id_fails_closed() {
+    let dir = tempfile::tempdir().unwrap();
+    let brain_path = dir.path().join("fail_closed.mnemo");
+    let mut db = Mnemo::create(&brain_path, PW, fast_cfg(4)).unwrap();
+    let m = Memory::new(
+        "Secret agent-b fact",
+        MemoryType::Semantic,
+        vec![1.0, 0.0, 0.0, 0.0],
+    )
+    .with_agent("agent-b");
+    let (id, _) = db.remember_keyed(m, "decision.secret").unwrap();
+    db.confirm_memory(&id.to_string(), ConfirmOpts::via("cli"))
+        .unwrap();
+
+    for bad in ["", "   ", "\r\n\t"] {
+        let via_builder = db.why(&WhyOptions::new("decision.secret").agent_id(bad));
+        assert!(
+            via_builder.is_err(),
+            "WhyOptions::agent_id({bad:?}) must fail closed, got: {via_builder:?}"
+        );
+        let mut via_field = WhyOptions::new("decision.secret");
+        via_field.agent_id = Some(bad.to_string());
+        let res_field = db.why(&via_field);
+        assert!(
+            res_field.is_err(),
+            "WhyOptions {{ agent_id: Some({bad:?}) }} must fail closed, got: {res_field:?}"
+        );
+    }
+
+    // `None` remains the sole unscoped option.
+    let unscoped = db.why(&WhyOptions::new("decision.secret")).unwrap();
+    assert_eq!(unscoped.facts.len(), 1);
 }
