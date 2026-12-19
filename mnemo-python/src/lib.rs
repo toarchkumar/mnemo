@@ -2663,7 +2663,8 @@ impl Mnemo {
     /// v0.26.0 / v0.27.0: explain decision provenance & supersession lineage
     /// for a file ref, key, ULID, or question. Enforces `VisibilitySet::DEFAULT`,
     /// the strict `[Unknown]` gate, and secret/home-path redaction.
-    #[pyo3(signature = (target, *, as_of=None, between=None, budget_bytes=6144, workdir=None))]
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (target, *, as_of=None, between=None, budget_bytes=6144, workdir=None, agent_id=None))]
     fn why(
         &mut self,
         py: Python<'_>,
@@ -2672,6 +2673,7 @@ impl Mnemo {
         between: Option<String>,
         budget_bytes: usize,
         workdir: Option<String>,
+        agent_id: Option<String>,
     ) -> PyResult<PyObject> {
         let mut opts = mnemo_core::WhyOptions::new(target).budget(budget_bytes);
         if let Some(ts) = as_of {
@@ -2683,6 +2685,9 @@ impl Mnemo {
         }
         if let Some(ref dir) = workdir {
             opts = opts.workdir(std::path::PathBuf::from(dir));
+        }
+        if let Some(ref aid) = agent_id {
+            opts = opts.agent_id(aid.clone());
         }
         let report = self.rd_nogil(py, |db| db.why(&opts))?;
         why_report_to_py(py, report, budget_bytes)
@@ -5602,7 +5607,7 @@ impl PyBrainSet {
     /// the strict `[Unknown]` gate, and full secret/home-path redaction.
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (target, *, as_of=None, between=None, budget_bytes=6144,
-                        brain=None, workdir=None))]
+                        brain=None, workdir=None, agent_id=None))]
     fn why(
         slf: Py<Self>,
         py: Python<'_>,
@@ -5612,6 +5617,7 @@ impl PyBrainSet {
         budget_bytes: usize,
         brain: Option<String>,
         workdir: Option<String>,
+        agent_id: Option<String>,
     ) -> PyResult<PyObject> {
         let mut opts = mnemo_core::WhyOptions::new(target).budget(budget_bytes);
         if let Some(ts) = as_of {
@@ -5626,6 +5632,9 @@ impl PyBrainSet {
         }
         if let Some(ref dir) = workdir {
             opts = opts.workdir(std::path::PathBuf::from(dir));
+        }
+        if let Some(ref aid) = agent_id {
+            opts = opts.agent_id(aid.clone());
         }
         let mut s = slf.borrow_mut(py);
         let set = s.set_mut()?;

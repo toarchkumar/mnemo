@@ -442,20 +442,29 @@ memory:
 ```
 
 Hermes Agent discovers `emnemo` automatically via the
-`hermes_agent.memory_providers` entry point (`emnemo = "mnemo_engine.integrations.hermes"`),
-creating an encrypted local brain per profile at `$HERMES_HOME/emnemo/memory.mnemo`.
-Optionally run `hermes memory setup` to write profile-scoped settings to
+`hermes_agent.memory_providers` entry point (`emnemo = "mnemo_engine.integrations.hermes"`).
+By default, it stores one AES-256-GCM encrypted `.mnemo` brain (and an optional
+`0o600` `.key` fallback when `MNEMO_PASSPHRASE`, `MNEMO_KEY`, and OS keychain
+are unavailable) under `$HERMES_HOME/emnemo/memory.mnemo`. Optionally run
+`hermes memory setup` to write profile-scoped settings to
 `$HERMES_HOME/emnemo/config.json` (`db_path`, `passphrase_env`,
-`max_recall_bytes`, `top_k`, `min_score`, `allow_git_keyfile`), or override the
-brain path directly via `MNEMO_HERMES_DB`.
+`max_recall_bytes`, `top_k`, `min_score`, `allow_git_keyfile`), or set
+`MNEMO_HERMES_DB` in `<hermes_home>/.env` to point at a custom path — in which
+case the brain and any optional `0o600` keyfile live at/beside that configured
+path (still refusing git checkouts by default unless `allow_git_keyfile: true`).
 
 ### Key & headless ergonomics
 
+Profile-scoped overrides (`MNEMO_PASSPHRASE` / `passphrase_env`, `MNEMO_KEY`,
+`MNEMO_HERMES_DB`) are read from `<hermes_home>/.env` and Hermes's scope-aware
+config reader (never falling back to process-wide `os.environ` inside Hermes):
+
 1. `MNEMO_PASSPHRASE` (or the env var named by `passphrase_env`) / `MNEMO_KEY`.
 2. OS Keychain (when opening an existing brain).
-3. Headless fallback: atomically creates a profile-scoped `0o600` 32-byte
-   keyfile at `$HERMES_HOME/emnemo/.key` (`O_CREAT | O_EXCL`, refusing `.git`
-   checkouts unless `allow_git_keyfile: true`).
+3. Headless fallback: atomically creates a `0o600` 32-byte keyfile at
+   `$HERMES_HOME/emnemo/.key` by default, or `<db_path parent>/.key` when a
+   custom `db_path` / `MNEMO_HERMES_DB` is configured (`O_CREAT | O_EXCL`,
+   refusing `.git` checkouts unless `allow_git_keyfile: true`).
 
 ### Host-isolation mode (`plugins.isolation: host`)
 

@@ -20,6 +20,7 @@ export interface OpenClawPluginConfig {
   topK?: number;
   minScore?: number;
   agentScope?: string;
+  requireAgentScope?: boolean;
   allowGitKeyfile?: boolean;
 }
 
@@ -214,6 +215,17 @@ export declare function redactSecrets(input: string): {
   text: string;
   count: number;
 };
+export declare function sanitizeFrameLabel(value: unknown): string;
+export declare function formatFramedRecall(
+  hits: Array<{
+    id?: string;
+    key?: string;
+    memoryType?: string;
+    score?: number;
+    content?: string;
+  }>,
+  maxBytes?: number
+): { text: string; truncated: boolean };
 export declare function isTrivialPrompt(text: string): boolean;
 export declare function isIncognitoSession(ctx?: OpenClawToolContext): boolean;
 export declare function isPromptInjection(text: string): boolean;

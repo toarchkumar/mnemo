@@ -495,6 +495,20 @@ function sanitizeForFrame(text) {
     .trim();
 }
 
+/**
+ * Sanitize recall frame labels (`hit.key`, `hit.id`, `hit.memoryType`) and
+ * user-supplied memory keys so crafted values can NEVER break out of
+ * `<emnemo-memories>` or inject bracketed/XML delimiters or control chars.
+ */
+function sanitizeFrameLabel(value) {
+  return String(value == null ? '' : value)
+    .replace(/<\s*\/?\s*emnemo-memories\s*>/gi, '')
+    .replace(/[\u0000-\u001F\u007F-\u009F\r\n]+/g, ' ')
+    .replace(/[<>\[\]]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function truncateUtf8(str, maxBytes) {
   if (Buffer.byteLength(str, 'utf8') <= maxBytes) {
     return str;
@@ -534,9 +548,10 @@ function formatFramedRecall(hits, maxBytes) {
   let truncated = false;
 
   for (const hit of hits) {
-    const label = hit.key ? hit.key : hit.id;
+    const label = sanitizeFrameLabel(hit.key) || sanitizeFrameLabel(hit.id) || 'memory';
+    const memType = sanitizeFrameLabel(hit.memoryType) || 'memory';
     const score = typeof hit.score === 'number' ? hit.score.toFixed(2) : '0.00';
-    const prefix = `- [${label}] (${hit.memoryType || 'memory'}, score=${score}) `;
+    const prefix = `- [${label}] (${memType}, score=${score}) `;
     const body = sanitizeForFrame(hit.content);
     const fullLine = `${prefix}${body}`;
     const sep = lines.length > 0 ? 1 : 0;
@@ -745,6 +760,7 @@ function normalizeConfig(raw) {
       typeof cfg.agentScope === 'string' && cfg.agentScope.trim()
         ? cfg.agentScope.trim()
         : undefined,
+    requireAgentScope: cfg.requireAgentScope === true,
     allowGitKeyfile: cfg.allowGitKeyfile === true,
   };
 }
@@ -1145,7 +1161,15 @@ function createOpenClawPlugin(opts = {}) {
             }
             const { text: cleanText, count: redactedSecrets } = redactSecrets(rawText);
             const rawKey = typeof p.key === 'string' && p.key.trim() ? p.key.trim() : undefined;
-            const cleanKey = rawKey ? redactSecrets(rawKey).text : undefined;
+            let cleanKey;
+            if (rawKey) {
+              cleanKey = sanitizeFrameLabel(redactSecrets(rawKey).text);
+              if (!cleanKey) {
+                throw new Error(
+                  'memory_store rejected invalid `key`: key contains only disallowed delimiter/control characters.'
+                );
+              }
+            }
             const agentId = resolveAgentId(ctx, cfg);
             const writeOpts = {
               memoryType: p.category || 'semantic',
@@ -1276,7 +1300,7 @@ function createOpenClawPlugin(opts = {}) {
       );
 
       api.registerTool(
-        () => ({
+        (ctx) => ({
           name: 'memory_why',
           label: 'Explain Decision Lineage',
           description:
@@ -1288,11 +1312,30 @@ function createOpenClawPlugin(opts = {}) {
             if (!target) {
               throw new Error('memory_why requires a non-empty `target` string.');
             }
+            const hasCtxAgentKey = Boolean(
+              ctx &&
+                typeof ctx === 'object' &&
+                Object.prototype.hasOwnProperty.call(ctx, 'agentId')
+            );
+            const ctxAgentValid =
+              hasCtxAgentKey && typeof ctx.agentId === 'string' && ctx.agentId.trim().length > 0;
+            if (hasCtxAgentKey && !ctxAgentValid) {
+              throw new Error(
+                'memory_why denied: agent-scoped invocation is missing a valid non-empty ctx.agentId.'
+              );
+            }
+            const agentId = resolveAgentId(ctx, cfg);
+            if (cfg.requireAgentScope && !agentId) {
+              throw new Error(
+                'memory_why denied: requireAgentScope is enabled and no valid agentId or agentScope is available.'
+              );
+            }
             const handle = await ensureDb();
             const report = await handle.why(target, {
               asOf: typeof p.asOf === 'number' ? p.asOf : undefined,
               between: typeof p.between === 'string' ? p.between : undefined,
               budgetBytes: typeof p.budgetBytes === 'number' ? p.budgetBytes : undefined,
+              agentId,
             });
             const body =
               report && typeof report.rendered === 'string' && report.rendered.trim()
@@ -1664,6 +1707,8 @@ module.exports = {
   OPENCLAW_PLUGIN_MANIFEST,
   OPENCLAW_CONFIG_SCHEMA,
   redactSecrets,
+  sanitizeFrameLabel,
+  formatFramedRecall,
   isTrivialPrompt,
   isIncognitoSession,
   isPromptInjection,

@@ -599,6 +599,9 @@ impl JsBrainSet {
         if let Some(b) = opts.brain {
             w = w.brain(b);
         }
+        if let Some(aid) = opts.agent_id {
+            w = w.agent_id(aid);
+        }
         let inner = Arc::clone(&self.inner);
 
         Ok(AsyncWork::spawn(move || {

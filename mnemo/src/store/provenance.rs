@@ -17,7 +17,7 @@ use super::{KeySlot, Mnemo, RecallRequest};
 use crate::error::{MnemoError, Result};
 use crate::memory::{
     is_tombstone, local_repo_file_ref, now_secs, visibility_of, Memory, VisibilitySet,
-    CONFIRMED_VIA_VALUES, MNEMO_META_CONFIRMED_AT, MNEMO_META_CONFIRMED_BY,
+    CONFIRMED_VIA_VALUES, MNEMO_META_AUTHOR, MNEMO_META_CONFIRMED_AT, MNEMO_META_CONFIRMED_BY,
     MNEMO_META_CONFIRMED_VIA, MNEMO_META_EPISTEMIC, MNEMO_META_INVALID_AT, MNEMO_META_KEY,
     MNEMO_META_KIND, MNEMO_META_KIND_ESSENCE, MNEMO_META_KIND_TURN, MNEMO_META_LINKS,
     MNEMO_META_MARKERS_ONLY, MNEMO_META_REFS, MNEMO_META_SECTION, MNEMO_META_SHA256,
@@ -444,6 +444,11 @@ impl Mnemo {
         let now = now_secs();
         let eval_now = opts.as_of.unwrap_or(now);
         let vis = VisibilitySet::DEFAULT;
+        let agent_filter = opts
+            .agent_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
 
         // Precompute local repo ref-drift map when workdir is provided.
         let drifted_map: BTreeMap<Ulid, Vec<String>> = match opts.workdir.as_deref() {
@@ -486,6 +491,21 @@ impl Mnemo {
                 .unwrap_or(false)
             {
                 continue;
+            }
+            if let Some(aid) = agent_filter {
+                let ess_owner = if m.agent_id != "default" {
+                    m.agent_id.as_str()
+                } else {
+                    m.metadata
+                        .get(MNEMO_META_AUTHOR)
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or(m.agent_id.as_str())
+                };
+                if ess_owner != aid {
+                    continue;
+                }
             }
             if let Some(k) = m.metadata.get(MNEMO_META_KEY).and_then(Value::as_str) {
                 let slot = Self::key_slot_for(&m, k);
@@ -564,6 +584,9 @@ impl Mnemo {
                 .top_k(16)
                 .visibility(vis)
                 .track_access(false);
+            if let Some(aid) = agent_filter {
+                req = req.agent(aid);
+            }
             if used_embedder {
                 req = req.text(target.to_string());
             }
@@ -772,6 +795,11 @@ impl Mnemo {
                 if !vis.shows(&rec) {
                     continue;
                 }
+                if let Some(aid) = agent_filter {
+                    if t.owner.as_deref() != Some(aid) && t.creator != aid {
+                        continue;
+                    }
+                }
                 if !held_security.is_empty()
                     && t.refs
                         .iter()
@@ -826,6 +854,11 @@ impl Mnemo {
             } else {
                 continue;
             }
+            if let Some(aid) = agent_filter {
+                if f.author.as_deref() != Some(aid) {
+                    continue;
+                }
+            }
             if let Some(cutoff) = opts.as_of {
                 if f.created_at > cutoff {
                     continue;
@@ -874,6 +907,21 @@ impl Mnemo {
                 || m.metadata.get(MNEMO_META_STATUS).and_then(Value::as_str) == Some("resolved")
             {
                 continue;
+            }
+            if let Some(aid) = agent_filter {
+                let ess_owner = if m.agent_id != "default" {
+                    m.agent_id.as_str()
+                } else {
+                    m.metadata
+                        .get(MNEMO_META_AUTHOR)
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or(m.agent_id.as_str())
+                };
+                if ess_owner != aid {
+                    continue;
+                }
             }
             if !in_why_window(&m, opts.as_of, opts.between) {
                 continue;
