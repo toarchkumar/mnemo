@@ -596,6 +596,7 @@ pub struct WhyOptionsObj {
     pub budget_bytes: Option<u32>,
     pub workdir: Option<String>,
     pub brain: Option<String>,
+    pub agent_id: Option<String>,
 }
 
 #[napi(object)]

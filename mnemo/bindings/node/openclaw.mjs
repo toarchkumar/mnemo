@@ -11,6 +11,8 @@ export const {
   OPENCLAW_PLUGIN_MANIFEST,
   OPENCLAW_CONFIG_SCHEMA,
   redactSecrets,
+  sanitizeFrameLabel,
+  formatFramedRecall,
   isTrivialPrompt,
   isIncognitoSession,
   isPromptInjection,
