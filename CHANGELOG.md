@@ -8,6 +8,53 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ## [Unreleased]
 
+## [0.31.1] - 2026-12-19
+
+Patch security & ecosystem-review release addressing Hermes Agent marketplace
+review feedback (`NousResearch/hermes-agent#172284`) and OpenClaw ClawHub
+ClawScan findings (with cross-plugin parity; file format stays v9):
+
+### Security & Fixed
+
+- **Hermes Agent profile-scoped environment resolution & honest storage disclosure
+  (`mnemo_engine.integrations.hermes`, `integrations/hermes/plugin.yaml`,
+  `docs/integrations.md`, `mnemo-python/README.md`):**
+  - Replaced all scope-blind `os.environ.get(...)` reads (`passphrase_env` /
+    `MNEMO_PASSPHRASE`, `MNEMO_KEY`, `MNEMO_HERMES_DB`, `HERMES_HOME`) with
+    profile-scoped resolution: `<hermes_home>/.env` (via
+    `hermes_cli.profile_env.load_env_file` or stdlib `.env` parser) followed by
+    Hermes's scope-aware reader (`hermes_cli.config.get_env_value_prefer_dotenv`
+    / `get_env_value`) and `hermes_constants.get_hermes_home()`. Fails closed
+    under `agent.secret_scope` multiplexing and never falls back to process-wide
+    `os.environ` when running inside Hermes, preventing cross-profile secret or
+    path bleed.
+  - Updated storage-path disclosures across `integrations/hermes/plugin.yaml`,
+    `integrations/hermes/README.md`, `docs/integrations.md` (Section 9), and
+    `mnemo-python/README.md` to clearly document both default storage under
+    `$HERMES_HOME/emnemo/` and user-configured custom `db_path` /
+    `MNEMO_HERMES_DB` locations (with optional `0o600` `.key` fallback beside
+    that path, still refusing git checkouts by default unless
+    `allow_git_keyfile` is enabled).
+- **Cross-agent provenance isolation (`WhyOptions::agent_id`) & fail-closed
+  `memory_why` / `emnemo_why`:**
+  - Added `WhyOptions::agent_id` (`Option<String>`) and `.agent_id(...)` builder
+    in Rust core (`mnemo/src/provenance.rs`, `mnemo/src/store/provenance.rs`),
+    forwarded by `SharedMnemo::why` and `BrainSet::why`, enforcing strict
+    per-agent scoping across direct ULID/key/ref/SHA-256 lookup, supersession
+    history & `_mnemo.links` traversal, Stage-2 recall fallback, related tasks,
+    related findings, and open essence questions.
+  - Exposed optional `agentId` (Node `Mnemo.why` / `BrainSet.why`) and
+    `agent_id` (Python `Mnemo.why` / `BrainSet.why`).
+  - Wired `ctx.agentId` / `cfg.agentScope` into OpenClaw `memory_why` (failing
+    closed on empty/invalid `ctx.agentId` or when `requireAgentScope: true` has
+    no valid identity) and `agent_id` into Hermes `emnemo_why`.
+- **Recall frame-label & key sanitization (`<emnemo-memories>`):**
+  - Sanitized `hit.key`/`hit.id` and `hit.memoryType` in OpenClaw
+    `formatFramedRecall` and Hermes `_format_framed_recall` (stripping
+    `<emnemo-memories>` tags, control chars/newlines, and `<`, `>`, `[`, `]`)
+    and sanitized/validated keys on write in `memory_store` and `emnemo_remember`
+    so crafted keys cannot break out of `<emnemo-memories>`.
+
 ## [0.31.0] — 2026-12-16
 
 "Drop-in Ecosystem Plugins: OpenClaw & Hermes Agent": ships zero-cloud-API-key,
