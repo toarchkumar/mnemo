@@ -1662,6 +1662,13 @@ impl BrainSet {
         primary_src: PrimarySource<'_>,
         opts: &crate::provenance::WhyOptions,
     ) -> Result<crate::provenance::WhyReport> {
+        if let Some(raw) = opts.agent_id.as_deref() {
+            if raw.trim().is_empty() {
+                return Err(MnemoError::Invalid(
+                    "why: agent_id must not be empty or whitespace".into(),
+                ));
+            }
+        }
         let brain_filter = opts
             .brain
             .as_deref()

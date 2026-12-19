@@ -298,7 +298,12 @@ def ensure_keyfile(key_dir: Path, *, allow_git_keyfile: bool = False) -> bytes:
 
 
 def _sanitize_for_frame(text: str) -> str:
-    cleaned = re.sub(r"<\s*/?\s*emnemo-memories\s*>", "[emnemo-memories]", str(text or ""), flags=re.IGNORECASE)
+    cleaned = re.sub(
+        r"<\s*/?\s*emnemo-memories\b[^>]*>?",
+        "[emnemo-memories]",
+        str(text or ""),
+        flags=re.IGNORECASE,
+    )
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     return cleaned
 
@@ -311,7 +316,7 @@ def _sanitize_frame_label(value: Any) -> str:
     recall frame.
     """
     text = str("" if value is None else value)
-    text = re.sub(r"<\s*/?\s*emnemo-memories\s*>", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"<\s*/?\s*emnemo-memories\b[^>]*>?", "", text, flags=re.IGNORECASE)
     text = re.sub(r"[\x00-\x1f\x7f-\x9f\r\n]+", " ", text)
     text = re.sub(r"[<>\[\]]", "", text)
     text = re.sub(r"\s+", " ", text).strip()
@@ -376,7 +381,7 @@ def _load_profile_dotenv(hermes_home: Path) -> Dict[str, str]:
         except Exception:
             loaded = None
         if isinstance(loaded, dict):
-            return {str(k): str(v) for k, v in loaded.items() if v is not None}
+            return {str(k): ("" if v is None else str(v)) for k, v in loaded.items()}
     return _parse_dotenv_stdlib(env_path)
 
 
@@ -437,15 +442,94 @@ def _resolve_hermes_home(kwargs: Dict[str, Any]) -> Optional[Path]:
     return None
 
 
+def _hermes_home_matches_active(hermes_home: Path, secret_scope: Any) -> bool:
+    """Return True iff `hermes_home` matches the active Hermes profile home (`RB-032.1`).
+
+    Checks both `agent.secret_scope.current_secret_scope_home()` (when bound)
+    and `hermes_constants.get_hermes_home()` (when importable). Returns False
+    whenever `hermes_home` refers to a foreign profile so launch-profile helpers
+    (`get_env_value_prefer_dotenv` / `get_env_value`) are never invoked for a
+    different profile's home.
+    """
+    target = Path(os.path.expanduser(str(hermes_home))).resolve()
+
+    if secret_scope is not None:
+        cur_scope_fn = getattr(secret_scope, "current_secret_scope_home", None)
+        if callable(cur_scope_fn):
+            try:
+                scope_home = cur_scope_fn()
+            except (RuntimeError, LookupError):
+                return False
+            if scope_home is not None and str(scope_home).strip():
+                resolved_scope = Path(os.path.expanduser(str(scope_home).strip())).resolve()
+                if resolved_scope != target:
+                    return False
+
+    try:
+        from hermes_constants import get_hermes_home  # type: ignore[import-not-found]
+    except ImportError:
+        get_hermes_home = None
+
+    if callable(get_hermes_home):
+        try:
+            active_home = get_hermes_home()
+        except (RuntimeError, LookupError):
+            return False
+        if active_home is None or not str(active_home).strip():
+            return False
+        resolved_active = Path(os.path.expanduser(str(active_home).strip())).resolve()
+        return resolved_active == target
+
+    return False
+
+
+def _read_foreign_profile_secret_scope(
+    hermes_home: Path, env_key: str, secret_scope: Any
+) -> str:
+    """Optionally consult `agent.secret_scope.build_profile_secret_scope(hermes_home, process_home=False)`."""
+    if secret_scope is None:
+        return ""
+    builder = getattr(secret_scope, "build_profile_secret_scope", None)
+    if not callable(builder):
+        return ""
+    try:
+        scoped = builder(hermes_home, process_home=False)
+    except TypeError:
+        try:
+            scoped = builder(hermes_home)
+        except Exception:
+            return ""
+    except (RuntimeError, LookupError):
+        return ""
+    if isinstance(scoped, dict):
+        val = scoped.get(env_key, "")
+        return "" if val is None else str(val)
+    getter = getattr(scoped, "get", None)
+    if callable(getter):
+        try:
+            val = getter(env_key, "")
+            return "" if val is None else str(val)
+        except Exception:
+            return ""
+    return ""
+
+
 def _resolve_profile_env(key: str, hermes_home: Optional[Path]) -> str:
     """Resolve a profile-scoped env variable without cross-profile `os.environ` leakage.
 
-    Precedence:
-    1. `<hermes_home>/.env` when `hermes_home` is known.
-    2. Hermes's scope-aware reader (`hermes_cli.config.get_env_value_prefer_dotenv`
-       or `get_env_value`). Fails closed on `RuntimeError`/`LookupError` and
-       NEVER falls back to raw `os.environ` whenever `hermes_cli.config` or
-       `agent.secret_scope` is importable.
+    Precedence (`spec.v0311`, `RB-032.1`):
+    1. `<hermes_home>/.env` when `hermes_home` is known; an explicit entry
+       (including empty `KEY=""`) returns immediately without falling through.
+    2. When Hermes runtime (`hermes_cli.config` or `agent.secret_scope`) is
+       present:
+       - If `hermes_home` is known and differs from the active Hermes profile
+         home (`hermes_constants.get_hermes_home()` / `current_secret_scope_home()`),
+         NEVER call launch-profile `get_env_value_prefer_dotenv`/`get_env_value`;
+         optionally consult `build_profile_secret_scope(hermes_home, process_home=False)`,
+         else return `""`.
+       - Otherwise call `get_env_value_prefer_dotenv` / `get_env_value`, failing
+         closed on `RuntimeError`/`LookupError`, and NEVER falling back to raw
+         `os.environ`.
     3. Raw `os.environ.get(key, "")` ONLY in standalone mode outside Hermes
        (neither `hermes_cli.config` nor `agent.secret_scope` is importable).
     """
@@ -453,17 +537,22 @@ def _resolve_profile_env(key: str, hermes_home: Optional[Path]) -> str:
         return ""
     env_key = key.strip()
 
-    # (1) Profile-local `<hermes_home>/.env` always takes precedence for this profile.
+    # (1) Profile-local `<hermes_home>/.env` always takes precedence for this profile,
+    #     including explicit empty overrides (`KEY=""`) so inherited env never leaks.
     if hermes_home is not None:
         dotenv_vals = _load_profile_dotenv(hermes_home)
-        val = dotenv_vals.get(env_key)
-        if isinstance(val, str) and val != "":
-            return val
+        if env_key in dotenv_vals:
+            val = dotenv_vals[env_key]
+            return "" if val is None else str(val)
 
     # (2) Hermes runtime scope-aware reader (never falls through to raw os.environ).
     hermes_cfg, secret_scope = _import_hermes_env_modules()
     hermes_present = hermes_cfg is not None or secret_scope is not None
     if hermes_present:
+        if hermes_home is not None and not _hermes_home_matches_active(
+            hermes_home, secret_scope
+        ):
+            return _read_foreign_profile_secret_scope(hermes_home, env_key, secret_scope)
         reader = None
         if hermes_cfg is not None:
             reader = getattr(hermes_cfg, "get_env_value_prefer_dotenv", None)
@@ -817,6 +906,7 @@ class MnemoMemoryProvider(_Base):
         self._platform: Optional[str] = None
         self._agent_context: Optional[str] = None
         self._agent_identity: Optional[str] = None
+        self._invalid_agent_identity: bool = False
         self._agent_workspace: Optional[str] = None
         self._can_write: bool = True
         self._session_id: str = ""
@@ -932,7 +1022,16 @@ class MnemoMemoryProvider(_Base):
             self._parent_session_id = str(kwargs.get("parent_session_id") or "")
             self._platform = kwargs.get("platform")
             self._agent_context = kwargs.get("agent_context")
-            self._agent_identity = kwargs.get("agent_identity")
+            self._invalid_agent_identity = False
+            if "agent_identity" in kwargs and kwargs["agent_identity"] is not None:
+                raw_ident = kwargs["agent_identity"]
+                if not isinstance(raw_ident, str) or not raw_ident.strip():
+                    self._agent_identity = None
+                    self._invalid_agent_identity = True
+                else:
+                    self._agent_identity = raw_ident.strip()
+            else:
+                self._agent_identity = None
             self._agent_workspace = kwargs.get("agent_workspace")
             self._can_write = self._agent_context is None or self._agent_context == "primary"
 
@@ -1128,12 +1227,31 @@ class MnemoMemoryProvider(_Base):
     ) -> str:
         """Execute an ``emnemo_*`` tool call and return a JSON string."""
         params = args if isinstance(args, dict) else {}
-        agent_override = kwargs.get("agent_identity")
-        agent_id = self._effective_agent_id(agent_override)
+        has_override = "agent_identity" in kwargs and kwargs["agent_identity"] is not None
+        invalid_override = False
+        agent_override: Optional[str] = None
+        if has_override:
+            raw_override = kwargs["agent_identity"]
+            if not isinstance(raw_override, str) or not raw_override.strip():
+                invalid_override = True
+            else:
+                agent_override = raw_override.strip()
 
         with self._lock:
             if self._closed or self._db is None:
                 return json.dumps({"ok": False, "error": "emnemo provider is not initialized or has shut down"})
+
+            if tool_name == "emnemo_why" and (
+                invalid_override or (not has_override and self._invalid_agent_identity)
+            ):
+                return json.dumps(
+                    {
+                        "ok": False,
+                        "error": "emnemo_why denied: agent_identity must be a non-empty string when provided",
+                    }
+                )
+
+            agent_id = None if invalid_override else self._effective_agent_id(agent_override)
 
             try:
                 return self._handle_tool_call_locked(tool_name, params, agent_id)

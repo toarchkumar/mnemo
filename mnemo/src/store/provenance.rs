@@ -444,11 +444,18 @@ impl Mnemo {
         let now = now_secs();
         let eval_now = opts.as_of.unwrap_or(now);
         let vis = VisibilitySet::DEFAULT;
-        let agent_filter = opts
-            .agent_id
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty());
+        let agent_filter: Option<&str> = match opts.agent_id.as_deref() {
+            Some(raw) => {
+                let trimmed = raw.trim();
+                if trimmed.is_empty() {
+                    return Err(MnemoError::Invalid(
+                        "why: agent_id must not be empty or whitespace".into(),
+                    ));
+                }
+                Some(trimmed)
+            }
+            None => None,
+        };
 
         // Precompute local repo ref-drift map when workdir is provided.
         let drifted_map: BTreeMap<Ulid, Vec<String>> = match opts.workdir.as_deref() {
