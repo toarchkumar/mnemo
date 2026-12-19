@@ -412,12 +412,12 @@ impl WhyOptions {
     }
 
     /// Restrict provenance results strictly to records belonging to `id`
-    /// (`spec.v0311`). Empty or whitespace-only values are ignored.
+    /// (`spec.v0311`, `RB-032.2`). Empty or whitespace-only values are
+    /// preserved so [`crate::Mnemo::why`] and [`crate::BrainSet::why`] fail
+    /// closed with [`MnemoError::Invalid`] rather than silently widening to
+    /// unscoped brain-wide provenance (`None` is the sole unscoped option).
     pub fn agent_id(mut self, id: impl Into<String>) -> Self {
-        let trimmed = id.into().trim().to_string();
-        if !trimmed.is_empty() {
-            self.agent_id = Some(trimmed);
-        }
+        self.agent_id = Some(id.into());
         self
     }
 }
