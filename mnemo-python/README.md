@@ -103,8 +103,11 @@ Available sync methods on `Mnemo` (plain and `shared=True` handles):
 Installing `mnemo-engine` automatically registers **emnemo** as a drop-in
 Hermes Agent `MemoryProvider` via the `hermes_agent.memory_providers` entry
 point (`emnemo = "mnemo_engine.integrations.hermes"`) — zero cloud API keys,
-zero external server, and one encrypted `.mnemo` file per profile
-(`$HERMES_HOME/emnemo/memory.mnemo`):
+zero external server, storing one AES-256-GCM encrypted `.mnemo` brain (and
+optional `0o600` `.key` fallback when `MNEMO_PASSPHRASE`, `MNEMO_KEY`, and OS
+keychain are unavailable) under `$HERMES_HOME/emnemo/` by default, or at/beside
+a user-configured custom `db_path` / `MNEMO_HERMES_DB` (still refusing git
+checkouts by default unless `allow_git_keyfile` is enabled):
 
 ```bash
 pip install mnemo-engine

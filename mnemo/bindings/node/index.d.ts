@@ -139,6 +139,7 @@ export interface WhyOptions {
   budgetBytes?: number;
   workdir?: string;
   brain?: string;
+  agentId?: string;
 }
 
 export interface BriefOptions {

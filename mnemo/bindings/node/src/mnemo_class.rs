@@ -1048,6 +1048,9 @@ impl JsMnemo {
         if let Some(dir) = opts.workdir {
             w = w.workdir(PathBuf::from(dir));
         }
+        if let Some(aid) = opts.agent_id {
+            w = w.agent_id(aid);
+        }
         let inner = Arc::clone(&self.inner);
         Ok(AsyncWork::spawn(move || {
             let mut guard = inner.lock().map_err(|_| poisoned_err())?;

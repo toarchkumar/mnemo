@@ -78,6 +78,11 @@
         "type": "string",
         "description": "Optional default agent namespace scope for stored and recalled memories."
       },
+      "requireAgentScope": {
+        "type": "boolean",
+        "default": false,
+        "description": "Require a valid non-empty agentId or agentScope for agent-scoped tools like memory_why (fail closed if missing)."
+      },
       "allowGitKeyfile": {
         "type": "boolean",
         "default": false,
@@ -118,6 +123,11 @@
     "agentScope": {
       "label": "Default agent namespace",
       "advanced": true
+    },
+    "requireAgentScope": {
+      "label": "Require agent scope (fail closed)",
+      "advanced": true,
+      "help": "Deny unscoped memory_why calls when no valid ctx.agentId or agentScope is present."
     },
     "allowGitKeyfile": {
       "label": "Allow keyfile inside git checkout",

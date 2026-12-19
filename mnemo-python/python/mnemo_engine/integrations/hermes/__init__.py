@@ -303,6 +303,187 @@ def _sanitize_for_frame(text: str) -> str:
     return cleaned
 
 
+def _sanitize_frame_label(value: Any) -> str:
+    """Sanitize recall frame labels (`key`/`id`/`memory_type`) and memory keys.
+
+    Strips `<emnemo-memories>` wrapper tags, newlines/control characters, and
+    `<`, `>`, `[`, `]` delimiters so crafted keys can never break out of the
+    recall frame.
+    """
+    text = str("" if value is None else value)
+    text = re.sub(r"<\s*/?\s*emnemo-memories\s*>", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"[\x00-\x1f\x7f-\x9f\r\n]+", " ", text)
+    text = re.sub(r"[<>\[\]]", "", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
+
+
+def _parse_dotenv_stdlib(env_path: Path) -> Dict[str, str]:
+    """Minimal stdlib `.env` parser (KEY=VAL, export KEY=VAL, quotes, comments)."""
+    out: Dict[str, str] = {}
+    try:
+        raw = env_path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return out
+    for line in raw.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if stripped.startswith("export ") or stripped.startswith("export\t"):
+            stripped = stripped[6:].lstrip()
+        if "=" not in stripped:
+            continue
+        k, v = stripped.split("=", 1)
+        k = k.strip()
+        v = v.strip()
+        if not k:
+            continue
+        if len(v) >= 2 and v[0] == v[-1] and v[0] in ('"', "'"):
+            quote = v[0]
+            v = v[1:-1]
+            if quote == '"':
+                v = (
+                    v.replace(r"\"", '"')
+                    .replace(r"\n", "\n")
+                    .replace(r"\r", "\r")
+                    .replace(r"\t", "\t")
+                    .replace(r"\\", "\\")
+                )
+        else:
+            # Strip inline comment preceded by whitespace on unquoted values.
+            v = re.sub(r"\s+#.*$", "", v).strip()
+        out[k] = v
+    return out
+
+
+def _load_profile_dotenv(hermes_home: Path) -> Dict[str, str]:
+    """Load `<hermes_home>/.env` via `hermes_cli.profile_env.load_env_file` or stdlib fallback."""
+    env_path = hermes_home / ".env"
+    if not env_path.is_file():
+        return {}
+    try:
+        from hermes_cli.profile_env import load_env_file  # type: ignore[import-not-found]
+    except ImportError:
+        load_env_file = None
+    if callable(load_env_file):
+        try:
+            loaded = load_env_file(env_path)
+        except TypeError:
+            try:
+                loaded = load_env_file(str(env_path))
+            except Exception:
+                loaded = None
+        except Exception:
+            loaded = None
+        if isinstance(loaded, dict):
+            return {str(k): str(v) for k, v in loaded.items() if v is not None}
+    return _parse_dotenv_stdlib(env_path)
+
+
+def _import_hermes_env_modules() -> Tuple[Any, Any]:
+    """Return `(hermes_cli_config_mod_or_None, agent_secret_scope_mod_or_None)`."""
+    try:
+        import hermes_cli.config as hermes_cfg  # type: ignore[import-not-found]
+    except ImportError:
+        hermes_cfg = None
+    try:
+        import agent.secret_scope as secret_scope  # type: ignore[import-not-found]
+    except ImportError:
+        secret_scope = None
+    return hermes_cfg, secret_scope
+
+
+def _is_secret_scope_restricted(secret_scope: Any) -> bool:
+    if secret_scope is None:
+        return False
+    for attr in ("is_multiplex_active", "serves_routed_profile"):
+        fn = getattr(secret_scope, attr, None)
+        if callable(fn):
+            try:
+                if bool(fn()):
+                    return True
+            except Exception:
+                return True
+    return False
+
+
+def _resolve_hermes_home(kwargs: Dict[str, Any]) -> Optional[Path]:
+    """Resolve `hermes_home` strictly from kwargs -> `hermes_constants.get_hermes_home()` -> standalone env."""
+    raw = kwargs.get("hermes_home")
+    if raw is not None and str(raw).strip():
+        return Path(os.path.expanduser(str(raw).strip())).resolve()
+
+    try:
+        from hermes_constants import get_hermes_home  # type: ignore[import-not-found]
+    except ImportError:
+        get_hermes_home = None
+
+    if callable(get_hermes_home):
+        try:
+            resolved = get_hermes_home()
+        except (RuntimeError, LookupError):
+            return None
+        if resolved is not None and str(resolved).strip():
+            return Path(os.path.expanduser(str(resolved).strip())).resolve()
+        return None
+
+    _, secret_scope = _import_hermes_env_modules()
+    if _is_secret_scope_restricted(secret_scope):
+        return None
+
+    env_home = os.environ.get("HERMES_HOME", "").strip()
+    if env_home:
+        return Path(os.path.expanduser(env_home)).resolve()
+    return None
+
+
+def _resolve_profile_env(key: str, hermes_home: Optional[Path]) -> str:
+    """Resolve a profile-scoped env variable without cross-profile `os.environ` leakage.
+
+    Precedence:
+    1. `<hermes_home>/.env` when `hermes_home` is known.
+    2. Hermes's scope-aware reader (`hermes_cli.config.get_env_value_prefer_dotenv`
+       or `get_env_value`). Fails closed on `RuntimeError`/`LookupError` and
+       NEVER falls back to raw `os.environ` whenever `hermes_cli.config` or
+       `agent.secret_scope` is importable.
+    3. Raw `os.environ.get(key, "")` ONLY in standalone mode outside Hermes
+       (neither `hermes_cli.config` nor `agent.secret_scope` is importable).
+    """
+    if not isinstance(key, str) or not key.strip():
+        return ""
+    env_key = key.strip()
+
+    # (1) Profile-local `<hermes_home>/.env` always takes precedence for this profile.
+    if hermes_home is not None:
+        dotenv_vals = _load_profile_dotenv(hermes_home)
+        val = dotenv_vals.get(env_key)
+        if isinstance(val, str) and val != "":
+            return val
+
+    # (2) Hermes runtime scope-aware reader (never falls through to raw os.environ).
+    hermes_cfg, secret_scope = _import_hermes_env_modules()
+    hermes_present = hermes_cfg is not None or secret_scope is not None
+    if hermes_present:
+        reader = None
+        if hermes_cfg is not None:
+            reader = getattr(hermes_cfg, "get_env_value_prefer_dotenv", None)
+            if not callable(reader):
+                reader = getattr(hermes_cfg, "get_env_value", None)
+        if callable(reader):
+            try:
+                val = reader(env_key)
+            except (RuntimeError, LookupError):
+                return ""
+            if isinstance(val, str) and val != "":
+                return val
+        elif _is_secret_scope_restricted(secret_scope):
+            return ""
+        return ""
+
+    # (3) Standalone mode outside Hermes only.
+    return os.environ.get(env_key, "")
+
+
 def _truncate_utf8(text: str, max_bytes: int) -> str:
     encoded = text.encode("utf-8")
     if len(encoded) <= max_bytes:
@@ -345,8 +526,8 @@ def _format_framed_recall(hits: Sequence[Dict[str, Any]], max_bytes: int) -> Tup
     for hit in hits:
         meta = hit.get("metadata") if isinstance(hit.get("metadata"), dict) else {}
         key = hit.get("key") or meta.get("_mnemo.key")
-        label = key or hit.get("id", "mem")
-        mtype = hit.get("memory_type") or hit.get("type") or "memory"
+        label = _sanitize_frame_label(key) or _sanitize_frame_label(hit.get("id")) or "mem"
+        mtype = _sanitize_frame_label(hit.get("memory_type") or hit.get("type")) or "memory"
         score = hit.get("score")
         score_str = f"{score:.2f}" if isinstance(score, (int, float)) else "0.00"
         prefix = f"- [{label}] ({mtype}, score={score_str}) "
@@ -699,8 +880,8 @@ class MnemoMemoryProvider(_Base):
         db_path.parent.mkdir(parents=True, exist_ok=True)
         exists = db_path.exists()
 
-        env_pass = os.environ.get(passphrase_env, "")
-        env_key = os.environ.get("MNEMO_KEY", "")
+        env_pass = _resolve_profile_env(passphrase_env, self._hermes_home)
+        env_key = _resolve_profile_env("MNEMO_KEY", self._hermes_home)
 
         # (a) Explicit environment passphrase or raw/hex key.
         if env_pass:
@@ -755,12 +936,8 @@ class MnemoMemoryProvider(_Base):
             self._agent_workspace = kwargs.get("agent_workspace")
             self._can_write = self._agent_context is None or self._agent_context == "primary"
 
-            raw_home = kwargs.get("hermes_home") or os.environ.get("HERMES_HOME")
-            if raw_home:
-                hermes_home = Path(os.path.expanduser(str(raw_home))).resolve()
-            elif self._db is not None:
-                hermes_home = None
-            else:
+            hermes_home = _resolve_hermes_home(kwargs)
+            if hermes_home is None and self._db is None:
                 raise ValueError(
                     "MnemoMemoryProvider.initialize() requires `hermes_home` (never hardcodes ~/.hermes)."
                 )
@@ -780,7 +957,7 @@ class MnemoMemoryProvider(_Base):
             if self._db is None:
                 raw_db = (
                     kwargs.get("db_path")
-                    or os.environ.get("MNEMO_HERMES_DB")
+                    or _resolve_profile_env("MNEMO_HERMES_DB", hermes_home)
                     or saved_cfg.get("db_path")
                 )
                 if raw_db:
@@ -1017,7 +1194,16 @@ class MnemoMemoryProvider(_Base):
             self._ensure_embedder_locked()
             clean_text, redacted = redact_secrets(raw_text)
             raw_key = params.get("key")
-            clean_key = redact_secrets(str(raw_key).strip())[0] if raw_key and str(raw_key).strip() else None
+            clean_key: Optional[str] = None
+            if raw_key is not None and str(raw_key).strip():
+                clean_key = _sanitize_frame_label(redact_secrets(str(raw_key).strip())[0])
+                if not clean_key:
+                    return json.dumps(
+                        {
+                            "ok": False,
+                            "error": "key contains only disallowed delimiter/control characters",
+                        }
+                    )
             mtype = str(params.get("category") or "semantic")
             importance = params.get("importance")
             refs = params.get("refs")
@@ -1064,6 +1250,8 @@ class MnemoMemoryProvider(_Base):
                 why_kwargs["between"] = params["between"].strip()
             if isinstance(params.get("budget_bytes"), int):
                 why_kwargs["budget_bytes"] = max(256, min(65536, params["budget_bytes"]))
+            if agent_id is not None:
+                why_kwargs["agent_id"] = agent_id
             report = self._db.why(target, **why_kwargs)
             return json.dumps({"ok": True, "report": report})
 
@@ -1383,7 +1571,7 @@ class MnemoMemoryProvider(_Base):
             cands = _extract_curated_captures(user_texts, set())
             lines: List[str] = []
             for c in cands:
-                lines.append(f"- [{c['key']}] {_sanitize_for_frame(c['content'])}")
+                lines.append(f"- [{_sanitize_frame_label(c['key'])}] {_sanitize_for_frame(c['content'])}")
             if not lines:
                 return ""
             body = (

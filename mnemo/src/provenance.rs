@@ -359,6 +359,11 @@ pub struct WhyOptions {
     /// Optional source brain filter (`"primary"`, `"all"`, or an attached alias)
     /// for federated [`crate::BrainSet::why`] / MCP `why` (`RB-026.3`).
     pub brain: Option<String>,
+    /// Optional strict agent filter (`spec.v0311`): when `Some(aid)` (trimmed
+    /// non-empty), restricts all provenance stages (direct ULID/key/ref/SHA-256
+    /// lookup, Stage-2 recall fallback, supersession/link walking, related tasks,
+    /// related findings, and open essence questions) to records owned by `aid`.
+    pub agent_id: Option<String>,
 }
 
 impl WhyOptions {
@@ -371,6 +376,7 @@ impl WhyOptions {
             budget_bytes: DEFAULT_WHY_BUDGET_BYTES,
             workdir: None,
             brain: None,
+            agent_id: None,
         }
     }
 
@@ -402,6 +408,16 @@ impl WhyOptions {
     /// or an attached brain alias).
     pub fn brain(mut self, alias: impl Into<String>) -> Self {
         self.brain = Some(alias.into());
+        self
+    }
+
+    /// Restrict provenance results strictly to records belonging to `id`
+    /// (`spec.v0311`). Empty or whitespace-only values are ignored.
+    pub fn agent_id(mut self, id: impl Into<String>) -> Self {
+        let trimmed = id.into().trim().to_string();
+        if !trimmed.is_empty() {
+            self.agent_id = Some(trimmed);
+        }
         self
     }
 }
