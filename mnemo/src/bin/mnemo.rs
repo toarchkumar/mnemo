@@ -560,7 +560,7 @@ enum Command {
         #[arg(long)]
         personal: bool,
         /// Non-interactive mode: skip the interactive recovery-code prompt and
-        /// print the `human step:` instruction instead (`REV-048.2`).
+        /// print the `human step:` instruction instead.
         #[arg(long = "no-prompt", alias = "yes", short = 'y')]
         no_prompt: bool,
     },
