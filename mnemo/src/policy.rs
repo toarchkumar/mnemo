@@ -657,21 +657,190 @@ pub struct ResolvedPathCandidates {
     pub in_root_escaped: bool,
 }
 
-/// Discover the workspace root (nearest ancestor containing `.git`, falling
-/// back to `std::env::current_dir()`). Used by Python and Node bindings on
-/// open/create so root `.mnemoignore` applies uniformly (`RB-028.1`).
-pub fn detect_workspace_root_from_cwd() -> Option<PathBuf> {
-    let cwd = std::env::current_dir().ok()?;
-    let mut cur = cwd.as_path();
+/// Workspace-local brain directory for non-git workspaces (and migrated repos).
+pub const WORKSPACE_BRAIN_DIR: &str = ".mnemo";
+/// Project brain filename inside `<git-common-dir>/mnemo/` or `<workspace>/.mnemo/`.
+pub const WORKSPACE_BRAIN_FILE: &str = "project.mnemo";
+
+/// Drop Windows' `\\?\` verbatim prefix for paths under 260 characters so
+/// canonicalized paths compare cleanly and print naturally.
+fn plain_path(p: PathBuf) -> PathBuf {
+    let s = p.to_string_lossy();
+    if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{rest}"));
+    }
+    match s.strip_prefix(r"\\?\") {
+        Some(rest) if rest.len() < 260 && rest.as_bytes().get(1) == Some(&b':') => {
+            PathBuf::from(rest)
+        }
+        _ => p,
+    }
+}
+
+fn canonical_path(p: &Path) -> PathBuf {
+    std::fs::canonicalize(p)
+        .map(plain_path)
+        .unwrap_or_else(|_| lexical_normalize(p))
+}
+
+fn canonical_home() -> Option<PathBuf> {
+    let raw = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .filter(|v| !v.is_empty())?;
+    Some(canonical_path(&PathBuf::from(raw)))
+}
+
+/// Returns `true` if `dir` canonicalizes to the user's home directory (`$HOME` /
+/// `%USERPROFILE%`) or a filesystem root (`/` or `C:\`).
+///
+/// Project brain auto-discovery and creation refuse both locations so a stray
+/// `~/.mnemo/project.mnemo` or `/.mnemo/project.mnemo` can never collide with
+/// `~/.mnemo/personal.mnemo` or hijack unrelated folders (`REV-048.1`).
+pub fn is_home_or_root(dir: &Path) -> bool {
+    let canon = canonical_path(dir);
+    if canon.parent().is_none() {
+        return true;
+    }
+    canonical_home().as_deref() == Some(canon.as_path())
+}
+
+/// RB-011.2 / REV-048.1: a project brain discovered without an explicit path
+/// must be a real file in a real directory. A symbolic link in either place is
+/// refused so an untrusted directory cannot redirect discovery to another brain.
+pub fn check_brain_no_symlink(brain: &Path) -> std::result::Result<(), String> {
+    let dir = brain.parent().unwrap_or(brain);
+    for p in [dir, brain] {
+        if std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Err(format!(
+                "{} is a symbolic link; a project brain found without a path must be a real \
+                 file in a real directory (give the brain's path to use it)",
+                p.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Priority 1b (`REV-048.1`): inside a Git repository whose
+/// `<git-common-dir>/mnemo/project.mnemo` does not exist yet, check
+/// `<git-toplevel>/.mnemo/project.mnemo` so a non-git workspace that later runs
+/// `git init` seamlessly adopts its existing brain instead of creating a second
+/// empty one.
+///
+/// Refuses symlinks on both `.mnemo` and `project.mnemo`, and skips `$HOME` / `/`.
+pub fn find_migrated_git_workspace_brain(
+    toplevel: &Path,
+) -> std::result::Result<Option<PathBuf>, String> {
+    if is_home_or_root(toplevel) {
+        return Ok(None);
+    }
+    let dot = toplevel.join(WORKSPACE_BRAIN_DIR);
+    match std::fs::symlink_metadata(&dot) {
+        Ok(m) if m.file_type().is_symlink() => Err(format!(
+            "{} is a symbolic link; a project brain found without a path must be a real \
+             file in a real directory (give the brain's path to use it)",
+            dot.display()
+        )),
+        Ok(m) if m.is_dir() => {
+            let brain = dot.join(WORKSPACE_BRAIN_FILE);
+            match std::fs::symlink_metadata(&brain) {
+                Ok(bm) if bm.file_type().is_symlink() => Err(format!(
+                    "{} is a symbolic link; a project brain found without a path must be a real \
+                     file in a real directory (give the brain's path to use it)",
+                    brain.display()
+                )),
+                Ok(bm) if bm.is_file() => Ok(Some(brain)),
+                _ => Ok(None),
+            }
+        }
+        _ => Ok(None),
+    }
+}
+
+/// Priority 2 (`REV-048.1`): walk up ancestor directories from `start` looking
+/// for an existing regular file `<dir>/.mnemo/project.mnemo`.
+///
+/// - Checks specifically for `.mnemo/project.mnemo` (never `.mnemo/` alone,
+///   which holds `~/.mnemo/personal.mnemo`).
+/// - Stops strictly BEFORE canonicalized `$HOME` and filesystem root `/` so a
+///   stray `~/.mnemo/project.mnemo` can never hijack unrelated folders.
+/// - Refuses symlinks on BOTH `.mnemo` and `.mnemo/project.mnemo` (`RB-011.2`).
+///
+/// Returns `Ok(Some((workspace_root, brain_path)))` when found.
+pub fn find_non_git_workspace_brain(
+    start: &Path,
+) -> std::result::Result<Option<(PathBuf, PathBuf)>, String> {
+    let start_canon = canonical_path(start);
+    let home_canon = canonical_home();
+    let mut cur = Some(start_canon.as_path());
+    while let Some(dir) = cur {
+        if dir.parent().is_none() {
+            break;
+        }
+        if home_canon.as_deref() == Some(dir) {
+            break;
+        }
+        let dot = dir.join(WORKSPACE_BRAIN_DIR);
+        match std::fs::symlink_metadata(&dot) {
+            Ok(m) if m.file_type().is_symlink() => {
+                return Err(format!(
+                    "{} is a symbolic link; a project brain found without a path must be a real \
+                     file in a real directory (give the brain's path to use it)",
+                    dot.display()
+                ));
+            }
+            Ok(m) if m.is_dir() => {
+                let brain = dot.join(WORKSPACE_BRAIN_FILE);
+                match std::fs::symlink_metadata(&brain) {
+                    Ok(bm) if bm.file_type().is_symlink() => {
+                        return Err(format!(
+                            "{} is a symbolic link; a project brain found without a path must be a real \
+                             file in a real directory (give the brain's path to use it)",
+                            brain.display()
+                        ));
+                    }
+                    Ok(bm) if bm.is_file() => return Ok(Some((dir.to_path_buf(), brain))),
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+        cur = dir.parent();
+    }
+    Ok(None)
+}
+
+/// Discover the workspace root from `start` (`REV-048.1`):
+/// 1. Nearest ancestor containing `.git`,
+/// 2. Else nearest ancestor containing `.mnemo/project.mnemo` (stopping
+///    strictly before `$HOME` and `/`, refusing symlinks),
+/// 3. Else `start`.
+pub fn detect_workspace_root_from_dir(start: &Path) -> PathBuf {
+    let mut cur = start;
     loop {
         if cur.join(".git").exists() {
-            return Some(cur.to_path_buf());
+            return canonical_path(cur);
         }
         match cur.parent() {
             Some(p) => cur = p,
-            None => return Some(cwd),
+            None => break,
         }
     }
+    if let Ok(Some((root, _))) = find_non_git_workspace_brain(start) {
+        return root;
+    }
+    start.to_path_buf()
+}
+
+/// Discover the workspace root from `std::env::current_dir()` (`RB-028.1`,
+/// `REV-048.1`): nearest ancestor containing `.git`, else nearest ancestor
+/// containing `.mnemo/project.mnemo` (stopping strictly before `$HOME` and `/`),
+/// else `current_dir()`. Used by Python/Node bindings and MCP so root
+/// `.mnemoignore`, `link --role canonical`, `render`, and `protect.read_only`
+/// apply uniformly in both git and non-git workspaces.
+pub fn detect_workspace_root_from_cwd() -> Option<PathBuf> {
+    let cwd = std::env::current_dir().ok()?;
+    Some(detect_workspace_root_from_dir(&cwd))
 }
 
 /// Resolve BOTH raw repo-relative and symlink-resolved candidate paths

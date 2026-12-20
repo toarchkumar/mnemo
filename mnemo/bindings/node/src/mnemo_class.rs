@@ -838,6 +838,7 @@ impl JsMnemo {
     ) -> Result<AsyncTask<AsyncWork<RecallResponseObj>>> {
         let opts = opts.unwrap_or_default();
         let has_explicit_kw = opts.keywords.is_some();
+        let has_agent_scope = opts.agent_id.is_some();
         let (base_req, vis, confirmed_only) = build_recall_request(Vec::new(), opts)?;
         let inner = Arc::clone(&self.inner);
 
@@ -869,7 +870,9 @@ impl JsMnemo {
             let state = guard.as_mut().ok_or_else(|| closed_err("Mnemo"))?;
             let (resp, hint) = state.with_read(|db| {
                 let resp = db.recall_budgeted(&req)?;
-                let hint = if confirmed_only && resp.hits.is_empty() {
+                // When agent-scoped, never leak another agent's unconfirmed
+                // record count via the brain-wide hint.
+                let hint = if confirmed_only && resp.hits.is_empty() && !has_agent_scope {
                     let unconfirmed = db.count_unconfirmed_live_facts(vis)?;
                     confirmed_empty_hint(unconfirmed)
                 } else {

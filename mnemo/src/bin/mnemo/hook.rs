@@ -482,31 +482,68 @@ fn start_dir(o: &Opts, input: &Value) -> Option<PathBuf> {
     input_dir(o.client, input).or(cwd)
 }
 
-/// The project brain for the per-turn hook: found without running git
-/// when the repository's layout allows ([`project::common_dir_fast`]), else
+/// The project brain for the per-turn hook (`REV-048.1`): found without running
+/// git when the layout allows ([`project::common_dir_fast`] for git repos, or
+/// [`mnemo_engine::find_non_git_workspace_brain`] for non-git workspaces), else
 /// as [`brain`] finds it.
 fn brain_fast(o: &Opts, input: &Value) -> Result<PathBuf, String> {
     if let Some(start) = start_dir(o, input) {
         if let Some(common) = project::common_dir_fast(&start) {
             let b = common.join(project::DIR).join(project::FILE);
-            if project::refuse_link(&b).is_ok() && b.is_file() {
+            project::refuse_link(&b).map_err(|e| format!("mnemo: {e}"))?;
+            if b.is_file() {
                 return Ok(b);
+            }
+            if let Some(tl) = project::toplevel_fast(&start) {
+                if let Some(m) = mnemo_engine::find_migrated_git_workspace_brain(&tl)
+                    .map_err(|e| format!("mnemo: {e}"))?
+                {
+                    return Ok(m);
+                }
+            }
+        } else {
+            let has_git_env = [
+                "GIT_DIR",
+                "GIT_COMMON_DIR",
+                "GIT_WORK_TREE",
+                "GIT_CEILING_DIRECTORIES",
+                "GIT_DISCOVERY_ACROSS_FILESYSTEM",
+            ]
+            .iter()
+            .any(|v| std::env::var_os(v).is_some());
+            if !has_git_env {
+                if let Some((_, b)) = mnemo_engine::find_non_git_workspace_brain(&start)
+                    .map_err(|e| format!("mnemo: {e}"))?
+                {
+                    return Ok(b);
+                }
             }
         }
     }
     brain(o, input)
 }
 
-/// The project brain, or the note that says why there's none.
+/// The project brain, or the note that says why there's none (`REV-048.1`).
 fn brain(o: &Opts, input: &Value) -> Result<PathBuf, String> {
     let start = start_dir(o, input).ok_or_else(|| NO_BRAIN.to_string())?;
-    let common = project::common_dir(&start).map_err(|_| NO_BRAIN.to_string())?;
-    let b = common.join(project::DIR).join(project::FILE);
-    project::refuse_link(&b).map_err(|e| format!("mnemo: {e}"))?;
-    if b.is_file() {
-        Ok(b)
-    } else {
-        Err(NO_BRAIN.into())
+    if let Ok(common) = project::common_dir(&start) {
+        let b = common.join(project::DIR).join(project::FILE);
+        project::refuse_link(&b).map_err(|e| format!("mnemo: {e}"))?;
+        if b.is_file() {
+            return Ok(b);
+        }
+        if let Ok(tl) = project::toplevel(&start) {
+            if let Some(m) = mnemo_engine::find_migrated_git_workspace_brain(&tl)
+                .map_err(|e| format!("mnemo: {e}"))?
+            {
+                return Ok(m);
+            }
+        }
+        return Err(NO_BRAIN.into());
+    }
+    match mnemo_engine::find_non_git_workspace_brain(&start).map_err(|e| format!("mnemo: {e}"))? {
+        Some((_, b)) => Ok(b),
+        None => Err(NO_BRAIN.into()),
     }
 }
 
@@ -2491,7 +2528,7 @@ fn save_transcript(o: &Opts, input: &Value, id: Option<&str>) {
     // Skip saving if the transcript source file itself is ignored by policy or `.mnemoignore`.
     if let Some(tp) = input.get("transcript_path").and_then(Value::as_str) {
         let ws_root = start_dir(o, input).and_then(|d| {
-            project::toplevel_fast(&d)
+            project::workspace_root_fast(&d)
                 .or_else(|| project::toplevel(&d).ok())
                 .or(Some(d))
         });
@@ -2666,7 +2703,7 @@ fn auto_stage_disabled(o: &Opts) -> bool {
 
 fn resolve_repo_root(o: &Opts, input: &Value) -> Option<PathBuf> {
     start_dir(o, input).and_then(|d| {
-        project::toplevel_fast(&d)
+        project::workspace_root_fast(&d)
             .or_else(|| project::toplevel(&d).ok())
             .or(Some(d))
     })
@@ -3477,7 +3514,7 @@ fn build_guardrail_block(
     // zero git subprocesses on normal repos; fall back to `project::toplevel`
     // only for custom `GIT_*` env overrides or bare repos.
     let repo_root = start_dir(o, input).and_then(|d| {
-        project::toplevel_fast(&d)
+        project::workspace_root_fast(&d)
             .or_else(|| project::toplevel(&d).ok())
             .or(Some(d))
     });
@@ -3669,7 +3706,7 @@ fn check_protect_read_only(
         return None;
     }
     let repo_root = start_dir(o, input).and_then(|d| {
-        project::toplevel_fast(&d)
+        project::workspace_root_fast(&d)
             .or_else(|| project::toplevel(&d).ok())
             .or(Some(d))
     });
@@ -3817,7 +3854,7 @@ fn consolidate_note_key(prefix: &str, client: Client, input: &Value) -> String {
 /// steady-state turns spawn zero git subprocesses.
 fn consolidate_nudge_line(o: &Opts, input: &Value, brain_path: &Path) -> Option<String> {
     let repo_dir = start_dir(o, input).and_then(|d| {
-        project::toplevel_fast(&d)
+        project::workspace_root_fast(&d)
             .or_else(|| project::toplevel(&d).ok())
             .or(Some(d))
     });
@@ -3932,7 +3969,7 @@ fn stop_consolidate_reason(
         return None;
     }
     let repo_dir = start_dir(o, input).and_then(|d| {
-        project::toplevel_fast(&d)
+        project::workspace_root_fast(&d)
             .or_else(|| project::toplevel(&d).ok())
             .or(Some(d))
     });

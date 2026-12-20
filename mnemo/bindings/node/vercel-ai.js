@@ -175,6 +175,16 @@ function defaultCacheKey(params, modelTag) {
   return crypto.createHash('sha256').update(canonicalJson(payload)).digest('hex');
 }
 
+function validateOptionalAgentId(raw, optName) {
+  if (raw === undefined) {
+    return undefined;
+  }
+  if (typeof raw !== 'string' || raw.trim().length === 0) {
+    throw new TypeError(`${optName} must be a non-empty string when provided`);
+  }
+  return raw.trim();
+}
+
 /**
  * Create a Vercel AI SDK v5/v6 `LanguageModelMiddleware` providing:
  * - `transformParams`: budgeted MNemo recall injection framed strictly as data.
@@ -184,11 +194,32 @@ function mnemoMiddleware(db, opts = {}) {
   if (!db || typeof db !== 'object') {
     throw new TypeError('mnemoMiddleware(db, opts?) requires a Mnemo handle');
   }
+  if (opts === null || typeof opts !== 'object') {
+    throw new TypeError('mnemoMiddleware(db, opts?) expects an options object when provided');
+  }
 
   const specificationVersion = opts.specificationVersion ?? 'v2';
   if (specificationVersion !== 'v2' && specificationVersion !== 'v3') {
     throw new RangeError(
       `mnemoMiddleware: invalid specificationVersion '${specificationVersion}' (expected 'v2' or 'v3')`
+    );
+  }
+
+  const optAgentId = validateOptionalAgentId(opts.agentId, 'opts.agentId');
+  const optDefaultAgentId = validateOptionalAgentId(opts.defaultAgentId, 'opts.defaultAgentId');
+  if (
+    optAgentId !== undefined &&
+    optDefaultAgentId !== undefined &&
+    optAgentId !== optDefaultAgentId
+  ) {
+    throw new TypeError(
+      'mnemoMiddleware: opts.agentId and opts.defaultAgentId must match when both are provided'
+    );
+  }
+  const scopedAgentId = optAgentId ?? optDefaultAgentId;
+  if (opts.requireAgentScope === true && scopedAgentId === undefined) {
+    throw new Error(
+      'mnemoMiddleware: opts.requireAgentScope is true, so a non-empty opts.agentId (or opts.defaultAgentId) is required'
     );
   }
 
@@ -199,7 +230,9 @@ function mnemoMiddleware(db, opts = {}) {
   const visibility = opts.visibility;
 
   const enableCache = opts.cache !== false;
-  const cacheNamespace = opts.cacheNamespace ?? 'vercel-ai';
+  const baseCacheNamespace = opts.cacheNamespace ?? 'vercel-ai';
+  const cacheNamespace =
+    scopedAgentId !== undefined ? `${baseCacheNamespace}:${scopedAgentId}` : baseCacheNamespace;
   const cacheTtlSecs = opts.cacheTtlSecs ?? 3600;
   const cacheModelTag = opts.cacheModel;
   const cacheKeyFn = typeof opts.cacheKeyFn === 'function' ? opts.cacheKeyFn : defaultCacheKey;
@@ -218,6 +251,9 @@ function mnemoMiddleware(db, opts = {}) {
       }
 
       const recallOpts = { topK, maxBytes, confirmedOnly };
+      if (scopedAgentId !== undefined) {
+        recallOpts.agentId = scopedAgentId;
+      }
       if (visibility !== undefined) {
         recallOpts.visibility = visibility;
       }

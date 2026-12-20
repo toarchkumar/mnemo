@@ -24,9 +24,17 @@ use std::io::{IsTerminal, Write};
 ///   spawns via the Bash, PowerShell, and Monitor tools, hook commands, and
 ///   status line commands." Same page.
 ///
+/// - `ANTIGRAVITY_AGENT`: Set to `1` in subprocesses spawned by Google
+///   Antigravity's `run_command` PTY tool (empirically verified in live
+///   Antigravity dogfooding, `REV-048.2`).
+///
 /// A candidate not yet on the list: `AI_AGENT`, a proposed cross-tool
 /// convention; no vendor's documentation found yet.
-pub const AGENT_MARKERS: &[&str] = &["CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION"];
+pub const AGENT_MARKERS: &[&str] = &[
+    "CLAUDECODE",
+    "CLAUDE_CODE_CHILD_SESSION",
+    "ANTIGRAVITY_AGENT",
+];
 
 /// What the user is told when a code isn't shown.
 pub const REFUSAL: &str = "the recovery code wasn't shown, because this doesn't look like a \
@@ -129,4 +137,24 @@ fn open_tty() -> std::io::Result<std::fs::File> {
         std::io::ErrorKind::Unsupported,
         "no controlling terminal",
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::OsString;
+
+    #[test]
+    fn marker_reason_refuses_antigravity_agent_env() {
+        let reason = marker_reason(|k| (k == "ANTIGRAVITY_AGENT").then(|| OsString::from("1")));
+        assert_eq!(
+            reason.as_deref(),
+            Some("ANTIGRAVITY_AGENT is set (an agent harness)")
+        );
+        // Empty marker does not trigger refusal.
+        assert_eq!(
+            marker_reason(|k| (k == "ANTIGRAVITY_AGENT").then(OsString::new)),
+            None
+        );
+    }
 }

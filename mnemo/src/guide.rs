@@ -20,7 +20,7 @@
 pub const SOURCE: &str = include_str!("../guide/guide.md");
 
 /// The most bytes the card may take.
-pub const CARD_MAX: usize = 1200;
+pub const CARD_MAX: usize = 1600;
 
 const CARD_OPEN: &str = "<!-- card -->";
 const CARD_CLOSE: &str = "<!-- /card -->";

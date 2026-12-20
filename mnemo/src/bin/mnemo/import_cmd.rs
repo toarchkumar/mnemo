@@ -2810,7 +2810,7 @@ fn collect_absorb_sources(
     let mut scanned_commits = 0usize;
     let mut order_seq = 0usize;
 
-    if !no_git {
+    if !no_git && common_dir.is_some() {
         let mined = load_git_history(
             repo_root, None, limit, since_days, max_items, policy, ws_ignore,
         )?;
@@ -2903,7 +2903,7 @@ pub fn run_absorb(opts: AbsorbOpts) -> Result<(), String> {
     }
 
     let (start, _) = project::start_dir(opts.moved)?;
-    let repo_root = project::toplevel(&start).unwrap_or(start);
+    let repo_root = project::workspace_root(&start);
     let common_dir = project::common_dir(&repo_root).ok();
     let home = user_home_dir().ok();
 
@@ -2954,7 +2954,7 @@ pub fn run_absorb(opts: AbsorbOpts) -> Result<(), String> {
 /// Never initializes an embedder and never mutates the brain.
 pub(crate) fn preview_absorb_for_onboard(
     repo_root: &Path,
-    common_dir: &Path,
+    common_dir: Option<&Path>,
     home: &Path,
     existing_brain: Option<&Path>,
 ) -> BootstrapPreview {
@@ -2970,7 +2970,7 @@ pub(crate) fn preview_absorb_for_onboard(
 
     match collect_absorb_sources(
         repo_root,
-        Some(common_dir),
+        common_dir,
         Some(home),
         DEFAULT_GIT_LIMIT,
         DEFAULT_GIT_SINCE_DAYS,
@@ -2994,7 +2994,7 @@ pub(crate) fn preview_absorb_for_onboard(
 pub(crate) fn run_absorb_for_onboard(
     brain: &Path,
     repo_root: &Path,
-    common_dir: &Path,
+    common_dir: Option<&Path>,
     home: &Path,
     embed_cmd: Option<&str>,
     embed_name: Option<&str>,
@@ -3011,7 +3011,7 @@ pub(crate) fn run_absorb_for_onboard(
 
     let collected = collect_absorb_sources(
         repo_root,
-        Some(common_dir),
+        common_dir,
         Some(home),
         DEFAULT_GIT_LIMIT,
         DEFAULT_GIT_SINCE_DAYS,
