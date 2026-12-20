@@ -8,6 +8,35 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ## [Unreleased]
 
+## [0.31.3] - 2026-12-20
+
+Priority patch security & profile-isolation release (`REV-049.1`) unblocking
+multiplexed Hermes Agent gateways (`NousResearch/hermes-agent#172284`; file
+format stays v9):
+
+### Security & Fixed
+
+- **Keychain-only secret resolution (`keys::resolve_keychain_only`) & Python
+  `mnemo_engine.open(..., allow_env=False)` (`REV-049.1`):**
+  - Factored `mnemo_engine::keys::resolve(...)` into an internal
+    `resolve_inner(..., allow_env: bool)` and exported
+    `mnemo_engine::keys::resolve_keychain_only(path, store)` (`allow_env=false`),
+    guaranteeing zero `std::env::var` reads for `MNEMO_KEY`, `MNEMO_PASSPHRASE`,
+    `MNEMO_KEY_FILE`, and `MNEMO_KEY_COMMAND` (and zero env-skip notes) while
+    leaving `keys::resolve(...)` 100% unchanged for existing callers.
+  - Added backward-compatible keyword-only `allow_env: bool = True` to Python
+    `mnemo_engine.open(...)`; when `passphrase=None` and `allow_env=False`,
+    probes only the OS key store via `resolve_keychain_only` and raises
+    `ValueError` on `NoSource` with zero `UserWarning`s.
+  - Updated Hermes Agent provider (`mnemo_engine.integrations.hermes`)
+    `_open_brain_locked` step `(b)` to call
+    `mnemo_engine.open(str(db_path), shared=True, allow_env=False)` so an
+    existing profile brain without an explicit secret in `<hermes_home>/.env`
+    can never fall back to process-wide `os.environ` keys in multiplexed
+    gateways.
+  - Re-pinned `integrations/hermes/plugin.yaml` to `version: "0.31.3"` and
+    `mnemo-engine==0.31.3`.
+
 ## [0.31.2] - 2026-12-20
 
 Patch release bundling live dogfooding ergonomics (non-git workspace support,
