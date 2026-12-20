@@ -1226,6 +1226,178 @@ def test_v0311_emnemo_why_agent_identity_isolation() -> None:
     print("ok  hermes: v0.31.1 emnemo_why agent_identity cross-agent isolation")
 
 
+def test_v0313_rev049_1_keychain_only_open_blocks_process_env_bleed() -> None:
+    """REV-049.1 dynamic repro: mnemo_engine.open(..., allow_env=False) and Hermes
+    profile initialization MUST NOT read process-wide MNEMO_KEY / MNEMO_PASSPHRASE /
+    MNEMO_KEY_FILE / MNEMO_KEY_COMMAND when probing the OS keychain."""
+    import warnings
+
+    from mnemo_engine.integrations.hermes import MnemoMemoryProvider
+
+    with tempfile.TemporaryDirectory(prefix="mnemo-hermes-v0313-rev049-") as tmp:
+        root = Path(tmp)
+        profile_b = root / "profile_b"
+        brain_dir = profile_b / "emnemo"
+        brain_dir.mkdir(parents=True)
+        db_path = brain_dir / "memory.mnemo"
+
+        # 1. Create a real encrypted Profile B brain using an explicit 32-byte key hex
+        #    (never stored in OS keychain), and remove any .key file under Profile B.
+        raw_key = bytes([0x5A] * 32)
+        key_hex = raw_key.hex()
+        seed_db = mnemo_engine.open_with_key(str(db_path), raw_key, dimensions=8)
+        try:
+            seed_db.remember(
+                "profile-b-confidential-fact",
+                "semantic",
+                [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            )
+            seed_db.flush()
+        finally:
+            seed_db.close()
+        assert db_path.is_file()
+        assert not (brain_dir / ".key").exists()
+
+        # Write a decoy keyfile outside Profile B for MNEMO_KEY_FILE env pollution.
+        decoy_keyfile = root / "process_a.key"
+        decoy_keyfile.write_text(key_hex, encoding="utf-8")
+        try:
+            os.chmod(decoy_keyfile, 0o600)
+        except OSError:
+            pass
+
+        # Profile B's .env explicitly blanks MNEMO_PASSPHRASE and MNEMO_KEY.
+        (profile_b / ".env").write_text('MNEMO_PASSPHRASE=""\nMNEMO_KEY=\n', encoding="utf-8")
+
+        env_keys = (
+            "MNEMO_KEY",
+            "MNEMO_PASSPHRASE",
+            "MNEMO_KEY_FILE",
+            "MNEMO_KEY_COMMAND",
+            "HERMES_HOME",
+        )
+        saved_env = {k: os.environ.get(k) for k in env_keys}
+        mock_mod_names = ("hermes_constants", "agent", "agent.secret_scope")
+        saved_mods = {m: sys.modules.get(m) for m in mock_mod_names}
+
+        try:
+            # Pollute process os.environ with Profile B's valid key + decoy passphrase/file/cmd.
+            os.environ["MNEMO_KEY"] = key_hex
+            os.environ["MNEMO_PASSPHRASE"] = "decoy-process-passphrase"
+            os.environ["MNEMO_KEY_FILE"] = str(decoy_keyfile)
+            os.environ["MNEMO_KEY_COMMAND"] = "echo should-never-run"
+            os.environ["HERMES_HOME"] = str(root / "other_profile_a")
+
+            # Backward compatibility: default allow_env=True still consults MNEMO_KEY.
+            with warnings.catch_warnings(record=True) as caught_compat:
+                warnings.simplefilter("always")
+                compat_db = mnemo_engine.open(str(db_path), shared=True)
+                try:
+                    assert len(compat_db) >= 1
+                finally:
+                    compat_db.close()
+            assert any(
+                issubclass(w.category, UserWarning) and "MNEMO_PASSPHRASE" in str(w.message)
+                for w in caught_compat
+            ), "control check: default allow_env=True should observe env chain"
+
+            # Core REV-049.1 check: allow_env=False MUST raise ValueError with ZERO UserWarnings!
+            with warnings.catch_warnings(record=True) as caught_open:
+                warnings.simplefilter("always")
+                try:
+                    leaked = mnemo_engine.open(str(db_path), shared=True, allow_env=False)
+                    leaked.close()
+                    raise AssertionError(
+                        "mnemo_engine.open(..., allow_env=False) must NOT decrypt via os.environ['MNEMO_KEY']"
+                    )
+                except ValueError as exc:
+                    msg = str(exc).lower()
+                    assert "allow_env=false" in msg or "keychain" in msg, f"unexpected ValueError: {exc}"
+            user_warns = [w for w in caught_open if issubclass(w.category, UserWarning)]
+            assert user_warns == [], f"expected zero UserWarnings with allow_env=False, got: {user_warns}"
+
+            # Exact @whyyagswhy Hermes dynamic repro with mocked get_hermes_home & build_profile_secret_scope
+            # and skip_keychain=False: MUST NOT decrypt Profile B via os.environ["MNEMO_KEY"]!
+            hconst = types.ModuleType("hermes_constants")
+            hconst.get_hermes_home = lambda: profile_b  # type: ignore[attr-defined]
+            agent_pkg = sys.modules.get("agent") or types.ModuleType("agent")
+            sec_mod = types.ModuleType("agent.secret_scope")
+            sec_mod.is_multiplex_active = lambda: True  # type: ignore[attr-defined]
+            sec_mod.serves_routed_profile = lambda: True  # type: ignore[attr-defined]
+            sec_mod.build_profile_secret_scope = (  # type: ignore[attr-defined]
+                lambda h, process_home=False: {}
+            )
+            agent_pkg.secret_scope = sec_mod  # type: ignore[attr-defined]
+            sys.modules["hermes_constants"] = hconst
+            sys.modules["agent"] = agent_pkg
+            sys.modules["agent.secret_scope"] = sec_mod
+
+            prov_b = MnemoMemoryProvider(
+                embedder=_det_embed,
+                embedder_identity=TEST_EMBED_IDENTITY,
+                dimensions=8,
+                skip_keychain=False,
+            )
+            with warnings.catch_warnings(record=True) as caught_hermes:
+                warnings.simplefilter("always")
+                opened_via_leak = False
+                try:
+                    prov_b.initialize("sess-rev049", hermes_home=str(profile_b))
+                    opened_via_leak = True
+                except Exception:
+                    opened_via_leak = False
+                finally:
+                    prov_b.shutdown()
+            assert not opened_via_leak, (
+                "Hermes MnemoMemoryProvider.initialize() MUST NOT decrypt Profile B via process os.environ['MNEMO_KEY']"
+            )
+            hermes_env_warns = [
+                w
+                for w in caught_hermes
+                if issubclass(w.category, UserWarning) and "MNEMO_" in str(w.message)
+            ]
+            assert hermes_env_warns == [], f"unexpected env UserWarnings during Hermes init: {hermes_env_warns}"
+
+            # Also verify that when Profile B DOES have its own valid .key file, skip_keychain=False
+            # probes keychain with allow_env=False (zero env warnings) and cleanly opens via Profile B's .key!
+            (brain_dir / ".key").write_text(key_hex, encoding="utf-8")
+            try:
+                os.chmod(brain_dir / ".key", 0o600)
+            except OSError:
+                pass
+            prov_b_ok = MnemoMemoryProvider(
+                embedder=_det_embed,
+                embedder_identity=TEST_EMBED_IDENTITY,
+                dimensions=8,
+                skip_keychain=False,
+            )
+            with warnings.catch_warnings(record=True) as caught_ok:
+                warnings.simplefilter("always")
+                prov_b_ok.initialize("sess-rev049-ok", hermes_home=str(profile_b))
+                try:
+                    assert prov_b_ok._db is not None and len(prov_b_ok._db) >= 1
+                finally:
+                    prov_b_ok.shutdown()
+            ok_env_warns = [
+                w
+                for w in caught_ok
+                if issubclass(w.category, UserWarning) and "MNEMO_" in str(w.message)
+            ]
+            assert ok_env_warns == [], f"unexpected env UserWarnings on valid Profile B .key open: {ok_env_warns}"
+        finally:
+            for k, v in saved_env.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+            for m, mod in saved_mods.items():
+                if mod is None:
+                    sys.modules.pop(m, None)
+                else:
+                    sys.modules[m] = mod
+    print("ok  hermes: v0.31.3 REV-049.1 allow_env=False keychain-only open blocks os.environ bleed")
+
+
 def run_all() -> None:
     test_packaging_entry_point_package_dir_and_host_shim()
     test_conditional_abc_inheritance_and_register_ctx()
@@ -1237,6 +1409,7 @@ def run_all() -> None:
     test_v0311_profile_scoped_env_no_cross_profile_leak()
     test_v0311_framed_recall_and_remember_key_sanitization()
     test_v0311_emnemo_why_agent_identity_isolation()
+    test_v0313_rev049_1_keychain_only_open_blocks_process_env_bleed()
 
 
 if __name__ == "__main__":

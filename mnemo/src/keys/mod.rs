@@ -679,7 +679,31 @@ pub fn resolve(
     store: Option<&dyn KeyStore>,
     command_timeout: Duration,
 ) -> Result<Resolution> {
-    let path = path.as_ref();
+    resolve_inner(path.as_ref(), store, command_timeout, true)
+}
+
+/// Find the secret for the brain at `path` using **only** the given key store
+/// (never consulting process-wide environment variables `MNEMO_KEY`,
+/// `MNEMO_KEY_FILE`, `MNEMO_KEY_COMMAND`, or `MNEMO_PASSPHRASE`).
+///
+/// Intended for profile-isolated or multiplexed runtimes (e.g. Hermes Agent
+/// gateways) that resolve per-profile env files themselves and want an OS
+/// keychain probe that cannot fall back to process `os.environ`. Returns
+/// [`Resolution::NoSource`] with zero env-skip notes when the store is absent,
+/// unavailable, or has no entry for `path`'s salt(s).
+pub fn resolve_keychain_only(
+    path: impl AsRef<Path>,
+    store: Option<&dyn KeyStore>,
+) -> Result<Resolution> {
+    resolve_inner(path.as_ref(), store, Duration::ZERO, false)
+}
+
+fn resolve_inner(
+    path: &Path,
+    store: Option<&dyn KeyStore>,
+    command_timeout: Duration,
+    allow_env: bool,
+) -> Result<Resolution> {
     let file_name = path.display().to_string();
     let mut notes = Vec::new();
     let (kind, salts) = match file_info(path) {
@@ -699,7 +723,7 @@ pub fn resolve(
             _ => (None, Vec::new()),
         },
     };
-    let env = env_sources();
+    let env = if allow_env { env_sources() } else { Vec::new() };
     let Some(kind) = kind else {
         // The kind is unknown, and there's no salt to look up.
         let Some((src, _)) = env.first().cloned() else {
@@ -1063,4 +1087,149 @@ pub fn kdf_grade_note(kdf: KdfParams, kind: SecretKind) -> Option<String> {
         return Some("test-grade KDF parameters".into());
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+
+    struct MemKeyStore {
+        entries: Mutex<HashMap<[u8; SALT_LEN], StoredSecret>>,
+    }
+
+    impl MemKeyStore {
+        fn new() -> Self {
+            Self {
+                entries: Mutex::new(HashMap::new()),
+            }
+        }
+    }
+
+    impl KeyStore for MemKeyStore {
+        fn describe(&self) -> String {
+            "in-memory test key store".into()
+        }
+
+        fn get(&self, salt: &[u8; SALT_LEN]) -> Result<Option<StoredSecret>> {
+            let g = self.entries.lock().unwrap();
+            Ok(g.get(salt).map(|s| match s {
+                StoredSecret::Key(k) => StoredSecret::Key(k.clone()),
+                StoredSecret::Passphrase(p) => StoredSecret::Passphrase(p.clone()),
+            }))
+        }
+
+        fn put(&self, salt: &[u8; SALT_LEN], secret: &StoredSecret, _label: &str) -> Result<()> {
+            let cloned = match secret {
+                StoredSecret::Key(k) => StoredSecret::Key(k.clone()),
+                StoredSecret::Passphrase(p) => StoredSecret::Passphrase(p.clone()),
+            };
+            self.entries.lock().unwrap().insert(*salt, cloned);
+            Ok(())
+        }
+
+        fn delete(&self, salt: &[u8; SALT_LEN]) -> Result<()> {
+            self.entries.lock().unwrap().remove(salt);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn resolve_keychain_only_ignores_all_process_env_vars_and_uses_store_only() {
+        // Serialize env mutations in case any other unit test touches MNEMO_* vars.
+        static ENV_LOCK: Mutex<()> = Mutex::new(());
+        let _guard = ENV_LOCK.lock().unwrap();
+
+        let tmp = tempfile::tempdir().unwrap();
+        let brain = tmp.path().join("profile-b.mnemo");
+        let raw_key = [0x42u8; 32];
+        let key_hex = hex(&raw_key);
+        let key_file = tmp.path().join("dummy.key");
+        std::fs::write(&key_file, &key_hex).unwrap();
+
+        let mut db = Mnemo::create_with_key(
+            &brain,
+            &raw_key,
+            MnemoConfig {
+                dimensions: 4,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let salt = db.header_salt();
+        db.flush().unwrap();
+        db.close().unwrap();
+
+        let prev: Vec<(&str, Option<std::ffi::OsString>)> = [
+            "MNEMO_KEY",
+            "MNEMO_PASSPHRASE",
+            "MNEMO_KEY_FILE",
+            "MNEMO_KEY_COMMAND",
+        ]
+        .iter()
+        .map(|&k| (k, std::env::var_os(k)))
+        .collect();
+
+        std::env::set_var("MNEMO_KEY", &key_hex);
+        std::env::set_var("MNEMO_PASSPHRASE", "decoy-passphrase");
+        std::env::set_var("MNEMO_KEY_FILE", &key_file);
+        std::env::set_var("MNEMO_KEY_COMMAND", "echo should-never-run");
+
+        let empty_store = MemKeyStore::new();
+        let res_empty = resolve_keychain_only(&brain, Some(&empty_store)).unwrap();
+        let res_none = resolve_keychain_only(&brain, None).unwrap();
+
+        // Populate the store with the brain's salt: resolve_keychain_only MUST find it cleanly
+        // with zero env-skip notes.
+        let populated = MemKeyStore::new();
+        populated
+            .put(
+                &salt,
+                &StoredSecret::Key(Zeroizing::new(raw_key)),
+                "profile-b",
+            )
+            .unwrap();
+        let res_found = resolve_keychain_only(&brain, Some(&populated)).unwrap();
+
+        // Restore env before asserting so panics never leak env vars.
+        for (k, v) in prev {
+            match v {
+                Some(val) => std::env::set_var(k, val),
+                None => std::env::remove_var(k),
+            }
+        }
+
+        match res_empty {
+            Resolution::NoSource { kind, notes } => {
+                assert_eq!(kind, SecretKind::Key);
+                assert!(
+                    notes.is_empty(),
+                    "expected zero env-skip notes when allow_env=false: {notes:?}"
+                );
+            }
+            Resolution::Found(r) => {
+                panic!(
+                    "resolve_keychain_only must never use env vars; got {:?}",
+                    r.source
+                );
+            }
+        }
+        assert!(matches!(res_none, Resolution::NoSource { .. }));
+
+        match res_found {
+            Resolution::Found(r) => {
+                assert!(matches!(r.source, Source::Store(_)));
+                assert!(
+                    r.notes.is_empty(),
+                    "expected zero env-skip notes when allow_env=false: {:?}",
+                    r.notes
+                );
+                assert_eq!(r.secret.bytes(), &raw_key);
+            }
+            Resolution::NoSource { .. } => {
+                panic!("expected resolve_keychain_only to find matching store entry");
+            }
+        }
+    }
 }
