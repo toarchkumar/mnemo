@@ -8,6 +8,67 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ## [Unreleased]
 
+## [0.31.2] - 2026-12-20
+
+Patch release bundling live dogfooding ergonomics (non-git workspace support,
+Antigravity `mnemo init` PTY safety, `--attach` & stdin `--from-json -` skill
+guidance) and Node.js multi-agent read-scoping hardening (file format stays v9):
+
+### Added
+
+- **First-class non-git workspace support (`.mnemo/project.mnemo`, `REV-048.1`):**
+  - Unified 3-tier project brain discovery across CLI (`project.rs`, `onboard.rs`,
+    `hook.rs`, `import_cmd.rs`, `inspect.rs`, `mnemo.rs`), core (`policy.rs`),
+    and MCP (`mcp.rs`):
+    1. Git repositories continue using `<git-common-dir>/mnemo/project.mnemo`
+       unchanged.
+    2. Migrated repository safety: inside a git repository without a `.git/mnemo/`
+       brain yet, adopts `<git-toplevel>/.mnemo/project.mnemo` (refusing symlinks)
+       so running `git init` later never creates a second empty brain.
+    3. Non-git folders walk up ancestor directories for regular file
+       `.mnemo/project.mnemo`, stopping strictly before canonicalized `$HOME` and
+       `/` (preventing collisions with `~/.mnemo/personal.mnemo` or stray home
+       brains) and refusing symlinks on both `.mnemo` and `project.mnemo`.
+  - Pathless `mnemo init` and `mnemo onboard` now work in non-git folders
+    (creating `<cwd>/.mnemo/project.mnemo` with mode `0700` on Unix, skipping
+    `.git/info/exclude` and git-log mining while preserving ADR/Markdown/Claude
+    auto-memory absorb and `mnemo onboard --undo`), while refusing directly at
+    `$HOME` or `/`.
+  - `detect_workspace_root`, `.mnemoignore`, `mnemo link --role canonical`,
+    `mnemo render`, `PreToolUse` `protect.read_only` guardrails, and MCP
+    `roots/list` binding all resolve non-git workspace roots from root and
+    subdirectories.
+- **Antigravity & agent-shell `mnemo init` PTY safety (`REV-048.2`):**
+  - Added `ANTIGRAVITY_AGENT` to `AGENT_MARKERS` in `mnemo/src/keys/display.rs`
+    so recovery-code display refuses cleanly in Antigravity PTY subprocesses.
+  - Added `--no-prompt` (aliases `--yes`, `-y`) to `mnemo init` to skip the
+    interactive recovery-code prompt and print the standard `human step:`
+    recovery-code backup instruction.
+- **Single-brain vs. `--attach` and stdin `--from-json -` guidance (`REV-048.3`):**
+  - Updated the top guide card in `mnemo/guide/guide.md` (feeding `onboard`
+    editor rules, MCP instructions, and hooks) and regenerated `llms-full.txt`
+    and plugin skill/guide files (`antigravity`, `claude-code`, `codex`, `gemini`)
+    to recommend one workspace brain with `mnemo onboard --attach <alias>:<path>:ro`
+    (or `--with-personal`) for read-only reference libraries, and
+    `mnemo commit --from-json -` / MCP `commit_deltas` over plaintext JSON scratch
+    files.
+
+### Security & Fixed
+
+- **Node.js `agents.js` & `vercel-ai.js` cross-agent read-scoping (`CWE-862`):**
+  - Added fail-closed validation of `defaultAgentId` / `agentId` and
+    `requireAgentScope` in `mnemoToolDefinitions` (`toOpenAIAgentsTools`,
+    `toMastraTools`, `mnemoTools`) and `mnemoMiddleware`.
+  - Propagated caller-configured `defaultAgentId` / `agentId` into `recall`
+    (both `recallTextBudgeted` and `recallText`), `why`, and middleware
+    `transformParams` plus per-agent LLM cache namespace isolation (strictly
+    ignoring any model-supplied `agentId`).
+  - Added agent ownership verification before `confirm` (resolving ULID via
+    `db.get` or live key via agent-scoped `db.history`) and fail-closed refusal
+    for brain-wide `brief` when agent-scoped mode is active.
+  - Suppressed the brain-wide unconfirmed-fact count hint in Node
+    `recallTextBudgeted` when `agentId` is set.
+
 ## [0.31.1] - 2026-12-19
 
 Patch security & ecosystem-review release addressing Hermes Agent marketplace
