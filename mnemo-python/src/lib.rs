@@ -4550,7 +4550,8 @@ impl Session {
 /// the lock.
 #[pyfunction]
 #[pyo3(signature = (path, passphrase=None, dimensions=None, read_only=false, *,
-                    shared=false, wait=10.0, allow_network_fs=false, cancel=None))]
+                    shared=false, wait=10.0, allow_network_fs=false, cancel=None,
+                    allow_env=true))]
 #[allow(clippy::too_many_arguments)]
 fn open(
     py: Python<'_>,
@@ -4562,10 +4563,20 @@ fn open(
     wait: f64,
     allow_network_fs: bool,
     cancel: Option<CancelToken>,
+    allow_env: bool,
 ) -> PyResult<Mnemo> {
-    // 12.3 step 2: no passphrase means the key-source chain.
+    // 12.3 step 2: no passphrase means the key-source chain (or keychain-only when allow_env=False).
     let Some(passphrase) = passphrase else {
-        return open_through_chain(py, path, read_only, shared, wait, allow_network_fs, cancel);
+        return open_through_chain(
+            py,
+            path,
+            read_only,
+            shared,
+            wait,
+            allow_network_fs,
+            cancel,
+            allow_env,
+        );
     };
     if shared {
         let opts = shared_options(read_only, wait, allow_network_fs, cancel)?;
@@ -4664,6 +4675,7 @@ fn open_through_chain(
     wait: f64,
     allow_network_fs: bool,
     cancel: Option<CancelToken>,
+    allow_env: bool,
 ) -> PyResult<Mnemo> {
     use mnemo_core::keys::{self, Resolution, Secret};
     if !std::path::Path::new(path).exists() {
@@ -4673,17 +4685,29 @@ fn open_through_chain(
         )));
     }
     let store = keys::default_store();
-    let found =
-        match keys::resolve(path, store.as_deref(), keys::CLI_COMMAND_TIMEOUT).map_err(to_py)? {
-            Resolution::Found(f) => f,
-            Resolution::NoSource { .. } => {
+    let resolved = if allow_env {
+        keys::resolve(path, store.as_deref(), keys::CLI_COMMAND_TIMEOUT)
+    } else {
+        keys::resolve_keychain_only(path, store.as_deref())
+    }
+    .map_err(to_py)?;
+    let found = match resolved {
+        Resolution::Found(f) => f,
+        Resolution::NoSource { .. } => {
+            if !allow_env {
                 return Err(PyValueError::new_err(format!(
-                    "no secret for {path}: pass a passphrase, set MNEMO_PASSPHRASE, MNEMO_KEY, \
+                    "no keychain secret for {path} (allow_env=False: process environment \
+                     variables were not consulted; pass a passphrase or key, or unlock the brain \
+                     in the keychain)"
+                )));
+            }
+            return Err(PyValueError::new_err(format!(
+                "no secret for {path}: pass a passphrase, set MNEMO_PASSPHRASE, MNEMO_KEY, \
                  MNEMO_KEY_FILE or MNEMO_KEY_COMMAND, or keep its key in the keychain \
                  (`mnemo init`, `mnemo unlock`)"
-                )))
-            }
-        };
+            )));
+        }
+    };
     for n in &found.notes {
         warn_user(py, &format!("mnemo: {n}"));
     }

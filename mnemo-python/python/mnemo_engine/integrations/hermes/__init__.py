@@ -995,10 +995,10 @@ class MnemoMemoryProvider(_Base):
                     init_db.close()
             return mnemo_engine.open_with_key(str(db_path), key_bytes, shared=True)
 
-        # (b) Existing brain -> try OS keychain first (`shared=True`).
+        # (b) Existing brain -> try OS keychain ONLY (`allow_env=False`, never process `os.environ`).
         if exists and not self._skip_keychain:
             try:
-                return mnemo_engine.open(str(db_path), shared=True)
+                return mnemo_engine.open(str(db_path), shared=True, allow_env=False)
             except Exception:
                 pass
 
