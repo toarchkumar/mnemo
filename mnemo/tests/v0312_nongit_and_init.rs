@@ -88,7 +88,8 @@ impl Harness {
 fn path_to_file_uri(p: &Path) -> String {
     let canon = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     let s = canon.to_string_lossy().replace('\\', "/");
-    let encoded = s.replace(' ', "%20");
+    let stripped = s.strip_prefix("//?/").unwrap_or(&s);
+    let encoded = stripped.replace(' ', "%20");
     if encoded.starts_with('/') {
         format!("file://{encoded}")
     } else {
