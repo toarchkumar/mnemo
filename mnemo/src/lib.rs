@@ -192,10 +192,12 @@ pub use memory::{
     WAKE_COOLDOWN_SECS, WAKE_PER_HOUR,
 };
 pub use policy::{
-    detect_workspace_root_from_cwd, glob_match, is_reserved_policy_key, path_is_ignored,
-    path_is_protected, resolve_candidate_paths, MnemoIgnore, PolicyMode, PolicyPreset,
-    PolicyTextOutcome, PrivacyPolicy, MNEMO_META_KIND_POLICY, POLICY_KEY_PREFIX, POLICY_MAX_GLOBS,
-    POLICY_MAX_PATTERNS, POLICY_MAX_PATTERN_BYTES, POLICY_PRIVACY_KEY,
+    check_brain_no_symlink, detect_workspace_root_from_cwd, detect_workspace_root_from_dir,
+    find_migrated_git_workspace_brain, find_non_git_workspace_brain, glob_match, is_home_or_root,
+    is_reserved_policy_key, path_is_ignored, path_is_protected, resolve_candidate_paths,
+    MnemoIgnore, PolicyMode, PolicyPreset, PolicyTextOutcome, PrivacyPolicy,
+    MNEMO_META_KIND_POLICY, POLICY_KEY_PREFIX, POLICY_MAX_GLOBS, POLICY_MAX_PATTERNS,
+    POLICY_MAX_PATTERN_BYTES, POLICY_PRIVACY_KEY, WORKSPACE_BRAIN_DIR, WORKSPACE_BRAIN_FILE,
 };
 pub use provenance::{
     classify_memory, confirmed_empty_hint, extract_sources, is_confirmed_active, normalize_ref,

@@ -213,6 +213,83 @@ function parseToolInput(input) {
   throw new TypeError(`Expected JSON string or object tool input, got ${typeof input}`);
 }
 
+const ULID_RE = /^[0-9A-HJKMNP-TV-Z]{26}$/i;
+
+function validateOptionalAgentId(raw, optName) {
+  if (raw === undefined) {
+    return undefined;
+  }
+  if (typeof raw !== 'string' || raw.trim().length === 0) {
+    throw new TypeError(`${optName} must be a non-empty string when provided`);
+  }
+  return raw.trim();
+}
+
+function recordOwnerAgent(rec) {
+  if (!rec || typeof rec !== 'object') {
+    return undefined;
+  }
+  if (typeof rec.agent === 'string' && rec.agent.length > 0) {
+    return rec.agent;
+  }
+  if (typeof rec.agentId === 'string' && rec.agentId.length > 0) {
+    return rec.agentId;
+  }
+  return undefined;
+}
+
+/**
+ * Resolve and verify the exact ULID target for `confirm` when `defaultAgentId`
+ * is active, failing closed if the record does not exist or belongs to another
+ * agent (`CWE-862` read/write scoping).
+ */
+async function resolveScopedConfirmTarget(db, idOrKey, defaultAgentId) {
+  if (ULID_RE.test(idOrKey)) {
+    if (typeof db.get !== 'function') {
+      throw new Error(
+        'confirm denied: cannot verify record agent ownership in agent-scoped mode (db.get unavailable)'
+      );
+    }
+    let rec;
+    try {
+      rec = await db.get(idOrKey);
+    } catch {
+      throw new Error(
+        `confirm denied: record '${idOrKey}' not found for scoped agent '${defaultAgentId}'`
+      );
+    }
+    if (recordOwnerAgent(rec) !== defaultAgentId) {
+      throw new Error(
+        `confirm denied: record '${idOrKey}' does not belong to scoped agent '${defaultAgentId}'`
+      );
+    }
+    return rec.id ?? idOrKey;
+  }
+
+  if (typeof db.history !== 'function') {
+    throw new Error(
+      'confirm denied: cannot verify keyed record ownership in agent-scoped mode (db.history unavailable)'
+    );
+  }
+  const hist = await db.history(idOrKey, defaultAgentId);
+  if (!Array.isArray(hist) || hist.length === 0) {
+    throw new Error(
+      `confirm denied: no live record for key '${idOrKey}' owned by scoped agent '${defaultAgentId}'`
+    );
+  }
+  const live = hist.find(
+    (m) =>
+      recordOwnerAgent(m) === defaultAgentId &&
+      !(m.metadata && m.metadata['_mnemo.superseded_by'])
+  );
+  if (!live || !live.id) {
+    throw new Error(
+      `confirm denied: no live record for key '${idOrKey}' owned by scoped agent '${defaultAgentId}'`
+    );
+  }
+  return live.id;
+}
+
 /**
  * Build the 5 canonical MNemo tool definitions (`recall`, `remember`, `why`,
  * `brief`, `confirm`) with pure JSON Schema — zero framework runtime deps.
@@ -221,12 +298,21 @@ function mnemoToolDefinitions(db, opts = {}) {
   if (!db || typeof db !== 'object') {
     throw new TypeError('mnemoToolDefinitions(db, opts?) requires a Mnemo or BrainSet handle');
   }
+  if (opts === null || typeof opts !== 'object') {
+    throw new TypeError('mnemoToolDefinitions(db, opts?) expects an options object when provided');
+  }
 
   const autoFlush = opts.autoFlush !== false;
   const defaultTopK = opts.defaultTopK ?? 5;
   const defaultMaxBytes = opts.defaultMaxBytes;
   const defaultConfirmedOnly = opts.defaultConfirmedOnly ?? false;
-  const defaultAgentId = opts.defaultAgentId;
+  const defaultAgentId = validateOptionalAgentId(opts.defaultAgentId, 'opts.defaultAgentId');
+  const requireAgentScope = opts.requireAgentScope === true;
+  if (requireAgentScope && defaultAgentId === undefined) {
+    throw new Error(
+      'mnemoToolDefinitions: opts.requireAgentScope is true, so a non-empty opts.defaultAgentId is required'
+    );
+  }
   const defaultConfirmedVia = opts.confirmedVia ?? 'mcp';
 
   return [
@@ -240,10 +326,14 @@ function mnemoToolDefinitions(db, opts = {}) {
         if (!query) {
           throw new Error('recall requires a non-empty query string');
         }
+        // Strictly ignore any model-supplied agentId; enforce caller-configured defaultAgentId.
         const recallOpts = {
           topK: input.topK ?? defaultTopK,
           confirmedOnly: input.confirmedOnly ?? defaultConfirmedOnly,
         };
+        if (defaultAgentId !== undefined) {
+          recallOpts.agentId = defaultAgentId;
+        }
         const maxBytes = input.maxBytes ?? defaultMaxBytes;
         if (maxBytes !== undefined) {
           recallOpts.maxBytes = maxBytes;
@@ -320,7 +410,9 @@ function mnemoToolDefinitions(db, opts = {}) {
         if (!target) {
           throw new Error('why requires a non-empty target');
         }
+        // Strictly ignore any model-supplied agentId; enforce caller-configured defaultAgentId.
         const whyOpts = {};
+        if (defaultAgentId !== undefined) whyOpts.agentId = defaultAgentId;
         if (input.asOf !== undefined) whyOpts.asOf = input.asOf;
         if (input.between !== undefined) whyOpts.between = input.between;
         if (input.budgetBytes !== undefined) whyOpts.budgetBytes = input.budgetBytes;
@@ -336,6 +428,11 @@ function mnemoToolDefinitions(db, opts = {}) {
       async execute(input = {}) {
         if (typeof db.brief !== 'function') {
           throw new Error('brief requires a Mnemo handle');
+        }
+        if (defaultAgentId !== undefined || requireAgentScope) {
+          throw new Error(
+            'brief is not available in agent-scoped mode (defaultAgentId / requireAgentScope is set) because decision briefs aggregate brain-wide records; use recall or why for agent-scoped provenance'
+          );
         }
         const briefOpts = {};
         if (input.since !== undefined) briefOpts.since = input.since;
@@ -358,6 +455,10 @@ function mnemoToolDefinitions(db, opts = {}) {
         if (!idOrKey) {
           throw new Error('confirm requires a non-empty idOrKey');
         }
+        const targetIdOrKey =
+          defaultAgentId !== undefined
+            ? await resolveScopedConfirmTarget(db, idOrKey, defaultAgentId)
+            : idOrKey;
         const confirmOpts = {
           confirmedVia: input.confirmedVia ?? defaultConfirmedVia,
         };
@@ -367,7 +468,7 @@ function mnemoToolDefinitions(db, opts = {}) {
         if (input.confirmedBy !== undefined) {
           confirmOpts.confirmedBy = input.confirmedBy;
         }
-        const mem = await db.confirm(idOrKey, confirmOpts);
+        const mem = await db.confirm(targetIdOrKey, confirmOpts);
         await maybeFlush(db, autoFlush);
         return sanitizeForJson(mem);
       },

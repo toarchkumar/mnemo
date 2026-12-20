@@ -195,9 +195,23 @@ async function typecheckSurface(): Promise<void> {
   void searched;
   void namespaces;
 
-  const defs = mnemoToolDefinitions(db);
-  const oai = toOpenAIAgentsTools(db);
-  const mastra = toMastraTools(db);
+  const defs = mnemoToolDefinitions(db, {
+    defaultAgentId: 'agent-a',
+    requireAgentScope: true,
+  });
+  const oai = toOpenAIAgentsTools(db, { defaultAgentId: 'agent-a', requireAgentScope: true });
+  const mastra = toMastraTools(db, { defaultAgentId: 'agent-a', requireAgentScope: true });
+  const mwScoped = mnemoMiddleware(db, {
+    specificationVersion: 'v3',
+    agentId: 'agent-a',
+    requireAgentScope: true,
+  });
+  const mwScopedAlias = mnemoMiddleware(db, {
+    defaultAgentId: 'agent-a',
+    requireAgentScope: true,
+  });
+  void mwScoped;
+  void mwScopedAlias;
   await oai[0].invoke({}, '{"query":"hello"}');
   await mastra.recall.execute({ context: { query: 'hello' } });
   const wiki = await db.renderWiki();

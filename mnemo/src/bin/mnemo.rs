@@ -477,7 +477,7 @@ fn resolve_brain_arg(cmd: &mut Command, moved: bool) -> std::result::Result<bool
     if !path.is_empty() {
         return Ok(false);
     }
-    let brain = match project::find(moved, false) {
+    let brain = match project::find_with_mode(moved, false, creating) {
         Ok(b) => b,
         Err(e) if allow_unbound && !e.contains("symbolic link") => return Ok(true),
         Err(e) => return Err(e),
@@ -489,7 +489,7 @@ fn resolve_brain_arg(cmd: &mut Command, moved: bool) -> std::result::Result<bool
             return Ok(true);
         }
         return Err(format!(
-            "no project brain at {} yet; create it with `mnemo init` in this repository",
+            "no project brain at {} yet; create it with `mnemo init` in this workspace",
             brain.display()
         ));
     }
@@ -529,8 +529,9 @@ enum Command {
     /// to read it. "The key no longer sits in plain text" is the whole
     /// claim.
     Init {
-        /// Path to the new `.mnemo` file. Leave it out for this project's
-        /// brain, `<git-common-dir>/mnemo/project.mnemo`, found from `-C`,
+        /// Path to the new `.mnemo` file. Leave it out for this workspace's
+        /// brain (`<git-common-dir>/mnemo/project.mnemo` in a git repo, or
+        /// `<dir>/.mnemo/project.mnemo` in a non-git folder), found from `-C`,
         /// else `CLAUDE_PROJECT_DIR`, else the working directory.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
@@ -558,6 +559,10 @@ enum Command {
         /// on Unix and symlink refusal.
         #[arg(long)]
         personal: bool,
+        /// Non-interactive mode: skip the interactive recovery-code prompt and
+        /// print the `human step:` instruction instead (`REV-048.2`).
+        #[arg(long = "no-prompt", alias = "yes", short = 'y')]
+        no_prompt: bool,
     },
     /// Keep a brain's key in this machine's keychain, from its recovery code.
     ///
@@ -3612,11 +3617,13 @@ fn builtin_identity() -> Option<mnemo_engine::EmbedderIdentity> {
     }
 }
 
-/// Detect the workspace root for root-only `.mnemoignore` and symlink
-/// containment (`REV-036.2`): git toplevel of cwd if inside a git repo, else cwd.
+/// Detect the workspace root for root-only `.mnemoignore`, symlink
+/// containment, `link --role canonical`, and `render` (`REV-036.2`, `REV-048.1`):
+/// git toplevel if inside a git repo, else ancestor containing `.mnemo/project.mnemo`,
+/// else cwd.
 pub(crate) fn detect_workspace_root() -> Option<std::path::PathBuf> {
     let cwd = std::env::current_dir().ok()?;
-    Some(project::toplevel(&cwd).unwrap_or(cwd))
+    Some(project::workspace_root(&cwd))
 }
 
 /// A read-only open with either secret (waiting, as [`open_r`]).
@@ -5627,6 +5634,7 @@ fn run() -> std::result::Result<(), String> {
             ask_passphrase,
             key_file,
             personal,
+            no_prompt,
         } => {
             if personal && std::path::Path::new(&path).is_file() {
                 project::refuse_link(std::path::Path::new(&path))?;
@@ -5697,7 +5705,13 @@ fn run() -> std::result::Result<(), String> {
                     "created {path} ({dimensions} dimensions), encrypted with a generated key"
                 );
                 println!("  → the key is in {}", store.describe());
-                show_recovery_code(&path, &key);
+                if no_prompt {
+                    println!(
+                        "human step: back up the recovery code with `mnemo recovery-code {path}` in a terminal of your own"
+                    );
+                } else {
+                    show_recovery_code(&path, &key);
+                }
                 if !no_manifest {
                     println!("  → run `mnemo about {path}` to view its scaffold manifest");
                 }
@@ -8170,7 +8184,7 @@ fn run() -> std::result::Result<(), String> {
                         println!("MNEMO_WAKE=off: this session wakes for nothing");
                     }
                     let cwd = std::env::current_dir().unwrap_or_default();
-                    let dir = project::toplevel(&cwd).unwrap_or(cwd);
+                    let dir = project::workspace_root(&cwd);
                     let found = cross_session_inbound(&dir);
                     if found.is_empty() {
                         println!(

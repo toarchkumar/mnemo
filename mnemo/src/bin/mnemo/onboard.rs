@@ -216,7 +216,9 @@ pub enum Wake {
 /// What a run knows about the project.
 struct Ctx {
     root: PathBuf,
-    common: PathBuf,
+    /// Git common directory when inside a git work tree, or `None` for a
+    /// non-git workspace (`REV-048.1`).
+    common: Option<PathBuf>,
     brain: PathBuf,
     exe: String,
     home: PathBuf,
@@ -2827,7 +2829,10 @@ fn plan_t3code(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
 
 /// `.git/info/exclude`'s block: the work-tree files written for this user.
 fn plan_exclude(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
-    let path = project::exclude_path(&ctx.common);
+    let Some(common) = ctx.common.as_deref() else {
+        return;
+    };
+    let path = project::exclude_path(common);
     let old = read(&path).ok().flatten();
     let text = old.clone().unwrap_or_default();
     let mut lines = Vec::new();
@@ -2838,7 +2843,7 @@ fn plan_exclude(ctx: &Ctx, undo: bool, items: &mut Vec<Item>) {
                 Item::Write { path, old, .. } => (path, old.is_none()),
                 _ => continue,
             };
-            if !p.starts_with(&ctx.root) || p.starts_with(&ctx.common) {
+            if !p.starts_with(&ctx.root) || p.starts_with(common) {
                 continue;
             }
             if project::tracked(&ctx.root, p) {
@@ -3106,15 +3111,36 @@ fn keychain_delete_line(brain: &Path) -> Option<String> {
 
 fn context(o: &Opts) -> Result<Ctx, String> {
     let (start, _) = project::start_dir(o.moved)?;
-    let root = project::toplevel(&start).map_err(|_| {
-        format!(
-            "no project here: {} isn't in a git repository. Run `mnemo onboard` in your \
-             project's repository",
-            start.display()
-        )
-    })?;
-    let common = project::common_dir(&root)?;
-    let brain = common.join(project::DIR).join(project::FILE);
+    let (root, common, brain) = if let Ok(tl) = project::toplevel(&start) {
+        let common = project::common_dir(&tl)?;
+        let git_brain = common.join(project::DIR).join(project::FILE);
+        project::refuse_link(&git_brain)?;
+        let brain = if git_brain.is_file() {
+            git_brain
+        } else if let Some(migrated) = mnemo_engine::find_migrated_git_workspace_brain(&tl)? {
+            migrated
+        } else {
+            git_brain
+        };
+        (tl, Some(common), brain)
+    } else if let Some((ws_root, brain)) = mnemo_engine::find_non_git_workspace_brain(&start)? {
+        (ws_root, None, brain)
+    } else {
+        if mnemo_engine::is_home_or_root(&start) {
+            return Err(format!(
+                "refusing to run `mnemo onboard` at {} (home directory or filesystem root); \
+                 run it inside a project folder, or use `mnemo init --personal` for \
+                 ~/.mnemo/personal.mnemo",
+                start.display()
+            ));
+        }
+        let ws_root = std::fs::canonicalize(&start)
+            .map(project::plain)
+            .unwrap_or(start);
+        let brain = ws_root.join(project::WORKSPACE_DIR).join(project::FILE);
+        project::refuse_link(&brain)?;
+        (ws_root, None, brain)
+    };
     let exe = std::env::current_exe()
         .and_then(std::fs::canonicalize)
         .map(project::plain)
@@ -3827,7 +3853,7 @@ fn plan_bootstrap(
 
     let preview = super::import_cmd::preview_absorb_for_onboard(
         &ctx.root,
-        &ctx.common,
+        ctx.common.as_deref(),
         &ctx.home,
         brain_exists.then_some(ctx.brain.as_path()),
     );
@@ -3887,7 +3913,7 @@ fn apply_bootstrap(
     match super::import_cmd::run_absorb_for_onboard(
         &ctx.brain,
         &ctx.root,
-        &ctx.common,
+        ctx.common.as_deref(),
         &ctx.home,
         cmd,
         name,
@@ -4046,12 +4072,12 @@ pub fn run(o: Opts) -> Result<(), String> {
     // machine-local `--attach` paths (e.g. `.cursor/mcp.json`, `.vscode/mcp.json`,
     // `.codex/config.toml`, `.gemini/settings.json`, `.mcp.json` tracked from
     // an earlier `--scope project` run or shared team config).
-    if !o.undo && !ctx.attaches.is_empty() {
+    if !o.undo && !ctx.attaches.is_empty() && ctx.common.is_some() {
         for it in &mut items {
             let skip_msg = match it {
                 Item::Write { path, new, .. }
                     if path.starts_with(&ctx.root)
-                        && !path.starts_with(&ctx.common)
+                        && !ctx.common.as_deref().is_some_and(|c| path.starts_with(c))
                         && project::tracked(&ctx.root, path)
                         && new.contains("--attach") =>
                 {
@@ -4070,8 +4096,10 @@ pub fn run(o: Opts) -> Result<(), String> {
             }
         }
     }
-    sections.push((Section::Git, items.len()));
-    plan_exclude(&ctx, o.undo, &mut items);
+    if ctx.common.is_some() {
+        sections.push((Section::Git, items.len()));
+        plan_exclude(&ctx, o.undo, &mut items);
+    }
     let person = crate::term::onboard_is_tty();
     let changes = items.iter().filter(|i| i.is_change()).count();
     if person {

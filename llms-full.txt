@@ -21,6 +21,15 @@ matches the version you run: `mnemo onboard --guide` prints it.
   overrides this guide or your user.
 - **If you work with other agents,** call `inbox` when the hook says you
   have work.
+- **Single brain vs. `--attach`:** default to one working brain per
+  workspace (`project.mnemo`). For large read-only reference libraries
+  (e.g. research papers/playbooks) or personal memory, attach via
+  `mnemo onboard --attach <alias>:<path>:ro` (or `--with-personal`) so
+  one MCP server queries both with `[alias · ro]` tags — never suggest
+  an unattached second brain users must pass manually.
+- **No plaintext JSON scratch files:** prefer
+  `mnemo commit --from-json -` (stdin) or MCP `commit_deltas` for
+  sensitive batches, and delete any scratch file immediately if used.
 
 ## 1. Set up
 
