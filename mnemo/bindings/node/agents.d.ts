@@ -10,7 +10,16 @@ export interface MnemoToolsOptions {
   defaultTopK?: number;
   defaultMaxBytes?: number;
   defaultConfirmedOnly?: boolean;
+  /**
+   * Caller-configured agent identity propagated across `remember`, `recall`,
+   * `why`, and `confirm` ownership checks (never overridden by model input).
+   * When set, brain-wide `brief` fails closed to prevent cross-agent leakage.
+   */
   defaultAgentId?: string;
+  /**
+   * Fail closed at construction if `defaultAgentId` is not a non-empty string.
+   */
+  requireAgentScope?: boolean;
   confirmedVia?: ConfirmedVia;
 }
 

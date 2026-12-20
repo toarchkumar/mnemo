@@ -32,6 +32,12 @@ export interface MnemoMiddlewareOptions {
   maxBytes?: number;
   confirmedOnly?: boolean;
   visibility?: Array<VisibilityLevel | 'all'>;
+  /** Optional agent scope enforced on recall injection and cache isolation. */
+  agentId?: string;
+  /** Alias for `agentId` for parity with `MnemoToolsOptions`. */
+  defaultAgentId?: string;
+  /** Fail closed at construction if neither `agentId` nor `defaultAgentId` is set. */
+  requireAgentScope?: boolean;
   /** Enable encrypted LLM result caching in `wrapGenerate`. Default `true`. */
   cache?: boolean;
   cacheNamespace?: string;

@@ -12,10 +12,12 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// The brain's directory inside the common dir.
+/// The brain's directory inside the git common dir.
 pub const DIR: &str = "mnemo";
+/// The brain's directory inside a non-git workspace root (`REV-048.1`).
+pub const WORKSPACE_DIR: &str = mnemo_engine::WORKSPACE_BRAIN_DIR;
 /// The brain's file name.
-pub const FILE: &str = "project.mnemo";
+pub const FILE: &str = mnemo_engine::WORKSPACE_BRAIN_FILE;
 /// Environment variable overriding the default `~/.mnemo/personal.mnemo` path.
 pub const PERSONAL_ENV: &str = "MNEMO_PERSONAL_BRAIN";
 /// Default personal brain directory under the user's home directory.
@@ -103,37 +105,125 @@ pub fn start_dir(moved: bool) -> Result<(PathBuf, bool), String> {
         .map_err(|e| format!("can't read the working directory: {e}"))
 }
 
-/// The project brain from where the lookup starts. When that was
-/// `CLAUDE_PROJECT_DIR` and the working directory is in a git repository
-/// with another common dir, one line on stderr says which brain is used
+/// Resolve `(workspace_root, brain_path, git_common_dir)` starting at `start`
+/// (`REV-048.1`):
+/// - Priority 1 (Git repo): `<git-common-dir>/mnemo/project.mnemo`
+/// - Priority 1b (Migrated repo safety): if in a git repo and Priority 1 does
+///   not exist yet, adopt `<git-toplevel>/.mnemo/project.mnemo` (refusing symlinks)
+/// - Priority 2 (Non-git folder): walk up ancestors for `.mnemo/project.mnemo`
+///   stopping strictly before `$HOME` and `/` (refusing symlinks)
+/// - If `creating` is true and no existing brain was found outside git, return
+///   `<start>/.mnemo/project.mnemo` unless `start` is `$HOME` or `/`.
+pub fn resolve_brain_at(
+    start: &Path,
+    creating: bool,
+) -> Result<(PathBuf, PathBuf, Option<PathBuf>), String> {
+    if let Ok(common) = common_dir(start) {
+        let tl = toplevel(start).ok();
+        let git_brain = common.join(DIR).join(FILE);
+        refuse_link(&git_brain)?;
+        if git_brain.is_file() {
+            return Ok((
+                tl.unwrap_or_else(|| common.clone()),
+                git_brain,
+                Some(common),
+            ));
+        }
+        if let Some(ref root) = tl {
+            if let Some(migrated) = mnemo_engine::find_migrated_git_workspace_brain(root)? {
+                return Ok((root.clone(), migrated, Some(common)));
+            }
+        }
+        return Ok((
+            tl.unwrap_or_else(|| common.clone()),
+            git_brain,
+            Some(common),
+        ));
+    }
+    if let Some((ws_root, brain)) = mnemo_engine::find_non_git_workspace_brain(start)? {
+        return Ok((ws_root, brain, None));
+    }
+    if creating {
+        if mnemo_engine::is_home_or_root(start) {
+            return Err(format!(
+                "refusing to create a project brain at {} (home directory or filesystem root); \
+                 run this inside a project folder, or use `mnemo init --personal` for \
+                 ~/.mnemo/personal.mnemo",
+                start.display()
+            ));
+        }
+        let ws_root = std::fs::canonicalize(start)
+            .map(plain)
+            .unwrap_or_else(|_| start.to_path_buf());
+        let brain = ws_root.join(WORKSPACE_DIR).join(FILE);
+        refuse_link(&brain)?;
+        return Ok((ws_root, brain, None));
+    }
+    Err(format!(
+        "no project brain here: {} isn't in a git repository and has no .mnemo/project.mnemo in \
+         its ancestors; run `mnemo init` or `mnemo onboard` here, or give the brain's path",
+        start.display()
+    ))
+}
+
+/// The project brain from where the lookup starts (`creating = true` allows
+/// pathless `mnemo init` in a non-git folder, creating `<cwd>/.mnemo/project.mnemo`
+/// while refusing `$HOME` and `/`). When lookup started from
+/// `CLAUDE_PROJECT_DIR` and the working directory resolves to a different
+/// project brain, one line on stderr says which brain is used
 /// (12.2 step 1's review: an agent that `cd`s to another repository in a
 /// Claude Code session would otherwise get the session's brain silently).
 /// `quiet` skips the line, for a hook, whose stderr isn't the user's.
-pub fn find(moved: bool, quiet: bool) -> Result<PathBuf, String> {
+pub fn find_with_mode(moved: bool, quiet: bool, creating: bool) -> Result<PathBuf, String> {
     let (start, from_env) = start_dir(moved)?;
-    let common = common_dir(&start)?;
+    let (_root, brain, _common) = resolve_brain_at(&start, creating)?;
     if from_env && !quiet {
         if let Ok(cwd) = std::env::current_dir() {
             let here = std::fs::canonicalize(&cwd).unwrap_or(cwd);
             let there = std::fs::canonicalize(&start).unwrap_or_else(|_| start.clone());
-            // The second `git rev-parse` runs only when the two differ (a
-            // subdirectory may be another repository, so it isn't skipped).
+            // The second lookup runs only when the two differ (a
+            // subdirectory may be another workspace, so it isn't skipped).
             if here != there {
-                if let Ok(other) = common_dir(&here) {
-                    if other != common {
+                if let Ok((_, other_brain, _)) = resolve_brain_at(&here, false) {
+                    if other_brain != brain {
                         eprintln!(
                             "mnemo: using the project brain of $CLAUDE_PROJECT_DIR ({}); \
                              -C . uses this directory's",
-                            common.join(DIR).join(FILE).display()
+                            brain.display()
                         );
                     }
                 }
             }
         }
     }
-    let brain = common.join(DIR).join(FILE);
-    refuse_link(&brain)?;
     Ok(brain)
+}
+
+/// Fast in-process workspace root (`REV-048.1`): git work-tree root via
+/// [`toplevel_fast`], else nearest ancestor containing `.mnemo/project.mnemo`
+/// (stopping strictly before `$HOME` and `/`).
+pub fn workspace_root_fast(start: &Path) -> Option<PathBuf> {
+    toplevel_fast(start).or_else(|| {
+        mnemo_engine::find_non_git_workspace_brain(start)
+            .ok()
+            .flatten()
+            .map(|(root, _)| root)
+    })
+}
+
+/// Workspace root from `start` (`REV-048.1`): git work-tree root via
+/// [`toplevel`], else nearest ancestor containing `.mnemo/project.mnemo`
+/// (stopping strictly before `$HOME` and `/`), else `start`.
+pub fn workspace_root(start: &Path) -> PathBuf {
+    toplevel(start)
+        .ok()
+        .or_else(|| {
+            mnemo_engine::find_non_git_workspace_brain(start)
+                .ok()
+                .flatten()
+                .map(|(root, _)| root)
+        })
+        .unwrap_or_else(|| start.to_path_buf())
 }
 
 /// RB-011.2: a project brain found without a path must be a real file in a
@@ -141,17 +231,7 @@ pub fn find(moved: bool, quiet: bool) -> Result<PathBuf, String> {
 /// unpacked repository can carry) could lead to another project's brain, so
 /// it's refused; a brain named by its path may still be a link.
 pub fn refuse_link(brain: &Path) -> Result<(), String> {
-    let dir = brain.parent().unwrap_or(brain);
-    for p in [dir, brain] {
-        if std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink()) {
-            return Err(format!(
-                "{} is a symbolic link; a project brain found without a path must be a real \
-                 file in a real directory (give the brain's path to use it)",
-                p.display()
-            ));
-        }
-    }
-    Ok(())
+    mnemo_engine::check_brain_no_symlink(brain)
 }
 
 /// The git common dir of the repository `start` is in, absolute.

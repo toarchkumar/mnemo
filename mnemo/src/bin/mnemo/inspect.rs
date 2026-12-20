@@ -484,8 +484,9 @@ fn agent_status_label(a: &AgentSnapshot) -> (&'static str, String) {
     ("offline", "offline".to_string())
 }
 
-/// Detect the git work-tree root for a brain path (e.g. `<repo>/.git/mnemo/project.mnemo`
-/// or a `.mnemo` file inside a git repo) so `inspect::load` can check ref drift (`RB-026.5`).
+/// Detect the workspace root for a brain path (e.g. `<repo>/.git/mnemo/project.mnemo`,
+/// `<workspace>/.mnemo/project.mnemo`, or a `.mnemo` file inside a workspace) so
+/// `inspect::load` can check ref drift (`RB-026.5`, `REV-048.1`).
 fn detect_brain_workdir(path: &Path) -> Option<std::path::PathBuf> {
     let abs = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let mut cur = abs.parent();
@@ -495,7 +496,14 @@ fn detect_brain_workdir(path: &Path) -> Option<std::path::PathBuf> {
                 return Some(root.to_path_buf());
             }
         }
-        if let Some(root) = super::project::toplevel_fast(dir) {
+        if dir.file_name().and_then(|s| s.to_str()) == Some(super::project::WORKSPACE_DIR) {
+            if let Some(root) = dir.parent() {
+                if !mnemo_engine::is_home_or_root(root) {
+                    return Some(root.to_path_buf());
+                }
+            }
+        }
+        if let Some(root) = super::project::workspace_root_fast(dir) {
             return Some(root);
         }
         cur = dir.parent();

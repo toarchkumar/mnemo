@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { Mnemo } from '../index.mjs';
+import { BrainSet, Mnemo } from '../index.mjs';
 import { mnemoTools, mnemoMiddleware } from '../vercel-ai.mjs';
 import { MnemoStore, encodeSlotKey, namespaceHasPrefix } from '../langgraph.mjs';
 import {
@@ -378,6 +378,252 @@ describe('mnemo-engine/agents (OpenAI Agents SDK & Mastra)', () => {
       assert.equal(whyOut.facts.length, 1);
       assert.doesNotThrow(() => JSON.stringify(whyOut));
     } finally {
+      if (db) await db.close().catch(() => {});
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('enforces fail-closed cross-agent isolation (CWE-862) across recall, why, confirm, brief, OpenAI Agents, Mastra, and Vercel AI', async () => {
+    const dir = makeTmpDir('mnemo-cwe862-');
+    const dbPath = path.join(dir, 'shared-multiagent.mnemo');
+    let db;
+    let bs;
+    const orthogonalEmbed = (texts) =>
+      texts.map((text) => {
+        const lower = String(text).toLowerCase();
+        if (lower.includes('payroll') || lower.includes('hsm') || lower.includes('b-only')) {
+          return new Float32Array([0, 1, 0, 0]);
+        }
+        if (lower.includes('analytics') || lower.includes('postgres') || lower.includes('a-only')) {
+          return new Float32Array([1, 0, 0, 0]);
+        }
+        if (lower.includes('shared')) {
+          return new Float32Array([0, 0, 1, 0]);
+        }
+        return new Float32Array([0, 0, 0, 1]);
+      });
+
+    try {
+      db = await Mnemo.create(dbPath, 'cwe862-pw', { dimensions: 4, kdf: 'fast' });
+      db.setEmbedder(orthogonalEmbed, { name: 'test-ortho', dimensions: 4, normalize: true });
+
+      // 1. Fail-closed option validation on mnemoToolDefinitions & mnemoMiddleware.
+      for (const bad of ['', '   ', 42, null, {}]) {
+        assert.throws(() => mnemoToolDefinitions(db, { defaultAgentId: bad }), TypeError);
+        assert.throws(() => mnemoMiddleware(db, { agentId: bad }), TypeError);
+        assert.throws(() => mnemoMiddleware(db, { defaultAgentId: bad }), TypeError);
+      }
+      assert.throws(() => mnemoToolDefinitions(db, { requireAgentScope: true }), Error);
+      assert.throws(() => mnemoMiddleware(db, { requireAgentScope: true }), Error);
+      assert.throws(
+        () => mnemoMiddleware(db, { agentId: 'agent-a', defaultAgentId: 'agent-b' }),
+        TypeError
+      );
+
+      // Seed Agent A and Agent B records into the same encrypted brain.
+      const toolsA = Object.fromEntries(
+        mnemoToolDefinitions(db, { defaultAgentId: 'agent-a', requireAgentScope: true }).map(
+          (d) => [d.name, d]
+        )
+      );
+      const toolsB = Object.fromEntries(
+        mnemoToolDefinitions(db, { defaultAgentId: 'agent-b', requireAgentScope: true }).map(
+          (d) => [d.name, d]
+        )
+      );
+
+      const recA = await toolsA.remember.execute({
+        text: 'Agent A uses PostgreSQL read replicas for analytics queries',
+        key: 'decision.a-only',
+        confirm: true,
+        refs: ['file:src/analytics-a.ts'],
+      });
+      const sharedA = await toolsA.remember.execute({
+        text: 'Agent A unconfirmed draft for shared slot',
+        key: 'decision.shared',
+        confirm: false,
+      });
+      const recBConfirmed = await toolsB.remember.execute({
+        text: 'Agent B confidential payroll token rotation uses HSM slot 9',
+        key: 'decision.b-only',
+        confirm: true,
+        refs: ['file:src/payroll-b.ts'],
+      });
+      const recBUnconfirmed = await toolsB.remember.execute({
+        text: 'Agent B unconfirmed draft for shared slot',
+        key: 'decision.shared',
+        confirm: false,
+      });
+      assert.ok(recA.id && sharedA.id && recBConfirmed.id && recBUnconfirmed.id);
+
+      // 2. recall (budgeted on Mnemo): Agent A MUST NOT see Agent B records, even if model input tries to smuggle agentId.
+      const recallA = await toolsA.recall.execute({
+        query: 'confidential payroll token rotation HSM slot 9',
+        topK: 10,
+        agentId: 'agent-b',
+      });
+      assert.equal(
+        recallA.hits.some((h) => h.agentId === 'agent-b' || h.key === 'decision.b-only'),
+        false,
+        'Agent A budgeted recall must never return Agent B records'
+      );
+
+      // Agent A confirmedOnly recall must NOT leak Agent B unconfirmed count via hint!
+      const emptyConfirmedA = await toolsA.recall.execute({
+        query: 'nonexistent-zebra-query',
+        confirmedOnly: true,
+        topK: 5,
+      });
+      assert.equal(emptyConfirmedA.hint ?? null, null);
+
+      // 3. recall (non-budgeted recallText fallback handle): verify agentId is propagated identically.
+      const seenRecallTextOpts = [];
+      const recallTextOnlyDb = {
+        async recallText(q, o) {
+          seenRecallTextOpts.push({ q, o });
+          return db.recallText(q, o);
+        },
+      };
+      const fallbackToolsA = Object.fromEntries(
+        mnemoToolDefinitions(recallTextOnlyDb, { defaultAgentId: 'agent-a' }).map((d) => [d.name, d])
+      );
+      const fallbackRes = await fallbackToolsA.recall.execute({
+        query: 'confidential payroll token rotation HSM slot 9',
+        topK: 10,
+      });
+      assert.equal(seenRecallTextOpts.length, 1);
+      assert.equal(seenRecallTextOpts[0].o.agentId, 'agent-a');
+      assert.equal(
+        fallbackRes.hits.some((h) => h.agentId === 'agent-b' || h.key === 'decision.b-only'),
+        false
+      );
+
+      // 4. why: Agent A MUST get [Unknown] for Agent B's file ref, key, ULID, and natural-language query.
+      for (const target of [
+        'file:src/payroll-b.ts',
+        'decision.b-only',
+        recBConfirmed.id,
+        'Why does payroll token rotation use HSM slot 9?',
+      ]) {
+        const w = await toolsA.why.execute({ target, agentId: 'agent-b' });
+        assert.equal(w.status, 'unknown', `Agent A why(${target}) must be unknown`);
+        assert.equal(w.facts.length, 0, `Agent A why(${target}) must return zero facts`);
+      }
+      // Agent A CAN still read its own lineage.
+      const ownWhyA = await toolsA.why.execute({ target: 'file:src/analytics-a.ts' });
+      assert.equal(ownWhyA.status, 'known');
+      assert.equal(ownWhyA.facts.length, 1);
+
+      // 5. confirm: Agent A MUST NOT confirm Agent B's ULID or Agent B's key; confirming shared key confirms ONLY A's record!
+      await assert.rejects(
+        () => toolsA.confirm.execute({ idOrKey: recBUnconfirmed.id }),
+        /confirm denied/
+      );
+      await assert.rejects(
+        () => toolsA.confirm.execute({ idOrKey: 'decision.b-only' }),
+        /confirm denied/
+      );
+      // Confirming own record by ULID works; confirming shared key confirms ONLY Agent A's record, leaving Agent B's unconfirmed!
+      const confirmedOwnUlid = await toolsA.confirm.execute({ idOrKey: sharedA.id });
+      assert.equal(confirmedOwnUlid.id, sharedA.id);
+      assert.equal(confirmedOwnUlid.epistemic, 'fact');
+      const confirmedSharedA = await toolsA.confirm.execute({ idOrKey: 'decision.shared' });
+      assert.equal(confirmedSharedA.id, sharedA.id);
+      assert.equal(confirmedSharedA.epistemic, 'fact');
+      const stillUnconfirmedB = await db.get(recBUnconfirmed.id);
+      assert.notEqual(stillUnconfirmedB.epistemic, 'fact');
+
+      // 6. brief: fails closed when defaultAgentId / requireAgentScope is set.
+      await assert.rejects(() => toolsA.brief.execute({}), /brief is not available in agent-scoped mode/);
+
+      // 7. Parity across OpenAI Agents SDK, Mastra, and Vercel AI mnemoTools.
+      const oaiA = toOpenAIAgentsTools(db, { defaultAgentId: 'agent-a', requireAgentScope: true });
+      const oaiRecallA = oaiA.find((t) => t.name === 'recall');
+      const oaiWhyA = oaiA.find((t) => t.name === 'why');
+      const oaiBriefA = oaiA.find((t) => t.name === 'brief');
+      const oaiRecOut = JSON.parse(
+        await oaiRecallA.invoke({}, JSON.stringify({ query: 'payroll token rotation HSM slot 9', topK: 10 }))
+      );
+      assert.equal(oaiRecOut.hits.some((h) => h.agentId === 'agent-b'), false);
+      const oaiWhyOut = JSON.parse(
+        await oaiWhyA.invoke({}, JSON.stringify({ target: 'file:src/payroll-b.ts' }))
+      );
+      assert.equal(oaiWhyOut.status, 'unknown');
+      await assert.rejects(() => oaiBriefA.invoke({}, '{}'), /brief is not available/);
+
+      const mastraA = toMastraTools(db, { defaultAgentId: 'agent-a', requireAgentScope: true });
+      const mastraRecOut = await mastraA.recall.execute({
+        context: { query: 'payroll token rotation HSM slot 9', topK: 10 },
+      });
+      assert.equal(mastraRecOut.hits.some((h) => h.agentId === 'agent-b'), false);
+      const mastraWhyOut = await mastraA.why.execute({
+        context: { target: 'decision.b-only' },
+      });
+      assert.equal(mastraWhyOut.status, 'unknown');
+
+      const vercelToolsA = mnemoTools(db, { defaultAgentId: 'agent-a', requireAgentScope: true });
+      const vaiRecOut = await vercelToolsA.recall.execute({
+        query: 'payroll token rotation HSM slot 9',
+        topK: 10,
+      });
+      assert.equal(vaiRecOut.hits.some((h) => h.agentId === 'agent-b'), false);
+
+      // 8. Vercel AI mnemoMiddleware: scoped recall injection + per-agent cache namespace isolation!
+      const mwA = mnemoMiddleware(db, {
+        specificationVersion: 'v3',
+        agentId: 'agent-a',
+        requireAgentScope: true,
+      });
+      const mwB = mnemoMiddleware(db, {
+        specificationVersion: 'v3',
+        defaultAgentId: 'agent-b',
+        requireAgentScope: true,
+      });
+      const prompt = [{ role: 'user', content: 'payroll token rotation HSM slot 9' }];
+      const trA = await mwA.transformParams({ params: { prompt } });
+      const trASys = trA.prompt[0].role === 'system' ? trA.prompt[0].content : '';
+      assert.equal(trASys.includes('HSM slot 9'), false, 'mwA must never inject Agent B memory');
+      const trB = await mwB.transformParams({ params: { prompt } });
+      assert.equal(trB.prompt[0].role, 'system');
+      assert.ok(trB.prompt[0].content.includes('HSM slot 9'), 'mwB must inject Agent B memory');
+
+      let calls = 0;
+      const genA = await mwA.wrapGenerate({
+        doGenerate: async () => ({ text: `gen-${++calls}-a` }),
+        params: { prompt },
+        model: 'gpt-4o-mini',
+      });
+      const genB = await mwB.wrapGenerate({
+        doGenerate: async () => ({ text: `gen-${++calls}-b` }),
+        params: { prompt },
+        model: 'gpt-4o-mini',
+      });
+      assert.equal(calls, 2, 'Agent A and Agent B must not share middleware LLM cache entries');
+      assert.notEqual(genA.text, genB.text);
+
+      // 9. BrainSet parity: recallText & why propagate agentId cleanly across BrainSet handles!
+      await db.close();
+      db = undefined;
+      bs = await BrainSet.open(dbPath, 'cwe862-pw');
+      bs.setEmbedder(orthogonalEmbed, { name: 'test-ortho', dimensions: 4, normalize: true });
+      const bsToolsA = Object.fromEntries(
+        mnemoToolDefinitions(bs, { defaultAgentId: 'agent-a', requireAgentScope: true }).map(
+          (d) => [d.name, d]
+        )
+      );
+      const bsRecA = await bsToolsA.recall.execute({
+        query: 'payroll token rotation HSM slot 9',
+        topK: 10,
+      });
+      assert.equal(
+        bsRecA.hits.some((h) => h.agentId === 'agent-b' || h.key === 'decision.b-only'),
+        false,
+        'BrainSet recall must enforce agentId isolation'
+      );
+      const bsWhyA = await bsToolsA.why.execute({ target: 'file:src/payroll-b.ts' });
+      assert.equal(bsWhyA.status, 'unknown');
+    } finally {
+      if (bs) await bs.close().catch(() => {});
       if (db) await db.close().catch(() => {});
       fs.rmSync(dir, { recursive: true, force: true });
     }

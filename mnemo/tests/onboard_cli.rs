@@ -221,15 +221,29 @@ fn no_terminal_without_yes_writes_nothing_and_exits_3() {
     assert_eq!(o.status.code(), Some(0));
     assert!(out(&o).contains("create .cursor/hooks.json"));
     assert!(!e.brain().exists() && tree(&e).is_empty());
-    // Outside a git repository it stops.
+    // v0.31.2 (REV-048.1): outside a git repository, onboard creates `<dir>/.mnemo/project.mnemo`
+    // cleanly, while refusing directly at `$HOME`.
     let plain = e.p("plain");
     std::fs::create_dir_all(&plain).unwrap();
     let o = e
-        .cmd(&plain, &["onboard", "--client", "cursor", "--yes"])
+        .cmd(
+            &plain,
+            &["onboard", "--client", "cursor", "--no-model", "--yes"],
+        )
         .output()
         .unwrap();
-    assert!(!o.status.success());
-    assert!(String::from_utf8_lossy(&o.stderr).contains("isn't in a git repository"));
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(plain.join(".mnemo/project.mnemo").is_file());
+    let home = e.p("home");
+    let o_home = e
+        .cmd(
+            &home,
+            &["onboard", "--client", "cursor", "--no-model", "--yes"],
+        )
+        .output()
+        .unwrap();
+    assert!(!o_home.status.success());
+    assert!(String::from_utf8_lossy(&o_home.stderr).contains("home directory"));
 }
 
 #[test]

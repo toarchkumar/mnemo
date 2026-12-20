@@ -1351,26 +1351,99 @@ fn parse_file_uri(uri: &str) -> Option<PathBuf> {
     file_uri_to_path_str(uri, cfg!(windows)).map(PathBuf::from)
 }
 
-/// Locate an existing `<git-common-dir>/mnemo/project.mnemo` for workspace root
-/// `dir` without ever creating one. Mirrors the CLI's symlink refusal
-/// (RB-011.2): a symlinked `mnemo` dir or `project.mnemo` is refused.
+/// Locate an existing project brain for workspace root `dir` without ever
+/// creating one (`REV-048.1`):
+/// - Priority 1 (Git repo): `<git-common-dir>/mnemo/project.mnemo`
+/// - Priority 1b (Migrated repo safety): `<git-toplevel>/.mnemo/project.mnemo`
+///   when Priority 1 does not exist yet
+/// - Priority 2 (Non-git folder): walk up ancestors for `.mnemo/project.mnemo`
+///   stopping strictly before `$HOME` and `/`
+///
+/// Mirrors the CLI's symlink refusal (RB-011.2): a symlinked brain dir or
+/// `project.mnemo` is refused.
 fn find_project_brain_in(dir: &Path) -> Option<PathBuf> {
     if !dir.is_dir() {
         return None;
     }
-    let common = git_common_dir(dir)?;
-    let brain = common.join("mnemo").join("project.mnemo");
-    let parent = brain.parent().unwrap_or(&brain);
-    for p in [parent, brain.as_path()] {
-        if std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink()) {
-            eprintln!(
-                "mnemo mcp: skipping {}: symbolic link refused for project brain discovery",
-                p.display()
-            );
+    if let Some(common) = git_common_dir(dir) {
+        let brain = common.join("mnemo").join("project.mnemo");
+        if let Err(e) = crate::policy::check_brain_no_symlink(&brain) {
+            eprintln!("mnemo mcp: skipping ({e})");
             return None;
         }
+        if brain.is_file() {
+            return Some(brain);
+        }
+        if let Some(tl) = git_toplevel(dir) {
+            match crate::policy::find_migrated_git_workspace_brain(&tl) {
+                Ok(Some(migrated)) => return Some(migrated),
+                Ok(None) => {}
+                Err(e) => {
+                    eprintln!("mnemo mcp: skipping ({e})");
+                    return None;
+                }
+            }
+        }
+        return None;
     }
-    brain.is_file().then_some(brain)
+    match crate::policy::find_non_git_workspace_brain(dir) {
+        Ok(Some((_root, brain))) => Some(brain),
+        Ok(None) => None,
+        Err(e) => {
+            eprintln!("mnemo mcp: skipping ({e})");
+            None
+        }
+    }
+}
+
+fn git_toplevel(start: &Path) -> Option<PathBuf> {
+    let has_git_env = [
+        "GIT_DIR",
+        "GIT_COMMON_DIR",
+        "GIT_WORK_TREE",
+        "GIT_CEILING_DIRECTORIES",
+        "GIT_DISCOVERY_ACROSS_FILESYSTEM",
+    ]
+    .iter()
+    .any(|v| std::env::var_os(v).is_some());
+    if !has_git_env {
+        let mut d = Some(start);
+        while let Some(cur) = d {
+            if cur.join("HEAD").is_file()
+                && cur.join("objects").is_dir()
+                && cur.join("refs").is_dir()
+            {
+                break;
+            }
+            let dot = cur.join(".git");
+            match std::fs::symlink_metadata(&dot) {
+                Ok(m) if m.is_dir() || m.is_file() => {
+                    return std::fs::canonicalize(cur)
+                        .ok()
+                        .or_else(|| Some(cur.to_path_buf()));
+                }
+                Ok(_) => break,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => d = cur.parent(),
+                Err(_) => break,
+            }
+        }
+    }
+    let out = std::process::Command::new("git")
+        .args(["rev-parse", "--show-toplevel"])
+        .current_dir(start)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8(out.stdout).ok()?;
+    let line = text.trim_end_matches(['\n', '\r']);
+    if line.is_empty() {
+        return None;
+    }
+    let p = PathBuf::from(line);
+    std::fs::canonicalize(&p).ok().or(Some(p))
 }
 
 fn git_common_dir(start: &Path) -> Option<PathBuf> {
@@ -2864,9 +2937,9 @@ fn bind_from_roots(
     let found = uris
         .iter()
         .filter_map(|u| parse_file_uri(u))
-        .find_map(|p| find_project_brain_in(&p));
+        .find_map(|p| find_project_brain_in(&p).map(|b| (p, b)));
     match found {
-        Some(brain) => {
+        Some((root_hint, brain)) => {
             let canon = std::fs::canonicalize(&brain).unwrap_or(brain);
             if bound_path.as_ref() == Some(&canon) && !matches!(db, ServerDb::Unbound) {
                 return;
@@ -2876,6 +2949,12 @@ fn bind_from_roots(
             *notices_shown = 0;
             match open_db(&canon, cfg) {
                 Ok(mut new_db) => {
+                    let ws_root = Some(crate::policy::detect_workspace_root_from_dir(&root_hint));
+                    match &mut new_db {
+                        ServerDb::Plain(d) => d.set_workspace_root(ws_root),
+                        ServerDb::Shared(s) => s.set_workspace_root(ws_root),
+                        ServerDb::Unbound => {}
+                    }
                     let count = new_db.len().unwrap_or(0);
                     *notices_shown = new_db.notices().len();
                     *db = new_db;
@@ -5917,20 +5996,11 @@ fn tool_doctor(db: &mut Mnemo, args: &Value) -> std::result::Result<String, RpcE
     Ok(serde_json::to_string_pretty(&report).unwrap_or_else(|_| "{}".into()))
 }
 
-/// Detect the workspace root for MCP without spawning a subprocess: walks up
-/// from `current_dir` looking for `.git`, falling back to `current_dir`.
+/// Detect the workspace root for MCP without spawning a subprocess (`REV-048.1`):
+/// nearest ancestor containing `.git`, else nearest ancestor containing
+/// `.mnemo/project.mnemo` (stopping strictly before `$HOME` and `/`), else `cwd`.
 fn detect_workspace_root_mcp() -> Option<std::path::PathBuf> {
-    let cwd = std::env::current_dir().ok()?;
-    let mut cur = cwd.as_path();
-    loop {
-        if cur.join(".git").exists() {
-            return Some(cur.to_path_buf());
-        }
-        let Some(parent) = cur.parent() else {
-            return Some(cwd);
-        };
-        cur = parent;
-    }
+    crate::policy::detect_workspace_root_from_cwd()
 }
 
 /// Enforce the primary brain's privacy policy on MCP `remember`/`update` args
