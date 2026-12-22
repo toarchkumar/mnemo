@@ -3126,7 +3126,7 @@ fn keychain_delete_line(brain: &Path) -> Option<String> {
 
 fn context(o: &Opts) -> Result<Ctx, String> {
     let (start, _) = project::start_dir(o.moved)?;
-    let (root, common, in_ws, existing_bound, default_local) = if let Ok(tl) =
+    let (root, common, in_ws, existing_bound, inherited_from_main, default_local) = if let Ok(tl) =
         project::toplevel(&start)
     {
         let common = project::common_dir(&tl)?;
@@ -3138,18 +3138,32 @@ fn context(o: &Opts) -> Result<Ctx, String> {
         } else {
             migrated
         };
-        let existing_bound = mnemo_engine::workspaces::lookup_exact(&tl)?;
+        let existing_binding =
+            mnemo_engine::workspaces::lookup_git_workspace_binding(&tl, &common)?;
+        let existing_bound = existing_binding.as_ref().map(|(_, b)| b.clone());
         mnemo_engine::workspaces::check_dual_brain_conflict(
             &tl,
             in_ws.as_deref(),
             existing_bound.as_deref(),
         )?;
-        (tl, Some(common), in_ws, existing_bound, git_brain)
+        let inherited_from_main = existing_binding.as_ref().and_then(|(bound_ws, b)| {
+            (mnemo_engine::workspaces::canonicalize_allowing_missing(bound_ws)
+                != mnemo_engine::workspaces::canonicalize_allowing_missing(&tl))
+            .then(|| (bound_ws.clone(), b.clone()))
+        });
+        (
+            tl,
+            Some(common),
+            in_ws,
+            existing_bound,
+            inherited_from_main,
+            git_brain,
+        )
     } else if let Some((ws_root, found_brain)) = mnemo_engine::find_non_git_workspace_brain(&start)?
     {
         let existing_bound = mnemo_engine::workspaces::lookup_exact(&ws_root)?;
         let in_ws = mnemo_engine::find_in_workspace_dot_brain(&ws_root)?;
-        (ws_root, None, in_ws, existing_bound, found_brain)
+        (ws_root, None, in_ws, existing_bound, None, found_brain)
     } else {
         if mnemo_engine::is_home_or_root(&start) {
             return Err(format!(
@@ -3164,7 +3178,7 @@ fn context(o: &Opts) -> Result<Ctx, String> {
             .unwrap_or_else(|_| start.clone());
         let default_local = ws_root.join(project::WORKSPACE_DIR).join(project::FILE);
         project::refuse_link(&default_local)?;
-        (ws_root, None, None, None, default_local)
+        (ws_root, None, None, None, None, default_local)
     };
 
     let (brain, bind, bound_in_registry) = if let Some(ref raw_brain) = o.brain {
@@ -3201,6 +3215,21 @@ fn context(o: &Opts) -> Result<Ctx, String> {
                     existing.display(),
                     target.display(),
                     target.display()
+                ));
+            }
+        }
+        if let Some((ref main_root, ref main_brain)) = inherited_from_main {
+            if mnemo_engine::workspaces::canonicalize_allowing_missing(main_brain) != target {
+                return Err(format!(
+                    "main checkout {} already binds {} in ~/.mnemo/workspaces.json; refusing to \
+                     bind linked worktree {} to a different brain ({}). Run `mnemo brain move {}` \
+                     to relocate the shared brain cleanly, or unbind {} first",
+                    main_root.display(),
+                    main_brain.display(),
+                    root.display(),
+                    target.display(),
+                    target.display(),
+                    main_root.display()
                 ));
             }
         }

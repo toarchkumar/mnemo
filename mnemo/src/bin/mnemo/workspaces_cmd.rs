@@ -51,6 +51,42 @@ pub fn cmd_workspaces_list(json_out: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Resolve the bound workspace root for pathless `mnemo workspaces unbind`:
+/// checks git toplevel / main checkout first, then walks canonical ancestors
+/// of `start` (stopping strictly before `$HOME` and `/`) directly against
+/// `~/.mnemo/workspaces.json` so split-brain or broken-symlink bindings can
+/// always be unbound even from nested subdirectories (`RB-033.3`).
+fn resolve_unbind_target_from_start(start: &Path) -> Result<PathBuf, String> {
+    let reg = workspaces::load_read_only()?;
+    if let Ok(tl) = project::toplevel(start) {
+        if reg.lookup_for_root(&tl).is_some() {
+            return Ok(tl);
+        }
+        if let Ok(common) = project::common_dir(&tl) {
+            if let Some(main_repo) = workspaces::git_main_checkout_from_common_dir(&common) {
+                if reg.lookup_for_root(&main_repo).is_some() {
+                    return Ok(main_repo);
+                }
+            }
+        }
+    }
+    let start_canon = workspaces::canonicalize_allowing_missing(start);
+    let home_canon = workspaces::home_dir()
+        .ok()
+        .map(|h| workspaces::canonicalize_allowing_missing(&h));
+    let mut cur = Some(start_canon.as_path());
+    while let Some(dir) = cur {
+        if dir.parent().is_none() || home_canon.as_deref() == Some(dir) {
+            break;
+        }
+        if reg.lookup_for_root(dir).is_some() {
+            return Ok(dir.to_path_buf());
+        }
+        cur = dir.parent();
+    }
+    Ok(project::workspace_root(start))
+}
+
 pub fn cmd_workspaces_unbind(workspace: Option<PathBuf>, moved: bool) -> Result<(), String> {
     let target = match workspace {
         Some(p) => {
@@ -65,7 +101,7 @@ pub fn cmd_workspaces_unbind(workspace: Option<PathBuf>, moved: bool) -> Result<
         }
         None => {
             let (start, _) = project::start_dir(moved)?;
-            project::workspace_root(&start)
+            resolve_unbind_target_from_start(&start)?
         }
     };
     match workspaces::unbind(&target)? {
@@ -205,6 +241,37 @@ pub fn cmd_brain_move(dest_raw: PathBuf, moved: bool) -> Result<(), String> {
         ));
     }
 
+    // Pre-validate ~/.mnemo/workspaces.json before moving the brain file so
+    // symlink/parse issues fail before any filesystem mutation (`RB-033.3`).
+    let pre_reg = workspaces::load_read_only()?;
+
+    // Determine which workspace key should be bound/unbound in workspaces.json:
+    // when moving a Git repo's shared `<common>/mnemo/project.mnemo` (or a brain
+    // inherited from `<main_repo>`) from a linked worktree without a worktree-
+    // specific binding, update `<main_repo>` so all worktrees stay synced (`RB-033.1`).
+    let ws_canon = workspaces::canonicalize_allowing_missing(&ws_root);
+    let bind_root = if let Some(ref c) = common {
+        let shared_git_brain =
+            workspaces::canonicalize_allowing_missing(&c.join(project::DIR).join(project::FILE));
+        let main_repo = workspaces::git_main_checkout_from_common_dir(c);
+        let has_wt_binding = pre_reg.lookup_for_root(&ws_canon).is_some();
+        if !has_wt_binding {
+            if let Some(main_root) = main_repo {
+                if src_canon == shared_git_brain || pre_reg.lookup_for_root(&main_root).is_some() {
+                    main_root
+                } else {
+                    ws_canon.clone()
+                }
+            } else {
+                ws_canon.clone()
+            }
+        } else {
+            ws_canon.clone()
+        }
+    } else {
+        ws_canon.clone()
+    };
+
     // Verify no active process holds the main brain lock or sidecar locks.
     let guard = mnemo_engine::try_acquire_move_lock(&src_canon)?;
     workspaces::create_brain_parent_dir(&dest)?;
@@ -218,6 +285,35 @@ pub fn cmd_brain_move(dest_raw: PathBuf, moved: bool) -> Result<(), String> {
 
     #[cfg(not(windows))]
     drop(guard);
+
+    let final_dest = workspaces::canonicalize_allowing_missing(&dest);
+    let moved_back_to_default =
+        is_default_in_workspace_location(&bind_root, common.as_deref(), &final_dest);
+
+    // Persist ~/.mnemo/workspaces.json BEFORE removing old sidecar / empty parent
+    // dir, rolling back the file move cleanly if registry persistence fails (`RB-033.3`).
+    let registry_result: Result<Option<(PathBuf, PathBuf)>, String> = if moved_back_to_default {
+        workspaces::unbind(&bind_root).map(|_| None)
+    } else {
+        workspaces::bind(&bind_root, &final_dest).map(Some)
+    };
+    let bound_pair = match registry_result {
+        Ok(pair) => pair,
+        Err(reg_err) => {
+            if let Err(rb_err) = move_file_safely(&final_dest, &src_canon) {
+                return Err(format!(
+                    "failed to update ~/.mnemo/workspaces.json ({reg_err}) and rollback failed \
+                     ({rb_err}); your brain file is at {}",
+                    final_dest.display()
+                ));
+            }
+            return Err(format!(
+                "failed to update ~/.mnemo/workspaces.json ({reg_err}); rolled back brain move \
+                 to {}",
+                src_canon.display()
+            ));
+        }
+    };
 
     // Clean up old ephemeral `<old>.mnemo-shared/` sidecar directory.
     let old_sidecar = workspaces::sidecar_dir_for(&src_canon);
@@ -235,23 +331,13 @@ pub fn cmd_brain_move(dest_raw: PathBuf, moved: bool) -> Result<(), String> {
         ) && old_parent
             .parent()
             .map(workspaces::canonicalize_allowing_missing)
-            == Some(workspaces::canonicalize_allowing_missing(&ws_root))
+            == Some(ws_canon.clone())
         {
             let _ = std::fs::remove_dir(old_parent);
         }
     }
 
-    let final_dest = workspaces::canonicalize_allowing_missing(&dest);
-    let ws_canon = workspaces::canonicalize_allowing_missing(&ws_root);
-    if is_default_in_workspace_location(&ws_canon, common.as_deref(), &final_dest) {
-        let _ = workspaces::unbind(&ws_canon)?;
-        println!("moved: {} -> {}", src_canon.display(), final_dest.display());
-        println!(
-            "workspace: {} (using default in-workspace path; removed ~/.mnemo/workspaces.json entry)",
-            ws_canon.display()
-        );
-    } else {
-        let (ws_bound, brain_bound) = workspaces::bind(&ws_canon, &final_dest)?;
+    if let Some((ws_bound, brain_bound)) = bound_pair {
         println!(
             "moved: {} -> {}",
             src_canon.display(),
@@ -261,6 +347,12 @@ pub fn cmd_brain_move(dest_raw: PathBuf, moved: bool) -> Result<(), String> {
             "bound: {} -> {} in ~/.mnemo/workspaces.json (keychain unlocks automatically)",
             ws_bound.display(),
             brain_bound.display()
+        );
+    } else {
+        println!("moved: {} -> {}", src_canon.display(), final_dest.display());
+        println!(
+            "workspace: {} (using default in-workspace path; removed ~/.mnemo/workspaces.json entry)",
+            bind_root.display()
         );
     }
     Ok(())

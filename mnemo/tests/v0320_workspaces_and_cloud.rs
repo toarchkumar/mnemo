@@ -144,8 +144,13 @@ impl Harness {
     }
 
     fn spawn_mcp(&self, dir: &Path) -> Child {
+        self.spawn_mcp_with_args(dir, &[])
+    }
+
+    fn spawn_mcp_with_args(&self, dir: &Path, extra_args: &[&str]) -> Child {
         Command::new(bin())
             .args(["serve", "--mcp", "--shared"])
+            .args(extra_args)
             .current_dir(dir)
             .env("HOME", &self.home)
             .env("USERPROFILE", &self.home)
@@ -1691,4 +1696,675 @@ fn symlink_refusals_on_registry_nosync_and_target_brain() {
         );
         assert!(String::from_utf8_lossy(&out.stderr).contains("symbolic link"));
     }
+}
+
+// =========================================================================
+// 9. RB-033.1: Linked Git worktree workspaces.json parity, onboard & move
+// =========================================================================
+
+#[test]
+fn rb033_1_linked_git_worktree_parity_onboard_and_brain_move() {
+    let h = Harness::new();
+    let brains = h._tmp.path().join("Brains");
+    std::fs::create_dir_all(&brains).unwrap();
+
+    // 9A. Main checkout bound to external brain -> linked worktree inherits it everywhere.
+    let main_repo = h._tmp.path().join("wt-main");
+    std::fs::create_dir_all(&main_repo).unwrap();
+    h.git_in(&main_repo, &["init"]);
+    std::fs::create_dir_all(main_repo.join("taxes")).unwrap();
+    std::fs::write(main_repo.join("taxes/2025.pdf"), "pdf").unwrap();
+    std::fs::write(main_repo.join("README.md"), "# Main\n").unwrap();
+    h.git_in(&main_repo, &["add", "."]);
+    h.git_in(&main_repo, &["commit", "-m", "initial"]);
+
+    let shared_brain = brains.join("wt-shared.mnemo");
+    let ob = h.cmd_in(
+        &main_repo,
+        &[
+            "onboard",
+            "--brain",
+            shared_brain.to_str().unwrap(),
+            "--client",
+            "cursor",
+            "--no-model",
+            "--no-bootstrap",
+            "--yes",
+        ],
+        &[],
+        None,
+    );
+    assert!(
+        ob.status.success(),
+        "main onboard --brain failed: {}",
+        String::from_utf8_lossy(&ob.stderr)
+    );
+    assert!(h
+        .commit_fact(
+            &main_repo,
+            "decision.worktree",
+            "Shared across linked worktrees sentinel 99",
+            &[],
+        )
+        .status
+        .success());
+    assert!(h
+        .cmd_in(
+            &main_repo,
+            &["policy", "set", "--preset", "personal-finance"],
+            &[],
+            None,
+        )
+        .status
+        .success());
+
+    let wt = h._tmp.path().join("wt-linked");
+    h.git_in(
+        &main_repo,
+        &["worktree", "add", wt.to_str().unwrap(), "-b", "feat-wt"],
+    );
+
+    // CLI zero-arg from linked worktree resolves main checkout's bound brain!
+    let get_wt = h.cmd_in(&wt, &["get", "--key", "decision.worktree"], &[], None);
+    assert!(
+        get_wt.status.success(),
+        "linked worktree get failed: {}",
+        String::from_utf8_lossy(&get_wt.stderr)
+    );
+    assert!(String::from_utf8_lossy(&get_wt.stdout).contains("sentinel 99"));
+
+    // Hook PreToolUse from linked worktree resolves main checkout's bound brain!
+    let hook_in = json!({
+        "tool_name": "Write",
+        "tool_input": { "file_path": wt.join("taxes/2025.pdf").to_str().unwrap() }
+    })
+    .to_string();
+    let ptu = h.cmd_in(
+        &wt,
+        &["hook", "pre-tool-use", "--client", "cursor"],
+        &[],
+        Some(hook_in.as_bytes()),
+    );
+    assert_eq!(
+        ptu.status.code(),
+        Some(2),
+        "PreToolUse in linked worktree must hard-deny via inherited bound brain"
+    );
+
+    // MCP `roots/list` with linked worktree URI resolves main checkout's bound brain!
+    let unrelated = h._tmp.path().join("elsewhere-wt");
+    std::fs::create_dir_all(&unrelated).unwrap();
+    let mut child = h.spawn_mcp(&unrelated);
+    let mut stdin = child.stdin.take().unwrap();
+    let mut reader = BufReader::new(child.stdout.take().unwrap());
+    send_json(
+        &mut stdin,
+        &json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2024-11-05",
+                "capabilities": { "roots": { "listChanged": true } },
+                "clientInfo": { "name": "test", "version": "0.1" }
+            }
+        }),
+    );
+    let _ = read_json_line(&mut reader);
+    send_json(
+        &mut stdin,
+        &json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }),
+    );
+    let roots_req = read_json_line(&mut reader);
+    send_json(
+        &mut stdin,
+        &json!({
+            "jsonrpc": "2.0",
+            "id": roots_req["id"],
+            "result": { "roots": [{ "uri": path_to_file_uri(&wt), "name": "linked-wt" }] }
+        }),
+    );
+    send_json(
+        &mut stdin,
+        &json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": { "name": "recall", "arguments": { "keywords": "sentinel 99" } }
+        }),
+    );
+    let resp = read_json_line(&mut reader);
+    let text = resp["result"]["content"][0]["text"].as_str().unwrap_or("");
+    assert!(
+        text.contains("sentinel 99"),
+        "MCP roots/list in linked worktree must resolve main checkout binding: {resp}"
+    );
+    drop(stdin);
+    let _ = child.wait();
+
+    // `mnemo onboard --yes` inside linked worktree is idempotent and NEVER creates `.git/mnemo/project.mnemo`!
+    let ob_wt = h.cmd_in(
+        &wt,
+        &[
+            "onboard",
+            "--client",
+            "cursor",
+            "--no-model",
+            "--no-bootstrap",
+            "--yes",
+        ],
+        &[],
+        None,
+    );
+    assert!(
+        ob_wt.status.success(),
+        "onboard in linked worktree failed: {}",
+        String::from_utf8_lossy(&ob_wt.stderr)
+    );
+    assert!(
+        !main_repo.join(".git/mnemo/project.mnemo").exists(),
+        "onboard in linked worktree must NEVER create a split brain in .git/mnemo/"
+    );
+
+    // 9B. Moving `<common>/mnemo/project.mnemo` from a linked worktree binds `<main_repo>` so both share it!
+    let main_repo2 = h._tmp.path().join("wt-move-main");
+    std::fs::create_dir_all(&main_repo2).unwrap();
+    h.git_in(&main_repo2, &["init"]);
+    std::fs::write(main_repo2.join("a.txt"), "hello\n").unwrap();
+    h.git_in(&main_repo2, &["add", "."]);
+    h.git_in(&main_repo2, &["commit", "-m", "init"]);
+    assert!(h
+        .cmd_in(&main_repo2, &["init", "--no-prompt"], &[], None)
+        .status
+        .success());
+    assert!(h
+        .commit_fact(
+            &main_repo2,
+            "fact.wtmove",
+            "moved from linked worktree",
+            &[]
+        )
+        .status
+        .success());
+
+    let wt2 = h._tmp.path().join("wt-move-linked");
+    h.git_in(
+        &main_repo2,
+        &["worktree", "add", wt2.to_str().unwrap(), "-b", "move-wt"],
+    );
+    let moved_dest = brains.join("moved-from-wt.mnemo");
+    let mv = h.cmd_in(
+        &wt2,
+        &["brain", "move", moved_dest.to_str().unwrap()],
+        &[],
+        None,
+    );
+    assert!(
+        mv.status.success(),
+        "brain move from linked worktree failed: stdout={} stderr={}",
+        String::from_utf8_lossy(&mv.stdout),
+        String::from_utf8_lossy(&mv.stderr)
+    );
+    assert!(moved_dest.is_file());
+    assert!(!main_repo2.join(".git/mnemo/project.mnemo").exists());
+
+    // BOTH main_repo2 AND wt2 resolve the moved brain seamlessly!
+    let get_main = h.cmd_in(&main_repo2, &["get", "--key", "fact.wtmove"], &[], None);
+    assert!(
+        get_main.status.success(),
+        "main checkout must see brain moved from linked worktree: {}",
+        String::from_utf8_lossy(&get_main.stderr)
+    );
+    assert!(String::from_utf8_lossy(&get_main.stdout).contains("moved from linked worktree"));
+    let get_wt2 = h.cmd_in(&wt2, &["get", "--key", "fact.wtmove"], &[], None);
+    assert!(get_wt2.status.success());
+    assert!(String::from_utf8_lossy(&get_wt2.stdout).contains("moved from linked worktree"));
+}
+
+// =========================================================================
+// 10. RB-033.2: MCP roots/list `:rw` attach workspace_root & non-git import
+// =========================================================================
+
+#[test]
+fn rb033_2_mcp_roots_rw_attach_and_nongit_import_mnemoignore() {
+    let h = Harness::new();
+    let brains = h._tmp.path().join("Brains");
+    std::fs::create_dir_all(&brains).unwrap();
+
+    // 10A. MCP roots/list propagates workspace_root to `:rw` attached handles & primary policy!
+    let ws = h._tmp.path().join("mcp-ignore-ws");
+    std::fs::create_dir_all(ws.join("secret-area")).unwrap();
+    std::fs::create_dir_all(ws.join("notes")).unwrap();
+    std::fs::write(ws.join(".mnemoignore"), "secret-area/**\n").unwrap();
+    std::fs::write(ws.join("secret-area/keys.txt"), "top secret").unwrap();
+    std::fs::write(ws.join("notes/ok.md"), "# OK\n").unwrap();
+
+    let primary_brain = brains.join("primary-mcp.mnemo");
+    let personal_brain = brains.join("personal-rw.mnemo");
+    assert!(h
+        .cmd_in(
+            &ws,
+            &[
+                "onboard",
+                "--brain",
+                primary_brain.to_str().unwrap(),
+                "--client",
+                "cursor",
+                "--no-model",
+                "--no-bootstrap",
+                "--yes",
+            ],
+            &[],
+            None,
+        )
+        .status
+        .success());
+    assert!(h
+        .cmd_in(
+            &ws,
+            &["init", "--no-prompt", personal_brain.to_str().unwrap()],
+            &[],
+            None,
+        )
+        .status
+        .success());
+
+    let unrelated = h._tmp.path().join("mcp-cwd-unrelated");
+    std::fs::create_dir_all(&unrelated).unwrap();
+    let attach_arg = format!("personal:{}:rw", personal_brain.display());
+    let mut child = h.spawn_mcp_with_args(&unrelated, &["--attach", &attach_arg]);
+    let mut stdin = child.stdin.take().unwrap();
+    let mut reader = BufReader::new(child.stdout.take().unwrap());
+
+    send_json(
+        &mut stdin,
+        &json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2024-11-05",
+                "capabilities": { "roots": { "listChanged": true } },
+                "clientInfo": { "name": "test", "version": "0.1" }
+            }
+        }),
+    );
+    let _ = read_json_line(&mut reader);
+    send_json(
+        &mut stdin,
+        &json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }),
+    );
+    let roots_req = read_json_line(&mut reader);
+    send_json(
+        &mut stdin,
+        &json!({
+            "jsonrpc": "2.0",
+            "id": roots_req["id"],
+            "result": { "roots": [{ "uri": path_to_file_uri(&ws), "name": "mcp-ignore-ws" }] }
+        }),
+    );
+
+    let mut vec384 = vec![0.0f32; 384];
+    vec384[0] = 1.0;
+
+    // Write targeting `:rw` personal brain with an ignored workspace ref MUST be rejected!
+    send_json(
+        &mut stdin,
+        &json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {
+                "name": "remember",
+                "arguments": {
+                    "brain": "personal",
+                    "content": "Attempted secret ref",
+                    "memory_type": "semantic",
+                    "vector": vec384,
+                    "refs": ["file:secret-area/keys.txt"]
+                }
+            }
+        }),
+    );
+    let denied_resp = read_json_line(&mut reader);
+    assert!(
+        denied_resp.get("error").is_some(),
+        "MCP :rw write with ignored ref under roots/list workspace must be rejected: {denied_resp}"
+    );
+    let err_msg = denied_resp["error"]["message"].as_str().unwrap_or("");
+    assert!(
+        err_msg.contains("ignored") || err_msg.contains("secret-area"),
+        "expected ignore policy error: {denied_resp}"
+    );
+
+    // Write targeting `:rw` personal brain with an allowed ref MUST succeed!
+    send_json(
+        &mut stdin,
+        &json!({
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": {
+                "name": "remember",
+                "arguments": {
+                    "brain": "personal",
+                    "content": "Allowed note ref",
+                    "memory_type": "semantic",
+                    "vector": vec384,
+                    "refs": ["file:notes/ok.md"]
+                }
+            }
+        }),
+    );
+    let ok_resp = read_json_line(&mut reader);
+    assert!(
+        ok_resp.get("error").is_none(),
+        "MCP :rw write with non-ignored ref should succeed: {ok_resp}"
+    );
+    drop(stdin);
+    let _ = child.wait();
+
+    // 10B. Non-git `import --from markdown` anchors `.mnemoignore` to workspace root
+    //      (even when importing a subdirectory) AND skips `.mnemo/` and `.mnemo.nosync/`!
+    let imp_ws = h._tmp.path().join("nongit-import-ws");
+    std::fs::create_dir_all(imp_ws.join("docs/sub")).unwrap();
+    std::fs::create_dir_all(imp_ws.join(".mnemo.nosync")).unwrap();
+    std::fs::write(imp_ws.join(".mnemoignore"), "docs/sub/secret.md\n").unwrap();
+    std::fs::write(
+        imp_ws.join("docs/sub/keep.md"),
+        "# Keep\nThis architecture decision should be imported.\n",
+    )
+    .unwrap();
+    std::fs::write(
+        imp_ws.join("docs/sub/secret.md"),
+        "# Secret\nThis ignored file must never be imported.\n",
+    )
+    .unwrap();
+    std::fs::write(
+        imp_ws.join(".mnemo.nosync/internal.md"),
+        "# Internal\nMust be skipped by SKIPPED_DIRS.\n",
+    )
+    .unwrap();
+    let imp_brain = imp_ws.join(".mnemo.nosync/project.mnemo");
+    assert!(h
+        .cmd_in(
+            &imp_ws,
+            &["init", "--no-prompt", imp_brain.to_str().unwrap()],
+            &[],
+            None,
+        )
+        .status
+        .success());
+
+    // Importing `docs/sub` from `docs/sub` MUST still honor root `<imp_ws>/.mnemoignore`!
+    let imp_sub = h.cmd_in(
+        &imp_ws.join("docs/sub"),
+        &[
+            "import",
+            "--from",
+            "markdown",
+            ".",
+            "--dry-run",
+            "--format",
+            "json",
+        ],
+        &[],
+        None,
+    );
+    assert!(
+        imp_sub.status.success(),
+        "import --from markdown subdir failed: {}",
+        String::from_utf8_lossy(&imp_sub.stderr)
+    );
+    let report: Value = serde_json::from_slice(&imp_sub.stdout).unwrap();
+    let items = report["items"].as_array().unwrap();
+    let has_keep = items.iter().any(|i| {
+        i["source_file"].as_str().unwrap_or("").contains("keep.md")
+            && i["status"].as_str() != Some("skipped")
+    });
+    let secret_imported = items.iter().any(|i| {
+        i["source_file"]
+            .as_str()
+            .unwrap_or("")
+            .contains("secret.md")
+            && i["status"].as_str() != Some("skipped")
+    });
+    assert!(has_keep, "keep.md should be planned for import: {report}");
+    assert!(
+        !secret_imported,
+        "docs/sub/secret.md must be skipped by root .mnemoignore: {report}"
+    );
+
+    // Importing the whole workspace root MUST skip `.mnemo.nosync/internal.md`!
+    let imp_root = h.cmd_in(
+        &imp_ws,
+        &[
+            "import",
+            "--from",
+            "markdown",
+            ".",
+            "--dry-run",
+            "--format",
+            "json",
+        ],
+        &[],
+        None,
+    );
+    assert!(imp_root.status.success());
+    let root_report: Value = serde_json::from_slice(&imp_root.stdout).unwrap();
+    let internal_seen = root_report["items"].as_array().unwrap().iter().any(|i| {
+        i["source_file"]
+            .as_str()
+            .unwrap_or("")
+            .contains("internal.md")
+    });
+    assert!(
+        !internal_seen,
+        ".mnemo.nosync/internal.md must be skipped by SKIPPED_DIRS: {root_report}"
+    );
+}
+
+// =========================================================================
+// 11. RB-033.3: Subdir unbind on split-brain, brain move rollback, inspect priority
+// =========================================================================
+
+#[test]
+fn rb033_3_unbind_from_subdir_on_conflict_brain_move_rollback_and_inspect_priority() {
+    let h = Harness::new();
+
+    // 11A. Pathless `mnemo workspaces unbind` succeeds from nested subdir during split-brain!
+    let ws = h._tmp.path().join("unbind-conflict-ws");
+    let deep = ws.join("a/b/c");
+    std::fs::create_dir_all(&deep).unwrap();
+    let bound_brain = h._tmp.path().join("Brains/conflict-bound.mnemo");
+    assert!(h
+        .cmd_in(
+            &ws,
+            &[
+                "onboard",
+                "--brain",
+                bound_brain.to_str().unwrap(),
+                "--client",
+                "cursor",
+                "--no-model",
+                "--no-bootstrap",
+                "--yes",
+            ],
+            &[],
+            None,
+        )
+        .status
+        .success());
+    // Create duplicate in-workspace brain to trigger split-brain conflict.
+    std::fs::create_dir_all(ws.join(".mnemo")).unwrap();
+    let dup = ws.join(".mnemo/project.mnemo");
+    assert!(h
+        .cmd_in(
+            &ws,
+            &["init", "--no-prompt", dup.to_str().unwrap()],
+            &[],
+            None
+        )
+        .status
+        .success());
+    assert!(
+        !h.cmd_in(&deep, &["stats"], &[], None).status.success(),
+        "split-brain should fail stats before unbind"
+    );
+
+    // Pathless `mnemo workspaces unbind` from `a/b/c` MUST succeed and clear the conflict!
+    let unbind = h.cmd_in(&deep, &["workspaces", "unbind"], &[], None);
+    assert!(
+        unbind.status.success(),
+        "pathless unbind from subdir during split-brain failed: stdout={} stderr={}",
+        String::from_utf8_lossy(&unbind.stdout),
+        String::from_utf8_lossy(&unbind.stderr)
+    );
+    assert!(
+        bound_brain.is_file(),
+        "unbind must preserve external brain file"
+    );
+    assert!(
+        h.cmd_in(&deep, &["stats"], &[], None).status.success(),
+        "stats from subdir must succeed after unbind resolves conflict"
+    );
+
+    // 11B. `mnemo brain move` pre-validates malformed registry AND rolls back on save failure!
+    let mv_ws = h._tmp.path().join("rollback-ws");
+    std::fs::create_dir_all(&mv_ws).unwrap();
+    assert!(h
+        .cmd_in(&mv_ws, &["init", "--no-prompt"], &[], None)
+        .status
+        .success());
+    let src_brain = mv_ws.join(".mnemo/project.mnemo");
+    mnemo_engine::sidecar_notes::write(&src_brain, "hook.test", "1").unwrap();
+    let src_sidecar = PathBuf::from(format!("{}.mnemo-shared", src_brain.display()));
+    assert!(src_sidecar.is_dir());
+
+    // Malformed workspaces.json -> fails BEFORE moving source or touching sidecar!
+    let ws_json = h.home.join(".mnemo/workspaces.json");
+    let saved_json = std::fs::read_to_string(&ws_json).unwrap();
+    std::fs::write(&ws_json, "{not valid json").unwrap();
+    let dest_bad = h._tmp.path().join("Brains/should-not-exist.mnemo");
+    let mv_malformed = h.cmd_in(
+        &mv_ws,
+        &["brain", "move", dest_bad.to_str().unwrap()],
+        &[],
+        None,
+    );
+    assert!(!mv_malformed.status.success());
+    assert!(
+        src_brain.is_file(),
+        "source must remain untouched on pre-validation failure"
+    );
+    assert!(
+        src_sidecar.is_dir(),
+        "sidecar must remain untouched on pre-validation failure"
+    );
+    assert!(!dest_bad.exists(), "dest must not exist");
+    std::fs::write(&ws_json, &saved_json).unwrap();
+
+    // Unix: read-only `~/.mnemo` causes registry save failure -> rolls back move & keeps sidecar!
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let home_mnemo = h.home.join(".mnemo");
+        std::fs::set_permissions(&home_mnemo, std::fs::Permissions::from_mode(0o500)).unwrap();
+        let mv_ro = h.cmd_in(
+            &mv_ws,
+            &["brain", "move", dest_bad.to_str().unwrap()],
+            &[],
+            None,
+        );
+        std::fs::set_permissions(&home_mnemo, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(
+            !mv_ro.status.success(),
+            "move must fail when ~/.mnemo is read-only"
+        );
+        let err_ro = String::from_utf8_lossy(&mv_ro.stderr);
+        assert!(
+            err_ro.contains("rolled back"),
+            "expected rollback message: {err_ro}"
+        );
+        assert!(
+            src_brain.is_file(),
+            "brain must be rolled back to source path"
+        );
+        assert!(
+            src_sidecar.is_dir(),
+            "old sidecar must not be deleted before registry save"
+        );
+        assert!(
+            !dest_bad.exists(),
+            "destination must not remain after rollback"
+        );
+    }
+
+    // 11C. `inspect::detect_brain_workdir` prioritizes `reverse_lookup` over `.mnemo` ancestor name!
+    let repo = h._tmp.path().join("inspect-priority-repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    h.git_in(&repo, &["init"]);
+    std::fs::write(repo.join("README.md"), "v1\n").unwrap();
+    h.git_in(&repo, &["add", "README.md"]);
+    h.git_in(&repo, &["commit", "-m", "v1"]);
+
+    // Place bound external brain under `<tmp>/custom-vol/.mnemo/brains/finance.mnemo`
+    // so an ancestor outside `$HOME` is literally named `.mnemo`!
+    let nested_dot_mnemo_brain = h._tmp.path().join("custom-vol/.mnemo/brains/finance.mnemo");
+    assert!(h
+        .cmd_in(
+            &repo,
+            &[
+                "onboard",
+                "--brain",
+                nested_dot_mnemo_brain.to_str().unwrap(),
+                "--client",
+                "cursor",
+                "--no-model",
+                "--no-bootstrap",
+                "--yes",
+            ],
+            &[],
+            None,
+        )
+        .status
+        .success());
+    assert!(h
+        .commit_fact(
+            &repo,
+            "decision.readme",
+            "README documents v1",
+            &["file:README.md"],
+        )
+        .status
+        .success());
+    std::fs::write(repo.join("README.md"), "v2 drifted\n").unwrap();
+    h.git_in(&repo, &["add", "README.md"]);
+    let future_date = format!(
+        "{} +0000",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+            + 120
+    );
+    h.git_in_with_env(
+        &repo,
+        &["commit", "-m", "v2"],
+        &[
+            ("GIT_AUTHOR_DATE", &future_date),
+            ("GIT_COMMITTER_DATE", &future_date),
+        ],
+    );
+
+    let unrelated = h._tmp.path().join("inspect-elsewhere");
+    std::fs::create_dir_all(&unrelated).unwrap();
+    let ins = spawn_inspector(&h, &unrelated, &nested_dot_mnemo_brain);
+    let (status, body) = http_get(ins.port, &format!("/api/overview?t={}", ins.token));
+    assert_eq!(status, 200, "overview failed: {body}");
+    let v: Value = serde_json::from_str(&body).unwrap();
+    assert!(
+        v["epistemic"]["stale"].as_u64().unwrap_or(0) >= 1,
+        "inspect reverse_lookup must preempt .mnemo ancestor heuristic and detect ref drift: {v}"
+    );
 }

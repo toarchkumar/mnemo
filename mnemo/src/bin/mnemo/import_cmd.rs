@@ -61,6 +61,8 @@ const MAX_WALK_DEPTH: usize = 16;
 /// Directory names skipped during `--from markdown` directory walks.
 const SKIPPED_DIRS: &[&str] = &[
     ".git",
+    ".mnemo",
+    ".mnemo.nosync",
     "node_modules",
     "target",
     ".hg",
@@ -262,22 +264,24 @@ pub fn run(opts: Opts) -> Result<(), String> {
 }
 
 /// Determine the workspace root for root-only `.mnemoignore` resolution during
-/// `mnemo import`. Prefers git toplevel of `source` (or its parent), else the
-/// source directory itself, else current directory.
+/// `mnemo import`. Resolves Git toplevel or non-git workspace root (`.mnemo`,
+/// `.mnemo.nosync`, or `~/.mnemo/workspaces.json` binding) via
+/// `project::workspace_root`, falling back to the source directory.
 fn import_ignore_root(source: &Path) -> Option<PathBuf> {
-    let dir = if source.is_dir() {
+    let abs = if source.is_absolute() {
         source.to_path_buf()
     } else {
-        source
-            .parent()
+        std::env::current_dir().ok()?.join(source)
+    };
+    let dir = if abs.is_dir() {
+        abs
+    } else {
+        abs.parent()
             .filter(|p| !p.as_os_str().is_empty())
             .map(Path::to_path_buf)
             .or_else(|| std::env::current_dir().ok())?
     };
-    if let Ok(top) = project::toplevel(&dir) {
-        return Some(top);
-    }
-    Some(dir)
+    Some(project::workspace_root(&dir))
 }
 
 /// Apply inside-brain privacy policy text rules + default secret redaction
@@ -1635,7 +1639,14 @@ fn load_markdown(
     let mut candidates = Vec::new();
     let mut used_keys: HashSet<String> = HashSet::new();
 
-    for (abs_path, rel_slash) in files {
+    for (raw_path, rel_slash) in files {
+        let abs_path = if raw_path.is_absolute() {
+            raw_path
+        } else {
+            std::env::current_dir()
+                .map(|d| d.join(&raw_path))
+                .unwrap_or(raw_path)
+        };
         if let Some(rule) =
             path_is_ignored(policy, ws_ignore, ignore_root, &abs_path.to_string_lossy())
         {

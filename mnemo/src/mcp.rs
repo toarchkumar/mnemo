@@ -261,6 +261,14 @@ impl ServerDb {
         }
     }
 
+    fn workspace_root(&self) -> Option<PathBuf> {
+        match self {
+            ServerDb::Unbound => None,
+            ServerDb::Plain(db) => db.workspace_root().map(Path::to_path_buf),
+            ServerDb::Shared(s) => s.workspace_root(),
+        }
+    }
+
     fn close_if_plain(&mut self) {
         if let ServerDb::Plain(db) = std::mem::replace(self, ServerDb::Unbound) {
             if let Err(e) = db.close() {
@@ -2202,8 +2210,9 @@ impl ServerAttached {
             }
         }
         // Set author label and workspace root on `:rw` attached handles so
-        // writes carry MNEMO_AGENT and honor root-only `.mnemoignore`.
-        let ws_root = detect_workspace_root_mcp();
+        // writes carry MNEMO_AGENT and honor root-only `.mnemoignore` (propagating
+        // `roots/list` workspace_root rather than server startup cwd; RB-033.2).
+        let ws_root = db.workspace_root().or_else(detect_workspace_root_mcp);
         set.set_workspace_root(ws_root.clone());
         for att in set.attached_mut() {
             if att.mode() == crate::AttachMode::ReadWrite {
@@ -3404,7 +3413,12 @@ fn dispatch_tools_call(
                         ServerDb::Unbound => None,
                     };
                     if let Some(pol) = primary_pol {
-                        apply_primary_policy_to_mcp_args(&pol, &mut params_owned)?;
+                        let ws_root = db.workspace_root().or_else(detect_workspace_root_mcp);
+                        apply_primary_policy_to_mcp_args(
+                            &pol,
+                            ws_root.as_deref(),
+                            &mut params_owned,
+                        )?;
                     }
                 }
                 let sh = attached.write_target_mut(name, &alias)?;
@@ -6004,23 +6018,20 @@ fn detect_workspace_root_mcp() -> Option<std::path::PathBuf> {
 /// primary + target brain + workspace `.mnemoignore`).
 fn apply_primary_policy_to_mcp_args(
     policy: &crate::PrivacyPolicy,
+    ws_root: Option<&Path>,
     params: &mut Value,
 ) -> std::result::Result<(), RpcError> {
     let Some(args) = params.get_mut("arguments").and_then(Value::as_object_mut) else {
         return Ok(());
     };
-    let ws_root = detect_workspace_root_mcp();
     let ws_ignore = ws_root
-        .as_deref()
         .map(crate::MnemoIgnore::load_root)
         .unwrap_or_default();
     if !policy.ignore.is_empty() || !ws_ignore.is_empty() {
         if let Some(arr) = args.get("refs").and_then(Value::as_array) {
             for r in arr.iter().filter_map(Value::as_str) {
                 if let Some(p) = crate::store::policy::extract_ref_path_for_policy(r) {
-                    if let Some(rule) =
-                        crate::path_is_ignored(policy, &ws_ignore, ws_root.as_deref(), p)
-                    {
+                    if let Some(rule) = crate::path_is_ignored(policy, &ws_ignore, ws_root, p) {
                         return Err(RpcError::new(
                             INVALID_PARAMS,
                             format!(
