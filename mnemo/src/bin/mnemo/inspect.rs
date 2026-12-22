@@ -485,10 +485,11 @@ fn agent_status_label(a: &AgentSnapshot) -> (&'static str, String) {
 }
 
 /// Detect the workspace root for a brain path (e.g. `<repo>/.git/mnemo/project.mnemo`,
-/// `<workspace>/.mnemo/project.mnemo`, or a `.mnemo` file inside a workspace) so
-/// `inspect::load` can check ref drift (`RB-026.5`, `REV-048.1`).
+/// `<workspace>/.mnemo[.nosync]/project.mnemo`, an external brain bound in
+/// `~/.mnemo/workspaces.json`, or a `.mnemo` file inside a workspace) so
+/// `inspect::load` can check ref drift (`RB-026.5`, `REV-048.1`, `REV-050.1`).
 fn detect_brain_workdir(path: &Path) -> Option<std::path::PathBuf> {
-    let abs = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let abs = mnemo_engine::workspaces::canonicalize_allowing_missing(path);
     let mut cur = abs.parent();
     while let Some(dir) = cur {
         if dir.file_name().and_then(|s| s.to_str()) == Some(".git") {
@@ -496,13 +497,23 @@ fn detect_brain_workdir(path: &Path) -> Option<std::path::PathBuf> {
                 return Some(root.to_path_buf());
             }
         }
-        if dir.file_name().and_then(|s| s.to_str()) == Some(super::project::WORKSPACE_DIR) {
+        if matches!(
+            dir.file_name().and_then(|s| s.to_str()),
+            Some(super::project::WORKSPACE_DIR) | Some(super::project::WORKSPACE_DIR_NOSYNC)
+        ) {
             if let Some(root) = dir.parent() {
                 if !mnemo_engine::is_home_or_root(root) {
                     return Some(root.to_path_buf());
                 }
             }
         }
+        cur = dir.parent();
+    }
+    if let Ok(Some(root)) = mnemo_engine::workspaces::reverse_lookup(&abs) {
+        return Some(root);
+    }
+    let mut cur = abs.parent();
+    while let Some(dir) = cur {
         if let Some(root) = super::project::workspace_root_fast(dir) {
             return Some(root);
         }

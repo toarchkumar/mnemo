@@ -663,3 +663,95 @@ impl LockInfo {
 fn clean(s: &str) -> String {
     s.chars().filter(|c| !c.is_control()).take(64).collect()
 }
+
+/// Exclusive non-blocking lock guard held while verifying a brain is idle
+/// before moving it (`mnemo brain move`). Every held handle is wrapped in
+/// [`LockedFile`] so locks are explicitly released on drop.
+pub struct MoveLockGuard {
+    _main: LockedFile,
+    _sidecar_locks: Vec<LockedFile>,
+}
+
+impl std::fmt::Debug for MoveLockGuard {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MoveLockGuard")
+            .field("sidecar_locks", &self._sidecar_locks.len())
+            .finish()
+    }
+}
+
+/// Verify no other process or live session holds a lock on `brain` or its
+/// `<brain>.mnemo-shared/` sidecar (`intent.lock`, `writer.lock`,
+/// `presence.*.lock`), returning a [`MoveLockGuard`] that holds exclusive locks
+/// until dropped.
+pub fn try_acquire_move_lock(brain: &Path) -> std::result::Result<MoveLockGuard, String> {
+    let resolved = std::fs::canonicalize(brain)
+        .map_err(|e| format!("can't access {}: {e}", brain.display()))?;
+    let main_f = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&resolved)
+        .map_err(|e| {
+            format!(
+                "can't open {} for exclusive move check: {e}",
+                resolved.display()
+            )
+        })?;
+    if let Err(e) = FileExt::try_lock_exclusive(&main_f) {
+        if is_lock_conflict(&e) {
+            return Err(format!(
+                "{} is currently in use by another process; stop active agents or MCP servers \
+                 using this brain and retry",
+                resolved.display()
+            ));
+        }
+        return Err(format!("can't lock {}: {e}", resolved.display()));
+    }
+    let main_guard = LockedFile::new(main_f);
+
+    let mut sidecar_locks = Vec::new();
+    let side_dir = sidecar::sidecar_path(&resolved);
+    if let Ok(meta) = std::fs::symlink_metadata(&side_dir) {
+        if meta.is_dir() && !meta.file_type().is_symlink() {
+            if let Ok(entries) = std::fs::read_dir(&side_dir) {
+                for entry in entries.flatten() {
+                    let name = entry.file_name().to_string_lossy().into_owned();
+                    let is_lock = name == INTENT
+                        || name == VALVE
+                        || (name.starts_with("presence.") && name.ends_with(".lock"));
+                    if !is_lock {
+                        continue;
+                    }
+                    let p = entry.path();
+                    let Ok(em) = std::fs::symlink_metadata(&p) else {
+                        continue;
+                    };
+                    if !em.is_file() || em.file_type().is_symlink() {
+                        continue;
+                    }
+                    let f = OpenOptions::new()
+                        .read(true)
+                        .write(true)
+                        .open(&p)
+                        .map_err(|e| format!("can't check sidecar lock {}: {e}", p.display()))?;
+                    if let Err(e) = FileExt::try_lock_exclusive(&f) {
+                        if is_lock_conflict(&e) {
+                            return Err(format!(
+                                "{} has an active lock ({name}); stop active agents, waiters, or \
+                                 MCP servers using this brain and retry",
+                                resolved.display()
+                            ));
+                        }
+                        return Err(format!("can't check sidecar lock {}: {e}", p.display()));
+                    }
+                    sidecar_locks.push(LockedFile::new(f));
+                }
+            }
+        }
+    }
+
+    Ok(MoveLockGuard {
+        _main: main_guard,
+        _sidecar_locks: sidecar_locks,
+    })
+}

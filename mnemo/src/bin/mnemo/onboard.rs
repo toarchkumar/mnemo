@@ -125,6 +125,9 @@ pub struct Opts {
     pub without_personal: bool,
     /// v0.25.0 (`REV-029.3`): repeatable local-only `--attach` specs.
     pub attach: Vec<String>,
+    /// v0.32.0 (`REV-050.1`): explicit local `.mnemo` brain path to create or
+    /// adopt and bind in `~/.mnemo/workspaces.json`.
+    pub brain: Option<PathBuf>,
 }
 
 /// The MCP server's name in every client.
@@ -213,6 +216,11 @@ pub enum Wake {
     Off,
 }
 
+struct BindPlan {
+    cloud_notice: Option<String>,
+    already_bound: bool,
+}
+
 /// What a run knows about the project.
 struct Ctx {
     root: PathBuf,
@@ -220,6 +228,10 @@ struct Ctx {
     /// non-git workspace (`REV-048.1`).
     common: Option<PathBuf>,
     brain: PathBuf,
+    /// Pending or existing `~/.mnemo/workspaces.json` binding for this run.
+    bind: Option<BindPlan>,
+    /// Whether this workspace is bound in `~/.mnemo/workspaces.json`.
+    bound_in_registry: bool,
     exe: String,
     home: PathBuf,
     scope: Scope,
@@ -236,6 +248,8 @@ struct Ctx {
 enum Item {
     /// Create the brain with a generated key.
     CreateBrain,
+    /// Bind `workspace_root -> brain_path` atomically in `~/.mnemo/workspaces.json`.
+    BindWorkspace { cloud_notice: Option<String> },
     /// Create the user's personal brain (`~/.mnemo/personal.mnemo` or
     /// `$MNEMO_PERSONAL_BRAIN`) when `--with-personal` / `--personal-rw` is
     /// passed and it does not exist yet.
@@ -371,6 +385,7 @@ impl Item {
         match self {
             Item::Write { old, new, .. } => old.as_deref() != Some(new.as_str()),
             Item::CreateBrain
+            | Item::BindWorkspace { .. }
             | Item::CreatePersonalBrain(_, _)
             | Item::InstallModel(_)
             | Item::Bootstrap(_)
@@ -3017,7 +3032,7 @@ fn create_brain(brain: &Path, say: Option<&str>, human: &mut Vec<String>) -> Res
     store
         .check_available()
         .map_err(|e| format!("{} ({e})", no_keychain()))?;
-    project::create_dir(brain)?;
+    mnemo_engine::workspaces::create_brain_parent_dir(brain)?;
     let cfg = MnemoConfig {
         dimensions: 384,
         ..Default::default()
@@ -3111,36 +3126,126 @@ fn keychain_delete_line(brain: &Path) -> Option<String> {
 
 fn context(o: &Opts) -> Result<Ctx, String> {
     let (start, _) = project::start_dir(o.moved)?;
-    let (root, common, brain) = if let Ok(tl) = project::toplevel(&start) {
+    let (root, common, in_ws, existing_bound, default_local) = if let Ok(tl) =
+        project::toplevel(&start)
+    {
         let common = project::common_dir(&tl)?;
         let git_brain = common.join(project::DIR).join(project::FILE);
         project::refuse_link(&git_brain)?;
-        let brain = if git_brain.is_file() {
-            git_brain
-        } else if let Some(migrated) = mnemo_engine::find_migrated_git_workspace_brain(&tl)? {
-            migrated
+        let migrated = mnemo_engine::find_migrated_git_workspace_brain(&tl)?;
+        let in_ws = if git_brain.is_file() {
+            Some(git_brain.clone())
         } else {
-            git_brain
+            migrated
         };
-        (tl, Some(common), brain)
-    } else if let Some((ws_root, brain)) = mnemo_engine::find_non_git_workspace_brain(&start)? {
-        (ws_root, None, brain)
+        let existing_bound = mnemo_engine::workspaces::lookup_exact(&tl)?;
+        mnemo_engine::workspaces::check_dual_brain_conflict(
+            &tl,
+            in_ws.as_deref(),
+            existing_bound.as_deref(),
+        )?;
+        (tl, Some(common), in_ws, existing_bound, git_brain)
+    } else if let Some((ws_root, found_brain)) = mnemo_engine::find_non_git_workspace_brain(&start)?
+    {
+        let existing_bound = mnemo_engine::workspaces::lookup_exact(&ws_root)?;
+        let in_ws = mnemo_engine::find_in_workspace_dot_brain(&ws_root)?;
+        (ws_root, None, in_ws, existing_bound, found_brain)
     } else {
         if mnemo_engine::is_home_or_root(&start) {
             return Err(format!(
                 "refusing to run `mnemo onboard` at {} (home directory or filesystem root); \
-                 run it inside a project folder, or use `mnemo init --personal` for \
-                 ~/.mnemo/personal.mnemo",
+                     run it inside a project folder, or use `mnemo init --personal` for \
+                     ~/.mnemo/personal.mnemo",
                 start.display()
             ));
         }
         let ws_root = std::fs::canonicalize(&start)
             .map(project::plain)
-            .unwrap_or(start);
-        let brain = ws_root.join(project::WORKSPACE_DIR).join(project::FILE);
-        project::refuse_link(&brain)?;
-        (ws_root, None, brain)
+            .unwrap_or_else(|_| start.clone());
+        let default_local = ws_root.join(project::WORKSPACE_DIR).join(project::FILE);
+        project::refuse_link(&default_local)?;
+        (ws_root, None, None, None, default_local)
     };
+
+    let (brain, bind, bound_in_registry) = if let Some(ref raw_brain) = o.brain {
+        if mnemo_engine::is_home_or_root(&root) {
+            return Err(format!(
+                "refusing to bind {} (home directory or filesystem root) in \
+                 ~/.mnemo/workspaces.json",
+                root.display()
+            ));
+        }
+        let expanded = mnemo_engine::workspaces::expand_tilde(raw_brain)?;
+        let abs = if expanded.is_absolute() {
+            expanded
+        } else {
+            start.join(expanded)
+        };
+        project::refuse_link(&abs)?;
+        if std::fs::symlink_metadata(&abs).is_ok_and(|m| m.is_dir()) {
+            return Err(format!(
+                "{} is a directory; pass a brain file path such as {}",
+                abs.display(),
+                abs.join("project.mnemo").display()
+            ));
+        }
+        mnemo_engine::workspaces::validate_non_synced_brain_path(&abs)?;
+        let target = mnemo_engine::workspaces::canonicalize_allowing_missing(&abs);
+        if let Some(ref existing) = in_ws {
+            if mnemo_engine::workspaces::canonicalize_allowing_missing(existing) != target {
+                return Err(format!(
+                    "workspace {} already has an in-workspace brain at {}; refusing to bind a \
+                     second brain at {}. Run `mnemo brain move {}` to relocate it cleanly, or \
+                     move/remove the existing brain first",
+                    root.display(),
+                    existing.display(),
+                    target.display(),
+                    target.display()
+                ));
+            }
+        }
+        let already_bound = existing_bound
+            .as_deref()
+            .is_some_and(|b| mnemo_engine::workspaces::canonicalize_allowing_missing(b) == target);
+        (
+            target,
+            Some(BindPlan {
+                cloud_notice: None,
+                already_bound,
+            }),
+            true,
+        )
+    } else if o.undo {
+        let b = existing_bound.clone().or(in_ws).unwrap_or(default_local);
+        (b, None, existing_bound.is_some())
+    } else if let Some(b) = existing_bound {
+        (b, None, true)
+    } else if let Some(b) = in_ws {
+        (b, None, false)
+    } else if let Some(synced_msg) = mnemo_engine::workspaces::classify_synced_path(&root) {
+        let local_brain = mnemo_engine::workspaces::default_local_brain_path_for(&root)?;
+        project::refuse_link(&local_brain)?;
+        let reason = synced_msg
+            .strip_prefix("refuse: ")
+            .or_else(|| synced_msg.strip_prefix("warn: "))
+            .unwrap_or(&synced_msg);
+        let notice = format!(
+            "cloud-synced folder detected ({reason}): placing brain locally at {} and binding in \
+             ~/.mnemo/workspaces.json so workspace files stay cloud-synced",
+            local_brain.display()
+        );
+        (
+            local_brain,
+            Some(BindPlan {
+                cloud_notice: Some(notice),
+                already_bound: false,
+            }),
+            true,
+        )
+    } else {
+        (default_local, None, false)
+    };
+
     let exe = std::env::current_exe()
         .and_then(std::fs::canonicalize)
         .map(project::plain)
@@ -3151,6 +3256,8 @@ fn context(o: &Opts) -> Result<Ctx, String> {
         root,
         common,
         brain,
+        bind,
+        bound_in_registry,
         exe,
         home: mi::home()?,
         scope: o.scope,
@@ -3257,6 +3364,16 @@ fn show(ctx: &Ctx, items: &[Item], undo: bool) {
                 "- brain: create {} with a generated key, kept in the keychain",
                 rel(ctx, &ctx.brain)
             ),
+            Item::BindWorkspace { cloud_notice } => {
+                if let Some(notice) = cloud_notice {
+                    println!("- {notice}");
+                }
+                println!(
+                    "- workspace binding: bind {} -> {} in ~/.mnemo/workspaces.json",
+                    ctx.root.display(),
+                    ctx.brain.display()
+                );
+            }
             Item::CreatePersonalBrain(p, _) => println!(
                 "- personal brain: create {} (0700 dir, generated key in keychain)",
                 tilde(ctx, p)
@@ -3343,6 +3460,21 @@ fn tty_lines(ctx: &Ctx, it: &Item) -> Vec<(Mark, String)> {
                 rel(ctx, &ctx.brain)
             ),
         )],
+        Item::BindWorkspace { cloud_notice } => {
+            let mut v = Vec::new();
+            if let Some(notice) = cloud_notice {
+                v.push((Mark::Add, notice.clone()));
+            }
+            v.push((
+                Mark::Add,
+                format!(
+                    "bind {} -> {} in ~/.mnemo/workspaces.json",
+                    tilde(ctx, &ctx.root),
+                    tilde(ctx, &ctx.brain)
+                ),
+            ));
+            v
+        }
         Item::CreatePersonalBrain(p, _) => vec![(
             Mark::Add,
             format!(
@@ -3521,6 +3653,11 @@ fn summary_tty(
             "To delete the brain (its memories go with it), remove {}.",
             rel(ctx, &ctx.brain)
         );
+        if ctx.bound_in_registry {
+            println!(
+                "Kept workspace binding in ~/.mnemo/workspaces.json (run mnemo workspaces unbind to remove it)."
+            );
+        }
         #[cfg(feature = "embed-candle")]
         if let Ok(d) = mnemo_engine::builtin::cache_dir() {
             println!("To delete the model, remove {}.", tilde(ctx, &d));
@@ -3675,6 +3812,17 @@ fn apply_one(
             let say = (!crate::term::onboard_is_tty()).then(|| ctx.brain.display().to_string());
             create_brain(&ctx.brain, say.as_deref(), human)?;
             done.push(Done::file(format!("created: {}", ctx.brain.display())));
+        }
+        Item::BindWorkspace { cloud_notice } => {
+            let (ws_canon, brain_canon) = mnemo_engine::workspaces::bind(&ctx.root, &ctx.brain)?;
+            if let Some(notice) = cloud_notice {
+                done.push(Done::other(notice.clone()));
+            }
+            done.push(Done::other(format!(
+                "bound workspace: {} -> {} (~/.mnemo/workspaces.json)",
+                ws_canon.display(),
+                brain_canon.display()
+            )));
         }
         Item::CreatePersonalBrain(p, is_default) => {
             let say = (!crate::term::onboard_is_tty()).then(|| p.display().to_string());
@@ -4015,6 +4163,25 @@ pub fn run(o: Opts) -> Result<(), String> {
             items.push(Item::BrainOk(from));
         } else {
             items.push(Item::CreateBrain);
+        }
+        if let Some(ref bp) = ctx.bind {
+            if bp.already_bound {
+                items.push(Item::Ok {
+                    line: format!(
+                        "workspace binding: {} -> {} (already bound)",
+                        ctx.root.display(),
+                        ctx.brain.display()
+                    ),
+                    what: format!(
+                        "bound in ~/.mnemo/workspaces.json ({})",
+                        tilde(&ctx, &ctx.brain)
+                    ),
+                });
+            } else {
+                items.push(Item::BindWorkspace {
+                    cloud_notice: bp.cloud_notice.clone(),
+                });
+            }
         }
         if let Some((p, is_default)) = personal_to_create {
             items.push(Item::CreatePersonalBrain(p, is_default));
@@ -4402,6 +4569,12 @@ fn summary(
             "to delete the brain (its memories go with it): remove {}",
             ctx.brain.display()
         );
+        if ctx.bound_in_registry {
+            println!(
+                "kept: workspace binding in ~/.mnemo/workspaces.json (run `mnemo workspaces \
+                 unbind` to remove it)"
+            );
+        }
         #[cfg(feature = "embed-candle")]
         if let Ok(d) = mnemo_engine::builtin::cache_dir() {
             println!("to delete the model: remove {}", d.display());

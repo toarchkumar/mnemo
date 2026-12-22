@@ -659,7 +659,10 @@ pub struct ResolvedPathCandidates {
 
 /// Workspace-local brain directory for non-git workspaces (and migrated repos).
 pub const WORKSPACE_BRAIN_DIR: &str = ".mnemo";
-/// Project brain filename inside `<git-common-dir>/mnemo/` or `<workspace>/.mnemo/`.
+/// macOS iCloud-excluded workspace-local brain directory (`*.nosync` parity).
+pub const WORKSPACE_BRAIN_DIR_NOSYNC: &str = ".mnemo.nosync";
+/// Project brain filename inside `<git-common-dir>/mnemo/`, `<workspace>/.mnemo/`,
+/// or `<workspace>/.mnemo.nosync/`.
 pub const WORKSPACE_BRAIN_FILE: &str = "project.mnemo";
 
 /// Drop Windows' `\\?\` verbatim prefix for paths under 260 characters so
@@ -721,20 +724,11 @@ pub fn check_brain_no_symlink(brain: &Path) -> std::result::Result<(), String> {
     Ok(())
 }
 
-/// Priority 1b (`REV-048.1`): inside a Git repository whose
-/// `<git-common-dir>/mnemo/project.mnemo` does not exist yet, check
-/// `<git-toplevel>/.mnemo/project.mnemo` so a non-git workspace that later runs
-/// `git init` seamlessly adopts its existing brain instead of creating a second
-/// empty one.
-///
-/// Refuses symlinks on both `.mnemo` and `project.mnemo`, and skips `$HOME` / `/`.
-pub fn find_migrated_git_workspace_brain(
-    toplevel: &Path,
+fn check_single_dot_brain_dir(
+    dir: &Path,
+    subdir_name: &str,
 ) -> std::result::Result<Option<PathBuf>, String> {
-    if is_home_or_root(toplevel) {
-        return Ok(None);
-    }
-    let dot = toplevel.join(WORKSPACE_BRAIN_DIR);
+    let dot = dir.join(subdir_name);
     match std::fs::symlink_metadata(&dot) {
         Ok(m) if m.file_type().is_symlink() => Err(format!(
             "{} is a symbolic link; a project brain found without a path must be a real \
@@ -757,19 +751,92 @@ pub fn find_migrated_git_workspace_brain(
     }
 }
 
-/// Priority 2 (`REV-048.1`): walk up ancestor directories from `start` looking
-/// for an existing regular file `<dir>/.mnemo/project.mnemo`.
+/// Inspect `dir` for an in-workspace non-git brain at `<dir>/.mnemo/project.mnemo`
+/// or `<dir>/.mnemo.nosync/project.mnemo`.
 ///
-/// - Checks specifically for `.mnemo/project.mnemo` (never `.mnemo/` alone,
-///   which holds `~/.mnemo/personal.mnemo`).
+/// Refuses symlinks on `.mnemo`, `.mnemo.nosync`, and `project.mnemo`, and fails
+/// loudly naming both paths if BOTH exist in the same workspace directory.
+pub fn find_in_workspace_dot_brain(dir: &Path) -> std::result::Result<Option<PathBuf>, String> {
+    let std_brain = check_single_dot_brain_dir(dir, WORKSPACE_BRAIN_DIR)?;
+    let nosync_brain = check_single_dot_brain_dir(dir, WORKSPACE_BRAIN_DIR_NOSYNC)?;
+    match (std_brain, nosync_brain) {
+        (Some(a), Some(b)) => Err(format!(
+            "split-brain conflict for workspace {}: found BOTH {} and {}; refusing to pick one \
+             silently (move or remove one of the duplicate brains)",
+            dir.display(),
+            a.display(),
+            b.display()
+        )),
+        (Some(a), None) => Ok(Some(a)),
+        (None, Some(b)) => Ok(Some(b)),
+        (None, None) => Ok(None),
+    }
+}
+
+/// Priority 1b (`REV-048.1`): inside a Git repository whose
+/// `<git-common-dir>/mnemo/project.mnemo` does not exist yet, check
+/// `<git-toplevel>/.mnemo/project.mnemo` and
+/// `<git-toplevel>/.mnemo.nosync/project.mnemo` so a non-git workspace that
+/// later runs `git init` seamlessly adopts its existing brain instead of
+/// creating a second empty one.
+///
+/// Refuses symlinks on `.mnemo`, `.mnemo.nosync`, and `project.mnemo`, fails
+/// loudly if both exist, and skips `$HOME` / `/`.
+pub fn find_migrated_git_workspace_brain(
+    toplevel: &Path,
+) -> std::result::Result<Option<PathBuf>, String> {
+    if is_home_or_root(toplevel) {
+        return Ok(None);
+    }
+    find_in_workspace_dot_brain(toplevel)
+}
+
+/// Resolve an existing project brain for a Git workspace `(toplevel, git_common_dir)`:
+/// checks `<git-common-dir>/mnemo/project.mnemo`, migrated
+/// `<toplevel>/.mnemo[.nosync]/project.mnemo`, AND `~/.mnemo/workspaces.json`.
+///
+/// Enforces RB-011.2 symlink refusal and fails loudly on split-brain conflicts
+/// when BOTH an in-workspace brain and a distinct `workspaces.json` binding
+/// exist for `toplevel`.
+pub fn resolve_git_workspace_brain(
+    toplevel: &Path,
+    git_common_dir: &Path,
+) -> std::result::Result<Option<PathBuf>, String> {
+    let git_brain = git_common_dir.join("mnemo").join(WORKSPACE_BRAIN_FILE);
+    check_brain_no_symlink(&git_brain)?;
+    let migrated = find_migrated_git_workspace_brain(toplevel)?;
+    let in_workspace = if git_brain.is_file() {
+        Some(git_brain)
+    } else {
+        migrated
+    };
+    let bound = crate::workspaces::lookup_exact(toplevel)?;
+    crate::workspaces::check_dual_brain_conflict(
+        toplevel,
+        in_workspace.as_deref(),
+        bound.as_deref(),
+    )?;
+    Ok(bound.or(in_workspace))
+}
+
+/// Priority 2 (`REV-048.1`, `REV-050.1`): walk up ancestor directories from
+/// `start` looking for either an existing `<dir>/.mnemo/project.mnemo`,
+/// `<dir>/.mnemo.nosync/project.mnemo`, or a machine-local binding in
+/// `~/.mnemo/workspaces.json`.
+///
 /// - Stops strictly BEFORE canonicalized `$HOME` and filesystem root `/` so a
-///   stray `~/.mnemo/project.mnemo` can never hijack unrelated folders.
-/// - Refuses symlinks on BOTH `.mnemo` and `.mnemo/project.mnemo` (`RB-011.2`).
+///   stray `~/.mnemo/project.mnemo` or tampered `$HOME`/`/` registry key can
+///   never hijack unrelated folders.
+/// - Refuses symlinks on `~/.mnemo`, `~/.mnemo/workspaces.json`, `.mnemo`,
+///   `.mnemo.nosync`, and target brain paths (`RB-011.2`).
+/// - Fails loudly if BOTH an in-workspace brain and a `workspaces.json` binding
+///   (or both `.mnemo` and `.mnemo.nosync`) exist for the same workspace root.
 ///
 /// Returns `Ok(Some((workspace_root, brain_path)))` when found.
 pub fn find_non_git_workspace_brain(
     start: &Path,
 ) -> std::result::Result<Option<(PathBuf, PathBuf)>, String> {
+    let reg = crate::workspaces::load_read_only()?;
     let start_canon = canonical_path(start);
     let home_canon = canonical_home();
     let mut cur = Some(start_canon.as_path());
@@ -780,30 +847,15 @@ pub fn find_non_git_workspace_brain(
         if home_canon.as_deref() == Some(dir) {
             break;
         }
-        let dot = dir.join(WORKSPACE_BRAIN_DIR);
-        match std::fs::symlink_metadata(&dot) {
-            Ok(m) if m.file_type().is_symlink() => {
-                return Err(format!(
-                    "{} is a symbolic link; a project brain found without a path must be a real \
-                     file in a real directory (give the brain's path to use it)",
-                    dot.display()
-                ));
-            }
-            Ok(m) if m.is_dir() => {
-                let brain = dot.join(WORKSPACE_BRAIN_FILE);
-                match std::fs::symlink_metadata(&brain) {
-                    Ok(bm) if bm.file_type().is_symlink() => {
-                        return Err(format!(
-                            "{} is a symbolic link; a project brain found without a path must be a real \
-                             file in a real directory (give the brain's path to use it)",
-                            brain.display()
-                        ));
-                    }
-                    Ok(bm) if bm.is_file() => return Ok(Some((dir.to_path_buf(), brain))),
-                    _ => {}
-                }
-            }
-            _ => {}
+        let dot_brain = find_in_workspace_dot_brain(dir)?;
+        let bound_brain = reg.lookup_for_root(dir);
+        if let Some(ref bound) = bound_brain {
+            check_brain_no_symlink(bound)?;
+            crate::workspaces::check_dual_brain_conflict(dir, dot_brain.as_deref(), Some(bound))?;
+            return Ok(Some((dir.to_path_buf(), bound.clone())));
+        }
+        if let Some(brain) = dot_brain {
+            return Ok(Some((dir.to_path_buf(), brain)));
         }
         cur = dir.parent();
     }
