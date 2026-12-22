@@ -116,7 +116,7 @@ jobs:
     steps:
       - name: Create release (or no-op if it already exists)
         timeout-minutes: 10
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           # Body left empty so GitHub's "Generate release notes" picks up
           # commit history since the previous tag. The CHANGELOG section
@@ -753,7 +753,7 @@ jobs:
       - name: Attach to the release
         timeout-minutes: 10
         if: needs.mobile-prepare.outputs.dry_run == 'false'
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           files: dist/*
 
@@ -1156,7 +1156,7 @@ jobs:
       - name: Add the note to the GitHub Release
         timeout-minutes: 10
         if: github.event_name == 'push' && steps.latest.outputs.present != 'true'
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           body: ${{ steps.latest.outputs.note }}
           append_body: true
@@ -1277,7 +1277,7 @@ jobs:
       - name: Attach the zip to the GitHub Release
         timeout-minutes: 10
         if: env.DRY_RUN == 'false'
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           files: ${{ runner.temp }}/swift-package/${{ env.ZIP }}
 
@@ -1579,7 +1579,7 @@ jobs:
       - name: Attach the AAR to the GitHub Release
         timeout-minutes: 10
         if: env.DRY_RUN == 'false'
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           files: mnemo/bindings/kotlin/build/mnemo-android-${{ env.VERSION }}.aar
 
