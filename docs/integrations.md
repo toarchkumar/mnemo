@@ -307,23 +307,33 @@ without touching the rest of your settings.
 ### Why it works across every T3 Code worktree
 
 `mnemo` resolves the project brain through `<git-common-dir>/mnemo/project.mnemo`
-(`git rev-parse --git-common-dir`) and MCP `roots/list`. Because every linked
-Git worktree shares one common `.git` directory, Worktree A (e.g. Claude Code)
-and Worktree B (e.g. Codex or Antigravity) open the exact same encrypted brain
-and share confirmed decisions, `mnemo why` lineage, pinned invariants, and
-task/claim coordination automatically. When you open a repo without a project
-brain, pathless `mnemo serve --mcp --shared` starts unbound cleanly without
-touching another repo's brain.
+(`git rev-parse --git-common-dir --path-format=absolute` when checking manually;
+`mnemo` itself already joins and canonicalizes relative `.git` paths, so Main
+and every linked worktree share one brain while separate clones get their own)
+and MCP `roots/list`. Because every linked Git worktree shares one common `.git`
+directory, Worktree A (e.g. Claude Code) and Worktree B (e.g. Codex or
+Antigravity) open the exact same encrypted brain and share confirmed decisions,
+`mnemo why` lineage, pinned invariants, and task/claim coordination
+automatically. When you open a repo without a project brain, pathless
+`mnemo serve --mcp --shared` starts unbound cleanly without touching another
+repo's brain.
 
 ### Two T3 Code caveats to keep in mind
 
 1. **Avoid duplicate `mnemo` server registration:** T3 Code injects
-   `mcpServers` from `settings.json` on top of whatever MCP servers an
-   underlying CLI loads from its own config (e.g. Claude Code's `.mcp.json` /
-   `~/.claude.json` or Codex's `.codex/config.toml`). If both define a server
-   named `mnemo`, open **T3 Settings -> Tools** and toggle off the duplicate
-   entry (or keep `mnemo` in T3 Code only for repos you drive exclusively
-   through T3).
+   `mcpServers` from `~/.t3/userdata/settings.json` on top of whatever MCP
+   servers an underlying CLI loads from its own config (e.g. Claude Code's
+   `~/.claude.json` / `.mcp.json` or Codex's `.codex/config.toml`). If both
+   define a server named `mnemo`, open **T3 Settings -> Tools** and check each
+   entry's source/args before toggling one off:
+   - **T3-level entry (`~/.t3/userdata/settings.json`):** strictly pathless
+     (`["serve", "--mcp", "--shared"]`, no `-C` or repo path) — keep this
+     enabled so every worktree and every separate clone binds automatically via
+     MCP `roots/list`.
+   - **Agent-level CLI entry (`~/.claude.json`, `.mcp.json`, or
+     `.codex/config.toml`):** repo-scoped (often with `-C <repo>` or a repo
+     `.mcp.json`) — toggle off or remove the duplicate here when driving the
+     repo through T3 so separate clones keep their working T3 registration.
 2. **Lifecycle hooks in fresh worktrees:** T3 Code creates fresh linked Git
    worktrees that inherit committed files, not untracked local-scope hook
    configs (such as `.claude/settings.local.json` or untracked
@@ -526,3 +536,43 @@ file watchers stay quiet, never touches sibling human notes or `.obsidian/`,
 and omits `private` records and unverified `SECURITY` findings. Programmatic
 projection is also available via `db.render_wiki()` (Python) and
 `await db.renderWiki()` (Node.js).
+
+---
+
+## 11. Dedicated Local Brain Folders & Cloud-Synced Workspaces
+
+Keep workspace documents inside iCloud Drive, Dropbox, OneDrive, Google Drive,
+or macOS `~/Desktop` / `~/Documents` while keeping the encrypted `.mnemo`
+database and its `flock` sidecar strictly on local disk — with zero pointer
+files written inside the workspace:
+
+- **Dedicated brain path (Git or non-git):**
+  ```sh
+  mnemo onboard --brain ~/Brains/finance.mnemo --yes
+  ```
+  Creates or adopts `~/Brains/finance.mnemo` (arbitrary filename/location, never
+  changing permissions on an existing shared parent like `~/Brains`) and binds
+  `workspace_root -> brain_path` in the machine-local registry
+  `~/.mnemo/workspaces.json` (`0600` inside `0700` `~/.mnemo/`). Zero-arg CLI,
+  hooks, MCP `roots/list`, and `mnemo inspect ~/Brains/finance.mnemo` all
+  resolve the bound brain and workspace root automatically.
+- **Automatic safe default for cloud-synced folders:** running `mnemo onboard`
+  on a fresh workspace under `~/Library/Mobile Documents`,
+  `~/Library/CloudStorage`, or macOS `~/Desktop` / `~/Documents` (without
+  `*.nosync`) automatically places the brain on local disk under
+  `~/.mnemo/brains/<slug>-<hash>.mnemo` (overridable via `$MNEMO_BRAIN_DIR` or
+  `default_brain_dir` in `~/.mnemo/workspaces.json`) and binds it with a one-line
+  notice.
+- **`.mnemo.nosync` parity:** macOS users who prefer keeping a non-git brain
+  inside the workspace folder can use `<workspace>/.mnemo.nosync/project.mnemo`
+  alongside `.mnemo/project.mnemo` across CLI, hooks, MCP, and `inspect`.
+- **Relocate or manage bindings anytime:**
+  ```sh
+  mnemo brain move ~/Brains/finance.mnemo   # checks locks, moves file, cleans old sidecar, updates registry
+  mnemo workspaces list                     # inspect bindings ([ok], [stale], [conflict])
+  mnemo workspaces prune                    # remove stale entries (never deletes .mnemo files)
+  mnemo workspaces unbind                   # remove current workspace binding (never deletes .mnemo files)
+  ```
+  OS Keychain entries are keyed by the brain's internal salt (not path), so
+  moved brains unlock automatically with zero key re-entry. `mnemo doctor` also
+  checks `~/.mnemo/workspaces.json` for stale or conflicting bindings.

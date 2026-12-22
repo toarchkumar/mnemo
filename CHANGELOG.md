@@ -8,6 +8,83 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-22
+
+Minor usability release implementing dedicated local brain folders & cloud-synced
+workspace support via a machine-local `~/.mnemo/workspaces.json` registry
+(`REV-050.1`), plus T3 Code recipe polish and GitHub Actions hygiene (file
+format stays v9; 100% backward compatible for local Git repositories and
+existing non-git `.mnemo/project.mnemo` workspaces):
+
+### Added
+
+- **Machine-local workspace registry (`~/.mnemo/workspaces.json`, `REV-050.1`):**
+  - Stores canonical `workspace_root -> brain_path` bindings (schema `version: 1`,
+    optional `default_brain_dir`, with `MNEMO_BRAIN_DIR` env precedence) written
+    atomically with `0600` permissions inside `0700` `~/.mnemo/`.
+  - Never writes redirect/pointer files inside any workspace directory and never
+    changes permissions on existing user-owned shared parent directories (such as
+    `~/Brains` or `$HOME`).
+  - Normal local Git repos (`.git/mnemo/project.mnemo`) and local non-git
+    workspaces (`.mnemo/project.mnemo`) continue working identically with zero
+    entries in `workspaces.json`.
+- **`mnemo onboard --brain <PATH>` & cloud-synced auto-local default (`REV-050.1`):**
+  - `mnemo onboard --brain <PATH>` works in both Git and non-git workspaces with
+    arbitrary filenames and locations (e.g. `~/Brains/finance.mnemo`), creating
+    or adopting the file in place, refusing cloud-synced `--brain` targets and
+    in-workspace duplicate brains, and preserving both brain and binding on
+    `mnemo onboard --undo`.
+  - Running `mnemo onboard` on a fresh workspace inside a cloud-synced folder
+    (iCloud Drive `Library/Mobile Documents`, `Library/CloudStorage`, or macOS
+    `~/Desktop` / `~/Documents` without `*.nosync`) automatically places the
+    brain on local disk at `<base_dir>/<slug>-<8hex>.mnemo` (`$MNEMO_BRAIN_DIR`
+    > `workspaces.json.default_brain_dir` > `~/.mnemo/brains/`), binds it in
+    `~/.mnemo/workspaces.json`, and prints a one-line notice so workspace files
+    stay cloud-synced while the encrypted DB and `flock` sidecar stay local.
+- **Unified discovery, `.mnemo.nosync` parity & `inspect` reverse lookup (`REV-050.1`):**
+  - CLI (`project.rs`, `mnemo.rs`, `import_cmd.rs`), hooks (`hook.rs`), MCP
+    `roots/list` (`mcp.rs`, strictly read-only), and `policy.rs` resolve both
+    `~/.mnemo/workspaces.json` bindings and `<workspace>/.mnemo.nosync/project.mnemo`
+    while keeping `workspace_root` anchored to the project folder (preserving
+    workspace-relative `.mnemoignore`, `protect.read_only` globs, canonical
+    links, and `render`).
+  - `mnemo inspect <external-brain>` performs reverse lookup in
+    `~/.mnemo/workspaces.json` (and recognizes `.mnemo.nosync`) to resolve
+    `workspace_root` for git ref-drift checks.
+- **Workspace & brain management CLI (`REV-050.1`):**
+  - `mnemo workspaces list [--json]`, `mnemo workspaces unbind [WORKSPACE]`,
+    and `mnemo workspaces prune [--dry-run]` (never deleting `.mnemo` files).
+  - `mnemo brain move <DEST>`: verifies no active main/sidecar/presence lock,
+    relocates the `.mnemo` file (rename with cross-device copy+fsync fallback),
+    cleans up the old `<old>.mnemo-shared/` sidecar directory, and updates
+    `~/.mnemo/workspaces.json` atomically (OS Keychain unlocks automatically by
+    internal brain salt).
+  - `mnemo doctor` checks `~/.mnemo/workspaces.json` for stale bindings,
+    symlinks, blocked keys, and dual-brain conflicts.
+
+### Security
+
+- **RB-011.2 symlink & loud split-brain guards (`REV-050.1`):**
+  - Refuses symbolic links on `~/.mnemo`, `~/.mnemo/workspaces.json`,
+    `.mnemo.nosync`, and target brain paths.
+  - Blocks `$HOME` and filesystem roots (`/`, `C:\`) as workspace keys on both
+    write and read.
+  - Fails loudly naming both paths whenever a workspace root has both an
+    in-workspace brain (`.git/mnemo/project.mnemo`, `.mnemo/project.mnemo`, or
+    `.mnemo.nosync/project.mnemo`) and a `workspaces.json` binding, or both
+    `.mnemo/project.mnemo` and `.mnemo.nosync/project.mnemo`.
+
+### Docs & CI
+
+- Polished `docs/integrations.md` Section 7 (T3 Code `--path-format=absolute`
+  verification note and distinguishing T3-level pathless vs. agent-level CLI MCP
+  entries) and added Section 11 covering dedicated local brain folders and
+  cloud-synced workspaces (plus `mnemo/guide/guide.md` & `llms-full.txt`).
+- Updated pinned GitHub Actions (`actions/upload-pages-artifact` v5.0.1 in
+  `pages.yml`, `softprops/action-gh-release` v3.0.6 in `release.yml`) and
+  configured `.github/dependabot.yml` to ignore major updates for
+  `charmbracelet/vhs-action` (keeping `v2.1.1` for `demo.yml`).
+
 ## [0.31.3] - 2026-12-20
 
 Priority patch security & profile-isolation release (`REV-049.1`) unblocking
