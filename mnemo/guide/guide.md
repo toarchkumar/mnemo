@@ -87,6 +87,15 @@ Without a terminal, `mnemo onboard` only shows what it would write. Run
 `mnemo onboard --yes` to write it. `mnemo onboard --undo` removes what it
 wrote, but never the brain or its key.
 
+For non-git folders, `mnemo onboard` uses `.mnemo/project.mnemo` (or
+`.mnemo.nosync/project.mnemo`). To keep a brain in a dedicated local folder — or
+outside a cloud-synced workspace (iCloud Drive, Dropbox, OneDrive, Google Drive,
+or macOS `~/Desktop` / `~/Documents`) — pass `mnemo onboard --brain <PATH>`
+(cloud-synced workspaces automatically default to a local path under
+`~/.mnemo/brains/`, bound in `~/.mnemo/workspaces.json`). Move an existing brain
+anytime with `mnemo brain move <DEST>`, or manage bindings with
+`mnemo workspaces list`, `mnemo workspaces unbind`, and `mnemo workspaces prune`.
+
 **One step is for a person.** The brain's recovery code is the only way
 back in if the keychain entry is lost. `onboard` shows it only to a person
 at a terminal. Run by an agent, its output ends with the `human step:`

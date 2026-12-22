@@ -13,6 +13,9 @@ updates:
     # checks. CI-DEPS-1.
     ignore:
       - dependency-name: dtolnay/rust-toolchain
+      # vhs-action v3.0.0 removed the `version:` input used by demo.yml; keep v2.1.1 pinned.
+      - dependency-name: charmbracelet/vhs-action
+        update-types: ["version-update:semver-major"]
     groups:
       actions:
         patterns: ["*"]
