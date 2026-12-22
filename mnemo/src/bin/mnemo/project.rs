@@ -16,6 +16,8 @@ use std::process::Command;
 pub const DIR: &str = "mnemo";
 /// The brain's directory inside a non-git workspace root (`REV-048.1`).
 pub const WORKSPACE_DIR: &str = mnemo_engine::WORKSPACE_BRAIN_DIR;
+/// macOS iCloud-excluded workspace brain directory (`*.nosync` parity).
+pub const WORKSPACE_DIR_NOSYNC: &str = mnemo_engine::WORKSPACE_BRAIN_DIR_NOSYNC;
 /// The brain's file name.
 pub const FILE: &str = mnemo_engine::WORKSPACE_BRAIN_FILE;
 /// Environment variable overriding the default `~/.mnemo/personal.mnemo` path.
@@ -122,23 +124,13 @@ pub fn resolve_brain_at(
         let tl = toplevel(start).ok();
         let git_brain = common.join(DIR).join(FILE);
         refuse_link(&git_brain)?;
-        if git_brain.is_file() {
-            return Ok((
-                tl.unwrap_or_else(|| common.clone()),
-                git_brain,
-                Some(common),
-            ));
-        }
         if let Some(ref root) = tl {
-            if let Some(migrated) = mnemo_engine::find_migrated_git_workspace_brain(root)? {
-                return Ok((root.clone(), migrated, Some(common)));
+            if let Some(resolved) = mnemo_engine::resolve_git_workspace_brain(root, &common)? {
+                return Ok((root.clone(), resolved, Some(common)));
             }
+            return Ok((root.clone(), git_brain, Some(common)));
         }
-        return Ok((
-            tl.unwrap_or_else(|| common.clone()),
-            git_brain,
-            Some(common),
-        ));
+        return Ok((common.clone(), git_brain, Some(common)));
     }
     if let Some((ws_root, brain)) = mnemo_engine::find_non_git_workspace_brain(start)? {
         return Ok((ws_root, brain, None));

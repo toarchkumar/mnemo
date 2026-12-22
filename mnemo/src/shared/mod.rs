@@ -16,14 +16,15 @@ mod sidecar;
 #[allow(unused_imports)]
 pub(crate) use call::Call;
 pub use call::CancelToken;
-pub use lock::SharedOptions;
+pub(crate) use fscheck::classify_synced_for_user;
+pub use lock::{try_acquire_move_lock, MoveLockGuard, SharedOptions};
 #[allow(unused_imports)]
 pub(crate) use lock::{BrainLocks, Held, LockKind, WINDOWS_OLD_RENAME};
 pub(crate) use presence::{
     probe as probe_presence, probe_once as probe_presence_once, PresenceLock,
 };
 pub use sidecar::notes as sidecar_notes;
-pub(crate) use sidecar::pid_alive;
+pub(crate) use sidecar::{pid_alive, sidecar_path};
 
 /// Test hooks: not a stable API.
 #[cfg(any(test, feature = "failpoints"))]

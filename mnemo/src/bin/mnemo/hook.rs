@@ -489,16 +489,19 @@ fn start_dir(o: &Opts, input: &Value) -> Option<PathBuf> {
 fn brain_fast(o: &Opts, input: &Value) -> Result<PathBuf, String> {
     if let Some(start) = start_dir(o, input) {
         if let Some(common) = project::common_dir_fast(&start) {
-            let b = common.join(project::DIR).join(project::FILE);
-            project::refuse_link(&b).map_err(|e| format!("mnemo: {e}"))?;
-            if b.is_file() {
-                return Ok(b);
-            }
             if let Some(tl) = project::toplevel_fast(&start) {
-                if let Some(m) = mnemo_engine::find_migrated_git_workspace_brain(&tl)
+                if let Some(resolved) = mnemo_engine::resolve_git_workspace_brain(&tl, &common)
                     .map_err(|e| format!("mnemo: {e}"))?
                 {
-                    return Ok(m);
+                    if resolved.is_file() {
+                        return Ok(resolved);
+                    }
+                }
+            } else {
+                let b = common.join(project::DIR).join(project::FILE);
+                project::refuse_link(&b).map_err(|e| format!("mnemo: {e}"))?;
+                if b.is_file() {
+                    return Ok(b);
                 }
             }
         } else {
@@ -515,7 +518,9 @@ fn brain_fast(o: &Opts, input: &Value) -> Result<PathBuf, String> {
                 if let Some((_, b)) = mnemo_engine::find_non_git_workspace_brain(&start)
                     .map_err(|e| format!("mnemo: {e}"))?
                 {
-                    return Ok(b);
+                    if b.is_file() {
+                        return Ok(b);
+                    }
                 }
             }
         }
@@ -527,23 +532,26 @@ fn brain_fast(o: &Opts, input: &Value) -> Result<PathBuf, String> {
 fn brain(o: &Opts, input: &Value) -> Result<PathBuf, String> {
     let start = start_dir(o, input).ok_or_else(|| NO_BRAIN.to_string())?;
     if let Ok(common) = project::common_dir(&start) {
+        if let Ok(tl) = project::toplevel(&start) {
+            if let Some(resolved) = mnemo_engine::resolve_git_workspace_brain(&tl, &common)
+                .map_err(|e| format!("mnemo: {e}"))?
+            {
+                if resolved.is_file() {
+                    return Ok(resolved);
+                }
+            }
+            return Err(NO_BRAIN.into());
+        }
         let b = common.join(project::DIR).join(project::FILE);
         project::refuse_link(&b).map_err(|e| format!("mnemo: {e}"))?;
         if b.is_file() {
             return Ok(b);
         }
-        if let Ok(tl) = project::toplevel(&start) {
-            if let Some(m) = mnemo_engine::find_migrated_git_workspace_brain(&tl)
-                .map_err(|e| format!("mnemo: {e}"))?
-            {
-                return Ok(m);
-            }
-        }
         return Err(NO_BRAIN.into());
     }
     match mnemo_engine::find_non_git_workspace_brain(&start).map_err(|e| format!("mnemo: {e}"))? {
-        Some((_, b)) => Ok(b),
-        None => Err(NO_BRAIN.into()),
+        Some((_, b)) if b.is_file() => Ok(b),
+        _ => Err(NO_BRAIN.into()),
     }
 }
 

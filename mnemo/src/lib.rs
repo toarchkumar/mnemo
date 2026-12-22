@@ -105,6 +105,7 @@ mod text;
 mod transcript;
 mod veccol;
 mod wal;
+pub mod workspaces;
 
 pub use brain_set::{
     check_auto_discovered_path, validate_alias, AttachMode, AttachSpec, AttachedBrain,
@@ -193,11 +194,12 @@ pub use memory::{
 };
 pub use policy::{
     check_brain_no_symlink, detect_workspace_root_from_cwd, detect_workspace_root_from_dir,
-    find_migrated_git_workspace_brain, find_non_git_workspace_brain, glob_match, is_home_or_root,
-    is_reserved_policy_key, path_is_ignored, path_is_protected, resolve_candidate_paths,
-    MnemoIgnore, PolicyMode, PolicyPreset, PolicyTextOutcome, PrivacyPolicy,
-    MNEMO_META_KIND_POLICY, POLICY_KEY_PREFIX, POLICY_MAX_GLOBS, POLICY_MAX_PATTERNS,
-    POLICY_MAX_PATTERN_BYTES, POLICY_PRIVACY_KEY, WORKSPACE_BRAIN_DIR, WORKSPACE_BRAIN_FILE,
+    find_in_workspace_dot_brain, find_migrated_git_workspace_brain, find_non_git_workspace_brain,
+    glob_match, is_home_or_root, is_reserved_policy_key, path_is_ignored, path_is_protected,
+    resolve_candidate_paths, resolve_git_workspace_brain, MnemoIgnore, PolicyMode, PolicyPreset,
+    PolicyTextOutcome, PrivacyPolicy, MNEMO_META_KIND_POLICY, POLICY_KEY_PREFIX, POLICY_MAX_GLOBS,
+    POLICY_MAX_PATTERNS, POLICY_MAX_PATTERN_BYTES, POLICY_PRIVACY_KEY, WORKSPACE_BRAIN_DIR,
+    WORKSPACE_BRAIN_DIR_NOSYNC, WORKSPACE_BRAIN_FILE,
 };
 pub use provenance::{
     classify_memory, confirmed_empty_hint, extract_sources, is_confirmed_active, normalize_ref,
@@ -217,7 +219,7 @@ pub use result_cache::{
     DEFAULT_SEMANTIC_THRESHOLD,
 };
 pub use session::{Role, Session, Turn};
-pub use shared::{sidecar_notes, CancelToken, SharedOptions};
+pub use shared::{sidecar_notes, try_acquire_move_lock, CancelToken, MoveLockGuard, SharedOptions};
 pub use store::policy::extract_ref_path_for_policy;
 #[doc(hidden)]
 #[cfg(feature = "dev-hooks")]
