@@ -545,6 +545,11 @@ impl SharedMnemo {
         self.workspace_root = root;
     }
 
+    /// The workspace/repository root attached to this shared handle, if any.
+    pub fn workspace_root(&self) -> Option<PathBuf> {
+        self.workspace_root.clone()
+    }
+
     /// 13a (13.3): hold this handle's author's presence lock for the
     /// handle's life, in the sidecar directory, so [`Mnemo::who`] sees the
     /// agent as alive and its claims may lapse early once its process is

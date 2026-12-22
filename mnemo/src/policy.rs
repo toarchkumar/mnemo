@@ -793,11 +793,13 @@ pub fn find_migrated_git_workspace_brain(
 
 /// Resolve an existing project brain for a Git workspace `(toplevel, git_common_dir)`:
 /// checks `<git-common-dir>/mnemo/project.mnemo`, migrated
-/// `<toplevel>/.mnemo[.nosync]/project.mnemo`, AND `~/.mnemo/workspaces.json`.
+/// `<toplevel>/.mnemo[.nosync]/project.mnemo`, AND `~/.mnemo/workspaces.json`
+/// (checking both `toplevel` and, for linked Git worktrees, the main checkout
+/// derived from `git_common_dir`).
 ///
 /// Enforces RB-011.2 symlink refusal and fails loudly on split-brain conflicts
 /// when BOTH an in-workspace brain and a distinct `workspaces.json` binding
-/// exist for `toplevel`.
+/// (or distinct worktree vs. main-checkout bindings) exist.
 pub fn resolve_git_workspace_brain(
     toplevel: &Path,
     git_common_dir: &Path,
@@ -810,7 +812,8 @@ pub fn resolve_git_workspace_brain(
     } else {
         migrated
     };
-    let bound = crate::workspaces::lookup_exact(toplevel)?;
+    let bound =
+        crate::workspaces::lookup_git_workspace_binding(toplevel, git_common_dir)?.map(|(_, b)| b);
     crate::workspaces::check_dual_brain_conflict(
         toplevel,
         in_workspace.as_deref(),
