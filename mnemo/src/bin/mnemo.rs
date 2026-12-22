@@ -35,6 +35,8 @@ mod v0280_cmd;
 mod wait;
 #[path = "mnemo/watch.rs"]
 mod watch;
+#[path = "mnemo/workspaces_cmd.rs"]
+mod workspaces_cmd;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use mnemo_engine::{
@@ -89,6 +91,7 @@ Multi-Agent Coordination:
 
 Storage, Sync & Crypto:
   backup         Create and verify a dated encrypted backup
+  brain          Move or relocate the current workspace's brain file
   cache          Manage the encrypted exact/semantic result cache
   compact        Rebuild the file, dropping tombstones and upgrading format
   default-agent  Inspect or set the brain's default agent slot
@@ -114,6 +117,7 @@ Storage, Sync & Crypto:
   sync           Push, pull, or check end-to-end encrypted sync status
   unlock         Store a brain's key in the OS keychain from its recovery code
   verify         Decrypt and verify every live record in a brain
+  workspaces     List, unbind, or prune local workspace-to-brain bindings
   help           Print this message or the help of the given subcommand(s)
 
 Options:
@@ -479,7 +483,9 @@ fn resolve_brain_arg(cmd: &mut Command, moved: bool) -> std::result::Result<bool
     }
     let brain = match project::find_with_mode(moved, false, creating) {
         Ok(b) => b,
-        Err(e) if allow_unbound && !e.contains("symbolic link") => return Ok(true),
+        Err(e) if allow_unbound && !e.contains("symbolic link") && !e.contains("split-brain") => {
+            return Ok(true)
+        }
         Err(e) => return Err(e),
     };
     if creating {
@@ -2399,6 +2405,11 @@ enum Command {
         /// dead ends (also configurable via `MNEMO_AUTO_STAGE=off`).
         #[arg(long, conflicts_with = "auto_stage")]
         no_auto_stage: bool,
+        /// Local path to a dedicated `.mnemo` brain file to create or adopt
+        /// and bind to this workspace in `~/.mnemo/workspaces.json` (works in
+        /// Git and non-git workspaces; target must be on local non-synced disk).
+        #[arg(long, value_name = "PATH", conflicts_with = "undo")]
+        brain: Option<std::path::PathBuf>,
         /// The guide's format: `markdown`; `llms-txt`, the site's `llms.txt`
         /// (the card and links, in the llms.txt shape); or `llms-full`, the
         /// site's `llms-full.txt` (the whole guide).
@@ -2439,6 +2450,16 @@ enum Command {
     Mcp {
         #[command(subcommand)]
         cmd: McpCmd,
+    },
+    /// Manage machine-local workspace-to-brain bindings in `~/.mnemo/workspaces.json`.
+    Workspaces {
+        #[command(subcommand)]
+        cmd: WorkspacesCmd,
+    },
+    /// Relocate the current workspace's `.mnemo` brain file to another local path.
+    Brain {
+        #[command(subcommand)]
+        cmd: BrainCmd,
     },
     /// Serve the `.mnemo` file as a Model Context Protocol server. Reads
     /// JSON-RPC 2.0 requests line-by-line from stdin, writes responses
@@ -2813,6 +2834,38 @@ enum GuideFormat {
     /// (`integrations/claude-code/skills/mnemo/SKILL.md`).
     #[value(hide = true)]
     PluginSkill,
+}
+
+#[derive(Subcommand)]
+enum WorkspacesCmd {
+    /// List all workspace-to-brain bindings in `~/.mnemo/workspaces.json`.
+    List {
+        /// Output as JSON array.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Remove a workspace binding from `~/.mnemo/workspaces.json` without deleting the brain file.
+    Unbind {
+        /// Workspace root path to unbind (defaults to the current workspace).
+        #[arg(value_name = "WORKSPACE")]
+        workspace: Option<std::path::PathBuf>,
+    },
+    /// Remove stale entries whose workspace or brain file no longer exists on disk.
+    Prune {
+        /// Preview entries that would be removed without modifying `~/.mnemo/workspaces.json`.
+        #[arg(long)]
+        dry_run: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum BrainCmd {
+    /// Move the current workspace's brain to a local destination path and update `~/.mnemo/workspaces.json`.
+    Move {
+        /// Destination local `.mnemo` file path (must not already exist or reside in a cloud-synced folder).
+        #[arg(value_name = "DEST")]
+        dest: std::path::PathBuf,
+    },
 }
 
 #[derive(Subcommand)]
@@ -7879,7 +7932,7 @@ fn run() -> std::result::Result<(), String> {
         } => {
             let primary_opt = (!path.is_empty()).then(|| std::path::Path::new(&path));
             let specs = attach.resolve_specs(primary_opt)?;
-            let (report, attached) = if path.is_empty() {
+            let (mut report, attached) = if path.is_empty() {
                 let attached = inspect_attached_brains(&specs, None, None, &pp, &None);
                 let mut r = mnemo_engine::DoctorReport::unbound();
                 if !attached.is_empty() {
@@ -7906,6 +7959,9 @@ fn run() -> std::result::Result<(), String> {
                 }
                 (report, attached)
             };
+            if let Some(ws_check) = workspaces_cmd::workspaces_doctor_check() {
+                report.push_check(ws_check);
+            }
             match format {
                 OutputFormat::Json => {
                     let mut v =
@@ -9745,6 +9801,7 @@ fn run() -> std::result::Result<(), String> {
             auto_stage,
             no_auto_stage,
             wake,
+            brain,
         } => {
             if !guide {
                 return onboard::run(onboard::Opts {
@@ -9790,6 +9847,7 @@ fn run() -> std::result::Result<(), String> {
                     personal_rw,
                     without_personal,
                     attach,
+                    brain,
                 });
             }
             let text = match format {
@@ -9821,6 +9879,16 @@ fn run() -> std::result::Result<(), String> {
         }
         Command::Embedder { cmd } => run_embedder(cmd)?,
         Command::Cache { op } => run_cache_op(op)?,
+        Command::Workspaces { cmd } => match cmd {
+            WorkspacesCmd::List { json } => workspaces_cmd::cmd_workspaces_list(json)?,
+            WorkspacesCmd::Unbind { workspace } => {
+                workspaces_cmd::cmd_workspaces_unbind(workspace, moved)?
+            }
+            WorkspacesCmd::Prune { dry_run } => workspaces_cmd::cmd_workspaces_prune(dry_run)?,
+        },
+        Command::Brain { cmd } => match cmd {
+            BrainCmd::Move { dest } => workspaces_cmd::cmd_brain_move(dest, moved)?,
+        },
         Command::Mcp {
             cmd:
                 McpCmd::Install {

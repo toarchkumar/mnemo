@@ -1352,48 +1352,32 @@ fn parse_file_uri(uri: &str) -> Option<PathBuf> {
 }
 
 /// Locate an existing project brain for workspace root `dir` without ever
-/// creating one (`REV-048.1`):
-/// - Priority 1 (Git repo): `<git-common-dir>/mnemo/project.mnemo`
-/// - Priority 1b (Migrated repo safety): `<git-toplevel>/.mnemo/project.mnemo`
-///   when Priority 1 does not exist yet
-/// - Priority 2 (Non-git folder): walk up ancestors for `.mnemo/project.mnemo`
-///   stopping strictly before `$HOME` and `/`
+/// creating one (`REV-048.1`, `REV-050.1`):
+/// - Priority 1 (Git repo): `<git-common-dir>/mnemo/project.mnemo`, migrated
+///   `<git-toplevel>/.mnemo[.nosync]/project.mnemo`, or `~/.mnemo/workspaces.json`
+/// - Priority 2 (Non-git folder): walk up ancestors for `.mnemo/project.mnemo`,
+///   `.mnemo.nosync/project.mnemo`, or `~/.mnemo/workspaces.json` stopping
+///   strictly before `$HOME` and `/`
 ///
-/// Mirrors the CLI's symlink refusal (RB-011.2): a symlinked brain dir or
-/// `project.mnemo` is refused.
-fn find_project_brain_in(dir: &Path) -> Option<PathBuf> {
+/// Enforces RB-011.2 symlink refusal and loud dual-brain conflict errors.
+/// Strictly read-only: MCP tools never mutate `~/.mnemo/workspaces.json`.
+fn find_project_brain_in(dir: &Path) -> std::result::Result<Option<PathBuf>, String> {
     if !dir.is_dir() {
-        return None;
+        return Ok(None);
     }
     if let Some(common) = git_common_dir(dir) {
-        let brain = common.join("mnemo").join("project.mnemo");
-        if let Err(e) = crate::policy::check_brain_no_symlink(&brain) {
-            eprintln!("mnemo mcp: skipping ({e})");
-            return None;
-        }
-        if brain.is_file() {
-            return Some(brain);
-        }
         if let Some(tl) = git_toplevel(dir) {
-            match crate::policy::find_migrated_git_workspace_brain(&tl) {
-                Ok(Some(migrated)) => return Some(migrated),
-                Ok(None) => {}
-                Err(e) => {
-                    eprintln!("mnemo mcp: skipping ({e})");
-                    return None;
-                }
-            }
+            return Ok(
+                crate::policy::resolve_git_workspace_brain(&tl, &common)?.filter(|p| p.is_file())
+            );
         }
-        return None;
+        let brain = common.join("mnemo").join("project.mnemo");
+        crate::policy::check_brain_no_symlink(&brain)?;
+        return Ok(brain.is_file().then_some(brain));
     }
-    match crate::policy::find_non_git_workspace_brain(dir) {
-        Ok(Some((_root, brain))) => Some(brain),
-        Ok(None) => None,
-        Err(e) => {
-            eprintln!("mnemo mcp: skipping ({e})");
-            None
-        }
-    }
+    Ok(crate::policy::find_non_git_workspace_brain(dir)?
+        .map(|(_root, brain)| brain)
+        .filter(|p| p.is_file()))
 }
 
 fn git_toplevel(start: &Path) -> Option<PathBuf> {
@@ -2934,10 +2918,22 @@ fn bind_from_roots(
     notices_shown: &mut usize,
 ) {
     *last_bind_err = None;
-    let found = uris
-        .iter()
-        .filter_map(|u| parse_file_uri(u))
-        .find_map(|p| find_project_brain_in(&p).map(|b| (p, b)));
+    let mut found = None;
+    for p in uris.iter().filter_map(|u| parse_file_uri(u)) {
+        match find_project_brain_in(&p) {
+            Ok(Some(b)) => {
+                found = Some((p, b));
+                break;
+            }
+            Ok(None) => {}
+            Err(e) => {
+                eprintln!("mnemo mcp: {e}");
+                if last_bind_err.is_none() {
+                    *last_bind_err = Some(e);
+                }
+            }
+        }
+    }
     match found {
         Some((root_hint, brain)) => {
             let canon = std::fs::canonicalize(&brain).unwrap_or(brain);

@@ -89,7 +89,9 @@ pub(crate) fn check(resolved: &Path, allow_network_fs: bool) -> Result<Vec<Strin
     }
     #[cfg(target_os = "macos")]
     if let Some(home) = std::env::var_os("HOME") {
-        if let Some(c) = classify_synced(resolved, Path::new(&home)) {
+        let home_path =
+            std::fs::canonicalize(&home).unwrap_or_else(|_| std::path::PathBuf::from(&home));
+        if let Some(c) = classify_synced(resolved, &home_path) {
             if let Some(why) = c.strip_prefix("refuse: ") {
                 if allow_network_fs {
                     notices.push(format!("{why} (allowed by allow_network_fs)"));
@@ -102,6 +104,19 @@ pub(crate) fn check(resolved: &Path, allow_network_fs: bool) -> Result<Vec<Strin
         }
     }
     Ok(notices)
+}
+
+/// Classify `path` against the current user's `$HOME` / `%USERPROFILE%` using
+/// [`classify_synced`], resolving symlinks on the nearest existing ancestor so
+/// non-existent destination paths (e.g. `onboard --brain`, `brain move`) are
+/// checked accurately on every platform.
+pub(crate) fn classify_synced_for_user(path: &Path) -> Option<String> {
+    let raw_home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .filter(|v| !v.is_empty())?;
+    let home = crate::workspaces::canonicalize_allowing_missing(Path::new(&raw_home));
+    let resolved = crate::workspaces::canonicalize_allowing_missing(path);
+    classify_synced(&resolved, &home)
 }
 
 /// Why the filesystem holding `path` can't be trusted with the lock, if it
