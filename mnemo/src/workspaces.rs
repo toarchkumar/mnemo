@@ -366,6 +366,63 @@ pub fn lookup_exact(dir: &Path) -> Result<Option<PathBuf>, String> {
     Ok(Some(brain))
 }
 
+/// Given a git common directory (which may be uncanonicalized, e.g. from
+/// `common_dir_fast` ending in `../..`), canonicalize it and, when its final
+/// component is `.git`, return its parent `<main_repo>` (when non-empty and
+/// not `$HOME` or `/`).
+pub fn git_main_checkout_from_common_dir(git_common_dir: &Path) -> Option<PathBuf> {
+    let canon = canonicalize_allowing_missing(git_common_dir);
+    if canon.file_name().and_then(|s| s.to_str()) != Some(".git") {
+        return None;
+    }
+    let parent = canon.parent().filter(|p| !p.as_os_str().is_empty())?;
+    if crate::policy::is_home_or_root(parent) {
+        return None;
+    }
+    Some(parent.to_path_buf())
+}
+
+/// Look up a `workspaces.json` binding for a Git checkout `(toplevel,
+/// git_common_dir)`, checking `toplevel` AND (for linked worktrees) the main
+/// checkout derived from `git_common_dir`.
+///
+/// Fails loudly with a split-brain error if both `toplevel` and `<main_repo>`
+/// bind distinct brains. Returns `Ok(Some((bound_workspace_root, brain_path)))`.
+pub fn lookup_git_workspace_binding(
+    toplevel: &Path,
+    git_common_dir: &Path,
+) -> Result<Option<(PathBuf, PathBuf)>, String> {
+    let tl_canon = canonicalize_allowing_missing(toplevel);
+    let tl_bound = lookup_exact(&tl_canon)?;
+    let main_repo = git_main_checkout_from_common_dir(git_common_dir)
+        .filter(|m| canonicalize_allowing_missing(m) != tl_canon);
+    let Some(main_root) = main_repo else {
+        return Ok(tl_bound.map(|b| (tl_canon, b)));
+    };
+    let main_bound = lookup_exact(&main_root)?;
+    match (tl_bound, main_bound) {
+        (Some(a), Some(b)) => {
+            if canonicalize_allowing_missing(&a) != canonicalize_allowing_missing(&b) {
+                return Err(format!(
+                    "split-brain conflict for linked Git worktree {}: worktree binds {} while \
+                     main checkout {} binds {}; refusing to pick one silently. Run `mnemo \
+                     workspaces unbind {}` or `mnemo workspaces unbind {}` to resolve",
+                    tl_canon.display(),
+                    a.display(),
+                    main_root.display(),
+                    b.display(),
+                    tl_canon.display(),
+                    main_root.display()
+                ));
+            }
+            Ok(Some((tl_canon, a)))
+        }
+        (Some(a), None) => Ok(Some((tl_canon, a))),
+        (None, Some(b)) => Ok(Some((main_root, b))),
+        (None, None) => Ok(None),
+    }
+}
+
 /// Reverse lookup: given a brain file path, return its bound `workspace_root`
 /// from `~/.mnemo/workspaces.json` (blocking `$HOME` and `/` on read).
 pub fn reverse_lookup(brain: &Path) -> Result<Option<PathBuf>, String> {

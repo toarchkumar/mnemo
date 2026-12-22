@@ -485,11 +485,35 @@ fn agent_status_label(a: &AgentSnapshot) -> (&'static str, String) {
 }
 
 /// Detect the workspace root for a brain path (e.g. `<repo>/.git/mnemo/project.mnemo`,
-/// `<workspace>/.mnemo[.nosync]/project.mnemo`, an external brain bound in
-/// `~/.mnemo/workspaces.json`, or a `.mnemo` file inside a workspace) so
-/// `inspect::load` can check ref drift (`RB-026.5`, `REV-048.1`, `REV-050.1`).
+/// an external brain bound in `~/.mnemo/workspaces.json`,
+/// `<workspace>/.mnemo[.nosync]/project.mnemo`, or a `.mnemo` file inside a
+/// workspace) so `inspect::load` can check ref drift (`RB-026.5`, `REV-048.1`,
+/// `REV-050.1`, `RB-033.3`).
 fn detect_brain_workdir(path: &Path) -> Option<std::path::PathBuf> {
     let abs = mnemo_engine::workspaces::canonicalize_allowing_missing(path);
+    // 1. Direct `<repo>/.git/mnemo/project.mnemo` layout.
+    if abs.file_name().and_then(|s| s.to_str()) == Some(super::project::FILE) {
+        if let Some(mnemo_dir) = abs.parent() {
+            if mnemo_dir.file_name().and_then(|s| s.to_str()) == Some(super::project::DIR) {
+                if let Some(git_dir) = mnemo_dir.parent() {
+                    if git_dir.file_name().and_then(|s| s.to_str()) == Some(".git") {
+                        if let Some(root) = git_dir.parent() {
+                            return Some(root.to_path_buf());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // 2. Explicit `~/.mnemo/workspaces.json` reverse lookup takes precedence
+    //    over generic `.mnemo` / `.git` ancestor heuristics (`RB-033.3`), so a
+    //    custom brain folder like `/Volumes/SSD/.mnemo/brains/finance.mnemo`
+    //    resolves its bound workspace root rather than `/Volumes/SSD`.
+    if let Ok(Some(root)) = mnemo_engine::workspaces::reverse_lookup(&abs) {
+        return Some(root);
+    }
+    // 3. Fallback ancestor walk for `<workspace>/.mnemo[.nosync]/project.mnemo`
+    //    or brains placed inside a git repo / workspace.
     let mut cur = abs.parent();
     while let Some(dir) = cur {
         if dir.file_name().and_then(|s| s.to_str()) == Some(".git") {
@@ -508,9 +532,6 @@ fn detect_brain_workdir(path: &Path) -> Option<std::path::PathBuf> {
             }
         }
         cur = dir.parent();
-    }
-    if let Ok(Some(root)) = mnemo_engine::workspaces::reverse_lookup(&abs) {
-        return Some(root);
     }
     let mut cur = abs.parent();
     while let Some(dir) = cur {
