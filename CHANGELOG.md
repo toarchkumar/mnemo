@@ -8,6 +8,36 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ## [Unreleased]
 
+## [0.32.1] - 2026-12-23
+
+Fast-track patch release addressing the final 3 Hermes Agent catalog review
+items (`NousResearch/hermes-agent#172284`; zero Rust core changes, file format
+stays v9):
+
+### Fixed
+
+- **Hermes Agent provider (`mnemo_engine.integrations.hermes`):**
+  - Removed all direct `.env` file reading/parsing and legacy config helpers
+    (`_parse_dotenv_stdlib`, `_load_profile_dotenv`, `load_env_file`,
+    `_read_foreign_profile_secret_scope`, `hermes_cli.config.get_env_value*`)
+    per Hermes plugin Rule 11. Inside Hermes (`agent.secret_scope` /
+    `hermes_cli.config` importable), `MNEMO_PASSPHRASE` (or custom
+    `passphrase_env`), `MNEMO_KEY`, and `MNEMO_HERMES_DB` now resolve strictly
+    via `agent.secret_scope.get_secret(...)`, failing closed (`""`) on
+    `(RuntimeError, LookupError)` or foreign `hermes_home` without ever falling
+    back to raw `os.environ` (standalone mode outside Hermes continues using
+    `os.environ`).
+  - Fixed `_build_recall_status` (and `_LocalRecallStatus`) to pass
+    `provider_label="emnemo"` and `count=hit_count` to live Hermes
+    `agent.memory_provider.RecallStatus(provider_label, count, glyph=...)` so
+    Hermes displays `"recalled N memories"` cleanly.
+- **Docs & privacy disclosure:** explicitly disclosed that whole conversations
+  (every user and assistant turn via `sync_turn`) are stored encrypted in the
+  `.mnemo` brain by default for primary sessions (skipping non-primary contexts
+  `subagent`/`cron`/`flush` and redacting secrets before storage) in
+  `integrations/hermes/README.md`, `integrations/hermes/plugin.yaml`,
+  `docs/integrations.md`, and `mnemo-python/README.md`.
+
 ## [0.32.0] - 2026-12-22
 
 Minor usability release implementing dedicated local brain folders & cloud-synced
