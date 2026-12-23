@@ -5,6 +5,8 @@ mnemo.tar
 
 .DS_Store
 target/
+# Packaging output dirs (also guards maturin>=1.17 sdist against self-packing, PyO3/maturin#3439).
+dist/
 *.mnemo
 # Test fixtures may be committed: synthetic data under throwaway test
 # secrets only, never real memories (docs/dev-guide.md, "Never commit").
