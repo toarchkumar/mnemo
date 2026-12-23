@@ -1,5 +1,5 @@
 name: emnemo
-version: "0.32.1"
+version: "0.32.2"
 description: "Encrypted, single-file local memory & decision provenance provider with built-in CPU embeddings and zero cloud API keys."
 author: toarchkumar
 license: Apache-2.0
@@ -8,7 +8,7 @@ repository: https://github.com/toarchkumar/mnemo
 requires_hermes: ">=0.19.0"
 tags: [memory, encryption, provenance, local-first, offline]
 python_dependencies:
-  - "mnemo-engine==0.32.1"
+  - "mnemo-engine==0.32.2"
 requires_env: []
 optional_env:
   - MNEMO_PASSPHRASE

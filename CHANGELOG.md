@@ -8,6 +8,26 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ## [Unreleased]
 
+## [0.32.2] - 2026-12-23
+
+Fast-track patch release publishing the 3 Hermes Agent catalog review fixes
+from `v0.32.1` (tag `v0.32.1` was never published to any registry after
+upstream `maturin 1.17.0` hit an sdist self-packing loop in `release.yml`,
+`PyO3/maturin#3439`; zero Rust core changes, file format stays v9):
+
+### Fixed
+
+- **Hermes Agent provider (`mnemo_engine.integrations.hermes`):** ships the 3
+  catalog review fixes (`agent.secret_scope.get_secret`-only resolution with
+  all `.env` parsing removed, `RecallStatus(provider_label="emnemo", count=...)`,
+  and whole-conversation encrypted storage disclosure).
+- **Release packaging (`PyO3/maturin#3439`):** guarded Python sdist builds
+  against `maturin>=1.17` self-packing its own temporary tarball by writing
+  `sdist` outside the repository (`--out ${{ runner.temp }}/sdist` in
+  `.github/workflows/release.yml`), adding `exclude = ["dist/**"]` under
+  `[tool.maturin]` in `mnemo-python/pyproject.toml`, and ignoring `dist/` in
+  `.gitignore`.
+
 ## [0.32.1] - 2026-12-23
 
 Fast-track patch release addressing the final 3 Hermes Agent catalog review
