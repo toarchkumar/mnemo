@@ -458,16 +458,18 @@ By default, it stores one AES-256-GCM encrypted `.mnemo` brain (and an optional
 are unavailable) under `$HERMES_HOME/emnemo/memory.mnemo`. Optionally run
 `hermes memory setup` to write profile-scoped settings to
 `$HERMES_HOME/emnemo/config.json` (`db_path`, `passphrase_env`,
-`max_recall_bytes`, `top_k`, `min_score`, `allow_git_keyfile`), or set
-`MNEMO_HERMES_DB` in `<hermes_home>/.env` to point at a custom path — in which
-case the brain and any optional `0o600` keyfile live at/beside that configured
-path (still refusing git checkouts by default unless `allow_git_keyfile: true`).
+`max_recall_bytes`, `top_k`, `min_score`, `allow_git_keyfile`), or provide
+`MNEMO_HERMES_DB` via your Hermes profile's secret scope to point at a custom
+path — in which case the brain and any optional `0o600` keyfile live at/beside
+that configured path (still refusing git checkouts by default unless
+`allow_git_keyfile: true`).
 
 ### Key & headless ergonomics
 
 Profile-scoped overrides (`MNEMO_PASSPHRASE` / `passphrase_env`, `MNEMO_KEY`,
-`MNEMO_HERMES_DB`) are read from `<hermes_home>/.env` and Hermes's scope-aware
-config reader (never falling back to process-wide `os.environ` inside Hermes):
+`MNEMO_HERMES_DB`) are read strictly via Hermes's `agent.secret_scope.get_secret(...)`
+(zero direct `.env` file reads and never falling back to process-wide
+`os.environ` inside Hermes; standalone mode outside Hermes reads `os.environ`):
 
 1. `MNEMO_PASSPHRASE` (or the env var named by `passphrase_env`) / `MNEMO_KEY`.
 2. OS Keychain (when opening an existing brain).
@@ -492,9 +494,12 @@ cp integrations/hermes/__init__.py "${HERMES_HOME:-$HOME/.hermes}/plugins/emnemo
 - **Tools & lifecycle:** exposes `emnemo_recall`, `emnemo_remember`,
   `emnemo_why`, and `emnemo_forget` as raw OpenAI function schemas, plus
   `prefetch` / `queue_prefetch` (strictly framed `<emnemo-memories>` data
-  within `max_recall_bytes`), `sync_turn` (encrypted thread archiving + bounded
-  deterministic `[Hypothesis]` capture with secret redaction and injection
-  filtering), `on_pre_compress`, `on_session_end`, and `shutdown`.
+  within `max_recall_bytes`), `sync_turn` (**whole conversations — every user
+  and assistant turn — are stored encrypted in the `.mnemo` brain by default**
+  for primary sessions, skipping non-primary contexts `subagent`/`cron`/`flush`
+  and redacting secrets before storage, plus bounded deterministic `[Hypothesis]`
+  capture with prompt-injection filtering), `on_pre_compress`,
+  `on_session_end`, and `shutdown`.
 - **Profile multiplexing:** zero module/class-level mutable state — every
   `register(ctx)` constructs a fresh `MnemoMemoryProvider` guarded by its own
   `threading.RLock` and bound strictly to the `hermes_home` passed to

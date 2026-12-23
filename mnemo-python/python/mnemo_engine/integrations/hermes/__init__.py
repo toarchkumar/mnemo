@@ -323,68 +323,6 @@ def _sanitize_frame_label(value: Any) -> str:
     return text
 
 
-def _parse_dotenv_stdlib(env_path: Path) -> Dict[str, str]:
-    """Minimal stdlib `.env` parser (KEY=VAL, export KEY=VAL, quotes, comments)."""
-    out: Dict[str, str] = {}
-    try:
-        raw = env_path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return out
-    for line in raw.splitlines():
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        if stripped.startswith("export ") or stripped.startswith("export\t"):
-            stripped = stripped[6:].lstrip()
-        if "=" not in stripped:
-            continue
-        k, v = stripped.split("=", 1)
-        k = k.strip()
-        v = v.strip()
-        if not k:
-            continue
-        if len(v) >= 2 and v[0] == v[-1] and v[0] in ('"', "'"):
-            quote = v[0]
-            v = v[1:-1]
-            if quote == '"':
-                v = (
-                    v.replace(r"\"", '"')
-                    .replace(r"\n", "\n")
-                    .replace(r"\r", "\r")
-                    .replace(r"\t", "\t")
-                    .replace(r"\\", "\\")
-                )
-        else:
-            # Strip inline comment preceded by whitespace on unquoted values.
-            v = re.sub(r"\s+#.*$", "", v).strip()
-        out[k] = v
-    return out
-
-
-def _load_profile_dotenv(hermes_home: Path) -> Dict[str, str]:
-    """Load `<hermes_home>/.env` via `hermes_cli.profile_env.load_env_file` or stdlib fallback."""
-    env_path = hermes_home / ".env"
-    if not env_path.is_file():
-        return {}
-    try:
-        from hermes_cli.profile_env import load_env_file  # type: ignore[import-not-found]
-    except ImportError:
-        load_env_file = None
-    if callable(load_env_file):
-        try:
-            loaded = load_env_file(env_path)
-        except TypeError:
-            try:
-                loaded = load_env_file(str(env_path))
-            except Exception:
-                loaded = None
-        except Exception:
-            loaded = None
-        if isinstance(loaded, dict):
-            return {str(k): ("" if v is None else str(v)) for k, v in loaded.items()}
-    return _parse_dotenv_stdlib(env_path)
-
-
 def _import_hermes_env_modules() -> Tuple[Any, Any]:
     """Return `(hermes_cli_config_mod_or_None, agent_secret_scope_mod_or_None)`."""
     try:
@@ -443,15 +381,16 @@ def _resolve_hermes_home(kwargs: Dict[str, Any]) -> Optional[Path]:
 
 
 def _hermes_home_matches_active(hermes_home: Path, secret_scope: Any) -> bool:
-    """Return True iff `hermes_home` matches the active Hermes profile home (`RB-032.1`).
+    """Return True iff `hermes_home` matches the active Hermes profile home.
 
-    Checks both `agent.secret_scope.current_secret_scope_home()` (when bound)
-    and `hermes_constants.get_hermes_home()` (when importable). Returns False
-    whenever `hermes_home` refers to a foreign profile so launch-profile helpers
-    (`get_env_value_prefer_dotenv` / `get_env_value`) are never invoked for a
-    different profile's home.
+    Checks `agent.secret_scope.current_secret_scope_home()` (when bound) and
+    `hermes_constants.get_hermes_home()` (when importable). Returns False
+    whenever `hermes_home` refers to a foreign profile or no active profile
+    home can be verified, so `agent.secret_scope.get_secret()` is never called
+    for a different profile's home.
     """
     target = Path(os.path.expanduser(str(hermes_home))).resolve()
+    matched_any = False
 
     if secret_scope is not None:
         cur_scope_fn = getattr(secret_scope, "current_secret_scope_home", None)
@@ -464,6 +403,7 @@ def _hermes_home_matches_active(hermes_home: Path, secret_scope: Any) -> bool:
                 resolved_scope = Path(os.path.expanduser(str(scope_home).strip())).resolve()
                 if resolved_scope != target:
                     return False
+                matched_any = True
 
     try:
         from hermes_constants import get_hermes_home  # type: ignore[import-not-found]
@@ -480,96 +420,46 @@ def _hermes_home_matches_active(hermes_home: Path, secret_scope: Any) -> bool:
         resolved_active = Path(os.path.expanduser(str(active_home).strip())).resolve()
         return resolved_active == target
 
-    return False
-
-
-def _read_foreign_profile_secret_scope(
-    hermes_home: Path, env_key: str, secret_scope: Any
-) -> str:
-    """Optionally consult `agent.secret_scope.build_profile_secret_scope(hermes_home, process_home=False)`."""
-    if secret_scope is None:
-        return ""
-    builder = getattr(secret_scope, "build_profile_secret_scope", None)
-    if not callable(builder):
-        return ""
-    try:
-        scoped = builder(hermes_home, process_home=False)
-    except TypeError:
-        try:
-            scoped = builder(hermes_home)
-        except Exception:
-            return ""
-    except (RuntimeError, LookupError):
-        return ""
-    if isinstance(scoped, dict):
-        val = scoped.get(env_key, "")
-        return "" if val is None else str(val)
-    getter = getattr(scoped, "get", None)
-    if callable(getter):
-        try:
-            val = getter(env_key, "")
-            return "" if val is None else str(val)
-        except Exception:
-            return ""
-    return ""
+    return matched_any
 
 
 def _resolve_profile_env(key: str, hermes_home: Optional[Path]) -> str:
-    """Resolve a profile-scoped env variable without cross-profile `os.environ` leakage.
+    """Resolve a profile-scoped env variable without `.env` parsing or `os.environ` leakage.
 
-    Precedence (`spec.v0311`, `RB-032.1`):
-    1. `<hermes_home>/.env` when `hermes_home` is known; an explicit entry
-       (including empty `KEY=""`) returns immediately without falling through.
-    2. When Hermes runtime (`hermes_cli.config` or `agent.secret_scope`) is
-       present:
-       - If `hermes_home` is known and differs from the active Hermes profile
-         home (`hermes_constants.get_hermes_home()` / `current_secret_scope_home()`),
-         NEVER call launch-profile `get_env_value_prefer_dotenv`/`get_env_value`;
-         optionally consult `build_profile_secret_scope(hermes_home, process_home=False)`,
-         else return `""`.
-       - Otherwise call `get_env_value_prefer_dotenv` / `get_env_value`, failing
-         closed on `RuntimeError`/`LookupError`, and NEVER falling back to raw
+    Precedence (`spec.v0321`):
+    1. When running inside Hermes (`agent.secret_scope` or `hermes_cli.config`
+       is importable):
+       - Never open or parse `.env` files directly and never fall back to raw
          `os.environ`.
-    3. Raw `os.environ.get(key, "")` ONLY in standalone mode outside Hermes
-       (neither `hermes_cli.config` nor `agent.secret_scope` is importable).
+       - If `hermes_home` is known and differs from the active Hermes profile
+         home (`_hermes_home_matches_active`), return `""`.
+       - Read strictly via `agent.secret_scope.get_secret(env_key)`, failing
+         closed (`""`) on `(RuntimeError, LookupError)` or missing value.
+    2. Raw `os.environ.get(env_key, "")` ONLY in standalone mode outside Hermes
+       (neither `agent.secret_scope` nor `hermes_cli.config` is importable).
     """
     if not isinstance(key, str) or not key.strip():
         return ""
     env_key = key.strip()
 
-    # (1) Profile-local `<hermes_home>/.env` always takes precedence for this profile,
-    #     including explicit empty overrides (`KEY=""`) so inherited env never leaks.
-    if hermes_home is not None:
-        dotenv_vals = _load_profile_dotenv(hermes_home)
-        if env_key in dotenv_vals:
-            val = dotenv_vals[env_key]
-            return "" if val is None else str(val)
-
-    # (2) Hermes runtime scope-aware reader (never falls through to raw os.environ).
     hermes_cfg, secret_scope = _import_hermes_env_modules()
-    hermes_present = hermes_cfg is not None or secret_scope is not None
-    if hermes_present:
+    if secret_scope is not None or hermes_cfg is not None:
+        if secret_scope is None:
+            return ""
         if hermes_home is not None and not _hermes_home_matches_active(
             hermes_home, secret_scope
         ):
-            return _read_foreign_profile_secret_scope(hermes_home, env_key, secret_scope)
-        reader = None
-        if hermes_cfg is not None:
-            reader = getattr(hermes_cfg, "get_env_value_prefer_dotenv", None)
-            if not callable(reader):
-                reader = getattr(hermes_cfg, "get_env_value", None)
-        if callable(reader):
-            try:
-                val = reader(env_key)
-            except (RuntimeError, LookupError):
-                return ""
-            if isinstance(val, str) and val != "":
-                return val
-        elif _is_secret_scope_restricted(secret_scope):
             return ""
-        return ""
+        getter = getattr(secret_scope, "get_secret", None)
+        if not callable(getter):
+            return ""
+        try:
+            val = getter(env_key)
+        except (RuntimeError, LookupError):
+            return ""
+        return "" if val is None else str(val)
 
-    # (3) Standalone mode outside Hermes only.
+    # Standalone mode outside Hermes only.
     return os.environ.get(env_key, "")
 
 
@@ -799,6 +689,8 @@ class _LocalRecallStatus:
     query: str
     injected_bytes: int
     truncated: bool = False
+    provider_label: str = "emnemo"
+    count: int = 0
 
 
 def _build_recall_status(
@@ -816,13 +708,31 @@ def _build_recall_status(
             query=query,
             injected_bytes=injected_bytes,
             truncated=truncated,
+            provider_label="emnemo",
+            count=hit_count,
+        )
+    # Fast path for live Hermes `RecallStatus(provider_label: str, count: int, glyph: str = ...)`.
+    try:
+        return RecallStatus(provider_label="emnemo", count=hit_count)
+    except TypeError:
+        pass
+    except Exception:
+        return _LocalRecallStatus(
+            provider="emnemo",
+            hit_count=hit_count,
+            query=query,
+            injected_bytes=injected_bytes,
+            truncated=truncated,
+            provider_label="emnemo",
+            count=hit_count,
         )
     candidate_kwargs: Dict[str, Any] = {
+        "provider_label": "emnemo",
         "provider": "emnemo",
         "source": "emnemo",
         "name": "emnemo",
-        "hit_count": hit_count,
         "count": hit_count,
+        "hit_count": hit_count,
         "hits": hit_count,
         "memories_recalled": hit_count,
         "query": query,
@@ -838,6 +748,8 @@ def _build_recall_status(
         )
         if has_var_kw:
             return RecallStatus(
+                provider_label="emnemo",
+                count=hit_count,
                 provider="emnemo",
                 hit_count=hit_count,
                 query=query,
@@ -854,6 +766,8 @@ def _build_recall_status(
             query=query,
             injected_bytes=injected_bytes,
             truncated=truncated,
+            provider_label="emnemo",
+            count=hit_count,
         )
 
 
