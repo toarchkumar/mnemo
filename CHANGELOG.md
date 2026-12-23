@@ -8,6 +8,37 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ## [Unreleased]
 
+## [0.32.3] - 2026-12-23
+
+Patch release adding zero-API-key memory retro workflows (`REV-051.1`) and
+hardening Node recall framing & key validation (`MCP06`; file format stays v9):
+
+### Added
+
+- **`mnemo-retro` skill (`integrations/{claude-code,antigravity,codex}/skills/mnemo-retro/SKILL.md`):**
+  bundled 3-step zero-API-key memory audit workflow (Deterministic Gather ->
+  Parallel 3-Auditor Read-Only Council + Cross-Model Council workflow ->
+  Chairman Synthesis + atomic `commit_deltas` with `dry_run: true` human gate),
+  enforced byte-identical across all three editors by `tests/plugins.rs`.
+- **MCP `retro` prompt (`prompts/list`, `prompts/get`):** strictly read-only
+  gather prompt (`since` default `7d`, `budget` default `8192` bytes, max
+  `64 KiB`) combining the 3-auditor + Chairman protocol header with
+  `consolidate_candidates`, `doctor(verify=false)`, and `stale` (stale,
+  unkeyed, expired, and git ref-drifted items under default visibility) inside
+  `guide::FRAMING`.
+
+### Security
+
+- **Node SDK recall-label & key hardening (`MCP06` / `CWE-1427`):**
+  - `mnemo-engine/vercel-ai`: added `sanitizeRecallLabel` to strip C0/C1/Bidi
+    controls, framing delimiters, and case-insensitive recall banners /
+    `<emnemo-memories>` tags from `badge` and `key` fields in
+    `formatRecallContext`, and hardened `safeContent` case-insensitively.
+  - `mnemo-engine/agents`: validated `input.key` in `remember` (shared across
+    Vercel AI, OpenAI Agents SDK, and Mastra tools) to reject control chars,
+    line breaks, XML/bracket delimiters, and recall framing banners before
+    writing.
+
 ## [0.32.2] - 2026-12-23
 
 Fast-track patch release publishing the 3 Hermes Agent catalog review fixes
