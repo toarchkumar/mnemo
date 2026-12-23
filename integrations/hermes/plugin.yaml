@@ -22,15 +22,18 @@ provides_tools:
 # MemoryProvider lifecycle methods are declared in the catalog entry, not via ctx.register_hook.
 provides_hooks: []
 capabilities: []
-# Disclosure: by default stores one AES-256-GCM encrypted `.mnemo` brain (and
-# an optional profile-scoped 0o600 `.key` fallback when MNEMO_PASSPHRASE,
-# MNEMO_KEY, and OS keychain are unavailable) under `$HERMES_HOME/emnemo/`, OR
-# at a user-configured custom `db_path` / `MNEMO_HERMES_DB` (in which case the
-# brain and optional 0o600 `.key` file live at/beside that configured path,
-# still refusing git checkouts by default unless `allow_git_keyfile` is
-# enabled). Profile secrets/config are resolved profile-scoped (`<hermes_home>/.env`
-# and Hermes's scope-aware config reader, never falling back to process-wide
-# `os.environ` inside Hermes). Zero cloud LLM API keys, zero background
-# server/daemon, zero telemetry, zero self-updater, and zero network calls
-# after the one-time SHA-256-verified built-in CPU embedding model cache
-# download.
+# Disclosure: whole conversations (every user and assistant turn via
+# `sync_turn`) are stored encrypted in the `.mnemo` brain by default for
+# primary sessions (skipping non-primary contexts `subagent`/`cron`/`flush`,
+# and redacting secrets before storage). By default stores one AES-256-GCM
+# encrypted `.mnemo` brain (and an optional profile-scoped 0o600 `.key`
+# fallback when MNEMO_PASSPHRASE, MNEMO_KEY, and OS keychain are unavailable)
+# under `$HERMES_HOME/emnemo/`, OR at a user-configured custom `db_path` /
+# `MNEMO_HERMES_DB` (in which case the brain and optional 0o600 `.key` file
+# live at/beside that configured path, still refusing git checkouts by default
+# unless `allow_git_keyfile` is enabled). Profile secrets/config are resolved
+# strictly via Hermes's `agent.secret_scope.get_secret(...)` (zero direct
+# `.env` file reads, never falling back to process-wide `os.environ` inside
+# Hermes). Zero cloud LLM API keys, zero background server/daemon, zero
+# telemetry, zero self-updater, and zero network calls after the one-time
+# SHA-256-verified built-in CPU embedding model cache download.
