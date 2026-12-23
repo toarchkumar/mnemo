@@ -327,6 +327,15 @@ pub(super) fn prompts_list() -> Value {
                 { "name": "verify", "description": "Set to 'true' to also decrypt and verify every live page.", "required": false },
             ],
         },
+        {
+            "name": "retro",
+            "title": "Read-only memory retro and council prep",
+            "description": "Deterministic read-only gather packet (consolidate + doctor + stale drift) with a 3-auditor fan-out and Chairman commit_deltas(dry_run: true) protocol (zero extra API keys).",
+            "arguments": [
+                { "name": "since", "description": "Optional lower bound: duration ago (e.g. '7d', '24h'), date ('YYYY-MM-DD'), or unix seconds (default '7d').", "required": false },
+                { "name": "budget", "description": "Optional UTF-8 byte budget (default 8192, max 65536).", "required": false },
+            ],
+        },
     ]})
 }
 
@@ -374,7 +383,10 @@ pub(super) fn prompts_get(
         }
         "consolidate" => {
             let since_str = prompt_arg(params, "since").map(str::to_string);
-            let since = since_str.as_deref().map(parse_prompt_since).transpose()?;
+            let since = since_str
+                .as_deref()
+                .map(|s| parse_prompt_since("consolidate", s))
+                .transpose()?;
             let budget = match prompt_arg(params, "budget") {
                 Some(b) => b.parse::<usize>().map_err(|_| {
                     RpcError::new(
@@ -395,10 +407,32 @@ pub(super) fn prompts_get(
             let text = read_with(db, |m| doctor_prompt_text(m, verify))?;
             ("Read-only brain health and hygiene report", text)
         }
+        "retro" => {
+            let since = match prompt_arg(params, "since") {
+                Some(s) => parse_prompt_since("retro", s)?,
+                None => {
+                    let now = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_or(0, |d| d.as_secs() as i64);
+                    now.saturating_sub(7 * 86_400).max(0)
+                }
+            };
+            let budget = match prompt_arg(params, "budget") {
+                Some(b) => b.parse::<usize>().map_err(|_| {
+                    RpcError::new(
+                        INVALID_PARAMS,
+                        format!("retro: invalid budget {b:?} (expected positive integer bytes)"),
+                    )
+                })?,
+                None => crate::DEFAULT_CONSOLIDATE_BUDGET_BYTES,
+            };
+            let text = read_with(db, |m| retro_prompt_text(m, since, budget))?;
+            ("Read-only memory retro and council prep", text)
+        }
         other => {
             return Err(RpcError::new(
                 INVALID_PARAMS,
-                format!("unknown prompt '{other}' (there are session-start, session-end, consolidate, and doctor)"),
+                format!("unknown prompt '{other}' (there are session-start, session-end, consolidate, doctor, and retro)"),
             ))
         }
     };
@@ -501,10 +535,10 @@ pub(super) fn session_end_text(
     ))
 }
 
-/// Parse an optional `since` argument for the MCP `consolidate` prompt:
-/// unix seconds, a duration ago (`7d`, `24h`, `30m`, `2w`, `90s`), or a date
-/// (`YYYY-MM-DD`, midnight UTC).
-fn parse_prompt_since(raw: &str) -> std::result::Result<i64, RpcError> {
+/// Parse an optional `since` argument for the MCP `consolidate` / `retro`
+/// prompts: unix seconds, a duration ago (`7d`, `24h`, `30m`, `2w`, `90s`), or
+/// a date (`YYYY-MM-DD`, midnight UTC).
+fn parse_prompt_since(prompt_name: &str, raw: &str) -> std::result::Result<i64, RpcError> {
     let s = raw.trim();
     if let Ok(n) = s.parse::<i64>() {
         if n >= 0 {
@@ -535,7 +569,7 @@ fn parse_prompt_since(raw: &str) -> std::result::Result<i64, RpcError> {
     }
     Err(RpcError::new(
         INVALID_PARAMS,
-        format!("consolidate: invalid since {s:?} (expected duration like 7d/24h, YYYY-MM-DD, or unix seconds)"),
+        format!("{prompt_name}: invalid since {s:?} (expected duration like 7d/24h, YYYY-MM-DD, or unix seconds)"),
     ))
 }
 
@@ -573,6 +607,109 @@ fn doctor_prompt_text(m: &mut Mnemo, verify: bool) -> std::result::Result<String
     let rendered = report.render_markdown();
     let framed = format!("{}\n\n{}", guide::FRAMING, guide::escape_brain(&rendered));
     Ok(fit(&framed, PROMPT_BYTES))
+}
+
+const RETRO_PROTOCOL: &str = "\
+# MNemo Retro — Read-Only Gather Packet\n\n\
+Run a 3-auditor read-only fan-out council over the gathered data below (zero extra API keys; never mutate during audit):\n\
+1. **Code-Truth Auditor:** verify live `[Fact]`/`[Hypothesis]` claims against live code and `git log` for drift or poisoned assumptions.\n\
+2. **Dead-End & Pattern Retro Analyst:** inspect window `thread` transcripts plus `dead_end.*`/`lesson.*` records for recurring traps and `confirm` candidates.\n\
+3. **Contradiction & Hygiene Auditor:** audit near-duplicates, conflicting rules, broken canonical links, and `pinned` invariant byte bloat.\n\n\
+As **Chairman**, synthesize a concise Retro Report and propose ONE atomic `commit_deltas` call with `dry_run: true` (discrete keyed deltas, supersede-don't-erase). Stop for human approval before applying.";
+
+/// Strictly read-only memory retro gather prompt (`REV-051.1`): combines the
+/// 3-auditor + Chairman `commit_deltas(dry_run: true)` protocol header with
+/// `consolidate_candidates`, `doctor` (fast, `verify=false`), and `stale`
+/// (stale / unkeyed / expired / ref-drifted) summaries, wrapped under
+/// [`guide::FRAMING`] and fitted cleanly to `budget`.
+fn retro_prompt_text(
+    m: &mut Mnemo,
+    since: i64,
+    budget: usize,
+) -> std::result::Result<String, RpcError> {
+    let budget = if budget == 0 {
+        crate::DEFAULT_CONSOLIDATE_BUDGET_BYTES
+    } else {
+        budget.min(64 * 1024)
+    };
+    let workdir = std::env::current_dir().ok();
+    let data_budget = budget.saturating_sub(RETRO_PROTOCOL.len() + 64).max(512);
+
+    // 1. Consolidation candidates for the window (read-only, public+shared).
+    let cons_budget = (data_budget / 2).max(512);
+    let cons_opts = crate::ConsolidateOptions::default()
+        .since(Some(since))
+        .budget_bytes(cons_budget)
+        .workdir(workdir.clone());
+    let packet = m.consolidate_candidates(&cons_opts).map_err(mnemo_err)?;
+    let consolidate_md = packet.render_markdown(cons_budget);
+
+    // 2. Doctor hygiene summary (fast read-only, verify=false).
+    let doc_opts = crate::DoctorOptions::default()
+        .verify(false)
+        .workdir(workdir.clone());
+    let doc_report = m.doctor(&doc_opts).map_err(mnemo_err)?;
+    let doc_budget = (data_budget * 3 / 10).max(512);
+    let doctor_md = fit(&doc_report.render_markdown(), doc_budget);
+
+    // 3. Stale / unkeyed / expired / git ref-drifted items (public+shared only).
+    let vis = crate::VisibilitySet::default();
+    let mut stale_rows = m.stale().map_err(mnemo_err)?;
+    stale_rows.extend(m.stale_unkeyed().map_err(mnemo_err)?);
+    stale_rows.extend(m.stale_expired().map_err(mnemo_err)?);
+    if let Some(dir) = workdir.as_deref() {
+        stale_rows.extend(m.stale_refs(dir).map_err(mnemo_err)?);
+    }
+    stale_rows.retain(|s| vis.shows_level(&s.visibility));
+    stale_rows.sort_by_key(|s| (s.since, s.id));
+    let total_stale = stale_rows.len();
+    stale_rows.truncate(25);
+    let mut stale_md = format!("## Stale & Ref-Drifted Items ({total_stale})\n\n");
+    if stale_rows.is_empty() {
+        stale_md.push_str("(none)\n");
+    } else {
+        for r in &stale_rows {
+            let whose = r
+                .whose
+                .as_deref()
+                .map(|w| format!(" ({w})"))
+                .unwrap_or_default();
+            let text_line: String = r.text.split_whitespace().collect::<Vec<_>>().join(" ");
+            stale_md.push_str(&format!(
+                "- `{}` [{}] stale since {}{}: {}\n",
+                r.id,
+                r.what,
+                format_unix_date(r.since),
+                whose,
+                fit_inline(&text_line, 200)
+            ));
+        }
+        if total_stale > stale_rows.len() {
+            stale_md.push_str(&format!(
+                "- ... and {} more stale item(s)\n",
+                total_stale - stale_rows.len()
+            ));
+        }
+    }
+    let stale_budget = (data_budget / 5).max(384);
+    let stale_md = fit(stale_md.trim_end(), stale_budget);
+
+    let rendered = format!(
+        "## Consolidation Window (since {})\n\n{}\n\n## Doctor Hygiene Summary\n\n{}\n\n{}",
+        format_unix_date(since),
+        consolidate_md.trim(),
+        doctor_md.trim(),
+        stale_md.trim()
+    );
+    let framed = format!(
+        "{RETRO_PROTOCOL}\n\n{}\n\n{}",
+        guide::FRAMING,
+        guide::escape_brain(&rendered)
+    );
+    Ok(fit(
+        &framed,
+        budget.saturating_add(guide::FRAMING.len() + 32),
+    ))
 }
 
 #[cfg(test)]
