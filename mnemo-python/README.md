@@ -121,11 +121,14 @@ memory:
 ```
 
 - Exposes `emnemo_recall`, `emnemo_remember`, `emnemo_why`, and `emnemo_forget`,
-  plus bounded `<emnemo-memories>` prefetch, encrypted thread archiving,
-  deterministic `[Hypothesis]` capture, secret redaction, prompt-injection
-  filtering, optional `hermes memory setup`, strict multi-profile isolation,
-  non-primary write suppression, and shared-mode live inspection (`mnemo inspect`
-  / `mnemo render --wiki`).
+  plus bounded `<emnemo-memories>` prefetch, whole-conversation encrypted storage
+  (**every user and assistant turn via `sync_turn` is stored encrypted in the
+  `.mnemo` brain by default** for primary sessions, skipping non-primary contexts
+  `subagent`/`cron`/`flush` and redacting secrets before storage), deterministic
+  `[Hypothesis]` capture, prompt-injection filtering, optional `hermes memory setup`,
+  strict multi-profile isolation (`agent.secret_scope.get_secret` inside Hermes
+  with zero `.env` file parsing), non-primary write suppression, and shared-mode
+  live inspection (`mnemo inspect` / `mnemo render --wiki`).
 - For `plugins.isolation: host`, copy [`integrations/hermes/__init__.py`](../integrations/hermes/__init__.py)
   to `$HERMES_HOME/plugins/emnemo/__init__.py`.
 - Full setup recipe in [docs/integrations.md](../docs/integrations.md).

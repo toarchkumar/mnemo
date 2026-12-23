@@ -758,14 +758,23 @@ def test_rb031_1_regressions() -> None:
 
 
 def test_v0311_profile_scoped_env_no_cross_profile_leak() -> None:
+    """Verify v0.32.1 `agent.secret_scope.get_secret`-only resolution with zero `.env` parsing."""
     from mnemo_engine.integrations.hermes import (
         MnemoMemoryProvider,
-        _parse_dotenv_stdlib,
         _resolve_hermes_home,
         _resolve_profile_env,
     )
 
-    with tempfile.TemporaryDirectory(prefix="mnemo-hermes-v0311-env-") as tmp:
+    # Rule 11 guard: zero dotenv file readers/parsers remain in integrations/hermes/__init__.py.
+    for removed_symbol in (
+        "_parse_dotenv_stdlib",
+        "_parse_dotenv_file",
+        "_load_profile_dotenv",
+        "_read_foreign_profile_secret_scope",
+    ):
+        assert not hasattr(hermes_mod, removed_symbol), f"{removed_symbol} must be removed (Rule 11)"
+
+    with tempfile.TemporaryDirectory(prefix="mnemo-hermes-v0321-env-") as tmp:
         root = Path(tmp)
         profile_b = root / "profile_b"
         profile_c = root / "profile_c"
@@ -779,7 +788,7 @@ def test_v0311_profile_scoped_env_no_cross_profile_leak() -> None:
         leaked_a_home.mkdir()
 
         # Save env and sys.modules cleanly.
-        env_keys = ("MNEMO_PASSPHRASE", "MNEMO_KEY", "MNEMO_HERMES_DB", "HERMES_HOME")
+        env_keys = ("MNEMO_PASSPHRASE", "MNEMO_KEY", "MNEMO_HERMES_DB", "CUSTOM_MNEMO_PASS", "HERMES_HOME")
         saved_env = {k: os.environ.get(k) for k in env_keys}
         mock_mod_names = (
             "hermes_constants",
@@ -794,33 +803,37 @@ def test_v0311_profile_scoped_env_no_cross_profile_leak() -> None:
         try:
             # Pollute process-wide os.environ with Profile A's secrets & paths.
             os.environ["MNEMO_PASSPHRASE"] = "profile-a-process-secret"
+            os.environ["CUSTOM_MNEMO_PASS"] = "profile-a-custom-secret"
             os.environ["MNEMO_KEY"] = "ab" * 32
             os.environ["MNEMO_HERMES_DB"] = str(leaked_a_db)
             os.environ["HERMES_HOME"] = str(leaked_a_home)
 
-            # Build mocked Hermes runtime modules (multiplex active!).
-            hc_pkg = types.ModuleType("hermes_cli")
-            hc_cfg = types.ModuleType("hermes_cli.config")
+            # Build mocked Hermes runtime modules (`agent.secret_scope.get_secret`).
             scoped_map: Dict[str, Optional[str]] = {}
-            raise_on_read = {"flag": True}
+            secret_calls: List[str] = []
+            raise_exc: Dict[str, Optional[BaseException]] = {"err": RuntimeError("multiplexed profile cannot read global env")}
+            active_home_box: Dict[str, Path] = {"home": profile_b}
 
-            def _get_env_prefer(key: str) -> Optional[str]:
-                if raise_on_read["flag"]:
-                    raise RuntimeError("multiplexed profile cannot read global env")
+            def _get_secret(key: str) -> Optional[str]:
+                secret_calls.append(key)
+                if raise_exc["err"] is not None:
+                    raise raise_exc["err"]
                 return scoped_map.get(key)
-
-            hc_cfg.get_env_value_prefer_dotenv = _get_env_prefer  # type: ignore[attr-defined]
-            hc_cfg.get_env_value = _get_env_prefer  # type: ignore[attr-defined]
-            hc_pkg.config = hc_cfg  # type: ignore[attr-defined]
 
             agent_pkg = sys.modules.get("agent") or types.ModuleType("agent")
             sec_mod = types.ModuleType("agent.secret_scope")
+            sec_mod.get_secret = _get_secret  # type: ignore[attr-defined]
             sec_mod.is_multiplex_active = lambda: True  # type: ignore[attr-defined]
             sec_mod.serves_routed_profile = lambda: True  # type: ignore[attr-defined]
+            sec_mod.current_secret_scope_home = lambda: active_home_box["home"]  # type: ignore[attr-defined]
             agent_pkg.secret_scope = sec_mod  # type: ignore[attr-defined]
 
             hconst = types.ModuleType("hermes_constants")
-            hconst.get_hermes_home = lambda: profile_d  # type: ignore[attr-defined]
+            hconst.get_hermes_home = lambda: active_home_box["home"]  # type: ignore[attr-defined]
+
+            hc_pkg = types.ModuleType("hermes_cli")
+            hc_cfg = types.ModuleType("hermes_cli.config")
+            hc_pkg.config = hc_cfg  # type: ignore[attr-defined]
 
             sys.modules["hermes_cli"] = hc_pkg
             sys.modules["hermes_cli.config"] = hc_cfg
@@ -829,18 +842,27 @@ def test_v0311_profile_scoped_env_no_cross_profile_leak() -> None:
             sys.modules["hermes_constants"] = hconst
             sys.modules.pop("hermes_cli.profile_env", None)
 
-            # (1) Multiplexed active + no .env in profile_b: ZERO leak from Profile A os.environ!
+            # Place a decoy `<profile_b>/.env` on disk — Rule 11 forbids emnemo from ever reading it!
+            (profile_b / ".env").write_text(
+                'MNEMO_PASSPHRASE="decoy-dotenv-must-not-be-read"\n'
+                f"MNEMO_HERMES_DB={root / 'decoy_dotenv.mnemo'}\n",
+                encoding="utf-8",
+            )
+
+            # (1) Multiplexed RuntimeError and LookupError fail closed -> "", ZERO os.environ or .env bleed!
+            for err in (RuntimeError("multiplexed unbound"), LookupError("no active secret scope")):
+                raise_exc["err"] = err
+                assert _resolve_profile_env("MNEMO_PASSPHRASE", profile_b) == ""
+                assert _resolve_profile_env("MNEMO_KEY", profile_b) == ""
+                assert _resolve_profile_env("MNEMO_HERMES_DB", profile_b) == ""
+
+            # None return from get_secret NEVER falls back to os.environ or .env!
+            raise_exc["err"] = None
             assert _resolve_profile_env("MNEMO_PASSPHRASE", profile_b) == ""
             assert _resolve_profile_env("MNEMO_KEY", profile_b) == ""
             assert _resolve_profile_env("MNEMO_HERMES_DB", profile_b) == ""
 
-            # Also verify None return from get_env_value_prefer_dotenv NEVER falls back to os.environ.
-            raise_on_read["flag"] = False
-            assert _resolve_profile_env("MNEMO_PASSPHRASE", profile_b) == ""
-            assert _resolve_profile_env("MNEMO_KEY", profile_b) == ""
-            assert _resolve_profile_env("MNEMO_HERMES_DB", profile_b) == ""
-
-            # Initializing Profile B opens under profile_b/emnemo/ with its own .key (NOT Profile A!).
+            # Initializing Profile B opens under profile_b/emnemo/ with its own .key (NOT Profile A or .env!).
             prov_b = MnemoMemoryProvider(
                 embedder=_det_embed,
                 embedder_identity=TEST_EMBED_IDENTITY,
@@ -851,28 +873,32 @@ def test_v0311_profile_scoped_env_no_cross_profile_leak() -> None:
             try:
                 assert prov_b._db_path == (profile_b / "emnemo" / "memory.mnemo").resolve()
                 assert not leaked_a_db.exists(), "Profile A MNEMO_HERMES_DB leaked into Profile B!"
+                assert not (root / "decoy_dotenv.mnemo").exists(), "decoy .env must never be parsed!"
                 assert (profile_b / "emnemo" / ".key").is_file()
             finally:
                 prov_b.shutdown()
 
-            # Verify Profile B's brain cannot be opened with Profile A's passphrase.
-            try:
-                bad = mnemo_engine.open(str(profile_b / "emnemo" / "memory.mnemo"), "profile-a-process-secret")
-                bad.close()
-                raise AssertionError("Profile B brain should NOT open with Profile A passphrase")
-            except Exception:
-                pass
+            # Verify Profile B's brain cannot be opened with Profile A's or decoy .env passphrases.
+            for bad_pw in ("profile-a-process-secret", "decoy-dotenv-must-not-be-read"):
+                try:
+                    bad = mnemo_engine.open(str(profile_b / "emnemo" / "memory.mnemo"), bad_pw)
+                    bad.close()
+                    raise AssertionError(f"Profile B brain should NOT open with {bad_pw!r}")
+                except Exception:
+                    pass
 
-            # (2) Per-profile `<hermes_home>/.env` via stdlib parser (export, quotes, comments).
-            (profile_c / ".env").write_text(
-                "# Profile C secrets\n"
-                'export MNEMO_PASSPHRASE="profile-c-dotenv-pw"\n'
-                f"MNEMO_HERMES_DB={custom_c_db} # inline comment\n",
-                encoding="utf-8",
+            # (2) Active profile reads MNEMO_PASSPHRASE (or custom passphrase_env), MNEMO_KEY,
+            #     and MNEMO_HERMES_DB strictly via `agent.secret_scope.get_secret(...)`.
+            active_home_box["home"] = profile_c
+            scoped_map.clear()
+            scoped_map["CUSTOM_MNEMO_PASS"] = "profile-c-secret-scope-pw"
+            scoped_map["MNEMO_HERMES_DB"] = str(custom_c_db)
+            (profile_c / "emnemo").mkdir(parents=True, exist_ok=True)
+            (profile_c / "emnemo" / "config.json").write_text(
+                json.dumps({"passphrase_env": "CUSTOM_MNEMO_PASS"}), encoding="utf-8"
             )
-            parsed_c = _parse_dotenv_stdlib(profile_c / ".env")
-            assert parsed_c["MNEMO_PASSPHRASE"] == "profile-c-dotenv-pw"
-            assert parsed_c["MNEMO_HERMES_DB"] == str(custom_c_db)
+            # Even if profile_c/.env has a different value, get_secret wins and .env is never read.
+            (profile_c / ".env").write_text('CUSTOM_MNEMO_PASS="ignored-dotenv"\n', encoding="utf-8")
 
             prov_c = MnemoMemoryProvider(
                 embedder=_det_embed,
@@ -887,62 +913,34 @@ def test_v0311_profile_scoped_env_no_cross_profile_leak() -> None:
             finally:
                 prov_c.shutdown()
 
-            # Confirm custom_c_db opens with Profile C's dotenv passphrase!
-            verify_c = mnemo_engine.open(str(custom_c_db), "profile-c-dotenv-pw")
+            verify_c = mnemo_engine.open(str(custom_c_db), "profile-c-secret-scope-pw")
             verify_c.close()
 
-            # (3) hermes_cli.profile_env.load_env_file hook + hermes_constants.get_hermes_home()
-            #     + get_env_value_prefer_dotenv scoped resolution.
-            pe_mod = types.ModuleType("hermes_cli.profile_env")
-            pe_calls: List[Path] = []
-
-            def _fake_load_env(p: Path) -> Dict[str, str]:
-                pe_calls.append(Path(p))
-                return {"MNEMO_PASSPHRASE": "from-profile-env-loader"}
-
-            pe_mod.load_env_file = _fake_load_env  # type: ignore[attr-defined]
-            sys.modules["hermes_cli.profile_env"] = pe_mod
-            assert _resolve_profile_env("MNEMO_PASSPHRASE", profile_c) == "from-profile-env-loader"
-            assert pe_calls and pe_calls[-1] == profile_c / ".env"
-
             # get_hermes_home() beats os.environ["HERMES_HOME"].
+            active_home_box["home"] = profile_d
             assert _resolve_hermes_home({}) == profile_d.resolve()
+            scoped_map["MNEMO_KEY"] = "cd" * 32
+            assert _resolve_profile_env("MNEMO_KEY", profile_d) == "cd" * 32
 
-            # get_env_value_prefer_dotenv resolves Profile D's scoped value when profile_d matches active home.
-            scoped_map["MNEMO_PASSPHRASE"] = "profile-d-scoped-secret"
-            assert _resolve_profile_env("MNEMO_PASSPHRASE", profile_d) == "profile-d-scoped-secret"
-
-            # (4) RB-032.1: Foreign hermes_home when is_multiplex_active() == False MUST NOT call
-            #     launch-profile get_env_value_prefer_dotenv or leak Profile A's .env / os.environ!
+            # (3) Foreign hermes_home != active home -> ZERO calls to get_secret, returns "", ZERO bleed!
             profile_a = root / "profile_a_launch"
             profile_foreign = root / "profile_foreign"
             profile_a.mkdir()
             profile_foreign.mkdir()
             foreign_leaked_db = root / "leaked_launch_a" / "should_not_exist.mnemo"
 
+            active_home_box["home"] = profile_a
             sec_mod.is_multiplex_active = lambda: False  # type: ignore[attr-defined]
             sec_mod.serves_routed_profile = lambda: False  # type: ignore[attr-defined]
-            sec_mod.current_secret_scope_home = lambda: profile_a  # type: ignore[attr-defined]
-            hconst.get_hermes_home = lambda: profile_a  # type: ignore[attr-defined]
+            scoped_map.clear()
+            scoped_map["MNEMO_PASSPHRASE"] = "launch-profile-a-secret"
+            scoped_map["MNEMO_HERMES_DB"] = str(foreign_leaked_db)
+            secret_calls.clear()
 
-            launch_calls: List[str] = []
-
-            def _launch_profile_reader(key: str) -> Optional[str]:
-                launch_calls.append(key)
-                if key == "MNEMO_PASSPHRASE":
-                    return "launch-profile-a-secret"
-                if key == "MNEMO_HERMES_DB":
-                    return str(foreign_leaked_db)
-                return os.environ.get(key)
-
-            hc_cfg.get_env_value_prefer_dotenv = _launch_profile_reader  # type: ignore[attr-defined]
-            hc_cfg.get_env_value = _launch_profile_reader  # type: ignore[attr-defined]
-
-            # Foreign profile_foreign != active profile_a -> ZERO calls to launch reader, ZERO bleed!
             assert _resolve_profile_env("MNEMO_PASSPHRASE", profile_foreign) == ""
             assert _resolve_profile_env("MNEMO_KEY", profile_foreign) == ""
             assert _resolve_profile_env("MNEMO_HERMES_DB", profile_foreign) == ""
-            assert launch_calls == [], f"launch-profile reader must NOT be called for foreign home: {launch_calls}"
+            assert secret_calls == [], f"get_secret must NOT be called for foreign home: {secret_calls}"
 
             prov_foreign = MnemoMemoryProvider(
                 embedder=_det_embed,
@@ -953,29 +951,25 @@ def test_v0311_profile_scoped_env_no_cross_profile_leak() -> None:
             prov_foreign.initialize("sess-foreign", hermes_home=str(profile_foreign))
             try:
                 assert prov_foreign._db_path == (profile_foreign / "emnemo" / "memory.mnemo").resolve()
-                assert not foreign_leaked_db.exists(), "Launch profile MNEMO_HERMES_DB leaked into foreign home!"
+                assert not foreign_leaked_db.exists(), "Active profile MNEMO_HERMES_DB leaked into foreign home!"
                 assert (profile_foreign / "emnemo" / ".key").is_file()
             finally:
                 prov_foreign.shutdown()
+            assert secret_calls == [], f"initialize() for foreign home must NOT call get_secret: {secret_calls}"
 
-            # Optional build_profile_secret_scope(hermes_home, process_home=False) IS consulted for foreign home.
-            sec_mod.build_profile_secret_scope = (  # type: ignore[attr-defined]
-                lambda h, process_home=False: {"MNEMO_PASSPHRASE": f"scoped-for-{Path(h).name}"}
-                if process_home is False
-                else {}
-            )
-            assert _resolve_profile_env("MNEMO_PASSPHRASE", profile_foreign) == "scoped-for-profile_foreign"
-            delattr(sec_mod, "build_profile_secret_scope")
-
-            # (5) RB-032.1: Explicit empty KEY="" in <hermes_home>/.env overrides active/shell values!
-            sys.modules.pop("hermes_cli.profile_env", None)
-            (profile_a / ".env").write_text(
-                'MNEMO_PASSPHRASE=""\nMNEMO_HERMES_DB=\n',
-                encoding="utf-8",
-            )
+            # (4) If hermes_cli.config is importable without agent.secret_scope, still NEVER falls back to os.environ!
+            sys.modules.pop("agent.secret_scope", None)
             assert _resolve_profile_env("MNEMO_PASSPHRASE", profile_a) == ""
+            assert _resolve_profile_env("MNEMO_KEY", profile_a) == ""
             assert _resolve_profile_env("MNEMO_HERMES_DB", profile_a) == ""
-            assert launch_calls == [], f"explicit empty .env override must not fall through: {launch_calls}"
+
+            # (5) Standalone mode outside Hermes (neither agent.secret_scope nor hermes_cli.config importable):
+            #     os.environ works as expected.
+            sys.modules.pop("hermes_cli.config", None)
+            sys.modules.pop("hermes_cli", None)
+            assert _resolve_profile_env("MNEMO_PASSPHRASE", profile_a) == "profile-a-process-secret"
+            assert _resolve_profile_env("MNEMO_KEY", profile_a) == "ab" * 32
+            assert _resolve_profile_env("MNEMO_HERMES_DB", profile_a) == str(leaked_a_db)
         finally:
             for k, v in saved_env.items():
                 if v is None:
@@ -987,7 +981,7 @@ def test_v0311_profile_scoped_env_no_cross_profile_leak() -> None:
                     sys.modules.pop(m, None)
                 else:
                     sys.modules[m] = mod
-    print("ok  hermes: v0.31.1 profile-scoped env isolation (zero os.environ bleed under multiplex)")
+    print("ok  hermes: v0.32.1 get_secret-only profile isolation (zero .env parsing, zero os.environ bleed)")
 
 
 def test_v0311_framed_recall_and_remember_key_sanitization() -> None:
@@ -1316,7 +1310,7 @@ def test_v0313_rev049_1_keychain_only_open_blocks_process_env_bleed() -> None:
             user_warns = [w for w in caught_open if issubclass(w.category, UserWarning)]
             assert user_warns == [], f"expected zero UserWarnings with allow_env=False, got: {user_warns}"
 
-            # Exact @whyyagswhy Hermes dynamic repro with mocked get_hermes_home & build_profile_secret_scope
+            # Exact @whyyagswhy Hermes dynamic repro with mocked get_hermes_home & get_secret
             # and skip_keychain=False: MUST NOT decrypt Profile B via os.environ["MNEMO_KEY"]!
             hconst = types.ModuleType("hermes_constants")
             hconst.get_hermes_home = lambda: profile_b  # type: ignore[attr-defined]
@@ -1324,9 +1318,7 @@ def test_v0313_rev049_1_keychain_only_open_blocks_process_env_bleed() -> None:
             sec_mod = types.ModuleType("agent.secret_scope")
             sec_mod.is_multiplex_active = lambda: True  # type: ignore[attr-defined]
             sec_mod.serves_routed_profile = lambda: True  # type: ignore[attr-defined]
-            sec_mod.build_profile_secret_scope = (  # type: ignore[attr-defined]
-                lambda h, process_home=False: {}
-            )
+            sec_mod.get_secret = lambda key: None  # type: ignore[attr-defined]
             agent_pkg.secret_scope = sec_mod  # type: ignore[attr-defined]
             sys.modules["hermes_constants"] = hconst
             sys.modules["agent"] = agent_pkg
@@ -1398,6 +1390,112 @@ def test_v0313_rev049_1_keychain_only_open_blocks_process_env_bleed() -> None:
     print("ok  hermes: v0.31.3 REV-049.1 allow_env=False keychain-only open blocks os.environ bleed")
 
 
+def test_v0321_live_hermes_recall_status_provider_label_and_count() -> None:
+    """v0.32.1: live Hermes `RecallStatus(provider_label: str, count: int, glyph: str = ...)`."""
+    # Standalone _LocalRecallStatus also exposes provider_label & count.
+    with tempfile.TemporaryDirectory(prefix="mnemo-hermes-v0321-local-rs-") as d:
+        p_local = _make_provider()
+        p_local.initialize("s-local-rs", hermes_home=d, platform="cli", agent_context="primary")
+        try:
+            p_local.handle_tool_call(
+                "emnemo_remember",
+                {"text": "Prefer concise commit messages with PR numbers.", "key": "rule.commits"},
+            )
+            ctx_local = p_local.prefetch("How should commit messages be formatted?", session_id="s-local-rs")
+            assert "<emnemo-memories>" in ctx_local
+            st_local = p_local.recall_status()
+            assert st_local is not None
+            assert st_local.provider_label == "emnemo"
+            assert st_local.count >= 1
+            assert st_local.count == st_local.hit_count
+        finally:
+            p_local.shutdown()
+
+    # Exact live Hermes `agent.memory_provider.RecallStatus(provider_label: str, count: int, glyph: str = ...)`.
+    fake_agent = types.ModuleType("agent")
+    fake_mp = types.ModuleType("agent.memory_provider")
+
+    @dataclasses.dataclass
+    class LiveHermesRecallStatus:
+        provider_label: str
+        count: int
+        glyph: str = "✦"
+
+    class LiveHermesMemoryProvider(abc.ABC):
+        @property
+        @abc.abstractmethod
+        def name(self) -> str: ...
+
+        @abc.abstractmethod
+        def is_available(self) -> bool: ...
+
+        @abc.abstractmethod
+        def initialize(self, session_id: str, **kwargs: Any) -> None: ...
+
+        @abc.abstractmethod
+        def get_tool_schemas(self) -> List[dict]: ...
+
+    fake_mp.MemoryProvider = LiveHermesMemoryProvider  # type: ignore[attr-defined]
+    fake_mp.RecallStatus = LiveHermesRecallStatus  # type: ignore[attr-defined]
+    fake_agent.memory_provider = fake_mp  # type: ignore[attr-defined]
+
+    saved_agent = sys.modules.get("agent")
+    saved_mp = sys.modules.get("agent.memory_provider")
+    sys.modules["agent"] = fake_agent
+    sys.modules["agent.memory_provider"] = fake_mp
+    try:
+        reloaded = importlib.reload(hermes_mod)
+        with tempfile.TemporaryDirectory(prefix="mnemo-hermes-v0321-live-rs-") as d:
+            p = reloaded.MnemoMemoryProvider(
+                embedder=_det_embed,
+                embedder_identity=TEST_EMBED_IDENTITY,
+                dimensions=8,
+                skip_keychain=True,
+                min_score=0.0,
+            )
+            p.initialize("s-live-rs", hermes_home=d, platform="cli", agent_context="primary")
+            try:
+                for idx in range(2):
+                    res = json.loads(
+                        p.handle_tool_call(
+                            "emnemo_remember",
+                            {
+                                "text": f"Hermes RecallStatus rendering fact number {idx}.",
+                                "key": f"fact.recall-status-{idx}",
+                            },
+                        )
+                    )
+                    assert res["ok"] is True
+
+                ctx = p.prefetch("Hermes RecallStatus rendering fact", session_id="s-live-rs")
+                assert "<emnemo-memories>" in ctx
+                status = p.recall_status()
+                assert isinstance(status, LiveHermesRecallStatus), (
+                    f"expected LiveHermesRecallStatus, got {type(status)!r}"
+                )
+                assert not isinstance(status, reloaded._LocalRecallStatus)
+                assert status.provider_label == "emnemo"
+                assert status.count == 2
+                assert status.glyph == "✦"
+
+                # Trivial prompt clears recall_status() back to None.
+                assert p.prefetch("thanks", session_id="s-live-rs") == ""
+                assert p.recall_status() is None
+            finally:
+                p.shutdown()
+    finally:
+        if saved_agent is None:
+            sys.modules.pop("agent", None)
+        else:
+            sys.modules["agent"] = saved_agent
+        if saved_mp is None:
+            sys.modules.pop("agent.memory_provider", None)
+        else:
+            sys.modules["agent.memory_provider"] = saved_mp
+        importlib.reload(hermes_mod)
+    print("ok  hermes: v0.32.1 live Hermes RecallStatus(provider_label='emnemo', count=N)")
+
+
 def run_all() -> None:
     test_packaging_entry_point_package_dir_and_host_shim()
     test_conditional_abc_inheritance_and_register_ctx()
@@ -1410,6 +1508,7 @@ def run_all() -> None:
     test_v0311_framed_recall_and_remember_key_sanitization()
     test_v0311_emnemo_why_agent_identity_isolation()
     test_v0313_rev049_1_keychain_only_open_blocks_process_env_bleed()
+    test_v0321_live_hermes_recall_status_provider_label_and_count()
 
 
 if __name__ == "__main__":
