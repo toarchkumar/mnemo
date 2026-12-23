@@ -172,6 +172,24 @@ fn the_copies_match() {
              repository root"
         );
     }
+    // v0.32.3 (`REV-051.1`): `mnemo-retro` skill must be byte-identical across
+    // Claude Code, Antigravity, and Codex (normalizing Windows CRLF).
+    const RETRO_CANONICAL: &str = "integrations/claude-code/skills/mnemo-retro/SKILL.md";
+    let retro = read(RETRO_CANONICAL).replace("\r\n", "\n");
+    assert!(
+        retro.starts_with("---\nname: mnemo-retro\n") && retro.contains("\ndescription:"),
+        "{RETRO_CANONICAL} missing required YAML frontmatter"
+    );
+    for rel in [
+        "integrations/antigravity/skills/mnemo-retro/SKILL.md",
+        "integrations/codex/skills/mnemo-retro/SKILL.md",
+    ] {
+        assert_eq!(
+            read(rel).replace("\r\n", "\n"),
+            retro,
+            "{rel} differs from {RETRO_CANONICAL}: keep all 3 mnemo-retro SKILL.md copies byte-identical"
+        );
+    }
 }
 
 #[test]

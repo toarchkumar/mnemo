@@ -71,3 +71,9 @@ export function mnemoMiddleware(
   db: Mnemo | BrainSet,
   opts?: MnemoMiddlewareOptions
 ): MnemoLanguageModelMiddleware;
+
+export function sanitizeRecallLabel(raw: unknown, maxLen?: number): string;
+
+export function formatRecallContext(
+  hits: ReadonlyArray<{ badge?: unknown; key?: unknown; content?: unknown }>
+): string;

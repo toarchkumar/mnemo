@@ -239,7 +239,13 @@ fn the_lists_name_every_resource_template_and_prompt() {
         .collect();
     assert_eq!(
         prompts,
-        ["session-start", "session-end", "consolidate", "doctor"]
+        [
+            "session-start",
+            "session-end",
+            "consolidate",
+            "doctor",
+            "retro"
+        ]
     );
 }
 
@@ -2352,4 +2358,121 @@ fn mcp_boot_tool_persona_budget_validation_and_readonly() {
         !db.who().unwrap().iter().any(|p| p.agent == "planner-a"),
         "boot with as=planner-a must not write presence"
     );
+}
+
+/// v0.32.3 (`REV-051.1`): MCP `retro` prompt is listed in `prompts/list`,
+/// executes strictly read-only across exclusive and shared modes, frames all
+/// brain data under `guide::FRAMING`, includes the 3-auditor + Chairman
+/// `commit_deltas(dry_run: true)` protocol alongside consolidate, doctor, and
+/// stale sections, excludes private records, validates `since`/`budget`, and
+/// never mutates the brain.
+#[test]
+fn mcp_retro_prompt_is_readonly_framed_and_gathers_all_sections() {
+    both_modes(|shared| {
+        let b = Brain::new();
+        seed(&b, shared);
+        // Add an expired memory (appears in stale) and a private expired memory
+        // (must stay hidden from the default-visibility retro prompt).
+        let before_count = {
+            let mut db = Mnemo::open(b.path(), PASS).unwrap();
+            let mut expired = mnemo_engine::Memory::new(
+                "Temporary canary flag expired last week",
+                mnemo_engine::MemoryType::Episodic,
+                vec![1.0, 0.5, 0.25, 0.25],
+            );
+            expired.created_at = 1_600_000_000;
+            expired.ttl_secs = Some(60);
+            db.remember(expired).unwrap();
+
+            let mut private_expired = mnemo_engine::Memory::new(
+                "SECRET_PRIVATE_CANARY_MUST_NOT_LEAK",
+                mnemo_engine::MemoryType::Episodic,
+                vec![1.0, 0.5, 0.25, 0.25],
+            );
+            private_expired.created_at = 1_600_000_000;
+            private_expired.ttl_secs = Some(60);
+            private_expired
+                .metadata
+                .insert("_mnemo.visibility".into(), json!("private"));
+            db.remember(private_expired).unwrap();
+            db.flush().unwrap();
+            let count = db.stats_summary().memories;
+            db.close().unwrap();
+            count
+        };
+        let bytes_before = std::fs::metadata(b.path()).unwrap().len();
+
+        let rs = b.session(
+            shared,
+            false,
+            &[
+                ("prompts/list", json!({})),
+                ("prompts/get", json!({"name": "retro", "arguments": {}})),
+                (
+                    "prompts/get",
+                    json!({"name": "retro", "arguments": {"since": "24h", "budget": "4096"}}),
+                ),
+                (
+                    "prompts/get",
+                    json!({"name": "retro", "arguments": {"since": "not-a-date"}}),
+                ),
+                (
+                    "prompts/get",
+                    json!({"name": "retro", "arguments": {"budget": "not-a-number"}}),
+                ),
+            ],
+        );
+
+        let prompts = ok(&rs[1])["prompts"].as_array().unwrap();
+        let retro_meta = prompts.iter().find(|p| p["name"] == "retro").unwrap();
+        let arg_names: Vec<&str> = retro_meta["arguments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(arg_names, ["since", "budget"]);
+
+        let txt = prompt_text(&rs[2]);
+        assert!(txt.contains("Code-Truth Auditor"), "{txt}");
+        assert!(txt.contains("Dead-End & Pattern Retro Analyst"), "{txt}");
+        assert!(txt.contains("Contradiction & Hygiene Auditor"), "{txt}");
+        assert!(txt.contains("commit_deltas"), "{txt}");
+        assert!(txt.contains("dry_run: true"), "{txt}");
+        let framing_pos = txt.find(guide::FRAMING).expect("guide::FRAMING present");
+        let cons_pos = txt
+            .find("## Consolidation Window")
+            .expect("consolidate section present");
+        let doc_pos = txt
+            .find("## Doctor Hygiene Summary")
+            .expect("doctor section present");
+        let stale_pos = txt
+            .find("## Stale & Ref-Drifted Items")
+            .expect("stale section present");
+        assert!(framing_pos < cons_pos && cons_pos < doc_pos && doc_pos < stale_pos);
+        assert!(
+            txt.contains("Temporary canary flag expired last week"),
+            "{txt}"
+        );
+        assert!(
+            !txt.contains("SECRET_PRIVATE_CANARY_MUST_NOT_LEAK"),
+            "private record leaked into retro prompt: {txt}"
+        );
+
+        let bounded = prompt_text(&rs[3]);
+        assert!(
+            bounded.len() <= 4096 + guide::FRAMING.len() + 32,
+            "bounded len={}",
+            bounded.len()
+        );
+        assert!(bounded.contains(guide::FRAMING));
+
+        assert_eq!(rs[4]["error"]["code"], json!(-32602), "{}", rs[4]);
+        assert_eq!(rs[5]["error"]["code"], json!(-32602), "{}", rs[5]);
+
+        // Strictly read-only: no live records added and brain file size unchanged.
+        let db = Mnemo::open_read_only(b.path(), PASS).unwrap();
+        assert_eq!(db.stats_summary().memories, before_count);
+        assert_eq!(std::fs::metadata(b.path()).unwrap().len(), bytes_before);
+    });
 }
