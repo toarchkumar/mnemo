@@ -15,7 +15,7 @@ build-backend = "maturin"
 # sites unchanged). See the "Breaking: import name" section in
 # CHANGELOG.md for the full migration.
 name = "mnemo-engine"
-version = "0.32.1"
+version = "0.32.2"
 description = "Shared memory for your coding agents, in one encrypted file: Python bindings for the embedded MNemo engine, with recall"
 readme = "README.md"
 requires-python = ">=3.8"
@@ -62,3 +62,5 @@ emnemo = "mnemo_engine.integrations.hermes"
 module-name = "mnemo_engine"
 python-source = "python"
 features = ["pyo3/extension-module"]
+# Guard maturin>=1.17 sdist builds against packing local dist/ temp archives (PyO3/maturin#3439).
+exclude = ["dist/**"]

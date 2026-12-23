@@ -692,7 +692,8 @@ jobs:
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1
         with:
           command: sdist
-          args: --out dist
+          # Write outside the repo so maturin>=1.17 cannot self-pack its own temp archive (PyO3/maturin#3439).
+          args: --out ${{ runner.temp }}/sdist
           working-directory: mnemo-python
 
       - name: Upload sdist artifact for the attach and PyPI publish jobs
@@ -700,7 +701,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sdist
-          path: mnemo-python/dist/*.tar.gz
+          path: ${{ runner.temp }}/sdist/*.tar.gz
 
   # --- Attach the CLI binaries, the wheels and the sdist to the GitHub
   #     Release: it builds nothing. A dry run downloads them with the same
