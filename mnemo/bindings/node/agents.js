@@ -8,6 +8,31 @@
  * for recall/remember/why) handle.
  */
 
+// Reject C0/C1/Bidi control chars (including \r, \n, \t), XML/bracket
+// delimiters, and recall banner spoofing in model-supplied keys (`MCP06` /
+// `CWE-1427`).
+const DISALLOWED_KEY_CONTROL_RE =
+  /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c]/;
+const DISALLOWED_KEY_DELIMITER_RE = /[<>[\]]/;
+const DISALLOWED_KEY_BANNER_RE = /(?:recalled\s+(?:memory|context)|emnemo-memories)/i;
+
+function validateMemoryKey(rawKey) {
+  const key = String(rawKey);
+  if (!key.trim()) {
+    throw new Error('remember key must not be whitespace-only');
+  }
+  if (
+    DISALLOWED_KEY_CONTROL_RE.test(key) ||
+    DISALLOWED_KEY_DELIMITER_RE.test(key) ||
+    DISALLOWED_KEY_BANNER_RE.test(key)
+  ) {
+    throw new Error(
+      'remember key contains disallowed characters (control characters, line breaks, XML/bracket delimiters, or recall framing banners are not permitted)'
+    );
+  }
+  return key;
+}
+
 const RECALL_SCHEMA = Object.freeze({
   type: 'object',
   properties: {
@@ -383,14 +408,14 @@ function mnemoToolDefinitions(db, opts = {}) {
           writeOpts.confirmedBy = input.confirmedBy;
         }
 
-        if (input.key && typeof db.rememberKeyed === 'function') {
-          const res = await db.rememberKeyed(String(input.key), text, writeOpts);
-          await maybeFlush(db, autoFlush);
-          return sanitizeForJson(res);
-        }
-
-        if (input.key) {
-          writeOpts.key = String(input.key);
+        if (input.key !== undefined && input.key !== null && String(input.key).length > 0) {
+          const safeKey = validateMemoryKey(input.key);
+          if (typeof db.rememberKeyed === 'function') {
+            const res = await db.rememberKeyed(safeKey, text, writeOpts);
+            await maybeFlush(db, autoFlush);
+            return sanitizeForJson(res);
+          }
+          writeOpts.key = safeKey;
         }
         const res = await db.rememberText(text, writeOpts);
         await maybeFlush(db, autoFlush);

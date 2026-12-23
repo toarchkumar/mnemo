@@ -3000,7 +3000,7 @@ fn needs_brain(req: &Request) -> bool {
         "tools/call" => true,
         "resources/read" => req.params.get("uri").and_then(Value::as_str) != Some("mnemo://guide"),
         "prompts/get" => match req.params.get("name").and_then(Value::as_str) {
-            Some("session-start" | "consolidate" | "doctor") => true,
+            Some("session-start" | "consolidate" | "doctor" | "retro") => true,
             Some("session-end") => req
                 .params
                 .get("arguments")
