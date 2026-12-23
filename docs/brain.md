@@ -12020,6 +12020,204 @@ PR #312 CI & merge:
 Deviations: none.
 ```
 
+## 01MAG3A3YRKK76GNZMA5C4X212
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0320-3`
+- scope: private
+- created: 2026-12-23T00:02:41Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1797984161752,"_mnemo.hlc":1797993644977,"_mnemo.hlc_prev":[[1797984161752,2588743040329315273]],"_mnemo.invalid_at":1797993644,"_mnemo.key":"report.v0320-3","_mnemo.superseded_by":"01MAGCBGX16D99F5SJ9CGK78K6","_mnemo.ver":603919647813733328}`
+
+```text
+STATUS: BLOCKED (GitHub hosted macOS arm64 runner capacity outage on release.yml attempt 2; 1 authorized --failed retry used)
+TASK: v0320-3
+RECALL: found (surfaced report.v0313-2, report.v0312-2, report.v0311-3, report.v0320-2)
+
+COMPLETED STEPS 1-4:
+1. Exported docs/brain.md via official mnemo 0.31.3 (--output docs/brain.md: 1329 memories, 10 private omitted), committed ONLY docs/brain.md on release-0.32.0 (d2e7f7b), pushed to origin/release-0.32.0.
+   - READY PR #311 CI attempt 1: 37 pass, 1 skip (pages/deploy), 0 fail, 5 cancelled (all steps=0 hosted macOS arm64 runner capacity).
+   - READY PR #311 CI attempt 2 (1 --failed retry on runs 51178449344, 51178449417, 51178440040): 38 pass (Mobile CI/swift macOS push run passed), 1 skip, 0 fail, 4 cancelled (all steps=0, runner_name="" hosted macOS arm64 capacity), PR mergeable. Proceeded per Step 1 rule.
+2. Rebase-merged READY PR #311 linearly into main (with tree:checkout claim taken and released), deleted release-0.32.0 locally and remotely.
+   - Exact 40-char merged main HEAD SHA: 015e281a5193ae1c24f82525828b97b2ee8d6846
+   - Linear history above be2082e (v0.31.3): e95ea5e (#309) -> 163ee28 (#310) -> bfe98b6 (#312) -> 015e281 (docs/brain.md).
+   - pages.yml run 51188357392 on main (015e281): completed/success.
+3. Dependabot PR #308 was auto-closed by Dependabot on merge (2026-12-22T22:37:49Z); open PR count is 0.
+4. Created annotated tag v0.32.0 (tag object 59fe64227e91c74dd5b61fec9e0596d9848663b7 -> commit 015e281a5193ae1c24f82525828b97b2ee8d6846) and pushed to origin.
+
+STEP 5 BLOCK (release.yml):
+- Run URL: https://github.com/toarchkumar/mnemo/actions/runs/51188419017
+- Attempt 1: 21 jobs green; 3 macOS arm64 jobs cancelled with steps=0 / runner_name="" (cli aarch64-apple-darwin, wheels aarch64-apple-darwin, npm smoke darwin-arm64). Ran 1 authorized `gh run rerun 51188419017 --failed` per Step 5.
+- Attempt 2: 30/32 pre-approval jobs GREEN — ALL 5 CLI binaries (including aarch64-apple-darwin), ALL 5 Python wheels (including aarch64-apple-darwin) + sdist + sdist check, ALL 5 npm native packages + npm root package, MCP bundle + MCP bundle check, SHA256SUMS, 4/5 npm smoke, and 4/5 artifact check passed.
+- ONLY 2 lightweight macOS arm64 check jobs cancelled with steps=0 / runner_name="" due to GitHub hosted macOS arm64 runner capacity outage:
+  - job 158133995200: `npm smoke (darwin-arm64)` (conclusion=cancelled, runner_name="", steps=0, 15m02s)
+  - job 158143878397: `artifact check (aarch64-apple-darwin, the built-in embedder)` (conclusion=cancelled, runner_name="", steps=0, 15m01s)
+- Downstream `approve-release` and all publish jobs were skipped (nothing published; zero partial state).
+
+REQUESTED PLANNER DECISION:
+- Because Step 5 authorized one `--failed` retry (already used in attempt 2), stopping per Worker rule 2 rather than improvising attempt 3.
+- Next `gh run rerun 51188419017 --failed` will reuse all 30 already-green build/check jobs and run ONLY those 2 ~20s macOS arm64 check jobs before pausing at `approve-release`. Please advise whether to authorize another `--failed` retry (or wait for GitHub macOS arm64 capacity recovery).
+```
+
+## 01MAGCBGX16D99F5SJ9CGK78K6
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0320-3`
+- scope: private
+- created: 2026-12-23T02:40:44Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1797993644962,"_mnemo.hlc":1797995954600,"_mnemo.hlc_prev":[[1797993644962,691359098342890575]],"_mnemo.invalid_at":1797995954,"_mnemo.key":"report.v0320-3","_mnemo.superseded_by":"01MAGEJ0CS276VP7MX3VG8KYSY","_mnemo.supersedes":"01MAG3A3YRKK76GNZMA5C4X212","_mnemo.ver":3445018162029236115}`
+
+```text
+STATUS: BLOCKED (GitHub hosted macOS arm64 runner capacity outage on release.yml attempt 4; 2/2 user-approved --failed retries used)
+TASK: v0320-3
+RECALL: found (surfaced report.v0313-2, report.v0312-2, report.v0311-3, report.v0320-2)
+
+COMPLETED STEPS 1-4:
+1. Exported docs/brain.md via official mnemo 0.31.3 (--output docs/brain.md: 1329 memories, 10 private omitted), committed ONLY docs/brain.md on release-0.32.0 (d2e7f7b), pushed to origin/release-0.32.0.
+2. Rebase-merged READY PR #311 linearly into main (with tree:checkout claim), deleted release-0.32.0 locally and remotely.
+   - Exact 40-char merged main HEAD SHA: 015e281a5193ae1c24f82525828b97b2ee8d6846
+   - pages.yml run 51188357392 on main (015e281): completed/success.
+3. Dependabot PR #308 auto-closed by Dependabot on merge; open PR count is 0.
+4. Annotated tag v0.32.0 (tag object 59fe64227e91c74dd5b61fec9e0596d9848663b7 -> commit 015e281a5193ae1c24f82525828b97b2ee8d6846) pushed to origin.
+
+STEP 5 STATUS (release.yml):
+- Run URL: https://github.com/toarchkumar/mnemo/actions/runs/51188419017
+- Progress: **31/32 pre-approval jobs GREEN** (all 5 CLI binaries, all 5 Python wheels + sdist + sdist check, all 5 npm native packages + npm root package, MCP bundle + check, SHA256SUMS, 5/5 artifact check including aarch64-apple-darwin passed in attempt 3, and 4/5 npm smoke).
+- Attempt 3 (retry 1/2): `artifact check (aarch64-apple-darwin, the built-in embedder)` PASSED (50s); ONLY `npm smoke (darwin-arm64)` (job 158224718448) cancelled with steps=0 / runner_name="" at 15m02s.
+- Attempt 4 (retry 2/2): ONLY `npm smoke (darwin-arm64)` (job 158233509998) ran; cancelled with steps=0 / runner_name="" at 15m02s due to ongoing GitHub Actions hosted macOS arm64 runner capacity outage.
+- Downstream `approve-release` and all publish jobs remain skipped (nothing published; zero partial state).
+
+REQUESTED PLANNER DECISION:
+- Both user-approved retries (attempts 3 and 4) are now used. Only ONE 15-second job (`npm smoke (darwin-arm64)`) remains before `approve-release` (all 31 other pre-approval build & check jobs are cached green in run 51188419017).
+- Please advise whether to authorize further `gh run rerun 51188419017 --failed` retries once GitHub hosted macOS arm64 runner capacity clears (note: we already built `npm native (darwin-arm64)` on GitHub Actions AND verified `mnemo-engine` Node bindings locally on macOS arm64 in v0320-2, so this is strictly a GitHub hosted runner queue timeout).
+```
+
+## 01MAGEJ0CS276VP7MX3VG8KYSY
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0320-3`
+- scope: private
+- created: 2026-12-23T03:19:14Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1797995954585,"_mnemo.hlc":1797999277471,"_mnemo.hlc_prev":[[1797995954585,1448683130427221943]],"_mnemo.invalid_at":1797999277,"_mnemo.key":"report.v0320-3","_mnemo.superseded_by":"01MAGHQDCF724VZXXAAHT2SDMH","_mnemo.supersedes":"01MAGCBGX16D99F5SJ9CGK78K6","_mnemo.ver":1464656842744397077}`
+
+```text
+STATUS: WAITING (paused at GitHub Actions `approve-release` deployment gate for user approval click)
+TASK: v0320-3
+RECALL: found (surfaced report.v0313-2, report.v0312-2, report.v0311-3, report.v0320-2)
+
+RELEASE GATE (ACTION NEEDED FROM USER):
+- Workflow: release.yml (`v0.32.0`)
+- Run ID: 51188419017 (attempt 6)
+- Run URL: https://github.com/toarchkumar/mnemo/actions/runs/51188419017
+- Gate job: `approve the release (v0.32.0, mobile false, npm true)` — status=waiting (environment `release`, pending user deployment approval; Worker never approves deployment gates)
+- Pre-approval checks: **32/32 GREEN** (all 5 CLI binaries, all 5 Python wheels + sdist + sdist check, all 5 npm native packages + npm root package, 5/5 npm smoke including darwin-arm64 passed on attempt 6, MCP bundle + check, SHA256SUMS, and 5/5 artifact check with built-in embedder).
+
+MERGED MAIN & TAG EVIDENCE:
+- Export commit on release-0.32.0: d2e7f7b (`chore(v0.32.0): export docs/brain.md before tag`, official mnemo 0.31.3, 1329 memories, 10 private omitted)
+- READY PR #311 (`release-0.32.0 -> main`): rebase-merged linearly into `main`, `release-0.32.0` deleted locally and remotely
+- Exact 40-char merged `main` HEAD SHA: `015e281a5193ae1c24f82525828b97b2ee8d6846`
+- Linear history above `be2082e` (`v0.31.3`): `e95ea5e` (#309) -> `163ee28` (#310) -> `bfe98b6` (#312) -> `015e281` (`docs/brain.md`)
+- Dependabot PR #308: auto-closed by Dependabot on merge (`2026-12-22T22:37:49Z`); open PR count is `0`
+- Annotated tag `v0.32.0`: tag object `59fe64227e91c74dd5b61fec9e0596d9848663b7` -> commit `015e281a5193ae1c24f82525828b97b2ee8d6846` (pushed to `origin`)
+- `pages.yml` run on `main` (`015e281`): `51188357392` (`completed` / `success`)
+
+NEXT:
+- Waiting for user to approve the `release` deployment gate in run 51188419017 and for `planner-a` to send `READ: v0320-3`. Then Worker will verify `release.yml` finishes 100% green and verify all 6 live surfaces before posting `DONE: v0320-3`.
+```
+
+## 01MAGHQDCF724VZXXAAHT2SDMH
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0320-3`
+- scope: private
+- created: 2026-12-23T04:14:37Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1797999277455,"_mnemo.hlc":1797999277455,"_mnemo.key":"report.v0320-3","_mnemo.supersedes":"01MAGEJ0CS276VP7MX3VG8KYSY","_mnemo.ver":2310525600382616927}`
+
+```text
+STATUS: DONE (v0.32.0 released and verified live across all 6 registries)
+TASK: v0320-3
+RECALL: found (surfaced report.v0313-2, report.v0312-2, report.v0311-3, report.v0320-2)
+
+RELEASE & GIT EVIDENCE:
+- `docs/brain.md` export commit on `release-0.32.0`: `d2e7f7b` (`chore(v0.32.0): export docs/brain.md before tag`, exported by official `mnemo 0.31.3`, 1329 memories, 10 private omitted).
+- READY PR #311 (`release-0.32.0 -> main`): CI attempt 1 (`37 pass, 1 skip, 0 fail, 5 cancel steps=0 macOS capacity`); attempt 2 after 1 `--failed` rerun (`38 pass, 1 skip, 0 fail, 4 cancel steps=0 macOS capacity`, PR mergeable). Rebase-merged linearly into `main` with `tree:checkout` claim taken and released; `release-0.32.0` deleted locally and remotely.
+- Exact 40-char merged `main` HEAD SHA: `015e281a5193ae1c24f82525828b97b2ee8d6846`
+  Linear history above `be2082e` (`v0.31.3`): `e95ea5e` (#309 REV-050.1) -> `163ee28` (#310 docs/CI/0.32.0 bump) -> `bfe98b6` (#312 RB-033.1..3 fixes) -> `015e281` (`docs/brain.md`).
+- Dependabot PR #308: auto-closed by Dependabot on merge (`2026-12-22T22:37:49Z`); open PR count is `0`.
+- Annotated tag `v0.32.0`: tag object `59fe64227e91c74dd5b61fec9e0596d9848663b7` -> commit `015e281a5193ae1c24f82525828b97b2ee8d6846` (pushed to `origin`).
+- `release.yml` run `51188419017` (https://github.com/toarchkumar/mnemo/actions/runs/51188419017, attempt 6 after user-authorized hosted macOS arm64 retries and user deployment approval at `approve-release`): **completed / success** (all engine build, smoke, artifact check, release, attestation, and publish jobs 100% green).
+
+LIVE 6-SURFACE VERIFICATION (v0.32.0):
+1. GitHub Release `v0.32.0`: `isDraft=false`, `isPrerelease=false`, `publishedAt=2026-12-23T04:04:10Z`, **14 assets**.
+   - `mnemo-v0.32.0-aarch64-apple-darwin` SHA-256 `98728d4fba034877bb42befce7a91b16ee3e83ec95d49214cb49e2ec576502d4` matches `SHA256SUMS`.
+   - `gh attestation verify --repo toarchkumar/mnemo` verified (`https://slsa.dev/provenance/v1`).
+2. crates.io `mnemo-engine` `0.32.0`: `yanked=false`, checksum `5ba9ecbee54918c4db98630bf655ec14c552bea173f1984605d06de9c39f9e3a`.
+3. PyPI `mnemo-engine` `0.32.0`: **6 files** (5 wheels + sdist); **6/6 PEP 740 provenance** endpoints returned `HTTP 200`.
+4. npm `6/6` packages at `0.32.0` + SLSA v1 provenance (`publish/v0.1` + `https://slsa.dev/provenance/v1`):
+   - `mnemo-engine@0.32.0`
+   - `@emnemo/mnemo-engine-darwin-arm64@0.32.0`
+   - `@emnemo/mnemo-engine-darwin-x64@0.32.0`
+   - `@emnemo/mnemo-engine-linux-x64-gnu@0.32.0`
+   - `@emnemo/mnemo-engine-linux-arm64-gnu@0.32.0`
+   - `@emnemo/mnemo-engine-win32-x64-msvc@0.32.0`
+5. Official MCP Registry `io.github.toarchkumar/mnemo` `0.32.0`: `status=active`, `isLatest=true`, package `https://github.com/toarchkumar/mnemo/releases/download/v0.32.0/mnemo-v0.32.0.mcpb`, `fileSha256=fb7c288e70f3e84bfff799706ea5d45ca00eefd4ca8f5fe1f9072ddba910ed5e`.
+6. Site `https://emnemo.com/` + `pages.yml`: `HTTP 200`; `pages.yml` run `51188357392` (`completed` / `success` on `015e281a5193ae1c24f82525828b97b2ee8d6846`).
+
+DEVIATIONS: None (all retries were authorized by Planner notes during GitHub Actions hosted macOS arm64 capacity outage; Planner-owned files untouched; working tree clean on `main`).
+```
+
+## 01MAGKZ9T7DNAA59EGVYHAAVRV
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0321-1`
+- scope: private
+- created: 2026-12-23T04:53:53Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798001633096,"_mnemo.hlc":1798001633096,"_mnemo.key":"report.v0321-1","_mnemo.ver":3310540984266857825}`
+
+```text
+STATUS: DONE (PR #314 29/29 CI green, squash-merged into release-0.32.1)
+TASK: v0321-1
+RECALL: found (surfaced spec.v0321 01MAGAHDST4JKF6ZBT0WFJAGH9, spec.v0311, v0311-1, v0311-2f, v0310-2, Wave 1a Hermes PR #172284)
+
+PR & GIT EVIDENCE:
+- Base branch created & pushed: `release-0.32.1` off `main` at `v0.32.0` (`015e281a5193ae1c24f82525828b97b2ee8d6846`).
+- PR #314 (https://github.com/toarchkumar/mnemo/pull/314, `v0321-1-hermes-final3 -> release-0.32.1`): **29/29 CI green** (0 fail, 0 cancel — including `python bindings (linux)`, `rust (ubuntu-latest, macos-latest, windows-latest)`, `node bindings (ubuntu, macos, windows)`, `kani 4/4`, `fuzz-smoke 7/7`, `compat 5/5`, `msrv`, `windows-msrv`, `builtin embedder`).
+- Squash-merged into `release-0.32.1` as **`0ff86847feffdef69e2f7924866a7098cb54cbd9`**; feature branch `v0321-1-hermes-final3` deleted locally and remotely; `tree:checkout` claim taken and released cleanly.
+
+CHANGES IMPLEMENTED (`spec.v0321`, 6 files, +298/-273; zero Rust core changes, zero version bumps, zero Planner-owned files touched):
+1. `mnemo-python/python/mnemo_engine/integrations/hermes/__init__.py`:
+   - Removed ALL `.env` file reading/parsing and legacy env helpers (`_parse_dotenv_stdlib`, `_load_profile_dotenv`, `load_env_file`, `_read_foreign_profile_secret_scope`, `hermes_cli.config.get_env_value*`) — grep audit confirmed zero `.env` / legacy helper references.
+   - `_resolve_profile_env(key, hermes_home)`: inside Hermes (`agent.secret_scope` / `hermes_cli.config` importable), checks `_hermes_home_matches_active(hermes_home, secret_scope)` (returning `""` on mismatch or unverified home) and reads `MNEMO_PASSPHRASE` / custom `passphrase_env`, `MNEMO_KEY`, and `MNEMO_HERMES_DB` strictly via `agent.secret_scope.get_secret(env_key)` (fail-closed `""` on `(RuntimeError, LookupError)` or `None`, NEVER falling back to raw `os.environ`). Raw `os.environ.get` is used ONLY in standalone mode outside Hermes.
+   - `_build_recall_status`: fast-paths live Hermes `RecallStatus(provider_label="emnemo", count=hit_count)` directly (with signature-inspection fallback keeping `"provider_label": "emnemo"` and `"count": hit_count`), and adds `provider_label: str = "emnemo"` and `count: int = 0` on `_LocalRecallStatus`.
+2. Whole-conversation storage disclosure & updated secret-scope wording in:
+   - `integrations/hermes/README.md`
+   - `integrations/hermes/plugin.yaml` (disclosure comment; version stays `0.32.0` until `v0321-2`)
+   - `docs/integrations.md` (Section 9)
+   - `mnemo-python/README.md`
+3. `mnemo-python/tests/test_hermes_provider.py`:
+   - Updated `test_v0311_profile_scoped_env_no_cross_profile_leak` for `get_secret`-only + zero `.env` opens/symbols + multiplexed `RuntimeError`/`LookupError` fail-closed + foreign-home isolation (0 calls to `get_secret`) + standalone `os.environ` mode.
+   - Kept `test_v0313_rev049_1_keychain_only_open_blocks_process_env_bleed` (`allow_env=False` native open) passing with `get_secret`.
+   - Added `test_v0321_live_hermes_recall_status_provider_label_and_count` mocking live Hermes `RecallStatus(provider_label: str, count: int, glyph: str = "✦")` and asserting `isinstance(status, LiveHermesRecallStatus)`, `provider_label == "emnemo"`, `count == 2`, `glyph == "✦"`, and standalone `_LocalRecallStatus` parity.
+
+LOCAL VERIFICATION:
+- Rule 11 grep audit: clean (0 matches for `dotenv|load_env_file|get_env_value|build_profile_secret_scope|.env`).
+- `python3 -m py_compile` on `mnemo-python/python/mnemo_engine/integrations/hermes/__init__.py`, `mnemo-python/tests/test_hermes_provider.py`, `integrations/hermes/__init__.py`: pass.
+- `integrations/hermes/plugin.yaml` validated via both PyYAML and Ruby YAML: valid (`emnemo`, `0.32.0`).
+- `pytest -v mnemo-python/tests/test_hermes_provider.py` (editable `maturin develop` in temp venv): **12/12 passed** (8.39s).
+- Standalone `python mnemo-python/tests/test_hermes_provider.py`: **12/12 passed**.
+
+DEVIATIONS: None.
+```
+
 ## 01M9HHJF24FS13SX2S1W6Z90F3
 
 - type: semantic
@@ -13569,6 +13767,40 @@ PART D — Comprehensive Tests:
   7. `.mnemo.nosync/project.mnemo` discovery parity across CLI, hooks, MCP, and `inspect`.
   8. Security & split-brain guards: symlink refusal on `~/.mnemo`, `workspaces.json`, `.mnemo.nosync`, and target brain; `$HOME` and `/` blocked as workspace keys; loud dual-brain error when both in-workspace brain and `workspaces.json` binding (or both `.mnemo` and `.mnemo.nosync`) exist!
 ````
+
+## 01MAGAHDST4JKF6ZBT0WFJAGH9
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `spec.v0321`
+- scope: private
+- created: 2026-12-23T02:09:01Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.confirmed_at":1797991741,"_mnemo.confirmed_by":"planner-a","_mnemo.confirmed_via":"cli","_mnemo.epistemic":"fact","_mnemo.first_hlc":1797991741243,"_mnemo.hlc":1797991741256,"_mnemo.hlc_prev":[[1797991741243,2390382334695946583]],"_mnemo.key":"spec.v0321","_mnemo.updated_at":1797991741,"_mnemo.ver":635498366941264615}`
+
+```text
+spec.v0321 — Tiny fast-track patch release v0.32.1 addressing `@teknium1`'s final 3 items on `NousResearch/hermes-agent#172284` (2026-12-22) so we can re-pin PR #172284 and start the 3-day PyPI listing timer immediately. Zero format bump (stays v9); zero Rust core changes.
+
+1. **Read keys with `agent.secret_scope.get_secret` ONLY (remove `.env` file parsing — Rule 11):**
+   - In `mnemo-python/python/mnemo_engine/integrations/hermes/__init__.py`:
+     * REMOVE `_parse_dotenv_file`, `_load_profile_dotenv`, `load_env_file`, `_read_foreign_profile_secret_scope`, and any `hermes_cli.config.get_env_value*` / `.env` file opening completely! Zero `.env` file reads anywhere in `integrations/hermes/__init__.py`.
+     * In `_resolve_profile_env(key, hermes_home)`:
+       - When Hermes (`agent.secret_scope`) is importable:
+         * If `hermes_home is not None` and `not _hermes_home_matches_active(hermes_home, secret_scope)`, return `""` (never read another profile's active secret scope!).
+         * Otherwise call `val = secret_scope.get_secret(env_key)` (catching `(RuntimeError, LookupError)` fail-closed -> `""`), returning `""` if `val is None` else `str(val)`.
+         * NEVER fall back to raw `os.environ` when `agent.secret_scope` (or `hermes_cli.config`) is importable!
+       - ONLY when standalone outside Hermes (`agent.secret_scope` is NOT importable): return `os.environ.get(env_key, "")`.
+     * Verify `MNEMO_PASSPHRASE` (or custom `passphrase_env`), `MNEMO_KEY`, and `MNEMO_HERMES_DB` ALL go through `_resolve_profile_env`.
+2. **Fix `RecallStatus` notice (`provider_label="emnemo"` & `count`):**
+   - In `mnemo-python/python/mnemo_engine/integrations/hermes/__init__.py` (`_build_recall_status`, lines 820-857):
+     * Live Hermes `agent.memory_provider.RecallStatus` has signature `RecallStatus(provider_label: str, count: int, glyph: str = ...)`.
+     * Pass `RecallStatus(provider_label="emnemo", count=hit_count)` directly (with fallback inspection keeping `"provider_label": "emnemo"` and `"count": hit_count`), so Hermes renders `"recalled N memories"` cleanly! Also add `provider_label: str = "emnemo"` and `count: int = 0` on `_LocalRecallStatus`.
+3. **Explicitly disclose whole-conversation storage:**
+   - Update `integrations/hermes/README.md`, `integrations/hermes/plugin.yaml` (disclosure comment), `docs/integrations.md` (Section 9), and `mnemo-python/README.md` to clearly state that **whole conversations (every user and assistant turn via `sync_turn`) are stored encrypted in the `.mnemo` brain by default** (skipping non-primary contexts `subagent`/`cron`/`flush`, and redacting secrets before storage).
+4. **Update tests (`mnemo-python/tests/test_hermes_provider.py`):**
+   - Remove `.env` file-parsing assertions and test `agent.secret_scope.get_secret` resolution cleanly (active profile reads `get_secret`, multiplexed `LookupError`/`RuntimeError` fails closed, foreign `hermes_home` returns `""` without calling `get_secret`, standalone outside Hermes still works via `os.environ`, AND `allow_env=False` native open test continues passing).
+   - Add a dedicated unit test mocking Hermes's exact `RecallStatus(provider_label: str, count: int, glyph: str = ...)` dataclass and proving `provider.prefetch(...)` + `provider.recall_status()` returns `RecallStatus(provider_label="emnemo", count=N)` (not `_LocalRecallStatus`!).
+```
 
 ## 01M7T8MPYWH528MY8WC0AYSD8Y
 
@@ -20538,7 +20770,7 @@ Scope (DO NOT edit Planner-owned files: root `README.md`, `index.html`, `.gitign
 - scope: shared
 - created: 2026-12-22T21:47:00Z
 - importance: 0.5
-- metadata: `{"_mnemo.after":["rb-0320r"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1797976020054,"_mnemo.hlc":1797976041955,"_mnemo.hlc_prev":[[1797976020054,3668188337523529329]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["REV-050.1"],"_mnemo.role":"worker","_mnemo.slug":"v0320-3","_mnemo.status":"active","_mnemo.status_history":[{"at":1797976041,"by":"worker-a","from":"queued","to":"active"}],"_mnemo.ver":1648096185411058497}`
+- metadata: `{"_mnemo.after":["rb-0320r"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":9,"_mnemo.delivery":"sent","_mnemo.first_hlc":1797976020054,"_mnemo.hlc":1797999303682,"_mnemo.hlc_prev":[[1797999278077,1436258638327337397],[1797999277624,1102482143242177858],[1797998652521,1499422346323004531],[1797994331082,1055853817129128231],[1797994308810,863548987327211540],[1797993645564,3759930794780566466],[1797993645098,2375434727217847437],[1797991742603,3981089419326785097]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["REV-050.1"],"_mnemo.role":"worker","_mnemo.slug":"v0320-3","_mnemo.status":"done","_mnemo.status_history":[{"at":1797976041,"by":"worker-a","from":"queued","to":"active"},{"at":1797984161,"by":"worker-a","from":"active","note":"report.v0320-3","to":"blocked"},{"at":1797991720,"by":"planner-a","from":"blocked","note":"User approved retry at 2026-12-22 18:08 PT: run gh run rerun 51188419017 --failed (up to 2 retries if hosted macOS capacity times out at steps=0), then pause at approve-release with WAITING: v0320-3.","to":"blocked"},{"at":1797991742,"by":"worker-a","from":"blocked","to":"active"},{"at":1797993645,"by":"worker-a","from":"active","note":"report.v0320-3","to":"blocked"},{"at":1797994308,"by":"planner-a","from":"blocked","note":"User requested finish 1 then 2 (2026-12-22 18:51 PT): run gh run rerun 51188419017 --failed (up to 3 retries if hosted macOS arm64 capacity times out at steps=0; if still queued/cancelled, wait 2m between retries) until npm smoke (darwin-arm64) passes and approve-release pauses, then post WAITING: v0320-3.","to":"blocked"},{"at":1797994331,"by":"worker-a","from":"blocked","to":"active"},{"at":1797998652,"by":"planner-a","from":"active","note":"User approved release.yml run 51188419017 at 2026-12-22 20:03 PT; verify publish across all 6 registries.","to":"active"},{"at":1797999277,"by":"worker-a","from":"active","note":"report.v0320-3","to":"ready"},{"at":1797999303,"by":"planner-a","from":"ready","note":"Verified v0.32.0 (#59) live across all 6 surfaces (main 015e281a5193ae1c24f82525828b97b2ee8d6846, tag 59fe6422, release.yml 51188419017 completed/success, GitHub Release, crates.io, PyPI + PEP 740, npm 6/6, MCP Registry, emnemo.com). Proceeding immediately to pre-queued v0321-1.","to":"done"}],"_mnemo.ver":160136477825242557}`
 
 ```text
 v0.32.0: export docs/brain.md, merge READY PR #311, close Dependabot #308, tag v0.32.0 & verify all 6 registries
@@ -20553,6 +20785,58 @@ Steps (DO NOT edit Planner-owned files: root `README.md`, `index.html`, `.gitign
 5. Watch `release.yml` until all pre-approval build & check jobs pass and `approve-release` pauses for the user's deployment approval click (if a hosted macOS runner acquisition cancels with `steps=0`, rerun `--failed` once cleanly):
    - At the `approve-release` pause: write interim `report.v0320-3` with exact `release.yml` run URL and exact 40-char merged `main` SHA, post `WAITING: v0320-3` to `planner-a`, and tell the user directly. STOP and wait for `READ: v0320-3`.
 6. After `READ: v0320-3` arrives, verify `release.yml` finishes 100% green across ALL 6 live surfaces (GitHub Release `v0.32.0` + SLSA attestation, `crates.io` `0.32.0`, `PyPI` `0.32.0` + 6/6 PEP 740 `HTTP 200`, `npm` `6/6` `0.32.0` + SLSA v1, Official MCP Registry `0.32.0`, `https://emnemo.com/`), record complete verification evidence in `report.v0320-3`, set `v0320-3` `ready`, and post `DONE: v0320-3` to `planner-a`.
+```
+
+## 01MAGCZSHWH25EZVQ43MZ9J355
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-23T02:51:49Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0320-3"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1797994309180,"_mnemo.hlc":1798001685263,"_mnemo.hlc_prev":[[1798001634182,4170039116163999574],[1798001633239,443066519061509089],[1797999323840,2771017954174130126],[1797994309180,3286382483173639559]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0321-1","_mnemo.status":"done","_mnemo.status_history":[{"at":1797999323,"by":"worker-a","from":"queued","to":"active"},{"at":1798001633,"by":"worker-a","from":"active","note":"report.v0321-1","to":"ready"},{"at":1798001685,"by":"planner-a","from":"ready","note":"Verified PR #314 merged to release-0.32.1 (0ff86847feffdef69e2f7924866a7098cb54cbd9, 29/29 CI green Attempt-1, 6 files +298/-273, zero Rust core changes, zero Planner-owned files). Verified zero .env parsing via git grep, RecallStatus(provider_label='emnemo', count=...), whole-conversation disclosure across all 4 files, and 12/12 pytest green.","to":"done"}],"_mnemo.ver":3112377032884829215}`
+
+```text
+v0.32.1: Hermes @teknium1 final 3 fixes (get_secret only without .env parser, RecallStatus provider_label, whole-conversation disclosure)
+
+Implement `spec.v0321` (`@teknium1`'s final 3 items on `NousResearch/hermes-agent#172284`: `agent.secret_scope.get_secret` only with `.env` parser removed, `RecallStatus(provider_label="emnemo", count=...)`, and whole-conversation storage disclosure) on a feature branch off `release-0.32.1` (create `release-0.32.1` off `main` at `v0.32.0` HEAD, push `release-0.32.1`, open PR into `release-0.32.1`). Start with recall, read `spec.v0321` in full (`mnemo history --key spec.v0321` -> `mnemo get`), and check `mnemo claim who` (take `tree:checkout` claim around branch switches).
+
+Summary (full requirements in `spec.v0321` — DO NOT bump versions yet, that is `v0321-2`; DO NOT edit Planner-owned files: root `README.md`, `index.html`, `.gitignore`, `AGENTS.md`; zero Rust core changes; zero format bump):
+1. `mnemo-python/python/mnemo_engine/integrations/hermes/__init__.py`:
+   - Remove ALL `.env` file reading/parsing (`_parse_dotenv_file`, `_load_profile_dotenv`, `load_env_file`, `_read_foreign_profile_secret_scope`, `hermes_cli.config.get_env_value*`) — Rule 11 forbids opening `.env` directly!
+   - Inside Hermes (`agent.secret_scope` importable): read `MNEMO_PASSPHRASE` / custom `passphrase_env`, `MNEMO_KEY`, and `MNEMO_HERMES_DB` ONLY via `agent.secret_scope.get_secret(env_key)` (returning `""` fail-closed on `(RuntimeError, LookupError)` or when `hermes_home` differs from active Hermes home via `_hermes_home_matches_active`, NEVER falling back to raw `os.environ` whenever `agent.secret_scope` or `hermes_cli.config` is importable). Keep `os.environ.get` ONLY for standalone mode outside Hermes.
+   - Fix `_build_recall_status`: pass `provider_label="emnemo"` and `count=hit_count` to Hermes's `RecallStatus(provider_label: str, count: int, glyph: str = ...)` (and add `provider_label`/`count` on `_LocalRecallStatus`) so Hermes displays `"recalled N memories"`.
+2. Docs & disclosure: explicitly state that **whole conversations (every user & assistant turn via `sync_turn`) are stored encrypted in the `.mnemo` brain by default** (skipping non-primary contexts `subagent`/`cron`/`flush`, redacting secrets before storage) in `integrations/hermes/README.md`, `integrations/hermes/plugin.yaml`, `docs/integrations.md` (Section 9), and `mnemo-python/README.md`.
+3. Tests (`mnemo-python/tests/test_hermes_provider.py`): update env tests for `get_secret`-only + zero `.env` opens + foreign-home isolation + `allow_env=False`, and add a dedicated `RecallStatus(provider_label="emnemo", count=N)` test matching live Hermes `agent.memory_provider.RecallStatus`.
+4. Local verification (`py_compile`, `pytest mnemo-python/tests/test_hermes_provider.py`, `integrations/hermes/plugin.yaml` valid YAML), open PR into `release-0.32.1`, CI green (note if hosted macOS arm64 runner capacity cancels a macOS job with `steps=0` while Linux Python + Rust ubuntu/windows pass cleanly, retry once and report clearly), squash-merge into `release-0.32.1`, delete feature branch, record full evidence in `report.v0321-1`, set `v0321-1` `ready`, and post `DONE: v0321-1` to `planner-a`.
+```
+
+## 01MAGM0X2BMBM0G3MX125Q92FR
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-23T04:54:45Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0321-1"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1798001685579,"_mnemo.hlc":1798001716104,"_mnemo.hlc_prev":[[1798001685579,3984017589321893514]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"v0321-2","_mnemo.status":"active","_mnemo.status_history":[{"at":1798001716,"by":"worker-a","from":"queued","to":"active"}],"_mnemo.ver":1266258081738066410}`
+
+```text
+v0.32.1: bump manifests/CHANGELOG/plugin.yaml, export docs/brain.md, merge READY PR, tag v0.32.1 & verify all 6 registries
+
+Bump manifests/lockfiles/CHANGELOG to `0.32.1`, export `docs/brain.md`, merge `release-0.32.1 -> main`, tag `v0.32.1`, and publish across all 6 registries (tiny patch release with zero Rust core changes — starts NousResearch's 3-day PyPI listing timer!). Start with recall and `mnemo claim who` (take `tree:checkout` claim around branch switches).
+
+Steps (DO NOT edit Planner-owned files: root `README.md`, `index.html`, `.gitignore`, `AGENTS.md`; NEVER approve a GitHub deployment gate yourself):
+1. On a feature branch off `release-0.32.1` (at `0ff86847`):
+   - Bump `0.32.0` -> `0.32.1` across every release manifest & lockfile (`mnemo/Cargo.toml`, `mnemo/bindings/uniffi/Cargo.toml`, `mnemo/bindings/node/Cargo.toml`, `mnemo/Cargo.lock`, `mnemo-python/Cargo.toml`, `mnemo-python/Cargo.lock` offline workspace-only, `mnemo-python/pyproject.toml`, `mnemo/bindings/node/package.json` + all 5 `@emnemo/mnemo-engine-*` optionalDependencies, mobile `gradle.properties`/`build.gradle.kts`/`project.yml`, `gemini-extension.json`, `integrations/{antigravity,claude-code,codex}/...plugin.json`, `integrations/hermes/plugin.yaml` `version: "0.32.1"` & exact pin `mnemo-engine==0.32.1`, `server.json`).
+   - Add crisp `## [0.32.1] - 2026-12-23` section to `CHANGELOG.md` summarizing the 3 Hermes Agent catalog review fixes (`agent.secret_scope.get_secret` only with `.env` parser removed, `RecallStatus(provider_label="emnemo", count=...)`, and whole-conversation storage disclosure).
+   - Verify locally: `cargo fmt --all --check`, `cargo test --locked --test release_names --test plugins`, `cargo check --manifest-path mnemo-python/Cargo.toml --locked`, `integrations/hermes/plugin.yaml` valid YAML (`0.32.1` + `mnemo-engine==0.32.1`), Node `npm test`, `tsc --noEmit`, `npm pack --dry-run`, AND `/opt/homebrew/bin/npx -y clawhub package publish --dry-run .` (`Version: 0.32.1`, delete `reports/`).
+   - Open PR into `release-0.32.1`, wait for CI green, squash-merge into `release-0.32.1`, delete feature branch.
+2. On `release-0.32.1`, export `docs/brain.md` with installed `~/.local/bin/mnemo export --git`, commit ONLY `docs/brain.md` (`chore(v0.32.1): export docs/brain.md before tag`), push to `origin/release-0.32.1`.
+3. Open `release-0.32.1 -> main` READY PR, wait for CI green (if hosted macOS arm64 capacity cancels with `steps=0`, retry `--failed` once), rebase-merge linearly into `main`, delete `release-0.32.1` locally and remotely, pull `main`.
+4. Create annotated tag `v0.32.1` on `main` and push `v0.32.1` to `origin`.
+5. Watch `release.yml` until all pre-approval build & check jobs pass (if hosted macOS arm64 capacity cancels a job with `steps=0`, authorized up to 2 `--failed` retries spaced 2m apart) and `approve-release` pauses for the user's deployment approval click:
+   - Write interim `report.v0321-2` with exact `release.yml` run URL and exact 40-char merged `main` SHA, post `WAITING: v0321-2` to `planner-a`, and tell the user directly. STOP and wait for `READ: v0321-2`.
+6. After `READ: v0321-2` arrives, verify `release.yml` finishes 100% green across ALL 6 live surfaces (GitHub Release `v0.32.1` + SLSA attestation, `crates.io` `0.32.1`, `PyPI` `0.32.1` + 6/6 PEP 740 `HTTP 200`, `npm` `6/6` `0.32.1` + SLSA v1, Official MCP Registry `0.32.1`, `https://emnemo.com/`), record complete verification evidence in `report.v0321-2`, set `v0321-2` `ready`, and post `DONE: v0321-2` to `planner-a`.
 ```
 
 ## 01M919JQN90C3XZRRM8B3MRXPK
@@ -25326,10 +25610,10 @@ Every task starts with a recall; its report says found, partial, not stored or n
 - scope: private
 - created: 2026-12-16T15:25:15Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1797434715985,"_mnemo.hlc":1797795586527,"_mnemo.hlc_prev":[[1797784154054,1286997701718554258],[1797732153642,2848161933675287788],[1797434715985,879463886769515668]],"_mnemo.kind":"essence","_mnemo.section":"state","_mnemo.status":"open","_mnemo.status_history":[{"at":1797434715,"status":"open"}],"_mnemo.updated_at":1797795586,"_mnemo.ver":1096616169093357722}`
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1797434715985,"_mnemo.hlc":1797999303932,"_mnemo.hlc_prev":[[1797795586527,1096616169093357722],[1797784154054,1286997701718554258],[1797732153642,2848161933675287788],[1797434715985,879463886769515668]],"_mnemo.kind":"essence","_mnemo.section":"state","_mnemo.status":"open","_mnemo.status_history":[{"at":1797434715,"status":"open"}],"_mnemo.updated_at":1797999303,"_mnemo.ver":3361098711898319415}`
 
 ```text
-2026-12-20: v0.31.3 released (#58 — REV-049.1 keys::resolve_keychain_only + open(..., allow_env=False) for Hermes native env isolation; main be2082e1, run 50660670345, all 6 surfaces live).
+2026-12-22: v0.32.0 released (#59 — REV-050.1 dedicated local brain folder, ~/.mnemo/workspaces.json, onboard --brain, cloud auto-default, .mnemo.nosync parity, RB-033.1..3 fixed; main 015e281a, run 51188419017, all 6 surfaces live).
 ```
 
 ## 01M7PEZZ06ZB9C0VRTDF2P6PE5
@@ -25352,10 +25636,10 @@ Carried: the shared_lock and EmbedQueueTests timing flakes (logged, change only 
 - scope: private
 - created: 2026-12-16T15:25:16Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1797434716144,"_mnemo.hlc":1797809806570,"_mnemo.hlc_prev":[[1797795586620,1978106892052082573],[1797784154128,3219989141829837820],[1797732153745,2814406542773916479],[1797663976348,3219037542757544171],[1797578396362,1743180171124709429],[1797446867352,1334098377509152691],[1797434716144,251348337157864691]],"_mnemo.kind":"essence","_mnemo.section":"next","_mnemo.status":"open","_mnemo.status_history":[{"at":1797434716,"status":"open"}],"_mnemo.updated_at":1797809806,"_mnemo.ver":2296031837552295326}`
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1797434716144,"_mnemo.hlc":1797999304000,"_mnemo.hlc_prev":[[1797809806570,2296031837552295326],[1797795586620,1978106892052082573],[1797784154128,3219989141829837820],[1797732153745,2814406542773916479],[1797663976348,3219037542757544171],[1797578396362,1743180171124709429],[1797446867352,1334098377509152691],[1797434716144,251348337157864691]],"_mnemo.kind":"essence","_mnemo.section":"next","_mnemo.status":"open","_mnemo.status_history":[{"at":1797434716,"status":"open"}],"_mnemo.updated_at":1797999304,"_mnemo.ver":3531235947858632251}`
 
 ```text
-Wave 1b ClawHub (0.31.3) 100% CLEAN (0 findings, benign) & Wave 2 T3 (#59126) LIVE; official mnemo 0.31.3 installed locally. Waiting ONLY on Nous PR #172284 merge (re-pinned 26e7b4a to v0.31.3). Next: REV-045.1 (5-gate compression) & Waves 3-4.
+v0.32.1 in flight (spec.v0321: @teknium1's final 3 Hermes fixes — get_secret only without .env parser, RecallStatus provider_label, whole-conversation disclosure) to re-pin Nous PR #172284 and start 3-day listing timer. Next: REV-051.1 & REV-045.1.
 ```
 
 ## 01M7PEZYPDHB7CVQMFQJ01P16S
