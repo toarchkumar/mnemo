@@ -225,20 +225,26 @@ impl Mnemo {
             return Ok(plan.report);
         }
         // Batched embed: one round trip to the embedder for the whole
-        // ingest, whatever the turn count.
-        let texts = plan.texts();
-        let vectors = if texts.is_empty() {
+        // ingest, whatever the turn count. When `embed_turns` is `false`,
+        // turns are stored vectorless (BM25-only) with zero embedder calls.
+        let vectors = if !self.embed_turns {
             Vec::new()
         } else {
-            let embedder = self.embedder.as_ref().ok_or_else(|| {
-                MnemoError::Invalid(
-                    "ingest_thread: no embedder registered on this handle; call set_embedder first"
-                        .into(),
-                )
-            })?;
-            embedder.embed(&texts)?
+            let texts = plan.texts();
+            let vectors = if texts.is_empty() {
+                Vec::new()
+            } else {
+                let embedder = self.embedder.as_ref().ok_or_else(|| {
+                    MnemoError::Invalid(
+                        "ingest_thread: no embedder registered on this handle; call set_embedder first"
+                            .into(),
+                    )
+                })?;
+                embedder.embed(&texts)?
+            };
+            self.check_vectors("ingest_thread", &vectors, plan.text_count())?;
+            vectors
         };
-        self.check_vectors("ingest_thread", &vectors, plan.text_count())?;
         self.apply_ingest(thread_id, plan, vectors, None)
     }
 
@@ -268,6 +274,9 @@ impl Mnemo {
     ) -> Result<Vec<String>> {
         let turns = self.enforce_turns_for_write(turns)?;
         let plan = self.plan_ingest(thread_id, &turns)?;
+        if !self.embed_turns {
+            return Ok(Vec::new());
+        }
         Ok(plan.texts().into_iter().map(str::to_string).collect())
     }
 
@@ -291,6 +300,9 @@ impl Mnemo {
         let plan = self.plan_ingest(thread_id, &turns)?;
         if plan.pending.is_empty() && vectors.is_empty() {
             return Ok(plan.report);
+        }
+        if !self.embed_turns && vectors.is_empty() {
+            return self.apply_ingest(thread_id, plan, Vec::new(), None);
         }
         self.check_vectors("ingest_thread_with_vectors", vectors, plan.text_count())?;
         self.apply_ingest(thread_id, plan, vectors.to_vec(), None)
@@ -472,7 +484,7 @@ impl Mnemo {
             let this_seq = next_seq;
             next_seq += 1;
             for (part_idx, part_text) in p.parts.iter().enumerate() {
-                let vec = if p.markers_only {
+                let vec = if p.markers_only || !self.embed_turns {
                     sentinel.clone()
                 } else {
                     vectors.next().ok_or_else(|| {
@@ -853,7 +865,10 @@ impl Mnemo {
         let need_vec = req.query_vector.is_some();
         let mut docs_map: BTreeMap<(String, u64), TurnDoc> = BTreeMap::new();
         for e in entries {
-            let m = if need_vec {
+            let has_vec =
+                e.v9.is_none_or(|r| r.vec_page != 0 || self.has_hot_vector(&e));
+            let load_vec = need_vec && has_vec;
+            let m = if load_vec {
                 self.read_memory(&e)?
             } else {
                 self.read_memory_meta(&e)?
@@ -911,7 +926,7 @@ impl Mnemo {
             if !is_marker {
                 entry.markers_only = false;
             }
-            if need_vec && part == 0 && !embed::is_zero_vector(&m.vector) {
+            if load_vec && part == 0 && !embed::is_zero_vector(&m.vector) {
                 entry.vector = Some(m.vector);
             }
             entry.parts.push((part, m.content));

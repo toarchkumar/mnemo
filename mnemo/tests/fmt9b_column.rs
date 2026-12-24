@@ -251,7 +251,8 @@ fn vector_pages_are_packed_vacuumed_and_freed() {
         "{pages} vector pages for 60 single-commit vectors"
     );
     // Delete everything: the 60 vectors' pages are freed, and the 60
-    // tombstones the deletes leave (v0.21.0) pack onto one page.
+    // tombstones the deletes leave (v0.21.0) are non-semantic coordination
+    // rows that store 0 vector pages (v0.33.0).
     let before: Vec<u64> = ids
         .iter()
         .filter_map(|id| db.__vector_location(id))
@@ -261,7 +262,7 @@ fn vector_pages_are_packed_vacuumed_and_freed() {
         db.delete(id).unwrap();
     }
     db.flush().unwrap();
-    assert_eq!(db.__vector_column().1, 1);
+    assert_eq!(db.__vector_column().1, 0);
     assert_eq!(db.verify().unwrap(), 60);
     let (runs, _) = db.__free_list();
     assert!(
@@ -461,7 +462,16 @@ fn big_records_span_whole_pages() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("t.mnemo");
     let mut db = Mnemo::create(&path, "pw", cfg(9)).unwrap();
-    let big = "y".repeat(20_000);
+    // Use an incompressible 20 KB payload so write-time zstd-3 keeps it
+    // uncompressed and it exercises the multi-page `REC_SPAN` path.
+    let mut big = String::with_capacity(20_000);
+    let mut s: u64 = 0x9e37_79b9_7f4a_7c15;
+    for _ in 0..20_000 {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        big.push((0x21 + (s % 94) as u8) as char);
+    }
     let id = db
         .remember(Memory::new(big.clone(), MemoryType::Semantic, vector(1)))
         .unwrap();

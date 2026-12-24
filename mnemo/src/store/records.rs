@@ -57,13 +57,12 @@ pub(super) fn turn_zstd_enabled() -> bool {
     true
 }
 
-/// FMT-9e: compress a v9 thread-turn record body, before the page
+/// FMT-9e / v0.33.0: compress a v9 record body (turn or fact) before page
 /// encryption. Each record is its own zstd frame with no dictionary and no
 /// compression history from any other record, so how densely one record
-/// compresses says nothing about another's content (design note (d)).
-/// Kept only when it saves at least an eighth; otherwise the plain body is
-/// returned.
-pub(super) fn compress_turn_record(bytes: Vec<u8>) -> Vec<u8> {
+/// compresses says nothing about another's content (zero cross-record
+/// CRIME/BREACH surface). Kept only when strictly smaller than the plain body.
+pub(super) fn compress_record_body(bytes: Vec<u8>) -> Vec<u8> {
     if bytes.len() < TURN_ZSTD_MIN_BYTES || !turn_zstd_enabled() {
         return bytes;
     }
@@ -80,9 +79,15 @@ pub(super) fn compress_turn_record(bytes: Vec<u8>) -> Vec<u8> {
         out
     });
     match c {
-        Some(c) if c.len() * 8 <= bytes.len() * 7 => c,
+        Some(c) if c.len() < bytes.len() => c,
         _ => bytes,
     }
+}
+
+/// FMT-9e: compress a v9 thread-turn record body (delegates to
+/// [`compress_record_body`]).
+pub(super) fn compress_turn_record(bytes: Vec<u8>) -> Vec<u8> {
+    compress_record_body(bytes)
 }
 
 // FMT-9e: one zstd context of each kind per thread, made on first use and
@@ -296,6 +301,16 @@ pub(super) fn scored_row(e: &CatalogEntry) -> bool {
                     ROW_KIND_TURN | ROW_KIND_ESSENCE | ROW_KIND_THREAD_LINK | ROW_KIND_COORDINATION
                 )
         })
+}
+
+/// v0.33.0: rows that store 0 vector bytes on v9 (`vec_page == 0`):
+/// non-semantic bookkeeping/coordination kinds (never queried by vector
+/// similarity) plus thread turns when `embed_turns` is `false`.
+pub(super) fn is_vectorless_row(kind: u8, embed_turns: bool) -> bool {
+    matches!(
+        kind,
+        ROW_KIND_COORDINATION | ROW_KIND_THREAD_LINK | ROW_KIND_ESSENCE
+    ) || (kind == ROW_KIND_TURN && !embed_turns)
 }
 
 /// FMT-9d: is this row keyword-indexed? Facts and onboarding records;
@@ -1236,26 +1251,33 @@ impl Mnemo {
             .is_some_and(|idx| self.col.hot.contains_key(&idx))
     }
 
-    pub(super) fn column_entry(&mut self, e: &CatalogEntry) -> Result<(Vec<u16>, f32)> {
+    /// FMT-9b / v0.33.0: row `e`'s column entry if it has a stored vector, or
+    /// `None` for a vectorless v9 row (`vec_page == 0` and not staged in `hot`).
+    pub(super) fn column_entry_opt(&mut self, e: &CatalogEntry) -> Result<Option<(Vec<u16>, f32)>> {
         let d = self.dimensions;
         if let Some(idx) = self.index.get(e.id, &self.catalog) {
             if let Some((h, n)) = self.col.hot.get(&idx) {
-                return Ok((h.clone(), *n));
+                return Ok(Some((h.clone(), *n)));
             }
             if self.col.resident && self.col.have.get(idx).copied().unwrap_or(false) {
-                return Ok((
+                return Ok(Some((
                     self.col.data[idx * d..(idx + 1) * d].to_vec(),
                     self.col.norms[idx],
-                ));
+                )));
             }
         }
         let r =
             e.v9.ok_or_else(|| MnemoError::Invalid("v9 row without a vector entry".into()))?;
         if r.vec_page == 0 {
-            return Err(MnemoError::Invalid("vector entry not written yet".into()));
+            return Ok(None);
         }
         let page = self.pager.read_page(r.vec_page, r.vec_gen)?;
-        veccol::decode_entry(&page, d, r.vec_slot as usize)
+        Ok(Some(veccol::decode_entry(&page, d, r.vec_slot as usize)?))
+    }
+
+    pub(super) fn column_entry(&mut self, e: &CatalogEntry) -> Result<(Vec<u16>, f32)> {
+        self.column_entry_opt(e)?
+            .ok_or_else(|| MnemoError::Invalid("vector entry not written yet".into()))
     }
 
     /// MOBILE-2d: the catalog rows recall scores ([`scored_row`]).
@@ -1557,10 +1579,13 @@ impl Mnemo {
     /// vector and the catalog's live access stats.
     pub(super) fn finish_memory(&mut self, e: &CatalogEntry, mut m: Memory) -> Result<Memory> {
         // FMT-9b: a v9 record carries no vector (unless the file keeps
-        // float vectors); it comes from the column, fp16-rounded.
+        // float vectors); it comes from the column, fp16-rounded, or falls
+        // back to the sentinel unit vector for vectorless rows (v0.33.0).
         if e.v9.is_some() && !self.float_vectors() {
-            let (h, _) = self.column_entry(e)?;
-            m.vector = veccol::dequantize(&h);
+            m.vector = match self.column_entry_opt(e)? {
+                Some((h, _)) => veccol::dequantize(&h),
+                None => self.sentinel_vector(),
+            };
         }
         // The catalog is the source of truth for access stats — the values
         // in the record body are a stale snapshot from when the record was
@@ -1573,7 +1598,7 @@ impl Mnemo {
 
     /// Serialize and store a memory (insert or overwrite by ID).
     pub(super) fn put(&mut self, m: Memory) -> Result<Ulid> {
-        self.put_checked(m, true, true, true)
+        self.put_checked(m, true, true, true, false)
     }
 
     /// [`Mnemo::put`] for a record already in a file: the compaction copy
@@ -1583,7 +1608,14 @@ impl Mnemo {
     /// compaction must still carry it. Preserves `m.metadata` verbatim
     /// without stamping `_mnemo.author` or `_mnemo.hlc` (`RB-022.1`).
     pub(super) fn put_existing(&mut self, m: Memory) -> Result<Ulid> {
-        self.put_checked(m, false, false, false)
+        self.put_checked(m, false, false, false, false)
+    }
+
+    /// [`Mnemo::put_existing`] while forcing the row to be stored without a
+    /// vector column entry (`vec_page == 0`, used by compaction when dropping
+    /// turn vectors or preserving already-vectorless rows).
+    pub(super) fn put_existing_vectorless(&mut self, m: Memory) -> Result<Ulid> {
+        self.put_checked(m, false, false, false, true)
     }
 
     /// v0.21.0 (13.7): the next clock stamp: now in unix milliseconds, or
@@ -1643,6 +1675,7 @@ impl Mnemo {
         refuse_zero: bool,
         stamp: bool,
         stamp_author: bool,
+        force_vectorless: bool,
     ) -> Result<Ulid> {
         let stamp = stamp && !self.hlc_clock.older_build;
         if m.vector.len() != self.dimensions {
@@ -1824,18 +1857,15 @@ impl Mnemo {
             rmp_serde::to_vec(&m)
         }
         .map_err(|e| MnemoError::Serialize(e.to_string()))?;
-        // FMT-9e: a v9 thread turn is stored zstd-compressed (turns are
-        // most of a thread-heavy file). The catalog's `len` is the stored
-        // length, so packing and vacuum move the frame as is.
-        // FMT-9e (compress when cold): a turn is compressed at write only
-        // when it's already past the handle's cutoff (an imported
-        // archive, or `set_turn_compress_after(0)`); otherwise the commit
-        // that sees it age compresses it.
+        // FMT-9e / v0.33.0: compress v9 turns (once past `turn_compress_after`,
+        // default 0 = at write time) and facts/other records >= 256 B using
+        // strictly per-record isolated zstd-3 frames. The catalog's `len` is
+        // the stored length, so packing and vacuum move the frame as is.
         let is_turn = v9 && meta_str(&m, MNEMO_META_KIND) == Some(MNEMO_META_KIND_TURN);
         let settle =
             is_turn && (bytes.len() < TURN_ZSTD_MIN_BYTES || self.turn_is_cold(m.created_at));
-        let bytes = if settle {
-            compress_turn_record(bytes)
+        let bytes = if v9 && (!is_turn || settle) {
+            compress_record_body(bytes)
         } else {
             bytes
         };
@@ -1936,9 +1966,15 @@ impl Mnemo {
             }
         }
         self.dirty_catalog = true;
+        let row_kind = tags.map_or(ROW_KIND_FACT, |r| r.kind);
+        let skip_vector = v9
+            && !self.float_vectors()
+            && (force_vectorless || is_vectorless_row(row_kind, self.embed_turns));
         if v9 {
             if let Some(idx) = self.index.get(id_u, &self.catalog) {
-                self.stage_vector(idx, &m.vector);
+                if !skip_vector {
+                    self.stage_vector(idx, &m.vector);
+                }
                 if packed {
                     self.recs.hot.insert(idx, bytes);
                     self.recs.pending.push(idx);
@@ -2130,5 +2166,38 @@ mod row_flag_tests {
         assert!(row_visible(ROW_KIND_FACT, ROW_SETTLED, d));
         assert!(!row_visible(ROW_KIND_FACT, ROW_PRIVATE, d));
         assert!(row_visible(ROW_KIND_FACT, ROW_PRIVATE, only_private));
+    }
+
+    #[test]
+    fn compress_record_body_falls_back_on_incompressible_and_short_payloads() {
+        // Shorter than TURN_ZSTD_MIN_BYTES (256 B) stays plain.
+        let short = vec![b'a'; 200];
+        let out_short = compress_record_body(short.clone());
+        assert_eq!(out_short, short);
+        assert!(!out_short.starts_with(&ZSTD_MAGIC));
+
+        // High-entropy 512 B payload where zstd cannot shrink falls back to plain.
+        let mut s: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut rand_bytes = Vec::with_capacity(512);
+        for _ in 0..512 {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            rand_bytes.push((s >> 24) as u8);
+        }
+        let out_rand = compress_record_body(rand_bytes.clone());
+        assert_eq!(out_rand, rand_bytes);
+        assert!(!out_rand.starts_with(&ZSTD_MAGIC));
+
+        // Compressible >= 256 B payload compresses and round-trips through plain_record.
+        let comp_in =
+            b"the agent decided to ship v0.33.0 zero-format-bump v9 compression. ".repeat(12);
+        let comp_out = compress_record_body(comp_in.clone());
+        assert!(comp_out.starts_with(&ZSTD_MAGIC));
+        assert!(comp_out.len() < comp_in.len());
+        assert_eq!(
+            plain_record(&comp_out).unwrap().as_ref(),
+            comp_in.as_slice()
+        );
     }
 }

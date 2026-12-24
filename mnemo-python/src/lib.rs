@@ -4940,7 +4940,13 @@ fn builtin_embedder_info(py: Python<'_>) -> PyResult<PyObject> {
 /// either side of the rewrite. `before - after` is how many
 /// tombstones + expired entries were dropped.
 #[pyfunction]
-fn compact_file(py: Python<'_>, path: &str, passphrase: &str) -> PyResult<PyObject> {
+#[pyo3(signature = (path, passphrase, *, drop_turn_vectors=false))]
+fn compact_file(
+    py: Python<'_>,
+    path: &str,
+    passphrase: &str,
+    drop_turn_vectors: bool,
+) -> PyResult<PyObject> {
     // PY-1 (R-001.11): release the GIL — compaction opens the source
     // (Argon2 KDF), creates the target (second Argon2), copies every
     // live memory + cache entry (FIX-1 R-001.1: now including the
@@ -4948,8 +4954,9 @@ fn compact_file(py: Python<'_>, path: &str, passphrase: &str) -> PyResult<PyObje
     // on realistic corpora.
     let path = path.to_string();
     let pp = passphrase.to_string();
+    let opts = mnemo_core::CompactOptions::default().drop_turn_vectors(drop_turn_vectors);
     let report = py
-        .allow_threads(move || Core::compact_file(&path, &pp))
+        .allow_threads(move || Core::compact_file_with_options(&path, &pp, opts))
         .map_err(to_py)?;
     compact_report_dict(py, report)
 }
@@ -4966,17 +4973,25 @@ fn compact_report_dict(py: Python<'_>, report: mnemo_core::CompactReport) -> PyR
     d.set_item("zero_vector_manifests", report.zero_vector_manifests)?;
     d.set_item("zero_vector_memories", report.zero_vector_memories)?;
     d.set_item("folded_marker_turns", report.folded_marker_turns)?;
+    d.set_item("dropped_turn_vectors", report.dropped_turn_vectors)?;
     Ok(d.into_any().unbind())
 }
 
 /// RB-003.6 (v0.13.1): `compact_file` for a raw-key file (32 bytes): the
 /// same rewrite, under the same key. Converts a v8 file to v9.
 #[pyfunction]
-fn compact_file_with_key(py: Python<'_>, path: &str, key: &[u8]) -> PyResult<PyObject> {
+#[pyo3(signature = (path, key, *, drop_turn_vectors=false))]
+fn compact_file_with_key(
+    py: Python<'_>,
+    path: &str,
+    key: &[u8],
+    drop_turn_vectors: bool,
+) -> PyResult<PyObject> {
     let key = key_from_bytes(key)?;
     let path = path.to_string();
+    let opts = mnemo_core::CompactOptions::default().drop_turn_vectors(drop_turn_vectors);
     let report = py
-        .allow_threads(move || Core::compact_file_with_key(&path, &key))
+        .allow_threads(move || Core::compact_file_with_key_and_options(&path, &key, opts))
         .map_err(to_py)?;
     compact_report_dict(py, report)
 }

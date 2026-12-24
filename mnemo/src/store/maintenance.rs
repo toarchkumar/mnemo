@@ -445,7 +445,7 @@ impl Mnemo {
         };
         let (tmp, mut new) = create_temp(dest, "export", secret, kind, config, None)?;
         let result = (|| {
-            let report = self.copy_live_into(&mut new)?;
+            let report = self.copy_live_into(&mut new, CompactOptions::default())?;
             new.flush()?;
             drop(new);
             std::fs::rename(&tmp, dest)?;
@@ -460,10 +460,31 @@ impl Mnemo {
     /// The compaction copy: every live, unexpired memory and cache entry of
     /// `self` into `new` (a freshly created file), and the index if `self`
     /// has one. Counts as [`CompactReport`].
-    pub(super) fn copy_live_into(&mut self, new: &mut Mnemo) -> Result<CompactReport> {
+    pub(super) fn copy_live_into(
+        &mut self,
+        new: &mut Mnemo,
+        opts: CompactOptions,
+    ) -> Result<CompactReport> {
         // FMT-9e: compaction rewrites everything, so it compresses every
         // thread turn, recent or not.
         new.turn_compress_after = 0;
+        new.snapshot_retention = self.snapshot_retention;
+        if opts.drop_turn_vectors {
+            new.embed_turns = false;
+        }
+        // Track which live rows currently carry a stored vector in `self`, so
+        // normal compaction preserves already-vectorless rows without
+        // re-materializing sentinel vectors, and `drop_turn_vectors` reports
+        // the exact count of turn vectors actually dropped.
+        let had_vec: std::collections::HashSet<u128> = self
+            .catalog
+            .iter()
+            .filter(|e| !e.deleted)
+            .filter(|e| {
+                e.v9.is_none_or(|r| r.vec_page != 0 || self.has_hot_vector(e))
+            })
+            .map(|e| e.id)
+            .collect();
         // ANN-1.1: compaction is "re-tune for the current size" by
         // default. Pass IndexConfig::default() so partitions,
         // subspaces, n_probe and n_rerank are all re-derived from the
@@ -526,6 +547,7 @@ impl Mnemo {
             THREAD_TURN_CHUNK_BYTES
         };
         let mut folded_marker_turns = 0usize;
+        let mut dropped_turn_vectors = 0usize;
         for (_, mut turns) in turns_by_thread {
             turns.sort_by(|a, b| {
                 let seq_a = a
@@ -601,7 +623,15 @@ impl Mnemo {
                             .insert(MNEMO_META_VER.to_string(), Value::from(ver));
                     }
                 }
-                new.put_existing(entry.memory)?;
+                let prev_had_vec = had_vec.contains(&entry.memory.id.0);
+                if opts.drop_turn_vectors || !prev_had_vec {
+                    if opts.drop_turn_vectors && prev_had_vec {
+                        dropped_turn_vectors += 1;
+                    }
+                    new.put_existing_vectorless(entry.memory)?;
+                } else {
+                    new.put_existing(entry.memory)?;
+                }
                 after += 1;
             }
             // RB-024.1: emit turn tombstones for every absorbed marker-only
@@ -662,6 +692,7 @@ impl Mnemo {
             zero_vector_manifests,
             zero_vector_memories,
             folded_marker_turns,
+            dropped_turn_vectors,
         })
     }
 
@@ -691,16 +722,21 @@ impl Mnemo {
         for e in &entries {
             let bytes = self.read_record(e)?;
             let m: Memory = self.decode_memory(&bytes)?;
-            // FMT-9b: and the row's vector column entry.
-            let zero = if e.v9.is_some() {
-                let (h, _) = self.column_entry(e)?;
-                if h.len() != self.dimensions {
-                    return Err(MnemoError::Invalid(
-                        "vector entry has the wrong width".into(),
-                    ));
+            // FMT-9b / v0.33.0: and the row's vector column entry (vectorless
+            // rows on v9 have `vec_page == 0` and no staged vector).
+            let zero = if let Some(r) = e.v9 {
+                if r.vec_page == 0 && !self.has_hot_vector(e) {
+                    false
+                } else {
+                    let (h, _) = self.column_entry(e)?;
+                    if h.len() != self.dimensions {
+                        return Err(MnemoError::Invalid(
+                            "vector entry has the wrong width".into(),
+                        ));
+                    }
+                    // fp16 +0.0 and -0.0.
+                    !h.is_empty() && h.iter().all(|b| b & 0x7fff == 0)
                 }
-                // fp16 +0.0 and -0.0.
-                !h.is_empty() && h.iter().all(|b| b & 0x7fff == 0)
             } else {
                 embed::is_zero_vector(&m.vector)
             };
@@ -992,6 +1028,24 @@ impl Mnemo {
             SecretKind::Passphrase,
             0,
             &crate::SharedOptions::default(),
+            CompactOptions::default(),
+        )
+    }
+
+    /// [`Mnemo::compact_file`] with [`CompactOptions`] (for example,
+    /// [`CompactOptions::drop_turn_vectors`]).
+    pub fn compact_file_with_options(
+        path: &str,
+        passphrase: &str,
+        compact_opts: CompactOptions,
+    ) -> Result<CompactReport> {
+        Self::compact_file_secret(
+            path,
+            passphrase.as_bytes(),
+            SecretKind::Passphrase,
+            0,
+            &crate::SharedOptions::default(),
+            compact_opts,
         )
     }
 
@@ -1003,6 +1057,23 @@ impl Mnemo {
             SecretKind::Key,
             0,
             &crate::SharedOptions::default(),
+            CompactOptions::default(),
+        )
+    }
+
+    /// [`Mnemo::compact_file_with_options`] for a raw-key database.
+    pub fn compact_file_with_key_and_options(
+        path: &str,
+        key: &[u8; crypto::KEY_LEN],
+        compact_opts: CompactOptions,
+    ) -> Result<CompactReport> {
+        Self::compact_file_secret(
+            path,
+            key,
+            SecretKind::Key,
+            0,
+            &crate::SharedOptions::default(),
+            compact_opts,
         )
     }
 
@@ -1020,6 +1091,24 @@ impl Mnemo {
             SecretKind::Passphrase,
             0,
             &opts,
+            CompactOptions::default(),
+        )
+    }
+
+    /// [`Mnemo::compact_file_waiting`] with [`CompactOptions`].
+    pub fn compact_file_waiting_with_options(
+        path: &str,
+        passphrase: &str,
+        opts: crate::SharedOptions,
+        compact_opts: CompactOptions,
+    ) -> Result<CompactReport> {
+        Self::compact_file_secret(
+            path,
+            passphrase.as_bytes(),
+            SecretKind::Passphrase,
+            0,
+            &opts,
+            compact_opts,
         )
     }
 
@@ -1029,7 +1118,24 @@ impl Mnemo {
         key: &[u8; crypto::KEY_LEN],
         opts: crate::SharedOptions,
     ) -> Result<CompactReport> {
-        Self::compact_file_secret(path, key, SecretKind::Key, 0, &opts)
+        Self::compact_file_secret(
+            path,
+            key,
+            SecretKind::Key,
+            0,
+            &opts,
+            CompactOptions::default(),
+        )
+    }
+
+    /// [`Mnemo::compact_file_waiting_with_key`] with [`CompactOptions`].
+    pub fn compact_file_waiting_with_key_and_options(
+        path: &str,
+        key: &[u8; crypto::KEY_LEN],
+        opts: crate::SharedOptions,
+        compact_opts: CompactOptions,
+    ) -> Result<CompactReport> {
+        Self::compact_file_secret(path, key, SecretKind::Key, 0, &opts, compact_opts)
     }
 
     pub(super) fn compact_file_secret(
@@ -1038,6 +1144,7 @@ impl Mnemo {
         kind: SecretKind,
         format_version: u16,
         opts: &crate::SharedOptions,
+        compact_opts: CompactOptions,
     ) -> Result<CompactReport> {
         // RB-007.3: compact the file the path names, through any symlink,
         // and rename over that file, so a link stays a link and every path
@@ -1081,7 +1188,9 @@ impl Mnemo {
             return Err(e);
         }
         // `compact_into` releases the old file's lock only after the rename.
-        let result = Self::compact_into(old, new, &real, &tmp, |old, new| old.copy_live_into(new));
+        let result = Self::compact_into(old, new, &real, &tmp, |old, new| {
+            old.copy_live_into(new, compact_opts)
+        });
         if result.is_err() {
             let _ = std::fs::remove_file(&tmp);
         }

@@ -20,9 +20,21 @@ fn cfg(version: u16) -> MnemoConfig {
 
 /// FMT-9b.2 packs small records into shared pages. These tests are about
 /// page reuse one record at a time, so each record here is bigger than a
-/// packed page and owns its own run of pages (a span), as in v8.
+/// packed page and owns its own 2-page span (using high-entropy alphanumeric
+/// bytes so write-time zstd-3 keeps it over 8 KiB).
 fn content(i: usize) -> String {
-    format!("memory number {i} {}", "x".repeat(8_200))
+    const ALPH: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    let mut s: u64 = (i as u64)
+        .wrapping_add(1)
+        .wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    let mut pad = String::with_capacity(11_500);
+    for _ in 0..11_500 {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        pad.push(ALPH[(s as usize) % ALPH.len()] as char);
+    }
+    format!("memory number {i} {pad}")
 }
 
 fn mem(i: usize) -> Memory {
