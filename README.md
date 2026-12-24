@@ -37,9 +37,12 @@ Devin/Windsurf, Gemini CLI, or T3 Code; see [For AI agents](#for-ai-agents)):
   Claude auto-memory in `<3s` (zero API keys, redacted, staged as `[Hypothesis]`),
   and prints `Try it now: mnemo why <file>` right away. Re-run anytime with
   `mnemo absorb` (`--no-bootstrap` to skip).
-- **New project:** run `git init` → `mnemo onboard` → record your project's
-  `intent` (`mnemo essence add --project --section intent --text "…"`) and
-  initial stack decision (`mnemo remember --key decision.stack --confirm --text "…"`).
+- **New project or non-git folder:** run `mnemo onboard` (works in git repos,
+  non-git folders via `.mnemo/project.mnemo`, and cloud-synced folders like
+  iCloud Drive / Dropbox via automatic local storage or `--brain <PATH>`), then
+  record your project's `intent` (`mnemo essence add --project --section intent
+  --text "…"`) and initial stack decision (`mnemo remember --key decision.stack
+  --confirm --text "…"`).
 
 ![emnemo CLI demo: remembering a decision with file refs, superseding it cleanly, and asking mnemo why to get verified provenance with zero stale leaks.](docs/img/demo.gif)
 
@@ -129,7 +132,7 @@ import mnemo_engine
 with mnemo_engine.open("agent.mnemo") as db:  # key comes from OS keychain
     db.use_builtin_embedder()
     db.remember_text("the user prefers dark mode", "semantic", importance=0.8)
-    db.remember_text("the current release is v0.31.0", "semantic", key="current-release")
+    db.remember_text("the current release is v0.33.0", "semantic", key="current-release")
     for hit in db.recall_text("which theme does the user like?", top_k=5):
         print(round(hit["score"], 3), hit["content"])
 ```
@@ -140,35 +143,39 @@ Full API, CLI, integration, format, and security docs live in
 [`mnemo/bindings/node/README.md`](mnemo/bindings/node/README.md), and
 [`docs/integrations.md`](docs/integrations.md).
 
-## What's new in v0.31.0: drop-in OpenClaw & Hermes Agent memory plugins
+## What's new in v0.33.0: lossless v9 compression, cloud-safe workspaces & session retros
 
-- **Drop-in OpenClaw memory plugin (`openclaw plugins install npm:mnemo-engine`).**
-  Shipped directly inside `mnemo-engine` on npm (`openclaw.plugin.json` +
-  `mnemo-engine/openclaw`, zero new npm packages, zero runtime dependencies):
-  activate via `plugins.slots.memory = "emnemo"` for zero-API-key encrypted
-  local memory with `memory_recall` / `memory_store` / `memory_forget` /
-  `memory_why`, `providerRuntime` read-authority isolation, incognito skip,
-  headless `0o600` keyfile (`emnemo.key`) / `MNEMO_PASSPHRASE` / `MNEMO_KEY`,
-  and live `mnemo inspect` / `mnemo render --wiki` alongside OpenClaw
-  ([Section 8](docs/integrations.md#8-openclaw-openclaw-plugins-install-npmmnemo-engine)).
-- **Drop-in Hermes Agent `MemoryProvider` (`pip install mnemo-engine`).**
-  Auto-discovered directly via the `hermes_agent.memory_providers` entry point
-  (`memory.provider: emnemo` in `~/.hermes/config.yaml`, zero mandatory PyPI
-  deps, plus `integrations/hermes/__init__.py` shim for `plugins.isolation: host`):
-  implements the full `MemoryProvider` ABC with profile multiplexing
-  (`hermes_home`), non-primary write suppression (`subagent`/`cron`/`flush`),
-  pre-key secret redaction, and live `mnemo inspect` / `mnemo render --wiki`
-  ([Section 9](docs/integrations.md#9-hermes-agent-pip-install-mnemo-engine)).
+- **Zero-format-bump `v9` lossless compression & retention (`v0.33.0`).**
+  Per-record isolated write-time zstd-3 (`>= 256 B`), time-bucketed snapshot
+  retention (`16` dense → `1/hr` for `24h` → `1/day` for `7d` → `1/wk` for `30d`),
+  and shared-sentinel vectorless bookkeeping rows shrink encrypted brain size
+  **11–16% by default** with `0` recall loss and 100% `v0.16–v0.32`
+  compatibility — while opt-in BM25-only turns (`embed_turns: false` and
+  `mnemo compact --drop-turn-vectors`) cut turn-heavy brains by up to **45%**
+  while keeping every semantic fact at exact `fp16` precision.
+- **Zero-API-key session retrospectives (`v0.32.3`).**
+  Bundled `mnemo-retro` skill across Claude Code, Antigravity, and Codex plus a
+  read-only MCP `retro` prompt synthesize evidence-grounded lessons, dead ends,
+  and drift checks directly from your brain without extra API keys.
+- **Cloud-safe folders & non-git workspaces (`v0.32.0`, `v0.31.2`).**
+  `mnemo onboard` works in non-git workspaces (`.mnemo/project.mnemo`) and
+  automatically binds cloud-synced folders (iCloud Drive, OneDrive, Dropbox,
+  macOS `~/Desktop` & `~/Documents`) to local disk via `~/.mnemo/workspaces.json`
+  — or choose any path with `mnemo onboard --brain <PATH>`, relocate anytime
+  with `mnemo brain move`, and manage bindings with `mnemo workspaces`.
+- **Drop-in OpenClaw & Hermes Agent memory plugins (`v0.31.x`).**
+  Shipped directly inside `mnemo-engine` on npm/ClawHub (`openclaw plugins
+  install npm:mnemo-engine`, `plugins.slots.memory = "emnemo"`) and PyPI
+  (`pip install mnemo-engine`, `memory.provider: emnemo`) with zero mandatory
+  dependencies, zero cloud API keys, profile-scoped secret isolation, and live
+  `mnemo inspect` / `mnemo render --wiki` alongside both platforms
+  ([Sections 8 & 9](docs/integrations.md#8-openclaw-openclaw-plugins-install-npmmnemo-engine)).
 - **Zero-homework Day-1 memory, negative memory & Markdown wiki (`v0.30.0`).**
   `mnemo onboard` and `mnemo absorb` mine local git reverts, rationale commits,
   ADRs, and Claude auto-memory in `<3s` with zero API keys; hooks auto-stage
   `dead_end.*` & `lesson.*` rules (`--no-auto-stage` / `MNEMO_AUTO_STAGE=off`);
   and `mnemo render --wiki <dir>` projects a 5-file Obsidian & GitHub Markdown
   wiki mirror (also via Python `db.render_wiki()` and Node `db.renderWiki()`).
-- **Recent foundations (`v0.29.x`).** First-class T3 Code cross-worktree MCP
-  target (`mnemo onboard --client t3code`), clean 5-command grouped
-  `mnemo --help`, unified `emnemo` branding, and automated zero-secret OIDC
-  publishing to npm (`npm install mnemo-engine`) and the official MCP Registry.
 
 See **[CHANGELOG.md](CHANGELOG.md)** for the complete release history back to v0.1.
 
@@ -203,17 +210,20 @@ zero API keys; run `python3 benchmarks/run.py --full`):
   `0.917` Knowledge-Update) and **`0.692` Abstention AUROC** (+9.7 pp over SQLite+RRF;
   plaintext float32 SQLite+RRF edges unversioned R@5 at `0.900`).
 
-Exact-key cache hit: `1.04 µs`; 384-dim semantic cache hit: `0.365 ms`. See
+Exact-key cache hit: `1.04 µs`; 384-dim semantic cache hit: `0.365 ms`. `v0.33.0`
+keeps format `v9` and exact `fp16` recall untouched while reducing encrypted
+disk per memory an additional `11–16%` by default (down to `~1.23 KB/mem` at
+10K, or up to `-45%` on turn-heavy brains with `--drop-turn-vectors`). See
 [`docs/benchmarks.md`](docs/benchmarks.md) for all five tables and where simpler
 baselines win.
 
 ## For AI agents
 
-**To onboard a user's project into emnemo** (new or existing git repo — yields
-the exact same result as running `mnemo onboard` interactively):
+**To onboard a user's project into emnemo** (new or existing git repo or local
+folder — yields the exact same result as running `mnemo onboard` interactively):
 
 ```text
-Install mnemo with `curl -fsSL https://emnemo.com/install.sh | sh`, then run `mnemo onboard --yes` (using `~/.local/bin/mnemo` if not yet on PATH) in this git repository. On an existing repo this wires your editors and auto-bootstraps local git reverts, rationale commits, ADRs, and Claude memory as `[Hypothesis]`; on a brand-new repo with 0 commits, record the project's initial `intent` essence item and `decision.stack` fact. Pass on every `human step:` and `Try it now:` line word for word.
+Install mnemo with `curl -fsSL https://emnemo.com/install.sh | sh`, then run `mnemo onboard --yes` (using `~/.local/bin/mnemo` if not yet on PATH) in this workspace. On an existing git repo this wires your editors and auto-bootstraps local git reverts, rationale commits, ADRs, and Claude memory as `[Hypothesis]` (and automatically stores the brain on local disk if the folder is cloud-synced); on a brand-new or non-git workspace, record the project's initial `intent` essence item and `decision.stack` fact. Pass on every `human step:` and `Try it now:` line word for word.
 ```
 
 Every `.mnemo` file is self-describing — run `mnemo about <file>` (or
