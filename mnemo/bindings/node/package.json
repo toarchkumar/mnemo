@@ -1,6 +1,6 @@
 {
   "name": "mnemo-engine",
-  "version": "0.32.3",
+  "version": "0.33.0",
   "description": "Encrypted, single-file agent memory & decision provenance for Node.js and TypeScript (powered by Rust NAPI-RS v3)",
   "license": "Apache-2.0",
   "homepage": "https://emnemo.com/",
@@ -145,11 +145,11 @@
     "arm64"
   ],
   "optionalDependencies": {
-    "@emnemo/mnemo-engine-darwin-arm64": "0.32.3",
-    "@emnemo/mnemo-engine-darwin-x64": "0.32.3",
-    "@emnemo/mnemo-engine-linux-x64-gnu": "0.32.3",
-    "@emnemo/mnemo-engine-linux-arm64-gnu": "0.32.3",
-    "@emnemo/mnemo-engine-win32-x64-msvc": "0.32.3"
+    "@emnemo/mnemo-engine-darwin-arm64": "0.33.0",
+    "@emnemo/mnemo-engine-darwin-x64": "0.33.0",
+    "@emnemo/mnemo-engine-linux-x64-gnu": "0.33.0",
+    "@emnemo/mnemo-engine-linux-arm64-gnu": "0.33.0",
+    "@emnemo/mnemo-engine-win32-x64-msvc": "0.33.0"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs test/*.test.cjs"
