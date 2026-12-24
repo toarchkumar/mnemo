@@ -557,6 +557,24 @@ pub(super) fn row_tags(m: &Memory) -> RowV9 {
     }
 }
 
+/// v0.33.0: whether `v` is the axis-neutral sentinel unit vector (`1/sqrt(d)`
+/// in every component, used by vectorless bookkeeping rows and BM25-only turns).
+pub(super) fn is_sentinel_f32(v: &[f32]) -> bool {
+    let Some(&first) = v.first() else {
+        return false;
+    };
+    let want = 1.0 / (v.len() as f32).sqrt();
+    v.iter().all(|&x| (x - first).abs() < 1e-4) && (first - want).abs() < 2e-3
+}
+
+fn is_sentinel_fp16(h: &[u16]) -> bool {
+    let Some(&first) = h.first() else {
+        return false;
+    };
+    let want = 1.0 / (h.len() as f32).sqrt();
+    h.iter().all(|&x| x == first) && (veccol::f16_to_f32(first) - want).abs() < 1e-3
+}
+
 /// FMT-9b: the handle's view of the fp16 vector column.
 #[derive(Debug, Default)]
 pub(super) struct VecColumn {
@@ -579,6 +597,14 @@ pub(super) struct VecColumn {
     pub(super) hot: std::collections::HashMap<usize, (Vec<u16>, f32)>,
     /// Rows to write, in order (may repeat; the flush skips repeats).
     pub(super) pending: Vec<usize>,
+    /// v0.33.0: vectorless rows staged to share the single file-wide sentinel
+    /// vector slot `(sentinel_page, slot 0, sentinel_gen)` on flush — 0 extra
+    /// vector bytes per row while remaining 100% readable/verifiable by older
+    /// v9 binaries (`v0.11..v0.32.x`).
+    pub(super) pending_sentinel: Vec<usize>,
+    /// Cached `(page, gen)` of this file's shared 1-entry sentinel vector page
+    /// (verified live in `page_rows` before reuse).
+    pub(super) sentinel_page: Option<(u64, u64)>,
     /// Vector page → the live rows whose entries it holds.
     pub(super) page_rows: std::collections::HashMap<u64, Vec<usize>>,
 }
@@ -1004,6 +1030,19 @@ impl Mnemo {
         }
     }
 
+    /// v0.33.0: stage row `idx` to share the file's single sentinel vector
+    /// slot on the next flush (0 vector bytes per additional vectorless row,
+    /// while remaining 100% forward-compatible with v0.11..v0.32.x v9 readers).
+    pub(super) fn stage_sentinel_vector(&mut self, idx: usize) {
+        self.col.pending_sentinel.push(idx);
+        self.touch(idx);
+        if let Some(r) = self.catalog[idx].v9.as_mut() {
+            r.vec_page = 0;
+            r.vec_slot = 0;
+            r.vec_gen = 0;
+        }
+    }
+
     /// FMT-9b: row `idx` no longer needs its column entry (`row` is the row
     /// as it was): drop a staged one, or take it off its page and free the
     /// page once nothing live is left on it.
@@ -1022,6 +1061,9 @@ impl Mnemo {
         };
         if empty {
             self.col.page_rows.remove(&r.vec_page);
+            if self.col.sentinel_page.is_some_and(|(p, _)| p == r.vec_page) {
+                self.col.sentinel_page = None;
+            }
             self.release_pages(r.vec_page, 1);
         }
     }
@@ -1408,22 +1450,133 @@ impl Mnemo {
         )
     }
 
+    /// v0.33.0: find this file's live shared 1-entry sentinel vector page, or
+    /// allocate one once if none exists yet.
+    fn resolve_or_alloc_sentinel_page(&mut self) -> Result<(u64, u64)> {
+        if let Some((p, g)) = self.col.sentinel_page {
+            if self.col.page_rows.contains_key(&p) {
+                return Ok((p, g));
+            }
+            self.col.sentinel_page = None;
+        }
+        // Discover an existing dedicated 1-entry sentinel page written before
+        // reopen so vectorless writes across sessions never allocate extra pages.
+        let mut candidates: Vec<(u64, u64)> = self
+            .col
+            .page_rows
+            .iter()
+            .filter_map(|(&p, rows)| {
+                let first = *rows.first()?;
+                let r0 = self.catalog[first].v9?;
+                let all_slot0 = rows.iter().all(|&i| {
+                    self.catalog[i]
+                        .v9
+                        .is_some_and(|r| r.vec_page == p && r.vec_slot == 0)
+                });
+                if all_slot0
+                    && (rows.len() >= 2
+                        || is_vectorless_row(r0.kind, false)
+                        || r0.kind == ROW_KIND_TURN)
+                {
+                    Some((p, r0.vec_gen))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        candidates.sort_unstable();
+        for (p, g) in candidates {
+            if let Ok(page) = self.pager.read_page(p, g) {
+                if page.len() >= veccol::PAGE_HEADER
+                    && page[0] == veccol::PAGE_KIND_VECTOR
+                    && u16::from_le_bytes([page[4], page[5]]) == 1
+                {
+                    if let Ok((h, _)) = veccol::decode_entry(&page, self.dimensions, 0) {
+                        if is_sentinel_fp16(&h) {
+                            self.col.sentinel_page = Some((p, g));
+                            return Ok((p, g));
+                        }
+                    }
+                }
+            }
+        }
+        let page = self.alloc_pages(1);
+        let gen = self.write_gen();
+        let sentinel = self.sentinel_vector();
+        let (h, norm) = veccol::quantize(&sentinel);
+        let bytes = veccol::encode_page(self.dimensions, gen, &[(&h, norm)]);
+        self.pager.write_page(page, gen, &bytes)?;
+        self.col.sentinel_page = Some((page, gen));
+        Ok((page, gen))
+    }
+
     /// FMT-9b: write the staged column entries, plus the live entries of up
     /// to [`VACUUM_PAGES_PER_COMMIT`] sparse pages (under 3/4 full), into
     /// fresh vector pages. Runs at the top of a flush, before the catalog
     /// is serialized, since it moves rows' vector locations. Only when
     /// something is staged, so a flush with no new vectors writes none.
     pub(super) fn pack_vectors(&mut self) -> Result<()> {
-        if !self.is_v9() || self.col.pending.is_empty() {
+        if !self.is_v9() || (self.col.pending.is_empty() && self.col.pending_sentinel.is_empty()) {
+            return Ok(());
+        }
+        // 1. v0.33.0: assign all staged vectorless rows to the single shared
+        // sentinel vector slot `(spage, 0, sgen)`.
+        if !self.col.pending_sentinel.is_empty() {
+            let pending_s = std::mem::take(&mut self.col.pending_sentinel);
+            let mut seen_s = std::collections::HashSet::new();
+            let sentinel_rows: Vec<usize> = pending_s
+                .into_iter()
+                .filter(|&idx| {
+                    seen_s.insert(idx)
+                        && !self.catalog[idx].deleted
+                        && !self.col.hot.contains_key(&idx)
+                        && self.catalog[idx].v9.is_some_and(|r| r.vec_page == 0)
+                })
+                .collect();
+            if !sentinel_rows.is_empty() {
+                let (spage, sgen) = self.resolve_or_alloc_sentinel_page()?;
+                for idx in sentinel_rows {
+                    self.touch(idx);
+                    if let Some(r) = self.catalog[idx].v9.as_mut() {
+                        r.vec_page = spage;
+                        r.vec_slot = 0;
+                        r.vec_gen = sgen;
+                    }
+                    self.col.page_rows.entry(spage).or_default().push(idx);
+                }
+                self.dirty_catalog = true;
+            }
+        }
+        if self.col.pending.is_empty() {
             return Ok(());
         }
         let d = self.dimensions;
         let per = veccol::per_page(d);
+        let sentinel_p = self.col.sentinel_page.map(|(p, _)| p);
         let mut sparse: Vec<(u64, usize)> = self
             .col
             .page_rows
             .iter()
-            .filter(|(_, rows)| rows.len() * 4 < per * 3)
+            .filter(|(&p, rows)| {
+                if sentinel_p == Some(p) {
+                    return false;
+                }
+                // Never vacuum a shared sentinel page (multiple rows pointing
+                // at slot 0, or a dedicated 1-row bookkeeping sentinel page)
+                // into per-row copies.
+                let shared_slot0 = !rows.is_empty()
+                    && rows
+                        .iter()
+                        .all(|&i| self.catalog[i].v9.is_some_and(|r| r.vec_slot == 0))
+                    && (rows.len() >= 2
+                        || self.catalog[rows[0]]
+                            .v9
+                            .is_some_and(|r| is_vectorless_row(r.kind, false)));
+                if shared_slot0 {
+                    return false;
+                }
+                rows.len() * 4 < per * 3
+            })
             .map(|(&p, rows)| (p, rows.len()))
             .collect();
         sparse.sort_unstable();
@@ -1972,7 +2125,9 @@ impl Mnemo {
             && (force_vectorless || is_vectorless_row(row_kind, self.embed_turns));
         if v9 {
             if let Some(idx) = self.index.get(id_u, &self.catalog) {
-                if !skip_vector {
+                if skip_vector {
+                    self.stage_sentinel_vector(idx);
+                } else {
                     self.stage_vector(idx, &m.vector);
                 }
                 if packed {

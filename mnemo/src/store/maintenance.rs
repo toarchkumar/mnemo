@@ -472,19 +472,6 @@ impl Mnemo {
         if opts.drop_turn_vectors {
             new.embed_turns = false;
         }
-        // Track which live rows currently carry a stored vector in `self`, so
-        // normal compaction preserves already-vectorless rows without
-        // re-materializing sentinel vectors, and `drop_turn_vectors` reports
-        // the exact count of turn vectors actually dropped.
-        let had_vec: std::collections::HashSet<u128> = self
-            .catalog
-            .iter()
-            .filter(|e| !e.deleted)
-            .filter(|e| {
-                e.v9.is_none_or(|r| r.vec_page != 0 || self.has_hot_vector(e))
-            })
-            .map(|e| e.id)
-            .collect();
         // ANN-1.1: compaction is "re-tune for the current size" by
         // default. Pass IndexConfig::default() so partitions,
         // subspaces, n_probe and n_rerank are all re-derived from the
@@ -623,7 +610,8 @@ impl Mnemo {
                             .insert(MNEMO_META_VER.to_string(), Value::from(ver));
                     }
                 }
-                let prev_had_vec = had_vec.contains(&entry.memory.id.0);
+                let prev_had_vec = !super::records::is_sentinel_f32(&entry.memory.vector)
+                    && !embed::is_zero_vector(&entry.memory.vector);
                 if opts.drop_turn_vectors || !prev_had_vec {
                     if opts.drop_turn_vectors && prev_had_vec {
                         dropped_turn_vectors += 1;

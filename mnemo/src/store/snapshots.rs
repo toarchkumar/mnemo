@@ -446,6 +446,7 @@ impl Mnemo {
         for p in vec_dying {
             self.release_pages(p, 1);
         }
+        self.col.sentinel_page = None;
         self.free_dirty = true;
     }
 

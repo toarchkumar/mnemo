@@ -251,8 +251,7 @@ fn vector_pages_are_packed_vacuumed_and_freed() {
         "{pages} vector pages for 60 single-commit vectors"
     );
     // Delete everything: the 60 vectors' pages are freed, and the 60
-    // tombstones the deletes leave (v0.21.0) are non-semantic coordination
-    // rows that store 0 vector pages (v0.33.0).
+    // tombstones the deletes leave (v0.21.0) share one sentinel vector page.
     let before: Vec<u64> = ids
         .iter()
         .filter_map(|id| db.__vector_location(id))
@@ -262,7 +261,7 @@ fn vector_pages_are_packed_vacuumed_and_freed() {
         db.delete(id).unwrap();
     }
     db.flush().unwrap();
-    assert_eq!(db.__vector_column().1, 0);
+    assert_eq!(db.__vector_column().1, 1);
     assert_eq!(db.verify().unwrap(), 60);
     let (runs, _) = db.__free_list();
     assert!(

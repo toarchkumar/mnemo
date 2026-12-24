@@ -926,7 +926,11 @@ impl Mnemo {
             if !is_marker {
                 entry.markers_only = false;
             }
-            if load_vec && part == 0 && !embed::is_zero_vector(&m.vector) {
+            if load_vec
+                && part == 0
+                && !embed::is_zero_vector(&m.vector)
+                && !super::records::is_sentinel_f32(&m.vector)
+            {
                 entry.vector = Some(m.vector);
             }
             entry.parts.push((part, m.content));

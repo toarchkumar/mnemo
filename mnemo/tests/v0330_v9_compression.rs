@@ -385,9 +385,21 @@ fn vectorless_non_semantic_rows_store_zero_vectors_and_pass_full_ops() {
     let policy_id = db.set_policy(policy).unwrap();
     db.flush().unwrap();
 
-    // Semantic fact has a stored vector page; every non-semantic row has vec_page == 0!
+    // Semantic fact has its own fp16 vector page; every non-semantic row shares
+    // the single file-wide sentinel slot `(sentinel_page, 0, sentinel_gen)` (0
+    // extra vector bytes per row, 100% v0.11..v0.32.x forward-compatible!).
     let fact_loc = db.__vector_location(&fact_id).unwrap();
     assert_ne!(fact_loc.0, 0, "semantic fact must store an fp16 vector");
+    let sentinel_loc = db.__vector_location(&task_id).unwrap();
+    assert_ne!(
+        sentinel_loc.0, 0,
+        "shared sentinel page must be non-zero for v9 compat"
+    );
+    assert_eq!(sentinel_loc.1, 0, "shared sentinel uses slot 0");
+    assert_ne!(
+        sentinel_loc.0, fact_loc.0,
+        "sentinel page is separate from fact vectors"
+    );
     for (label, id) in [
         ("task", task_id),
         ("message", msg_id),
@@ -397,12 +409,12 @@ fn vectorless_non_semantic_rows_store_zero_vectors_and_pass_full_ops() {
     ] {
         assert_eq!(
             db.__vector_location(&id),
-            Some((0, 0, 0)),
-            "{label} row must store 0 vector bytes"
+            Some(sentinel_loc),
+            "{label} row must share the single sentinel slot (0 extra vector bytes)"
         );
     }
-    // Only the 1 semantic fact uses a vector page.
-    assert_eq!(db.__vector_column().1, 1);
+    // Only 2 vector pages total: 1 for the fact, 1 shared sentinel page for all 5+ non-semantic rows.
+    assert_eq!(db.__vector_column().1, 2);
 
     // Exact semantic recall on facts still works with 0.000 loss.
     let hits = db
@@ -441,7 +453,11 @@ fn vectorless_non_semantic_rows_store_zero_vectors_and_pass_full_ops() {
         db.task_add(&s).unwrap().0.id
     };
     db.flush().unwrap();
-    assert_eq!(db.__vector_location(&extra_task), Some((0, 0, 0)));
+    assert_eq!(
+        db.__vector_location(&extra_task),
+        Some(sentinel_loc),
+        "new bookkeeping rows reuse the existing shared sentinel page"
+    );
     db.sync_export(Some(&sync_dir), &SyncExportOptions::default())
         .unwrap();
     db.close().unwrap();
@@ -453,10 +469,12 @@ fn vectorless_non_semantic_rows_store_zero_vectors_and_pass_full_ops() {
     assert_eq!(db_b.verify().unwrap(), db_b.len());
     assert_eq!(db_b.tasks(None, None).unwrap().len(), 2);
     assert_eq!(db_b.findings(&FindingFilter::default()).unwrap().len(), 1);
-    assert_eq!(db_b.__vector_location(&extra_task), Some((0, 0, 0)));
+    let b_sent = db_b.__vector_location(&task_id).unwrap();
+    assert_eq!(b_sent.1, 0);
+    assert_eq!(db_b.__vector_location(&extra_task), Some(b_sent));
     db_b.close().unwrap();
 
-    // Compact & merge preserve vectorless rows and pass verify().
+    // Compact & merge preserve shared sentinel slot and pass verify().
     Mnemo::compact_file(path_a.to_str().unwrap(), "pw").unwrap();
     Mnemo::merge_files(
         &path_a,
@@ -469,8 +487,11 @@ fn vectorless_non_semantic_rows_store_zero_vectors_and_pass_full_ops() {
     .unwrap();
     let mut merged = Mnemo::open(&path_merged, "pw").unwrap();
     assert_eq!(merged.verify().unwrap(), merged.len());
-    assert_eq!(merged.__vector_location(&task_id), Some((0, 0, 0)));
-    assert_ne!(merged.__vector_location(&fact_id).unwrap().0, 0);
+    let m_sent = merged.__vector_location(&task_id).unwrap();
+    assert_ne!(m_sent.0, 0);
+    assert_eq!(m_sent.1, 0);
+    assert_eq!(merged.__vector_location(&extra_task), Some(m_sent));
+    assert_ne!(merged.__vector_location(&fact_id).unwrap().0, m_sent.0);
 }
 
 #[cfg(feature = "dev-hooks")]
@@ -524,18 +545,22 @@ fn opt_in_bm25_turns_and_compact_drop_turn_vectors() {
         .unwrap();
     db.flush().unwrap();
 
-    for m in db.thread_export("dev-thread").unwrap() {
+    let turn_rows = db.thread_export("dev-thread").unwrap();
+    let turn_sent = db.__vector_location(&turn_rows[0].id).unwrap();
+    assert_ne!(turn_sent.0, 0);
+    assert_eq!(turn_sent.1, 0);
+    for m in &turn_rows {
         assert_eq!(
             db.__vector_location(&m.id),
-            Some((0, 0, 0)),
-            "BM25-only turn must store 0 vector bytes"
+            Some(turn_sent),
+            "all BM25-only turns share the single sentinel slot"
         );
     }
-    assert_ne!(db.__vector_location(&fact_id).unwrap().0, 0);
+    assert_ne!(db.__vector_location(&fact_id).unwrap().0, turn_sent.0);
     assert_eq!(
         db.__vector_column().1,
-        1,
-        "only the fact uses a vector page"
+        2,
+        "1 page for fact + 1 shared sentinel page for all BM25 turns"
     );
 
     // `thread_search` with `--context` (both lexical-only and with a query_vector) works cleanly.
@@ -605,10 +630,11 @@ fn opt_in_bm25_turns_and_compact_drop_turn_vectors() {
     .unwrap();
     assert_eq!(report.dropped_turn_vectors, 250);
     let after_bytes = std::fs::metadata(&full_path).unwrap().len();
-    // 250 x 384d fp16 vectors (772 B each, 10 per 8 KiB page) = 25 full vector pages (204,800 B).
+    // 250 x 384d fp16 vectors (25 full 8 KiB pages) collapse to 1 shared sentinel page ->
+    // reclaims >= 24 full vector pages (196,608 B).
     assert!(
-        before_bytes.saturating_sub(after_bytes) >= 25 * 8192,
-        "dropping 250 x 384d turn vectors must reclaim >= 25 vector pages (204,800 B): {before_bytes} -> {after_bytes}"
+        before_bytes.saturating_sub(after_bytes) >= 24 * 8192,
+        "dropping 250 x 384d turn vectors must reclaim >= 24 vector pages (196,608 B): {before_bytes} -> {after_bytes}"
     );
     assert!(
         after_bytes * 10 < before_bytes * 7,
@@ -618,10 +644,20 @@ fn opt_in_bm25_turns_and_compact_drop_turn_vectors() {
     let mut db = Mnemo::open(&full_path, "pw").unwrap();
     assert_eq!(db.stats_summary().format_version, 9);
     assert_eq!(db.verify().unwrap(), db.len());
-    assert_ne!(db.__vector_location(&f_id).unwrap().0, 0);
-    for m in db.thread_export("big-thread").unwrap() {
-        assert_eq!(db.__vector_location(&m.id), Some((0, 0, 0)));
+    let f_loc = db.__vector_location(&f_id).unwrap();
+    let exported_turns = db.thread_export("big-thread").unwrap();
+    let dropped_sent = db.__vector_location(&exported_turns[0].id).unwrap();
+    assert_ne!(dropped_sent.0, 0);
+    assert_eq!(dropped_sent.1, 0);
+    assert_ne!(f_loc.0, dropped_sent.0);
+    for m in &exported_turns {
+        assert_eq!(db.__vector_location(&m.id), Some(dropped_sent));
     }
+    assert_eq!(
+        db.__vector_column().1,
+        2,
+        "1 fact page + 1 shared sentinel page for all 250 turns"
+    );
     let thits = db
         .thread_search(&ThreadSearchRequest::new("UNIQUE_TOKEN_V0330_ANCHOR").context_turns(2))
         .unwrap();
@@ -639,13 +675,17 @@ fn opt_in_bm25_turns_and_compact_drop_turn_vectors() {
     assert!(fhits[0].similarity > 0.999);
     db.close().unwrap();
 
-    // Normal compaction afterward preserves vectorless turns (doesn't re-allocate sentinel vectors).
+    // Normal compaction afterward preserves shared sentinel slot (doesn't re-allocate per-turn vectors).
     let rep2 = Mnemo::compact_file(full_path.to_str().unwrap(), "pw").unwrap();
     assert_eq!(rep2.dropped_turn_vectors, 0);
     let mut db = Mnemo::open(&full_path, "pw").unwrap();
-    for m in db.thread_export("big-thread").unwrap() {
-        assert_eq!(db.__vector_location(&m.id), Some((0, 0, 0)));
+    let exported2 = db.thread_export("big-thread").unwrap();
+    let sent2 = db.__vector_location(&exported2[0].id).unwrap();
+    assert_eq!(sent2.1, 0);
+    for m in &exported2 {
+        assert_eq!(db.__vector_location(&m.id), Some(sent2));
     }
+    assert_eq!(db.__vector_column().1, 2);
     db.close().unwrap();
 
     // Part C: CLI `mnemo compact --drop-turn-vectors` end-to-end.
@@ -678,9 +718,14 @@ fn opt_in_bm25_turns_and_compact_drop_turn_vectors() {
     );
     let mut cdb = Mnemo::open(&cli_path, "pw").unwrap();
     assert_eq!(cdb.verify().unwrap(), cdb.len());
-    for m in cdb.thread_export("cli-th").unwrap() {
-        assert_eq!(cdb.__vector_location(&m.id), Some((0, 0, 0)));
+    let cli_turns = cdb.thread_export("cli-th").unwrap();
+    let cli_sent = cdb.__vector_location(&cli_turns[0].id).unwrap();
+    assert_ne!(cli_sent.0, 0);
+    assert_eq!(cli_sent.1, 0);
+    for m in &cli_turns {
+        assert_eq!(cdb.__vector_location(&m.id), Some(cli_sent));
     }
+    assert_eq!(cdb.__vector_column().1, 1);
 }
 
 #[test]
