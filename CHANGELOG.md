@@ -8,6 +8,53 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-24
+
+Minor release delivering zero-format-bump `v9` storage compression, time-bucketed
+snapshot retention, vectorless non-semantic bookkeeping rows, and opt-in
+BM25-only turns (`REV-014.1` / `REV-045.1`; file format stays `v9` and exact
+`fp16` semantic fact vectors remain untouched):
+
+### Added
+
+- **Time-bucketed snapshot retention (`SnapshotRetention::TimeBucketed`):**
+  new default `v9` retention policy on `MnemoConfig::snapshot_retention` and
+  `Mnemo::set_snapshot_retention` (with `SnapshotRetention::FixedWindow`
+  preserved for legacy behavior). Keeps the newest `max_snapshots` (default `16`)
+  snapshots dense, then thins older unpinned snapshots to at most 1/hour
+  (`<= 24 h`), 1/day (`<= 7 d`), and 1/week (`<= 30 d`), always preserving the
+  latest snapshot and the 25% live-page pin cap.
+- **Opt-in BM25-only turns (`embed_turns: false` & `compact --drop-turn-vectors`):**
+  - `MnemoConfig::embed_turns` and `Mnemo::set_embed_turns` (default `true`):
+    set `false` to ingest turns without an embedder, storing turns on the shared
+    sentinel slot while keeping keyword/BM25 `--context` turn search and 100%
+    exact `fp16` vectors on all facts and decisions.
+  - `CompactOptions::drop_turn_vectors`, `CompactReport::dropped_turn_vectors`,
+    CLI `mnemo compact --drop-turn-vectors`, and Python
+    `compact_file(..., drop_turn_vectors=...)` / `compact_file_with_key(..., drop_turn_vectors=...)`:
+    retroactively drop stored turn vectors during compaction (`~44%` total disk
+    reduction on turn-heavy brains) while keeping BM25 turn search and exact
+    `fp16` fact vectors intact; subsequent normal compactions preserve
+    vectorless turns.
+
+### Changed
+
+- **Write-time per-record isolated zstd-3 compression (`DEFAULT_TURN_COMPRESS_AFTER_SECS = 0`):**
+  newly written `v9` turns AND facts/records `>= 256 B` now compress immediately
+  at write time using strictly per-record isolated zstd-3 frames (zero shared
+  context, no static dictionary), keeping compressed bytes only when strictly
+  smaller than uncompressed and preserving the `RECORD_PLAIN_MAX` (1 MiB) OOM
+  guard and 100% lossless round-trip. Callers may still set
+  `set_turn_compress_after(secs > 0)` to defer turn compression.
+- **Vectorless non-semantic bookkeeping rows (default ON, 100% `v0.16–v0.32`
+  forward-compatible):** internal coordination, link, policy, and essence rows
+  (`ROW_KIND_COORDINATION`, `ROW_KIND_THREAD_LINK`, `ROW_KIND_ESSENCE`) now
+  share a single file-wide 1-entry sentinel vector slot `(sentinel_page, slot 0)`
+  — zero extra vector bytes per row and zero resident `VecColumn` RAM, while
+  remaining 100% readable and verifiable by older `v9` binaries (`v0.16.1`,
+  `v0.17.2`, `v0.18.1`, `v0.32.3`). Semantic facts and decisions retain exact
+  `fp16` vectors (`0.000` recall/MRR/AUROC delta).
+
 ## [0.32.3] - 2026-12-23
 
 Patch release adding zero-API-key memory retro workflows (`REV-051.1`) and
