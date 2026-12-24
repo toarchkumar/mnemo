@@ -230,14 +230,33 @@ pub const V9_RERANK_PER_HIT: usize = 50;
 /// so nothing committed references them until the header flips.
 const V9_WAL_RUN_MAX_PAGES: u64 = 2;
 
-/// FMT-9c: snapshot retention on v9: the newest 16 snapshots, plus any
-/// from the last 24 hours, with retained snapshots never pinning more than
+/// FMT-9c: snapshot retention on v9: the newest 16 snapshots, plus
+/// time-bucketed older snapshots (1/hour within 24 h, 1/day within 7 d,
+/// 1/week within 30 d), with retained snapshots never pinning more than
 /// a quarter of the file (past that, the oldest go first, whatever their
 /// age). `set_max_snapshots` changes the count.
 pub const V9_DEFAULT_MAX_SNAPSHOTS: usize = 16;
 const V9_SNAPSHOT_KEEP_SECS: i64 = 24 * 3600;
+const V9_SNAPSHOT_DAILY_SECS: i64 = 7 * 24 * 3600;
+const V9_SNAPSHOT_WEEKLY_SECS: i64 = 30 * 24 * 3600;
 /// FMT-9c: the pin cap never drops below 128 pages (1 MiB).
 const V9_PIN_FLOOR_PAGES: u64 = 128;
+
+/// Policy for pruning unpinned v9 snapshots beyond `max_snapshots` on flush.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum SnapshotRetention {
+    /// Time-Machine-style time-bucketed retention (default since v0.33.0):
+    /// keeps the newest `max_snapshots` dense, then thins older snapshots to
+    /// at most 1 per UTC hour within 24 hours, 1 per UTC day within 7 days,
+    /// and 1 per UTC week within 30 days — always preserving the latest
+    /// snapshot and respecting the 25% live-page pin cap.
+    #[default]
+    TimeBucketed,
+    /// Legacy fixed-window retention (pre-v0.33.0): keeps the newest
+    /// `max_snapshots` plus every snapshot from the last 24 hours, bounded by
+    /// the 25% live-page pin cap.
+    FixedWindow,
+}
 
 /// FMT-9d: the layout byte at the start of a v9 ANN index run. A reader
 /// treats an unknown layout as no index, so a new layout ships without a
@@ -320,6 +339,14 @@ pub struct MnemoConfig {
     /// fp16 (about 1e-3 relative error) in the vector column, which recall
     /// scores from either way. Costs `4 × dimensions` bytes per memory.
     pub store_float_vectors: bool,
+    /// Snapshot pruning policy for v9 files when `max_snapshots` uses the
+    /// default cap. Defaults to [`SnapshotRetention::TimeBucketed`].
+    pub snapshot_retention: SnapshotRetention,
+    /// Whether archived thread turns store embedding vectors on v9 files.
+    /// Defaults to `true` (semantic + lexical turn search). Set to `false`
+    /// for BM25-only turns (0 vector bytes per turn while keeping exact
+    /// fp16 vectors on all semantic facts and decisions).
+    pub embed_turns: bool,
 }
 
 impl Default for MnemoConfig {
@@ -331,6 +358,8 @@ impl Default for MnemoConfig {
             max_snapshots: DEFAULT_MAX_SNAPSHOTS,
             format_version: 0,
             store_float_vectors: false,
+            snapshot_retention: SnapshotRetention::default(),
+            embed_turns: true,
         }
     }
 }
@@ -417,10 +446,11 @@ struct RowV9 {
     doc_len: u16,
 }
 
-/// FMT-9e: by default a thread turn is written plain and compressed once
-/// it's a week old (by its `created_at`), so a live session's recent turns
-/// read at full speed and archived history is small.
-pub const DEFAULT_TURN_COMPRESS_AFTER_SECS: i64 = 7 * 24 * 3600;
+/// FMT-9e (v0.33.0): by default thread turns (and facts `>= 256 B`) are
+/// compressed at write time with per-record isolated zstd-3 (`0` seconds).
+/// Call [`Mnemo::set_turn_compress_after`] with a positive value to defer
+/// turn compression until turns age past that cutoff.
+pub const DEFAULT_TURN_COMPRESS_AFTER_SECS: i64 = 0;
 /// Frozen v4 catalog entry shape, used only by the v4→v5 migration path in
 /// [`Mnemo::open`]. Its layout matches the catalog encoding written by
 /// pre-v5 builds (5 positional fields). Do not change this struct.
@@ -1029,6 +1059,23 @@ impl std::error::Error for CloseError {
     }
 }
 
+/// Options for [`Mnemo::compact_file_with_options`] and its variants.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CompactOptions {
+    /// Drop stored embedding vectors from archived thread turns during
+    /// compaction, keeping BM25/keyword turn search and exact fp16 vectors
+    /// on all semantic facts and decisions.
+    pub drop_turn_vectors: bool,
+}
+
+impl CompactOptions {
+    /// Set whether compaction drops stored vectors on archived thread turns.
+    pub fn drop_turn_vectors(mut self, drop: bool) -> Self {
+        self.drop_turn_vectors = drop;
+        self
+    }
+}
+
 /// Result of a [`Mnemo::compact_file`] run.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct CompactReport {
@@ -1054,6 +1101,9 @@ pub struct CompactReport {
     /// folded into a preceding real-text turn or collapsed into a single
     /// bounded summary record during compaction.
     pub folded_marker_turns: usize,
+    /// Archived thread turns whose stored embedding vectors were dropped when
+    /// compacting with [`CompactOptions::drop_turn_vectors`].
+    pub dropped_turn_vectors: usize,
 }
 
 /// v0.21.0 (13.7): the secret for one input of [`Mnemo::merge_files`].
@@ -1555,6 +1605,11 @@ pub struct Mnemo {
     /// FMT-9c: the snapshot count was set explicitly (config or
     /// `set_max_snapshots`), which replaces v9's default retention policy.
     snapshot_cap_explicit: bool,
+    /// v0.33.0: snapshot retention policy when `snapshot_cap_explicit` is false.
+    snapshot_retention: SnapshotRetention,
+    /// v0.33.0: whether newly ingested thread turns store embedding vectors
+    /// (`false` = BM25-only vectorless turns; facts always keep exact fp16).
+    embed_turns: bool,
     /// FMT-9b: keep the column resident while it fits this many bytes.
     vector_cache_budget: usize,
     /// v0.28.0 (`REV-036.2`): optional workspace/repository root for root-only

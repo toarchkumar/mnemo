@@ -647,6 +647,10 @@ impl Mnemo {
                     &self.col.data[idx * d..(idx + 1) * d],
                     self.col.norms[idx],
                 )
+            } else if e.v9.is_some_and(|r| r.vec_page == 0) {
+                // Vectorless v9 row (v0.33.0): zero semantic similarity;
+                // still reachable by explicit filters and BM25 keywords.
+                0.0
             } else {
                 let (h, n) = self.column_entry(e)?;
                 veccol::similarity_f16(req.metric, q, q_norm, &h, n)

@@ -126,7 +126,9 @@ impl Mnemo {
 struct FileSettings {
     max_snapshots: usize,
     snapshot_cap_explicit: bool,
+    snapshot_retention: SnapshotRetention,
     turn_compress_after: i64,
+    embed_turns: bool,
     /// The per-namespace budgets themselves, sorted: a changed value is a
     /// change, not only an added or removed namespace.
     cache_budgets: Vec<(String, usize, u64)>,
@@ -138,7 +140,9 @@ impl FileSettings {
         FileSettings {
             max_snapshots: db.max_snapshots,
             snapshot_cap_explicit: db.snapshot_cap_explicit,
+            snapshot_retention: db.snapshot_retention,
             turn_compress_after: db.turn_compress_after,
+            embed_turns: db.embed_turns,
             cache_budgets: {
                 let mut b: Vec<_> = db
                     .cache_budgets

@@ -459,6 +459,8 @@ impl Mnemo {
             index_rebase: false,
             index_delta_ops: None,
             snapshot_cap_explicit: config.max_snapshots != DEFAULT_MAX_SNAPSHOTS,
+            snapshot_retention: config.snapshot_retention,
+            embed_turns: config.embed_turns,
             vector_cache_budget: DEFAULT_VECTOR_CACHE_BUDGET,
             workspace_root: None,
         })
@@ -955,6 +957,8 @@ impl Mnemo {
             index_rebase: false,
             index_delta_ops: None,
             snapshot_cap_explicit: false,
+            snapshot_retention: SnapshotRetention::default(),
+            embed_turns: true,
             vector_cache_budget: DEFAULT_VECTOR_CACHE_BUDGET,
             workspace_root: None,
         })
@@ -1302,6 +1306,8 @@ impl Mnemo {
             index_rebase: false,
             index_delta_ops: None,
             snapshot_cap_explicit: false,
+            snapshot_retention: SnapshotRetention::default(),
+            embed_turns: true,
             vector_cache_budget: DEFAULT_VECTOR_CACHE_BUDGET,
             workspace_root: None,
         })
@@ -1364,6 +1370,32 @@ impl Mnemo {
         // FMT-9c: an explicit count is a hard cap on v9 (see
         // `apply_retention`).
         self.snapshot_cap_explicit = true;
+    }
+
+    /// Set the snapshot retention policy on this open handle (applies on v9
+    /// when no explicit `max_snapshots` cap overrides it). Per handle, not
+    /// persisted.
+    pub fn set_snapshot_retention(&mut self, policy: SnapshotRetention) {
+        self.snapshot_retention = policy;
+    }
+
+    /// Current snapshot retention policy for this handle.
+    pub fn snapshot_retention(&self) -> SnapshotRetention {
+        self.snapshot_retention
+    }
+
+    /// Control whether newly ingested thread turns store embedding vectors on
+    /// this handle (`false` stores BM25-only vectorless turns while keeping
+    /// exact fp16 vectors on all facts and decisions). Per handle, not
+    /// persisted.
+    pub fn set_embed_turns(&mut self, embed: bool) {
+        self.embed_turns = embed;
+    }
+
+    /// Whether newly ingested thread turns store embedding vectors on this
+    /// handle.
+    pub fn embed_turns(&self) -> bool {
+        self.embed_turns
     }
 
     /// 12.3: the salt in this handle's header, which names its keychain

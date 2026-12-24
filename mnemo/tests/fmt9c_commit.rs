@@ -54,10 +54,23 @@ fn the_file_shrinks_when_its_tail_is_free() {
     let small: Vec<Ulid> = (0..10).map(|i| db.remember(mem(i)).unwrap()).collect();
     db.flush().unwrap();
     let big = |db: &mut Mnemo, from: usize, n: usize| -> Vec<Ulid> {
+        // High-entropy single-token payload (alphanumeric only, so BM25 adds 1
+        // dictionary term instead of hundreds of random tokens) whose stored
+        // size after write-time zstd-3 stays ~2 KB so record pages dwarf the
+        // catalog as intended.
+        const ALPH: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        let mut pad = String::with_capacity(2_600);
+        let mut s: u64 = 0xd1b5_4a32_d192_ed03;
+        for _ in 0..2_600 {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            pad.push(ALPH[(s as usize) % ALPH.len()] as char);
+        }
         (from..from + n)
             .map(|i| {
                 let mut m = mem(i);
-                m.content = format!("{} {}", m.content, "b".repeat(2_000));
+                m.content = format!("{} {pad}", m.content);
                 db.remember(m).unwrap()
             })
             .collect()
