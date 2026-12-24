@@ -672,6 +672,10 @@ enum Command {
         key_file: Option<String>,
         #[arg(long)]
         passphrase: Option<String>,
+        /// Drop stored embedding vectors from archived thread turns (keeps
+        /// keyword/BM25 turn search and full vectors on all facts).
+        #[arg(long)]
+        drop_turn_vectors: bool,
     },
     /// Merge two diverged copies of one brain into a new file.
     ///
@@ -6088,15 +6092,21 @@ fn run() -> std::result::Result<(), String> {
             path,
             key_file,
             passphrase: pp,
+            drop_turn_vectors,
         } => {
             let secret = secret_for(&path, &pp, &key_file)?;
+            let compact_opts =
+                mnemo_engine::CompactOptions::default().drop_turn_vectors(drop_turn_vectors);
             let report = match &secret {
                 inspect::Secret::Passphrase(p) => {
-                    Mnemo::compact_file_waiting(&path, p, wait_opts())
+                    Mnemo::compact_file_waiting_with_options(&path, p, wait_opts(), compact_opts)
                 }
-                inspect::Secret::Key(k) => {
-                    Mnemo::compact_file_waiting_with_key(&path, k, wait_opts())
-                }
+                inspect::Secret::Key(k) => Mnemo::compact_file_waiting_with_key_and_options(
+                    &path,
+                    k,
+                    wait_opts(),
+                    compact_opts,
+                ),
             }
             .map_err(fmt)?;
             println!(
@@ -6107,6 +6117,12 @@ fn run() -> std::result::Result<(), String> {
                 println!(
                     "  folded {} marker-only thread turn(s)",
                     report.folded_marker_turns
+                );
+            }
+            if report.dropped_turn_vectors > 0 {
+                println!(
+                    "  dropped vectors from {} thread turn(s)",
+                    report.dropped_turn_vectors
                 );
             }
             if report.zero_vector_manifests + report.zero_vector_memories > 0 {

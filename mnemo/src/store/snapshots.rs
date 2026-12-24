@@ -304,15 +304,17 @@ impl Mnemo {
         self.flush()
     }
 
-    /// FMT-9c: v9 snapshot retention, applied to the staged manifest (the
-    /// new snapshot already appended): keep the newest `max_snapshots`
-    /// plus any younger than 24 hours, then drop the oldest while retained
-    /// snapshots pin more than a quarter of the file's live pages. The
-    /// newest snapshot always stays.
+    /// FMT-9c / v0.33.0: v9 snapshot retention, applied to the staged manifest
+    /// (the new snapshot already appended):
+    /// - [`SnapshotRetention::TimeBucketed`] (default): keep the newest
+    ///   `max_snapshots` dense, plus at most 1 snapshot per UTC hour within
+    ///   24 h, 1 per UTC day within 7 d, and 1 per UTC week within 30 d.
+    /// - [`SnapshotRetention::FixedWindow`]: keep the newest `max_snapshots`
+    ///   plus every snapshot younger than 24 h.
     ///
-    /// The pin cap is a quarter of the live pages or [`V9_PIN_FLOOR_PAGES`]
-    /// (1 MiB), whichever is larger, so tiny files keep their history.
-    /// `extra` is what this commit frees (pinned by every older snapshot).
+    /// Both policies then drop the oldest while retained snapshots pin more
+    /// than a quarter of the file's live pages (with a floor of
+    /// [`V9_PIN_FLOOR_PAGES`] = 1 MiB). The newest snapshot always stays.
     ///
     /// An explicit count (`set_max_snapshots`, or a non-default
     /// `MnemoConfig::max_snapshots`) replaces the policy: exactly the
@@ -328,10 +330,17 @@ impl Mnemo {
         }
         let now = memory::now_secs();
         if self.max_snapshots > 0 {
-            while manifest.len() > self.max_snapshots
-                && now - manifest[0].created_at > V9_SNAPSHOT_KEEP_SECS
-            {
-                manifest.remove(0);
+            match self.snapshot_retention {
+                SnapshotRetention::TimeBucketed => {
+                    Self::prune_time_bucketed(manifest, self.max_snapshots, now);
+                }
+                SnapshotRetention::FixedWindow => {
+                    while manifest.len() > self.max_snapshots
+                        && now - manifest[0].created_at > V9_SNAPSHOT_KEEP_SECS
+                    {
+                        manifest.remove(0);
+                    }
+                }
             }
         }
         let live_pages = self.header.next_page.saturating_sub(self.free.pages());
@@ -343,6 +352,41 @@ impl Mnemo {
             }
             manifest.remove(0);
         }
+    }
+
+    /// Time-Machine-style time-bucketed pruning over `manifest` (chronological
+    /// order, newest last): preserves the newest `keep_recent` snapshots
+    /// verbatim and thins older snapshots to at most 1 per UTC hour (`<= 24 h`),
+    /// 1 per UTC day (`<= 7 d`), and 1 per UTC week (`<= 30 d`).
+    fn prune_time_bucketed(manifest: &mut Vec<Snapshot>, keep_recent: usize, now: i64) {
+        if manifest.len() <= keep_recent {
+            return;
+        }
+        let split = manifest.len() - keep_recent;
+        let mut kept_older = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for s in manifest[..split].iter().rev() {
+            let age = now.saturating_sub(s.created_at).max(0);
+            let bucket = if age <= V9_SNAPSHOT_KEEP_SECS {
+                Some((0u8, s.created_at.div_euclid(3600)))
+            } else if age <= V9_SNAPSHOT_DAILY_SECS {
+                Some((1u8, s.created_at.div_euclid(86_400)))
+            } else if age <= V9_SNAPSHOT_WEEKLY_SECS {
+                Some((2u8, s.created_at.div_euclid(7 * 86_400)))
+            } else {
+                None
+            };
+            if let Some(key) = bucket {
+                if seen.insert(key) {
+                    kept_older.push(s.clone());
+                }
+            }
+        }
+        kept_older.reverse();
+        let tail = manifest.split_off(split);
+        manifest.clear();
+        manifest.extend(kept_older);
+        manifest.extend(tail);
     }
 
     /// FMT-9 (a): a restore makes the snapshot's records live again and the
@@ -402,6 +446,7 @@ impl Mnemo {
         for p in vec_dying {
             self.release_pages(p, 1);
         }
+        self.col.sentinel_page = None;
         self.free_dirty = true;
     }
 
@@ -424,8 +469,8 @@ impl Mnemo {
                 match oldest {
                     Some(o) if self.is_v9() && txn_id < o => MnemoError::NotFound(format!(
                         "snapshot for transaction {txn_id}: older than the retention window \
-                         (the newest {} snapshots and any from the last 24 hours, with at \
-                         most a quarter of the file pinned); the oldest kept is {o}",
+                         (the newest {} snapshots plus time-bucketed history, with at most a \
+                         quarter of the file pinned); the oldest kept is {o}",
                         self.max_snapshots
                     )),
                     _ => MnemoError::NotFound(format!("snapshot for transaction {txn_id}")),
@@ -546,5 +591,83 @@ fn snapshot_diff_entry(m: &Memory, change: SnapshotDiffKind) -> SnapshotDiffEntr
         key_or_slug,
         visibility,
         snippet,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn snap(txn_id: u64, created_at: i64) -> Snapshot {
+        Snapshot {
+            txn_id,
+            created_at,
+            catalog_start: 1,
+            catalog_pages: 1,
+            catalog_len: 1,
+            index_start: 0,
+            index_pages: 0,
+            index_len: 0,
+            memory_count: txn_id,
+            gens: None,
+        }
+    }
+
+    #[test]
+    fn time_bucketed_pruning_keeps_recent_hourly_daily_weekly_and_drops_expired() {
+        let now: i64 = 1_800_000_000;
+        let mut manifest = Vec::new();
+        let mut txn = 1u64;
+        // > 30 days old: should be pruned.
+        manifest.push(snap(txn, now - 40 * 86_400));
+        txn += 1;
+        // Two snapshots in the same week bucket (15d & 14d ago within same 7d bucket).
+        let wk_base = ((now - 14 * 86_400) / (7 * 86_400)) * (7 * 86_400);
+        let wk_old = txn;
+        manifest.push(snap(txn, wk_base + 100));
+        txn += 1;
+        let wk_new = txn;
+        manifest.push(snap(txn, wk_base + 200));
+        txn += 1;
+        // Two snapshots in the same day bucket (~3 days ago).
+        let day_base = ((now - 3 * 86_400) / 86_400) * 86_400;
+        let day_old = txn;
+        manifest.push(snap(txn, day_base + 100));
+        txn += 1;
+        let day_new = txn;
+        manifest.push(snap(txn, day_base + 500));
+        txn += 1;
+        // Three snapshots in the same hour bucket (~5 hours ago).
+        let hr_base = ((now - 5 * 3600) / 3600) * 3600;
+        let hr_old = txn;
+        manifest.push(snap(txn, hr_base + 10));
+        txn += 1;
+        manifest.push(snap(txn, hr_base + 20));
+        txn += 1;
+        let hr_new = txn;
+        manifest.push(snap(txn, hr_base + 30));
+        txn += 1;
+        // 16 newest snapshots within the last minute (kept dense).
+        let recent_start = txn;
+        for i in 0..16 {
+            manifest.push(snap(txn, now - 60 + i));
+            txn += 1;
+        }
+        let latest = txn - 1;
+
+        Mnemo::prune_time_bucketed(&mut manifest, 16, now);
+        let ids: Vec<u64> = manifest.iter().map(|s| s.txn_id).collect();
+        assert!(!ids.contains(&1), ">30d snapshot pruned");
+        assert!(!ids.contains(&wk_old));
+        assert!(ids.contains(&wk_new), "newest in week bucket kept");
+        assert!(!ids.contains(&day_old));
+        assert!(ids.contains(&day_new), "newest in day bucket kept");
+        assert!(!ids.contains(&hr_old));
+        assert!(ids.contains(&hr_new), "newest in hour bucket kept");
+        for id in recent_start..=latest {
+            assert!(ids.contains(&id), "recent snapshot {id} kept dense");
+        }
+        assert_eq!(*ids.last().unwrap(), latest, "latest always kept");
+        assert_eq!(ids.len(), 19, "16 recent + 1 hour + 1 day + 1 week");
     }
 }

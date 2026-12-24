@@ -129,14 +129,21 @@ fn a_chunked_turn_compresses_each_chunk_and_packs_them() {
 }
 
 #[test]
-fn short_turns_facts_and_v8_files_stay_plain() {
+fn short_records_and_v8_files_stay_plain_while_long_facts_compress() {
     let dir = tempdir().unwrap();
     let mut db = open_db(&dir.path().join("v9.mnemo"), 9);
     db.ingest_thread("chat", &[turn(0, "ok, thanks".into())])
         .unwrap();
     let short = db.thread_export("chat").unwrap()[0].id;
     assert!(!db.__record_storage(&short).unwrap().1, "a one-line turn");
-    let fact = db
+    let short_fact = db
+        .remember(Memory::new(
+            "brief fact",
+            MemoryType::Semantic,
+            vec![1.0, 0.5, 0.25, 0.125],
+        ))
+        .unwrap();
+    let long_fact = db
         .remember(Memory::new(
             prose(9, 3_000),
             MemoryType::Semantic,
@@ -145,8 +152,12 @@ fn short_turns_facts_and_v8_files_stay_plain() {
         .unwrap();
     db.flush().unwrap();
     assert!(
-        !db.__record_storage(&fact).unwrap().1,
-        "facts aren't compressed"
+        !db.__record_storage(&short_fact).unwrap().1,
+        "facts shorter than 256 B stay plain"
+    );
+    assert!(
+        db.__record_storage(&long_fact).unwrap().1,
+        "v0.33.0 compresses facts >= 256 B at write time"
     );
 
     // v8 never compressed a turn: the committed v8 fixture's, read-only.
@@ -328,6 +339,8 @@ fn recent_turns_stay_plain_until_they_age_past_the_cutoff() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("t.mnemo");
     let mut db = open_db(&path, 9);
+    // Explicitly opt into deferred turn compression (default is 0 = at write).
+    db.set_turn_compress_after(7 * 24 * 3600);
     let turns: Vec<ThreadTurn> = (0..300).map(|i| recent_turn(i, prose(i, 1_500))).collect();
     db.ingest_thread("live", &turns).unwrap();
     db.flush().unwrap();
@@ -364,6 +377,7 @@ fn compaction_compresses_recent_turns_too() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("t.mnemo");
     let mut db = open_db(&path, 9);
+    db.set_turn_compress_after(7 * 24 * 3600);
     let turns: Vec<ThreadTurn> = (0..20).map(|i| recent_turn(i, prose(i, 2_000))).collect();
     db.ingest_thread("live", &turns).unwrap();
     db.flush_index().unwrap();

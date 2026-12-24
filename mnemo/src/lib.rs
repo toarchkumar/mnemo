@@ -245,11 +245,11 @@ pub use store::{
     PINNED_ISSUE_BYTES, PINNED_WARN_BYTES,
 };
 pub use store::{
-    CloseError, CompactReport, IndexCheck, Mnemo, MnemoConfig, RecallMode, RecallRequest,
-    RecallResponse, RecallResult, ReembedReport, SharedMnemo, SnapshotInfo, Stats, StatsSummary,
-    VerifyReport, DEFAULT_KEYWORD_WEIGHT, DEFAULT_TEXT_KEYWORD_WEIGHT,
-    DEFAULT_TURN_COMPRESS_AFTER_SECS, DEFAULT_VECTOR_CACHE_BUDGET, INDEX_PERSIST_EVERY_CHANGES,
-    INDEX_PERSIST_EVERY_COMMITS, V9_ANN_MIN_FACTS, V9_RERANK_PER_HIT,
+    CloseError, CompactOptions, CompactReport, IndexCheck, Mnemo, MnemoConfig, RecallMode,
+    RecallRequest, RecallResponse, RecallResult, ReembedReport, SharedMnemo, SnapshotInfo,
+    SnapshotRetention, Stats, StatsSummary, VerifyReport, DEFAULT_KEYWORD_WEIGHT,
+    DEFAULT_TEXT_KEYWORD_WEIGHT, DEFAULT_TURN_COMPRESS_AFTER_SECS, DEFAULT_VECTOR_CACHE_BUDGET,
+    INDEX_PERSIST_EVERY_CHANGES, INDEX_PERSIST_EVERY_COMMITS, V9_ANN_MIN_FACTS, V9_RERANK_PER_HIT,
 };
 /// v0.24.0 (`REV-021.4`, `REV-027.1`, `REV-012.1`, `REV-018.2`): L1/L2 thread
 /// foraging, zero-API-key 4-phase consolidation prep, and privacy-safe
