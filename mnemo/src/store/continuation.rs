@@ -597,7 +597,7 @@ impl Mnemo {
             t.content = clean;
         }
         let archive_turns = !turns.is_empty() && !matches!(turn_policy, TurnPolicy::Drop);
-        if archive_turns && !has_embedder {
+        if archive_turns && self.embed_turns && !has_embedder {
             return Err(MnemoError::Invalid(
                 "commit_deltas: archiving 'turns' needs an embedder registered on this handle; \
                  call set_embedder first or use turn_policy Drop"
@@ -616,21 +616,28 @@ impl Mnemo {
         let has_pre_fact: Vec<bool> = (0..facts.len())
             .map(|i| pre_fact_vectors.get(i).and_then(|o| o.as_ref()).is_some())
             .collect();
+        // RB-035.3: v9 non-float handles store essence rows vectorless on the
+        // shared sentinel slot, so skip embedding essence texts here; and skip
+        // turn embedding whenever `self.embed_turns` is `false`.
+        let skip_essence_embed = self.is_v9() && !self.float_vectors();
         let embeds_essence_here: Vec<bool> = essence_ops
             .iter()
             .enumerate()
             .map(|(i, op)| {
-                pre_essence_vectors
-                    .get(i)
-                    .and_then(|o| o.as_ref())
-                    .is_none()
+                !skip_essence_embed
+                    && pre_essence_vectors
+                        .get(i)
+                        .and_then(|o| o.as_ref())
+                        .is_none()
                     && self.embedder.is_some()
                     && matches!(op.kind, EssenceOpKind::Add | EssenceOpKind::AppendTimeline)
             })
             .collect();
-        let use_pre_turns = !pre_turn_vectors.is_empty();
-        let need_turn_embed_here =
-            !use_pre_turns && !dry_run && plan.as_ref().is_some_and(|p| !p.texts().is_empty());
+        let use_pre_turns = self.embed_turns && !pre_turn_vectors.is_empty();
+        let need_turn_embed_here = self.embed_turns
+            && !use_pre_turns
+            && !dry_run
+            && plan.as_ref().is_some_and(|p| !p.texts().is_empty());
 
         let (vectors, n_texts) = {
             let mut texts: Vec<&str> = Vec::new();
@@ -702,7 +709,9 @@ impl Mnemo {
                 essence_vectors.push(None);
             }
         }
-        let turn_vectors: Vec<Vec<f32>> = if use_pre_turns {
+        let turn_vectors: Vec<Vec<f32>> = if !self.embed_turns {
+            Vec::new()
+        } else if use_pre_turns {
             if let Some(ref p) = plan {
                 self.check_vectors("commit_deltas", &pre_turn_vectors, p.text_count())?;
             }

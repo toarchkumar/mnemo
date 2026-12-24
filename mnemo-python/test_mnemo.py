@@ -1392,8 +1392,9 @@ def test_commit_deltas_validation_is_atomic():
 
 
 def test_commit_deltas_text_only_facts_use_one_embed_call():
-    """12.7d: facts without `vector` are embedded with the registered
-    embedder, together with essence texts and turns, in one call."""
+    """12.7d + v0.33.0 (RB-035.3): facts without `vector` are embedded with
+    the registered embedder, together with turns, in one call; v9 essence
+    rows are stored vectorless and skip embedding."""
     calls = []
     inner = _fake_embedder(4)
 
@@ -1421,7 +1422,9 @@ def test_commit_deltas_text_only_facts_use_one_embed_call():
             assert report["facts_added"] == 2, report
             assert report["essence_ops_applied"] == 1, report
             assert report["turns_added"] == 1, report
-            assert calls == [3], f"expected one embed call of 3 texts, got {calls}"
+            assert calls == [2], (
+                f"expected one embed call of 2 texts (1 fact + 1 turn; v9 essence is vectorless), got {calls}"
+            )
             hits = db.recall_text("the user prefers tea", top_k=1)
             assert hits and hits[0]["content"] == "the user prefers tea", hits
         finally:

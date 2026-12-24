@@ -714,6 +714,10 @@ impl Mnemo {
     ) -> Result<Memory> {
         let v = match (vector, self.embedder.as_ref()) {
             (Some(v), _) => v,
+            // RB-035.3: v9 non-float handles store essence rows vectorless on
+            // the shared sentinel slot, so don't invoke the embedder only to
+            // discard its output in `put_checked`.
+            (None, _) if self.is_v9() && !self.float_vectors() => self.sentinel_vector(),
             (None, Some(e)) => e.embed(&[text])?.pop().ok_or_else(|| {
                 MnemoError::Invalid("essence: embedder returned no vector".into())
             })?,
