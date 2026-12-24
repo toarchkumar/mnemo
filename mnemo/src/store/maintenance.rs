@@ -566,11 +566,40 @@ impl Mnemo {
             let outcome = fold_thread_turns_for_compact(turns, max_chunk_bytes);
             folded_marker_turns += outcome.folded_count;
             for mut entry in outcome.turns {
-                if let Some((old_pair, max_hlc)) = entry.modified {
-                    // RB-024.1: stamp modified survivor turns cleanly so
-                    // `sync_export` / `merge_files` see a strictly newer HLC
-                    // descending from the pre-fold version rather than a tied
-                    // HLC with a mismatched `_mnemo.ver`.
+                let prev_had_vec = !super::records::is_sentinel_f32(&entry.memory.vector)
+                    && !embed::is_zero_vector(&entry.memory.vector);
+                let drop_vec = opts.drop_turn_vectors && prev_had_vec;
+                let write_vectorless = opts.drop_turn_vectors || !prev_had_vec;
+                let vec_changes =
+                    write_vectorless && !super::records::is_sentinel_f32(&entry.memory.vector);
+                // RB-035.2: capture pre-drop `(old_pair, max_hlc)` BEFORE
+                // replacing `entry.memory.vector`, then normalize the vector to
+                // the sentinel unit vector BEFORE computing `version_hash` so
+                // `sync_export` / `merge_files` see clean causal descent from
+                // the embedded version with zero spurious conflicts.
+                let lineage = match entry.modified {
+                    Some((old_pair, max_hlc)) => Some((old_pair, max_hlc)),
+                    None if vec_changes => {
+                        let old_pair = super::merge::own_pair(&entry.memory);
+                        let max_hlc = entry
+                            .memory
+                            .metadata
+                            .get(MNEMO_META_HLC)
+                            .and_then(Value::as_u64)
+                            .unwrap_or((entry.memory.id.0 >> 80) as u64);
+                        Some((old_pair, max_hlc))
+                    }
+                    None => None,
+                };
+                if write_vectorless {
+                    entry.memory.vector = new.sentinel_vector();
+                }
+                if let Some((old_pair, max_hlc)) = lineage {
+                    // RB-024.1 / RB-035.2: stamp modified or vector-dropped
+                    // survivor turns cleanly so `sync_export` / `merge_files`
+                    // see a strictly newer HLC descending from the pre-compact
+                    // version rather than a tied HLC with a mismatched
+                    // `_mnemo.ver`.
                     if !new.hlc_clock.older_build {
                         let updated_ms = entry
                             .memory
@@ -610,10 +639,8 @@ impl Mnemo {
                             .insert(MNEMO_META_VER.to_string(), Value::from(ver));
                     }
                 }
-                let prev_had_vec = !super::records::is_sentinel_f32(&entry.memory.vector)
-                    && !embed::is_zero_vector(&entry.memory.vector);
-                if opts.drop_turn_vectors || !prev_had_vec {
-                    if opts.drop_turn_vectors && prev_had_vec {
+                if write_vectorless {
+                    if drop_vec {
                         dropped_turn_vectors += 1;
                     }
                     new.put_existing_vectorless(entry.memory)?;

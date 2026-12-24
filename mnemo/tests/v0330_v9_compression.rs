@@ -4,14 +4,20 @@
 //! turns (`embed_turns: false` + `compact --drop-turn-vectors`).
 
 use mnemo_engine::{
-    ClaimOutcome, CompactOptions, Embedder, EmbedderIdentity, EssenceScope, EssenceSection,
-    FindingFilter, FindingSpec, KdfParams, Memory, MemoryType, MergeOptions, MergeSecret, Mnemo,
-    MnemoConfig, PrivacyPolicy, RecallRequest, SnapshotRetention, SyncCloneOptions,
-    SyncExportOptions, SyncImportOptions, SyncInitOptions, TaskSpec, ThreadSearchRequest,
-    ThreadTurn, MNEMO_META_KIND, MNEMO_META_KIND_TURN, MNEMO_META_REFS,
+    ClaimOutcome, CommitBatch, CompactOptions, Embedder, EmbedderIdentity, EssenceOp,
+    EssenceOpKind, EssenceScope, EssenceSection, FindingFilter, FindingSpec, KdfParams,
+    KeyedMemory, Memory, MemoryType, MergeOptions, MergeSecret, Mnemo, MnemoConfig, PrivacyPolicy,
+    RecallRequest, SharedOptions, SnapshotRetention, SyncCloneOptions, SyncExportOptions,
+    SyncImportOptions, SyncInitOptions, TaskSpec, ThreadSearchRequest, ThreadTurn, TurnPolicy,
+    MNEMO_META_KIND, MNEMO_META_KIND_TURN, MNEMO_META_MERGE_CONFLICT, MNEMO_META_MERGE_HEADS,
+    MNEMO_META_REFS, MNEMO_META_VER,
 };
 use serde_json::json;
 use std::process::Command;
+use std::sync::{
+    atomic::{AtomicUsize, Ordering},
+    Arc,
+};
 use tempfile::tempdir;
 
 const DIMS: usize = 32;
@@ -630,11 +636,12 @@ fn opt_in_bm25_turns_and_compact_drop_turn_vectors() {
     .unwrap();
     assert_eq!(report.dropped_turn_vectors, 250);
     let after_bytes = std::fs::metadata(&full_path).unwrap().len();
-    // 250 x 384d fp16 vectors (25 full 8 KiB pages) collapse to 1 shared sentinel page ->
-    // reclaims >= 24 full vector pages (196,608 B).
+    // 250 x 384d fp16 vectors (25 full 8 KiB pages) collapse to 1 shared sentinel page
+    // (24 vector pages freed, minus ~1 packed-record page for the 250 RB-035.2 causal
+    // `_mnemo.hlc_prev` entries -> >= 22 net pages = 180,224 B reclaimed).
     assert!(
-        before_bytes.saturating_sub(after_bytes) >= 24 * 8192,
-        "dropping 250 x 384d turn vectors must reclaim >= 24 vector pages (196,608 B): {before_bytes} -> {after_bytes}"
+        before_bytes.saturating_sub(after_bytes) >= 22 * 8192,
+        "dropping 250 x 384d turn vectors must reclaim >= 22 net pages (180,224 B): {before_bytes} -> {after_bytes}"
     );
     assert!(
         after_bytes * 10 < before_bytes * 7,
@@ -787,4 +794,549 @@ fn v9_format_version_and_backward_compat_fixtures() {
         })
         .count();
     assert_eq!(turns, 0);
+}
+
+#[cfg(feature = "dev-hooks")]
+#[test]
+fn rb035_1_shared_catchup_invalidates_reused_sentinel_page() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("shared_sentinel.mnemo");
+    const CATCHUP_DIMS: usize = 128;
+    {
+        let mut db = Mnemo::create(&path, "pw", fast_cfg(CATCHUP_DIMS)).unwrap();
+        db.remember(Memory::new(
+            "seed fact",
+            MemoryType::Semantic,
+            unit_vec(CATCHUP_DIMS, 0),
+        ))
+        .unwrap();
+        db.flush().unwrap();
+        db.close().unwrap();
+    }
+
+    let mut h1 = Mnemo::open_shared(&path, "pw", SharedOptions::default()).unwrap();
+    let mut h2 = Mnemo::open_shared(&path, "pw", SharedOptions::default()).unwrap();
+
+    // h1 writes the only vectorless row in the file, caching `sentinel_page = Some((old_sp, sgen))`.
+    let e1 = h1
+        .write(|db| {
+            db.essence_add(
+                EssenceScope::Project,
+                EssenceSection::State,
+                "first essence item on sentinel page",
+                None,
+            )
+        })
+        .unwrap();
+    let (old_sp, old_slot, _) = h1
+        .read(|db| Ok(db.__vector_location(&e1).unwrap()))
+        .unwrap();
+    assert_eq!(old_slot, 0);
+
+    // h2 overwrites `e1` in place with a semantic fact (calling `kill_vector`
+    // and releasing `old_sp`), then writes multi-page vector batches until
+    // snapshot pinning trims past `old_sp`'s free txn and `pack_vectors`
+    // reallocates `old_sp` for real semantic fact vectors under a new gen.
+    h2.write(|db| {
+        let mut replacement = Memory::new(
+            "semantic fact replacing e1",
+            MemoryType::Semantic,
+            unit_vec(CATCHUP_DIMS, 1),
+        );
+        replacement.id = e1;
+        db.remember(replacement)?;
+        Ok(())
+    })
+    .unwrap();
+    let mut reused_old_sp = false;
+    for batch in 0..40 {
+        let fids = h2
+            .write(|db| {
+                let mut ids = Vec::with_capacity(64);
+                for j in 0..64 {
+                    let id = db.remember(Memory::new(
+                        format!("batch {batch} item {j} semantic payload for page reuse"),
+                        MemoryType::Semantic,
+                        unit_vec(CATCHUP_DIMS, (batch * 64 + j + 2) % CATCHUP_DIMS),
+                    ))?;
+                    ids.push(id);
+                }
+                Ok(ids)
+            })
+            .unwrap();
+        let hit = h2
+            .read(|db| {
+                Ok(fids.iter().any(|id| {
+                    db.__vector_location(id)
+                        .is_some_and(|(p, _, _)| p == old_sp)
+                }))
+            })
+            .unwrap();
+        if hit {
+            reused_old_sp = true;
+            break;
+        }
+        // Delete half the batch on the next commit to generate freed pages
+        // quickly so snapshot pinning crosses `V9_PIN_FLOOR_PAGES` (128).
+        h2.write(|db| {
+            for id in fids.iter().take(48) {
+                db.delete(id)?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    }
+    assert!(
+        reused_old_sp,
+        "test setup must reuse freed sentinel page {old_sp} for a live semantic fact"
+    );
+
+    // Now h1 catches up incrementally and writes a new vectorless essence row.
+    // Before RB-035.1, h1 kept stale `sentinel_page = Some((old_sp, old_sgen))`,
+    // saw `page_rows.contains_key(&old_sp)` (now occupied by a semantic fact!),
+    // and wrote a mismatched generation into the catalog.
+    let e2 = h1
+        .write(|db| {
+            db.essence_add(
+                EssenceScope::Project,
+                EssenceSection::Next,
+                "second essence item after catch-up",
+                None,
+            )
+        })
+        .unwrap();
+
+    let (e2_page, e2_slot, _) = h1
+        .read(|db| Ok(db.__vector_location(&e2).unwrap()))
+        .unwrap();
+    assert_eq!(e2_slot, 0);
+    assert_ne!(
+        e2_page, old_sp,
+        "new sentinel page must not alias reused semantic fact page {old_sp}"
+    );
+    drop(h1);
+    drop(h2);
+
+    let mut verify_db = Mnemo::open(&path, "pw").unwrap();
+    assert_eq!(verify_db.verify().unwrap(), verify_db.len());
+    assert_eq!(
+        verify_db.get(&e1).unwrap().content,
+        "semantic fact replacing e1"
+    );
+    assert_eq!(
+        verify_db.get(&e2).unwrap().content,
+        "second essence item after catch-up"
+    );
+}
+
+#[cfg(feature = "dev-hooks")]
+#[test]
+fn rb035_1_single_row_embedded_turn_pages_vacuum_under_default_embed_turns() {
+    let dir = tempdir().unwrap();
+
+    // 1-row sparse embedded turn pages under default `embed_turns = true`
+    // must be vacuumed into packed vector pages (not skipped by row kind alone).
+    let vac_path = dir.path().join("turn_vacuum.mnemo");
+    let mut db = Mnemo::create(&vac_path, "pw", fast_cfg(16)).unwrap();
+    db.set_max_snapshots(1);
+    db.set_embedder(HashEmbedder(16)).unwrap();
+    for i in 0..30 {
+        db.ingest_thread(
+            "vac-thread",
+            &[ThreadTurn {
+                turn_id: format!("vt-{i}"),
+                role: if i % 2 == 0 { "user" } else { "assistant" }.into(),
+                content: format!("unique embedded turn number {i} with distinct payload {i}"),
+                timestamp: Some(1_700_000_000 + i as i64),
+            }],
+        )
+        .unwrap();
+        db.flush().unwrap();
+    }
+    let (_, vec_pages) = db.__vector_column();
+    assert!(
+        vec_pages <= 2,
+        "30 single-commit 16d embedded turns should vacuum into <= 2 vector pages, got {vec_pages}"
+    );
+    assert_eq!(db.verify().unwrap(), db.len());
+}
+
+#[cfg(feature = "dev-hooks")]
+#[test]
+fn rb035_2_drop_turn_vectors_merges_and_syncs_cleanly_without_conflicts() {
+    let dir = tempdir().unwrap();
+    let replica_a = dir.path().join("replica_a.mnemo");
+    let replica_b = dir.path().join("replica_b.mnemo");
+    let merged = dir.path().join("merged.mnemo");
+    let bundle_dir = dir.path().join("bundles");
+    std::fs::create_dir_all(&bundle_dir).unwrap();
+
+    // Seed Replica A with embedded turns + a semantic fact, init sync, and clone Replica B.
+    let fact_vec = unit_vec(DIMS, 2);
+    {
+        let mut db = Mnemo::create(&replica_a, "pw", fast_cfg(DIMS)).unwrap();
+        db.set_embedder(HashEmbedder(DIMS)).unwrap();
+        db.sync_init(&SyncInitOptions {
+            device_label: Some("replica-a".into()),
+            ..Default::default()
+        })
+        .unwrap();
+        db.remember(Memory::new(
+            "shared fact across sync replicas",
+            MemoryType::Semantic,
+            fact_vec.clone(),
+        ))
+        .unwrap();
+        let turns: Vec<ThreadTurn> = (0..6)
+            .map(|i| ThreadTurn {
+                turn_id: format!("sync-t-{i}"),
+                role: if i % 2 == 0 { "user" } else { "assistant" }.into(),
+                content: format!("turn {i} discussing causal lineage across drop-turn-vectors"),
+                timestamp: Some(1_700_002_000 + i as i64),
+            })
+            .collect();
+        db.ingest_thread("sync-thread", &turns).unwrap();
+        db.flush().unwrap();
+        db.sync_clone(
+            &replica_b,
+            &SyncCloneOptions {
+                device_label: Some("replica-b".into()),
+            },
+        )
+        .unwrap();
+        db.close().unwrap();
+    }
+
+    // Replica B drops turn vectors via `compact --drop-turn-vectors`.
+    let compact_rep = Mnemo::compact_file_with_options(
+        replica_b.to_str().unwrap(),
+        "pw",
+        CompactOptions::default().drop_turn_vectors(true),
+    )
+    .unwrap();
+    assert_eq!(compact_rep.dropped_turn_vectors, 6);
+
+    // 1. Offline `merge_files` between pre-drop Replica A and post-drop Replica B:
+    // clean causal descent with zero conflicts and zero VER_MERGED bits.
+    let merge_rep = Mnemo::merge_files(
+        &replica_a,
+        MergeSecret::Passphrase("pw"),
+        &replica_b,
+        MergeSecret::Passphrase("pw"),
+        &merged,
+        &MergeOptions::default(),
+    )
+    .unwrap();
+    assert!(
+        merge_rep.conflicts.is_empty(),
+        "merging pre-drop and drop-turn-vectors replicas must produce 0 conflicts, got {:?}",
+        merge_rep.conflicts
+    );
+    let mut mdb = Mnemo::open(&merged, "pw").unwrap();
+    assert_eq!(mdb.verify().unwrap(), mdb.len());
+    let merged_turns = mdb.thread_export("sync-thread").unwrap();
+    assert_eq!(merged_turns.len(), 6);
+    let sent_loc = mdb.__vector_location(&merged_turns[0].id).unwrap();
+    assert_eq!(sent_loc.1, 0);
+    for t in &merged_turns {
+        assert_eq!(mdb.__vector_location(&t.id), Some(sent_loc));
+        assert!(t.metadata.get(MNEMO_META_MERGE_CONFLICT).is_none());
+        assert!(t.metadata.get(MNEMO_META_MERGE_HEADS).is_none());
+        let ver = t
+            .metadata
+            .get(MNEMO_META_VER)
+            .and_then(|v| v.as_u64())
+            .unwrap();
+        assert_eq!(
+            ver & (1u64 << 62),
+            0,
+            "turn version must not carry VER_MERGED"
+        );
+    }
+    mdb.close().unwrap();
+
+    // 2. Sync export from Replica B -> import into Replica A -> re-export from A:
+    // zero conflicts, Replica A converges to vectorless sentinel turns, zero ping-pong.
+    {
+        let mut db_b = Mnemo::open(&replica_b, "pw").unwrap();
+        let exp = db_b
+            .sync_export(Some(&bundle_dir), &SyncExportOptions::default())
+            .unwrap();
+        assert!(
+            exp.records_exported >= 6,
+            "vector-dropped turns must be exported to peers"
+        );
+        db_b.close().unwrap();
+    }
+    {
+        let mut db_a = Mnemo::open(&replica_a, "pw").unwrap();
+        let imp = db_a
+            .sync_import(Some(&bundle_dir), &SyncImportOptions::default())
+            .unwrap();
+        assert_eq!(
+            imp.conflicts_detected, 0,
+            "importing drop-turn-vectors turns must produce 0 conflicts"
+        );
+        assert_eq!(db_a.verify().unwrap(), db_a.len());
+        let a_turns = db_a.thread_export("sync-thread").unwrap();
+        let a_sent = db_a.__vector_location(&a_turns[0].id).unwrap();
+        assert_eq!(a_sent.1, 0);
+        for t in &a_turns {
+            assert_eq!(db_a.__vector_location(&t.id), Some(a_sent));
+        }
+        // Re-exporting from A must not ping-pong the imported vector-dropped turns back.
+        let exp_a = db_a
+            .sync_export(Some(&bundle_dir), &SyncExportOptions::default())
+            .unwrap();
+        assert_eq!(
+            exp_a.records_exported, 0,
+            "sync_export after importing drop-turn-vectors must not ping-pong"
+        );
+        db_a.close().unwrap();
+    }
+}
+
+struct CountingEmbedder {
+    dims: usize,
+    texts_embedded: Arc<AtomicUsize>,
+}
+
+impl Embedder for CountingEmbedder {
+    fn identity(&self) -> EmbedderIdentity {
+        EmbedderIdentity {
+            name: "counting-hash".into(),
+            dimensions: self.dims,
+            normalize: true,
+            ..Default::default()
+        }
+    }
+
+    fn embed(&self, texts: &[&str]) -> mnemo_engine::Result<Vec<Vec<f32>>> {
+        self.texts_embedded.fetch_add(texts.len(), Ordering::SeqCst);
+        HashEmbedder(self.dims).embed(texts)
+    }
+}
+
+fn essence_add_op(scope: EssenceScope, section: EssenceSection, text: &str) -> EssenceOp {
+    EssenceOp {
+        kind: EssenceOpKind::Add,
+        scope: Some(scope),
+        section: Some(section),
+        id: None,
+        text: Some(text.into()),
+        refs: None,
+    }
+}
+
+fn essence_timeline_op(scope: EssenceScope, text: &str) -> EssenceOp {
+    EssenceOp {
+        kind: EssenceOpKind::AppendTimeline,
+        scope: Some(scope),
+        section: None,
+        id: None,
+        text: Some(text.into()),
+        refs: None,
+    }
+}
+
+#[cfg(feature = "dev-hooks")]
+#[test]
+fn rb035_3_commit_deltas_and_essence_skip_unused_embeddings() {
+    let dir = tempdir().unwrap();
+
+    // Part A: `embed_turns = false` with NO embedder registered:
+    // `commit_deltas` archiving turns + essence + pre-vectorized fact succeeds.
+    let no_emb_path = dir.path().join("no_embedder.mnemo");
+    let mut cfg = fast_cfg(DIMS);
+    cfg.embed_turns = false;
+    let mut db = Mnemo::create(&no_emb_path, "pw", cfg).unwrap();
+    let rep = db
+        .commit_deltas(CommitBatch {
+            facts: vec![KeyedMemory::new(
+                Memory::new(
+                    "pre-vectorized fact without embedder",
+                    MemoryType::Semantic,
+                    unit_vec(DIMS, 1),
+                ),
+                None,
+            )],
+            essence_ops: vec![
+                essence_add_op(EssenceScope::Project, EssenceSection::State, "state item"),
+                essence_timeline_op(EssenceScope::Project, "timeline milestone"),
+            ],
+            turns: vec![
+                ThreadTurn {
+                    turn_id: "c0".into(),
+                    role: "user".into(),
+                    content: "commit_deltas turn without embedder UNIQUE_CD_TOKEN".into(),
+                    timestamp: Some(1_700_003_000),
+                },
+                ThreadTurn {
+                    turn_id: "c1".into(),
+                    role: "assistant".into(),
+                    content: "archived cleanly as BM25-only turn".into(),
+                    timestamp: Some(1_700_003_010),
+                },
+            ],
+            thread_id: Some("cd-thread".into()),
+            turn_policy: TurnPolicy::Archive,
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(rep.facts_added, 1);
+    assert_eq!(rep.essence_ops_applied, 2);
+    assert_eq!(rep.turns_added, 2);
+    let hits = db
+        .thread_search(&ThreadSearchRequest::new("UNIQUE_CD_TOKEN"))
+        .unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(db.verify().unwrap(), db.len());
+    db.close().unwrap();
+
+    // Part B: `embed_turns = false` WITH CountingEmbedder:
+    // 0 embed calls for essence_add / essence_append_timeline / commit_deltas essence & turns;
+    // ONLY facts are embedded.
+    let count_bm25 = Arc::new(AtomicUsize::new(0));
+    let bm25_path = dir.path().join("counting_bm25.mnemo");
+    let mut cfg = fast_cfg(DIMS);
+    cfg.embed_turns = false;
+    let mut db = Mnemo::create(&bm25_path, "pw", cfg).unwrap();
+    db.set_embedder(CountingEmbedder {
+        dims: DIMS,
+        texts_embedded: Arc::clone(&count_bm25),
+    })
+    .unwrap();
+
+    db.essence_add(
+        EssenceScope::Project,
+        EssenceSection::Decisions,
+        "direct essence add skips embedder on v9",
+        None,
+    )
+    .unwrap();
+    db.essence_append_timeline(
+        EssenceScope::Project,
+        "direct timeline append skips embedder on v9",
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        count_bm25.load(Ordering::SeqCst),
+        0,
+        "v9 essence_add / essence_append_timeline must make 0 embedder calls"
+    );
+
+    let rep = db
+        .commit_deltas(CommitBatch {
+            facts: vec![
+                KeyedMemory::new(
+                    Memory::new(
+                        "first semantic fact needing embedding",
+                        MemoryType::Semantic,
+                        Vec::new(),
+                    ),
+                    None,
+                ),
+                KeyedMemory::new(
+                    Memory::new(
+                        "second semantic fact needing embedding",
+                        MemoryType::Semantic,
+                        Vec::new(),
+                    ),
+                    None,
+                ),
+            ],
+            essence_ops: vec![
+                essence_add_op(EssenceScope::Project, EssenceSection::Next, "next step"),
+                essence_timeline_op(EssenceScope::Project, "shipped fix"),
+            ],
+            turns: vec![
+                ThreadTurn {
+                    turn_id: "b0".into(),
+                    role: "user".into(),
+                    content: "turn 0 should not embed".into(),
+                    timestamp: Some(1_700_004_000),
+                },
+                ThreadTurn {
+                    turn_id: "b1".into(),
+                    role: "assistant".into(),
+                    content: "turn 1 should not embed".into(),
+                    timestamp: Some(1_700_004_010),
+                },
+                ThreadTurn {
+                    turn_id: "b2".into(),
+                    role: "user".into(),
+                    content: "turn 2 should not embed".into(),
+                    timestamp: Some(1_700_004_020),
+                },
+            ],
+            thread_id: Some("bm25-cd".into()),
+            turn_policy: TurnPolicy::Archive,
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(rep.facts_added, 2);
+    assert_eq!(rep.essence_ops_applied, 2);
+    assert_eq!(rep.turns_added, 3);
+    assert_eq!(
+        count_bm25.load(Ordering::SeqCst),
+        2,
+        "only the 2 unvectorized facts should be embedded (0 essence, 0 turns)"
+    );
+    assert_eq!(db.verify().unwrap(), db.len());
+    db.close().unwrap();
+
+    // Part C: `embed_turns = true` (default) WITH CountingEmbedder:
+    // facts + turns embed normally, essence still makes 0 embedder calls on v9.
+    let count_default = Arc::new(AtomicUsize::new(0));
+    let def_path = dir.path().join("counting_default.mnemo");
+    let mut db = Mnemo::create(&def_path, "pw", fast_cfg(DIMS)).unwrap();
+    db.set_embedder(CountingEmbedder {
+        dims: DIMS,
+        texts_embedded: Arc::clone(&count_default),
+    })
+    .unwrap();
+    let rep = db
+        .commit_deltas(CommitBatch {
+            facts: vec![KeyedMemory::new(
+                Memory::new(
+                    "default fact needing embedding",
+                    MemoryType::Semantic,
+                    Vec::new(),
+                ),
+                None,
+            )],
+            essence_ops: vec![essence_add_op(
+                EssenceScope::Project,
+                EssenceSection::State,
+                "default essence skips embedder",
+            )],
+            turns: vec![
+                ThreadTurn {
+                    turn_id: "d0".into(),
+                    role: "user".into(),
+                    content: "default embedded turn 0".into(),
+                    timestamp: Some(1_700_005_000),
+                },
+                ThreadTurn {
+                    turn_id: "d1".into(),
+                    role: "assistant".into(),
+                    content: "default embedded turn 1".into(),
+                    timestamp: Some(1_700_005_010),
+                },
+            ],
+            thread_id: Some("def-cd".into()),
+            turn_policy: TurnPolicy::Archive,
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(rep.facts_added, 1);
+    assert_eq!(rep.essence_ops_applied, 1);
+    assert_eq!(rep.turns_added, 2);
+    assert_eq!(
+        count_default.load(Ordering::SeqCst),
+        3,
+        "1 fact + 2 turns embedded; 0 essence embeds on v9"
+    );
+    assert_eq!(db.verify().unwrap(), db.len());
 }
