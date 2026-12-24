@@ -437,6 +437,12 @@ impl Mnemo {
                 }
             }
         }
+        if !changed.is_empty() {
+            // RB-035.1: another handle may have emptied, freed, and reused the
+            // cached sentinel vector page with a different generation or real
+            // vector data; force re-discovery on the next vectorless flush.
+            self.col.sentinel_page = None;
+        }
         if self.col.resident {
             self.col.scored_rows = (self.col.scored_rows as isize + scored_delta).max(0) as usize;
             if self.col.scored_rows * veccol::entry_len(d) > self.vector_cache_budget {

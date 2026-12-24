@@ -1034,6 +1034,10 @@ impl Mnemo {
     /// slot on the next flush (0 vector bytes per additional vectorless row,
     /// while remaining 100% forward-compatible with v0.11..v0.32.x v9 readers).
     pub(super) fn stage_sentinel_vector(&mut self, idx: usize) {
+        self.col.hot.remove(&idx);
+        if idx < self.col.have.len() {
+            self.col.have[idx] = false;
+        }
         self.col.pending_sentinel.push(idx);
         self.touch(idx);
         if let Some(r) = self.catalog[idx].v9.as_mut() {
@@ -1048,6 +1052,9 @@ impl Mnemo {
     /// page once nothing live is left on it.
     pub(super) fn kill_vector(&mut self, idx: usize, row: &CatalogEntry) {
         self.col.hot.remove(&idx);
+        if idx < self.col.have.len() {
+            self.col.have[idx] = false;
+        }
         let Some(r) = row.v9 else { return };
         if r.vec_page == 0 {
             return;
@@ -1450,11 +1457,38 @@ impl Mnemo {
         )
     }
 
+    /// v0.33.0: inspect a candidate vector page on disk to verify it is a
+    /// dedicated 1-entry sentinel page (`count == 1` and slot 0 is the exact
+    /// quantized sentinel unit vector).
+    fn is_dedicated_sentinel_page(&mut self, p: u64, g: u64) -> bool {
+        if let Ok(page) = self.pager.read_page(p, g) {
+            if page.len() >= veccol::PAGE_HEADER
+                && page[0] == veccol::PAGE_KIND_VECTOR
+                && u16::from_le_bytes([page[4], page[5]]) == 1
+            {
+                if let Ok((h, _)) = veccol::decode_entry(&page, self.dimensions, 0) {
+                    return is_sentinel_fp16(&h);
+                }
+            }
+        }
+        false
+    }
+
     /// v0.33.0: find this file's live shared 1-entry sentinel vector page, or
     /// allocate one once if none exists yet.
     fn resolve_or_alloc_sentinel_page(&mut self) -> Result<(u64, u64)> {
         if let Some((p, g)) = self.col.sentinel_page {
-            if self.col.page_rows.contains_key(&p) {
+            // RB-035.1: validate that every row still mapped to `p` shares
+            // slot 0 and the exact cached generation `g`.
+            let valid = self.col.page_rows.get(&p).is_some_and(|rows| {
+                !rows.is_empty()
+                    && rows.iter().all(|&i| {
+                        self.catalog[i]
+                            .v9
+                            .is_some_and(|r| r.vec_page == p && r.vec_slot == 0 && r.vec_gen == g)
+                    })
+            });
+            if valid {
                 return Ok((p, g));
             }
             self.col.sentinel_page = None;
@@ -1469,15 +1503,11 @@ impl Mnemo {
                 let first = *rows.first()?;
                 let r0 = self.catalog[first].v9?;
                 let all_slot0 = rows.iter().all(|&i| {
-                    self.catalog[i]
-                        .v9
-                        .is_some_and(|r| r.vec_page == p && r.vec_slot == 0)
+                    self.catalog[i].v9.is_some_and(|r| {
+                        r.vec_page == p && r.vec_slot == 0 && r.vec_gen == r0.vec_gen
+                    })
                 });
-                if all_slot0
-                    && (rows.len() >= 2
-                        || is_vectorless_row(r0.kind, false)
-                        || r0.kind == ROW_KIND_TURN)
-                {
+                if all_slot0 && (rows.len() >= 2 || is_vectorless_row(r0.kind, false)) {
                     Some((p, r0.vec_gen))
                 } else {
                     None
@@ -1486,18 +1516,9 @@ impl Mnemo {
             .collect();
         candidates.sort_unstable();
         for (p, g) in candidates {
-            if let Ok(page) = self.pager.read_page(p, g) {
-                if page.len() >= veccol::PAGE_HEADER
-                    && page[0] == veccol::PAGE_KIND_VECTOR
-                    && u16::from_le_bytes([page[4], page[5]]) == 1
-                {
-                    if let Ok((h, _)) = veccol::decode_entry(&page, self.dimensions, 0) {
-                        if is_sentinel_fp16(&h) {
-                            self.col.sentinel_page = Some((p, g));
-                            return Ok((p, g));
-                        }
-                    }
-                }
+            if self.is_dedicated_sentinel_page(p, g) {
+                self.col.sentinel_page = Some((p, g));
+                return Ok((p, g));
             }
         }
         let page = self.alloc_pages(1);
@@ -1561,18 +1582,13 @@ impl Mnemo {
                 if sentinel_p == Some(p) {
                     return false;
                 }
-                // Never vacuum a shared sentinel page (multiple rows pointing
-                // at slot 0, or a dedicated 1-row bookkeeping sentinel page)
-                // into per-row copies.
-                let shared_slot0 = !rows.is_empty()
+                // Never vacuum a multi-row shared sentinel page (multiple rows
+                // pointing at slot 0) into per-row copies.
+                let multi_slot0 = rows.len() >= 2
                     && rows
                         .iter()
-                        .all(|&i| self.catalog[i].v9.is_some_and(|r| r.vec_slot == 0))
-                    && (rows.len() >= 2
-                        || self.catalog[rows[0]]
-                            .v9
-                            .is_some_and(|r| is_vectorless_row(r.kind, false)));
-                if shared_slot0 {
+                        .all(|&i| self.catalog[i].v9.is_some_and(|r| r.vec_slot == 0));
+                if multi_slot0 {
                     return false;
                 }
                 rows.len() * 4 < per * 3
@@ -1580,7 +1596,34 @@ impl Mnemo {
             .map(|(&p, rows)| (p, rows.len()))
             .collect();
         sparse.sort_unstable();
-        let sparse = vacuum_pick(sparse);
+        // RB-035.1: distinguish a dedicated 1-row sentinel page (e.g. before
+        // `self.col.sentinel_page` has been cached on this handle) from a
+        // normal 1-row embedded turn page by inspecting the on-disk page
+        // header + fp16 entry instead of skipping by row kind alone.
+        let mut vacuum_candidates: Vec<(u64, usize)> = Vec::with_capacity(sparse.len());
+        for (p, n) in sparse {
+            if n == 1 {
+                if let Some(r0) = self
+                    .col
+                    .page_rows
+                    .get(&p)
+                    .and_then(|rows| rows.first())
+                    .and_then(|&i| self.catalog[i].v9)
+                {
+                    if r0.vec_slot == 0
+                        && is_vectorless_row(r0.kind, false)
+                        && self.is_dedicated_sentinel_page(p, r0.vec_gen)
+                    {
+                        if self.col.sentinel_page.is_none() {
+                            self.col.sentinel_page = Some((p, r0.vec_gen));
+                        }
+                        continue;
+                    }
+                }
+            }
+            vacuum_candidates.push((p, n));
+        }
+        let sparse = vacuum_pick(vacuum_candidates);
         let mut order: Vec<usize> = Vec::new();
         let mut seen: std::collections::HashSet<usize> = std::collections::HashSet::new();
         for p in sparse {
@@ -1830,7 +1873,7 @@ impl Mnemo {
         stamp_author: bool,
         force_vectorless: bool,
     ) -> Result<Ulid> {
-        let stamp = stamp && !self.hlc_clock.older_build;
+        let do_stamp = stamp && !self.hlc_clock.older_build;
         if m.vector.len() != self.dimensions {
             return Err(MnemoError::DimensionMismatch {
                 expected: self.dimensions,
@@ -1850,6 +1893,22 @@ impl Mnemo {
                  pollutes recall; check your embedder returned a real embedding"
                     .into(),
             ));
+        }
+        let v9 = self.is_v9();
+        let row_kind = row_tags(&m).kind;
+        // RB-035.2: decide vectorless storage BEFORE stamping `_mnemo.ver`, and
+        // normalize `m.vector` to the sentinel unit vector so `version_hash(&m)`
+        // matches what `finish_memory` reconstructs on read. On `put_existing`
+        // (`!stamp && !force_vectorless`), preserve any real non-sentinel vector
+        // carried by an older-build peer record so its stamped `_mnemo.ver`
+        // stays consistent across sync/merge.
+        let skip_vector = v9
+            && !self.float_vectors()
+            && (force_vectorless
+                || (stamp && is_vectorless_row(row_kind, self.embed_turns))
+                || (!stamp && is_vectorless_row(row_kind, false) && is_sentinel_f32(&m.vector)));
+        if skip_vector {
+            m.vector = self.sentinel_vector();
         }
         if m.id == Ulid::nil() {
             m.id = Ulid::new();
@@ -1874,7 +1933,7 @@ impl Mnemo {
                 }
             }
         }
-        if stamp {
+        if do_stamp {
             let prev = m
                 .metadata
                 .get(MNEMO_META_HLC)
@@ -2000,7 +2059,6 @@ impl Mnemo {
         }
         // FMT-9b: a v9 record is stored without its vector (unless the file
         // keeps float vectors); the vector goes to the fp16 column.
-        let v9 = self.is_v9();
         let bytes = if v9 && !self.float_vectors() {
             let vector = std::mem::take(&mut m.vector);
             let b = rmp_serde::to_vec(&m);
@@ -2119,10 +2177,6 @@ impl Mnemo {
             }
         }
         self.dirty_catalog = true;
-        let row_kind = tags.map_or(ROW_KIND_FACT, |r| r.kind);
-        let skip_vector = v9
-            && !self.float_vectors()
-            && (force_vectorless || is_vectorless_row(row_kind, self.embed_turns));
         if v9 {
             if let Some(idx) = self.index.get(id_u, &self.catalog) {
                 if skip_vector {
@@ -2354,5 +2408,190 @@ mod row_flag_tests {
             plain_record(&comp_out).unwrap().as_ref(),
             comp_in.as_slice()
         );
+    }
+
+    /// RB-035.2: every v9 vectorless write (including caller-supplied vectors on
+    /// essence items and `compact --drop-turn-vectors`) must stamp `_mnemo.ver`
+    /// equal to `version_hash(&got)` after read-back reconstruction.
+    #[test]
+    fn rb035_2_vectorless_version_hash_matches_readback() {
+        use crate::memory::{EssenceScope, EssenceSection, ThreadTurn, MNEMO_META_VER};
+        use crate::store::{CompactOptions, KdfParams, Mnemo, MnemoConfig, TaskSpec};
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ver_hash.mnemo");
+        let cfg = MnemoConfig {
+            dimensions: 16,
+            kdf: KdfParams::fast(),
+            ..Default::default()
+        };
+        let mut db = Mnemo::create(&path, "pw", cfg).unwrap();
+
+        let mut non_sentinel = vec![0.0f32; 16];
+        non_sentinel[3] = 1.0;
+
+        // 1. Essence written with an explicit non-sentinel vector.
+        let ess_id = db
+            .essence_add_with_vector(
+                EssenceScope::Project,
+                EssenceSection::Decisions,
+                "RB-035.2 hash check on essence",
+                None,
+                non_sentinel.clone(),
+            )
+            .unwrap();
+        // 2. Task (vectorless coordination row).
+        let (task, _) = db.task_add(&TaskSpec::new("RB-035.2 task hash")).unwrap();
+        let task_id = task.id;
+        // 3. Embedded turn (real vector) + vectorless turn (`embed_turns = false`).
+        db.ingest_thread_with_vectors(
+            "th-embed",
+            &[ThreadTurn {
+                turn_id: "t0".into(),
+                role: "user".into(),
+                content: "embedded turn before drop".into(),
+                timestamp: Some(1_700_000_000),
+            }],
+            &[non_sentinel.clone()],
+        )
+        .unwrap();
+        db.set_embed_turns(false);
+        db.ingest_thread(
+            "th-bm25",
+            &[ThreadTurn {
+                turn_id: "b0".into(),
+                role: "user".into(),
+                content: "bm25-only turn written vectorless".into(),
+                timestamp: Some(1_700_000_010),
+            }],
+        )
+        .unwrap();
+        db.flush().unwrap();
+
+        for id in [ess_id, task_id] {
+            let got = db.get(&id).unwrap();
+            let stamped = got
+                .metadata
+                .get(MNEMO_META_VER)
+                .and_then(Value::as_u64)
+                .expect("_mnemo.ver stamped");
+            assert_eq!(
+                version_hash(&got),
+                stamped,
+                "stamped _mnemo.ver must match reconstructed read-back for {id}"
+            );
+        }
+        for m in db.thread_export("th-bm25").unwrap() {
+            let stamped = m
+                .metadata
+                .get(MNEMO_META_VER)
+                .and_then(Value::as_u64)
+                .expect("_mnemo.ver stamped");
+            assert_eq!(version_hash(&m), stamped);
+        }
+        let pre_drop = db.thread_export("th-embed").unwrap().pop().unwrap();
+        let pre_pair = super::super::merge::own_pair(&pre_drop);
+        db.close().unwrap();
+
+        // 4. `compact --drop-turn-vectors` drops the embedded turn's vector,
+        // stamps a strictly newer HLC + matching `_mnemo.ver`, and records
+        // `pre_pair` in `_mnemo.hlc_prev`.
+        let rep = Mnemo::compact_file_with_options(
+            path.to_str().unwrap(),
+            "pw",
+            CompactOptions::default().drop_turn_vectors(true),
+        )
+        .unwrap();
+        assert_eq!(rep.dropped_turn_vectors, 1);
+
+        let mut db = Mnemo::open(&path, "pw").unwrap();
+        let post_drop = db.thread_export("th-embed").unwrap().pop().unwrap();
+        assert!(is_sentinel_f32(&post_drop.vector));
+        let post_ver = post_drop
+            .metadata
+            .get(MNEMO_META_VER)
+            .and_then(Value::as_u64)
+            .expect("_mnemo.ver stamped");
+        assert_eq!(version_hash(&post_drop), post_ver);
+        assert_eq!(post_ver & VER_MERGED, 0);
+        let post_hlc = post_drop
+            .metadata
+            .get(MNEMO_META_HLC)
+            .and_then(Value::as_u64)
+            .expect("_mnemo.hlc stamped");
+        assert!(post_hlc > pre_pair.0);
+        assert!(
+            hlc_prev(&post_drop).contains(&pre_pair),
+            "vector-dropped turn must causally descend from pre-drop version"
+        );
+    }
+
+    /// RB-035.1: both `kill_vector` and `stage_sentinel_vector` must clear
+    /// `self.col.have[idx]` so the resident fp16 cache never serves a stale
+    /// vector after a delete or an in-place vectorless overwrite.
+    #[test]
+    fn rb035_1_kill_and_stage_sentinel_clear_resident_have() {
+        use crate::memory::{Memory, MemoryType, MNEMO_META_KIND};
+        use crate::store::{KdfParams, Mnemo, MnemoConfig};
+        use crate::RecallRequest;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("resident_have.mnemo");
+        let cfg = MnemoConfig {
+            dimensions: 16,
+            kdf: KdfParams::fast(),
+            ..Default::default()
+        };
+        let mut db = Mnemo::create(&path, "pw", cfg).unwrap();
+
+        let mut v1 = vec![0.0f32; 16];
+        v1[2] = 1.0;
+        let mut v2 = vec![0.0f32; 16];
+        v2[5] = 1.0;
+
+        let id1 = db
+            .remember(Memory::new("fact one", MemoryType::Semantic, v1.clone()))
+            .unwrap();
+        let id2 = db
+            .remember(Memory::new("fact two", MemoryType::Semantic, v2.clone()))
+            .unwrap();
+        db.flush().unwrap();
+
+        // Populate resident fp16 column via recall.
+        let _ = db
+            .recall(&RecallRequest::new(v1.clone()).top_k(5).track_access(false))
+            .unwrap();
+        let idx1 = db.index.get(id1.0, &db.catalog).unwrap();
+        let idx2 = db.index.get(id2.0, &db.catalog).unwrap();
+        assert!(db.col.resident);
+        assert!(db.col.have[idx1]);
+        assert!(db.col.have[idx2]);
+
+        // 1. Delete `id1` (`kill_vector`) must clear `have[idx1]`.
+        db.delete(&id1).unwrap();
+        assert!(!db.col.have[idx1], "kill_vector must clear col.have[idx]");
+
+        // 2. In-place overwrite of `id2` with a vectorless essence record
+        // (`stage_sentinel_vector`) must clear `have[idx2]` and return the
+        // sentinel vector on read-back.
+        let mut ess = Memory::new("now essence", MemoryType::Semantic, v2);
+        ess.id = id2;
+        ess.metadata
+            .insert(MNEMO_META_KIND.into(), Value::String("essence".into()));
+        ess.metadata
+            .insert("_mnemo.section".into(), Value::String("state".into()));
+        db.put(ess).unwrap();
+        assert!(
+            !db.col.have[idx2],
+            "stage_sentinel_vector must clear col.have[idx]"
+        );
+        db.flush().unwrap();
+
+        let got = db.get(&id2).unwrap();
+        assert!(
+            is_sentinel_f32(&got.vector),
+            "read-back after vectorless overwrite must return sentinel vector, not stale cached vector"
+        );
+        assert_eq!(db.verify().unwrap(), db.len());
     }
 }
