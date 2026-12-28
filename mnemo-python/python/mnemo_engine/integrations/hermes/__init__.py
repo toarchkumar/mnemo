@@ -262,14 +262,31 @@ def _ensure_dir_private(target: Path) -> None:
             # Created concurrently (or already existed): do not modify its mode.
             continue
         if os.name != "nt":
-            try:
-                os.chmod(d, 0o700)
-            except OSError:
-                pass
+            if hasattr(os, "fchmod") and hasattr(os, "O_DIRECTORY") and hasattr(os, "O_NOFOLLOW"):
+                try:
+                    dfd = os.open(str(d), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+                except OSError:
+                    continue
+                try:
+                    os.fchmod(dfd, 0o700)
+                except OSError:
+                    pass
+                finally:
+                    os.close(dfd)
+            else:
+                try:
+                    os.chmod(d, 0o700)
+                except OSError:
+                    pass
 
 
 def _key_opens_mnemo(path: Path, key_bytes: bytes) -> bool:
-    """Return True iff ``key_bytes`` cryptographically opens an existing ``.mnemo`` file."""
+    """Return True iff ``key_bytes`` cryptographically opens an existing ``.mnemo`` file.
+
+    Uses header-only read-only ``mnemo_engine.key_opens`` so probing never
+    creates ``.mnemo-shared`` sidecars, acquires file locks, or triggers
+    network-filesystem refusals (``RB-037.1``).
+    """
     import mnemo_engine
 
     try:
@@ -279,14 +296,9 @@ def _key_opens_mnemo(path: Path, key_bytes: bytes) -> bool:
     if not stat.S_ISREG(st.st_mode):
         return False
     try:
-        handle = mnemo_engine.open_with_key(str(path), key_bytes, shared=True)
+        return bool(mnemo_engine.key_opens(str(path), key_bytes))
     except Exception:
         return False
-    try:
-        handle.close()
-    except Exception:
-        pass
-    return True
 
 
 def _dir_has_mnemo_for_key(directory: Path, key_bytes: bytes) -> bool:
