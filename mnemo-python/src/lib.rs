@@ -522,12 +522,12 @@ fn parse_commit_batch(py: Python<'_>, batch: &Bound<'_, PyDict>) -> PyResult<Com
             }
             let pinned_opt = d
                 .get_item("pinned")?
-                .and_then(|v| if v.is_none() { None } else { Some(v) })
+                .filter(|v| !v.is_none())
                 .map(|v| v.extract::<bool>())
                 .transpose()?;
             let pin_scope_val = d
                 .get_item("pin_scope")?
-                .and_then(|v| if v.is_none() { None } else { Some(v) })
+                .filter(|v| !v.is_none())
                 .map(|v| v.extract::<String>())
                 .transpose()?;
             if pinned_opt == Some(false) && pin_scope_val.is_some() {
@@ -538,23 +538,23 @@ fn parse_commit_batch(py: Python<'_>, batch: &Bound<'_, PyDict>) -> PyResult<Com
             apply_pin_opts(&mut mem, pinned_opt.unwrap_or(false), pin_scope_val)?;
             let key = d
                 .get_item("key")?
-                .and_then(|v| if v.is_none() { None } else { Some(v) })
+                .filter(|v| !v.is_none())
                 .map(|v| v.extract::<String>())
                 .transpose()?;
             let confirm = d
                 .get_item("confirm")?
-                .and_then(|v| if v.is_none() { None } else { Some(v) })
+                .filter(|v| !v.is_none())
                 .map(|v| v.extract::<bool>())
                 .transpose()?
                 .unwrap_or(false);
             let confirmed_by = d
                 .get_item("confirmed_by")?
-                .and_then(|v| if v.is_none() { None } else { Some(v) })
+                .filter(|v| !v.is_none())
                 .map(|v| v.extract::<String>())
                 .transpose()?;
             let confirmed_via = d
                 .get_item("confirmed_via")?
-                .and_then(|v| if v.is_none() { None } else { Some(v) })
+                .filter(|v| !v.is_none())
                 .map(|v| v.extract::<String>())
                 .transpose()?;
             let mut km = KeyedMemory::new(mem, key);
@@ -705,24 +705,20 @@ fn parse_commit_batch(py: Python<'_>, batch: &Bound<'_, PyDict>) -> PyResult<Com
 
     out.event_id = batch
         .get_item("event_id")?
-        .and_then(|v| if v.is_none() { None } else { Some(v) })
+        .filter(|v| !v.is_none())
         .map(|v| v.extract::<String>())
         .transpose()?;
-    out.commit_message =
-        match batch
-            .get_item("commit_message")?
-            .and_then(|v| if v.is_none() { None } else { Some(v) })
-        {
-            Some(v) => Some(v.extract::<String>()?),
-            None => batch
-                .get_item("message")?
-                .and_then(|v| if v.is_none() { None } else { Some(v) })
-                .map(|v| v.extract::<String>())
-                .transpose()?,
-        };
+    out.commit_message = match batch.get_item("commit_message")?.filter(|v| !v.is_none()) {
+        Some(v) => Some(v.extract::<String>()?),
+        None => batch
+            .get_item("message")?
+            .filter(|v| !v.is_none())
+            .map(|v| v.extract::<String>())
+            .transpose()?,
+    };
     out.dry_run = batch
         .get_item("dry_run")?
-        .and_then(|v| if v.is_none() { None } else { Some(v) })
+        .filter(|v| !v.is_none())
         .map(|v| v.extract::<bool>())
         .transpose()?
         .unwrap_or(false);

@@ -105,10 +105,10 @@ impl<T: Default + Clone + Debug + PartialEq + Eq + PartialOrd + Ord> PureList<T>
         Vec::pop(self)
     }
     fn get(&self, idx: usize) -> Option<&T> {
-        self.as_slice().get(idx)
+        <[T]>::get(self, idx)
     }
     fn get_mut(&mut self, idx: usize) -> Option<&mut T> {
-        self.as_mut_slice().get_mut(idx)
+        <[T]>::get_mut(self, idx)
     }
     fn at(&self, idx: usize) -> &T {
         &self.as_slice()[idx]
@@ -117,7 +117,7 @@ impl<T: Default + Clone + Debug + PartialEq + Eq + PartialOrd + Ord> PureList<T>
         &mut self.as_mut_slice()[idx]
     }
     fn swap(&mut self, a: usize, b: usize) {
-        self.as_mut_slice().swap(a, b);
+        <[T]>::swap(self, a, b);
     }
     fn insert_at(&mut self, idx: usize, val: T) {
         Vec::insert(self, idx, val);
