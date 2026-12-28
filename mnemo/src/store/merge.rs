@@ -1681,7 +1681,7 @@ fn relink_slots(
             }
             let created_secs = |n: u128| -> i64 {
                 out.get(&n)
-                    .map_or_else(|| ((n >> 80) as u64 / 1000) as i64, |m| m.created_at)
+                    .map_or(((n >> 80) as u64 / 1000) as i64, |m| m.created_at)
             };
             let links = order
                 .iter()
