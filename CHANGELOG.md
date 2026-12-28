@@ -8,6 +8,32 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ## [Unreleased]
 
+## [0.33.1] - 2026-12-28
+
+Patch release hardening Hermes plugin keyfile & shared-folder permission safety
+and updating Clippy lint compatibility for Rust `1.101.0`:
+
+### Added
+
+- **Python `mnemo_engine.key_opens(path, key)`:** read-only header verification
+  helper that confirms a 32-byte key decrypts an existing `.mnemo` file's header
+  without acquiring the writer lock or creating `.mnemo-shared` sidecar files.
+
+### Fixed
+
+- **Hermes plugin shared-folder & keyfile safety (`ensure_keyfile`, `_ensure_dir_private`):**
+  - `_ensure_dir_private` now applies `0o700` strictly to directories newly
+    created by the plugin (via `O_RDONLY | O_DIRECTORY | O_NOFOLLOW` +
+    `os.fchmod`), preserving permissions on pre-existing shared folders instead of
+    tightening them.
+  - `ensure_keyfile` now verifies ownership of an existing `.key` file via
+    `O_NOFOLLOW | O_NONBLOCK`, `os.geteuid()`, bounded key parsing, and the
+    read-only header check `mnemo_engine.key_opens()` (with zero `.mnemo-shared`
+    sidecars) before applying `fchmod 0o600`.
+- **Rust `1.101.0` Clippy compatibility:** resolved new Clippy lints across
+  `mnemo/src/{render.rs,store/merge.rs,sync/core.rs}` and
+  `mnemo-python/src/lib.rs` with zero behavioral changes.
+
 ## [0.33.0] - 2026-12-24
 
 Minor release delivering zero-format-bump `v9` storage compression, time-bucketed
