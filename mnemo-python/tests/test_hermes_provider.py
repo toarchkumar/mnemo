@@ -19,6 +19,7 @@ import re
 import stat
 import sys
 import tempfile
+import time
 import types
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
@@ -1640,8 +1641,40 @@ def test_v0331_shared_folder_mode_preserved_and_existing_key_ownership_verified(
                 if os.name != "nt":
                     assert stat.S_IMODE(wrong_dir.stat().st_mode) == 0o755
                     assert stat.S_IMODE(wrong_key_path.stat().st_mode) == 0o644
+                assert list(wrong_dir.glob("*.mnemo-shared")) == [], (
+                    "RB-037.1: wrong-key probe must leave zero .mnemo-shared sidecars"
+                )
             finally:
                 p_wrong.shutdown()
+
+            # 4b. RB-037.1: multi-user 0o775 shared folder with foreign alice.mnemo and
+            #     unrelated .key: probing for bob.mnemo MUST refuse and MUST NOT create
+            #     any `alice.mnemo.mnemo-shared` sidecar directory.
+            multi_dir = tmp / "multi-user-shared"
+            multi_dir.mkdir()
+            if os.name != "nt":
+                os.chmod(multi_dir, 0o775)
+            alice_key = bytes(mnemo_engine.generate_key())
+            bob_key = bytes(mnemo_engine.generate_key())
+            alice_db = multi_dir / "alice.mnemo"
+            ah = mnemo_engine.open_with_key(str(alice_db), alice_key, dimensions=8)
+            ah.flush()
+            ah.close()
+            bob_key_path = multi_dir / ".key"
+            bob_key_path.write_bytes(bob_key)
+            if os.name != "nt":
+                os.chmod(bob_key_path, 0o644)
+            try:
+                ensure_keyfile(multi_dir, db_path=multi_dir / "bob.mnemo")
+                raise AssertionError("expected refusal for foreign-brain .key in 0o775 folder")
+            except ValueError:
+                pass
+            assert list(multi_dir.glob("*.mnemo-shared")) == [], (
+                "RB-037.1: foreign-brain probe in 0o775 folder must not create .mnemo-shared sidecars"
+            )
+            if os.name != "nt":
+                assert stat.S_IMODE(multi_dir.stat().st_mode) == 0o775
+                assert stat.S_IMODE(bob_key_path.stat().st_mode) == 0o644
 
             # 5. Pre-existing `.key` owned by another UID (monkeypatch os.geteuid):
             #    refused cleanly and `.key` mode remains 0o644 even if bytes match brain.
@@ -1740,6 +1773,34 @@ def test_v0331_shared_folder_mode_preserved_and_existing_key_ownership_verified(
                     assert "symlink" in str(exc).lower()
                 assert stat.S_IMODE(target_file.stat().st_mode) == 0o644
                 assert stat.S_IMODE(sym_dir.stat().st_mode) == 0o755
+
+            # 8. RB-037.1: `ensure_keyfile` MUST succeed immediately (no 10s lock stall,
+            #    no false rejection, zero `.mnemo-shared` sidecars) even while a plain
+            #    exclusive `mnemo_engine.open_with_key` handle is open on that brain.
+            locked_dir = tmp / "exclusive-open-brain"
+            locked_dir.mkdir()
+            if os.name != "nt":
+                os.chmod(locked_dir, 0o755)
+            locked_key = bytes(mnemo_engine.generate_key())
+            locked_db = locked_dir / "locked.mnemo"
+            exclusive_handle = mnemo_engine.open_with_key(str(locked_db), locked_key, dimensions=8)
+            try:
+                exclusive_handle.flush()
+                locked_key_path = locked_dir / ".key"
+                locked_key_path.write_bytes(locked_key)
+                if os.name != "nt":
+                    os.chmod(locked_key_path, 0o644)
+                t0 = time.monotonic()
+                got_locked = ensure_keyfile(locked_dir, db_path=locked_db)
+                elapsed = time.monotonic() - t0
+                assert got_locked == locked_key
+                assert elapsed < 2.0, f"RB-037.1: ensure_keyfile stalled {elapsed:.2f}s on locked brain"
+                assert list(locked_dir.glob("*.mnemo-shared")) == []
+                if os.name != "nt":
+                    assert stat.S_IMODE(locked_key_path.stat().st_mode) == 0o600
+                    assert stat.S_IMODE(locked_dir.stat().st_mode) == 0o755
+            finally:
+                exclusive_handle.close()
     finally:
         if prev_pass is not None:
             os.environ["MNEMO_PASSPHRASE"] = prev_pass
