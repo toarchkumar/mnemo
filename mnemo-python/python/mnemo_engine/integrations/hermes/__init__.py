@@ -240,10 +240,89 @@ def _parse_key_bytes(raw: bytes, label: str) -> bytes:
     )
 
 
-def ensure_keyfile(key_dir: Path, *, allow_git_keyfile: bool = False) -> bytes:
+def _ensure_dir_private(target: Path) -> None:
+    """Create ``target`` (and any missing ancestors) with POSIX mode ``0o700``.
+
+    Pre-existing directories keep their exact original mode (never ``chmod``-ed),
+    so custom database locations inside a shared folder never lock other users out.
+    """
+    resolved = Path(os.path.abspath(str(target)))
+    missing: List[Path] = []
+    cur = resolved
+    while not cur.exists():
+        missing.append(cur)
+        parent = cur.parent
+        if parent == cur:
+            break
+        cur = parent
+    for d in reversed(missing):
+        try:
+            os.mkdir(d, 0o700)
+        except FileExistsError:
+            # Created concurrently (or already existed): do not modify its mode.
+            continue
+        if os.name != "nt":
+            try:
+                os.chmod(d, 0o700)
+            except OSError:
+                pass
+
+
+def _key_opens_mnemo(path: Path, key_bytes: bytes) -> bool:
+    """Return True iff ``key_bytes`` cryptographically opens an existing ``.mnemo`` file."""
+    import mnemo_engine
+
+    try:
+        st = os.stat(path)
+    except OSError:
+        return False
+    if not stat.S_ISREG(st.st_mode):
+        return False
+    try:
+        handle = mnemo_engine.open_with_key(str(path), key_bytes, shared=True)
+    except Exception:
+        return False
+    try:
+        handle.close()
+    except Exception:
+        pass
+    return True
+
+
+def _dir_has_mnemo_for_key(directory: Path, key_bytes: bytes) -> bool:
+    """Return True iff at least one regular ``*.mnemo`` file in ``directory`` opens with ``key_bytes``."""
+    try:
+        entries = sorted(directory.iterdir(), key=lambda p: p.name)
+    except OSError:
+        return False
+    for entry in entries:
+        if entry.suffix != ".mnemo":
+            continue
+        try:
+            st = os.lstat(entry)
+        except OSError:
+            continue
+        if not stat.S_ISREG(st.st_mode):
+            continue
+        if _key_opens_mnemo(entry, key_bytes):
+            return True
+    return False
+
+
+def ensure_keyfile(
+    key_dir: Path,
+    *,
+    allow_git_keyfile: bool = False,
+    db_path: Optional[Path] = None,
+) -> bytes:
     """Read or atomically create a ``0o600`` 32-byte keyfile at ``<key_dir>/.key``.
 
-    Refuses paths inside a ``.git`` checkout unless ``allow_git_keyfile=True``.
+    - Refuses paths inside a ``.git`` checkout unless ``allow_git_keyfile=True``.
+    - Sets ``0o700`` strictly on directories created by this call; pre-existing
+      parent directories keep their original permissions.
+    - For an existing ``.key`` file, atomically refuses symlinks (``O_NOFOLLOW``),
+      non-regular files, foreign UID ownership, oversized/malformed content, and
+      unproven ``emnemo`` ownership BEFORE modifying any permissions.
     """
     import mnemo_engine
 
@@ -257,12 +336,7 @@ def ensure_keyfile(key_dir: Path, *, allow_git_keyfile: bool = False) -> bytes:
             "repository, or opt in explicitly with allow_git_keyfile=True only if gitignored."
         )
 
-    resolved_dir.mkdir(parents=True, exist_ok=True)
-    if os.name != "nt":
-        try:
-            os.chmod(resolved_dir, 0o700)
-        except OSError:
-            pass
+    _ensure_dir_private(resolved_dir)
 
     fresh_key = bytes(mnemo_engine.generate_key())
     flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
@@ -275,21 +349,108 @@ def ensure_keyfile(key_dir: Path, *, allow_git_keyfile: bool = False) -> bytes:
             raise
     else:
         try:
-            os.write(fd, fresh_key)
+            view = memoryview(fresh_key)
+            written = 0
+            while written < len(view):
+                n = os.write(fd, view[written:])
+                if n <= 0:
+                    raise OSError("short write while creating emnemo keyfile")
+                written += n
             os.fsync(fd)
+            if os.name != "nt":
+                if hasattr(os, "fchmod"):
+                    os.fchmod(fd, 0o600)
+                else:
+                    os.chmod(key_path, 0o600)
         finally:
             os.close(fd)
-        if os.name != "nt":
-            os.chmod(key_path, 0o600)
         return fresh_key
 
-    # Existing keyfile: refuse symlinks / non-regular files and tighten POSIX mode.
-    st = os.lstat(key_path)
-    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
-        raise ValueError(f"Refusing to read non-regular or symlinked keyfile '{key_path}'.")
-    if os.name != "nt" and (st.st_mode & 0o077) != 0:
-        os.chmod(key_path, 0o600)
-    return _parse_key_bytes(key_path.read_bytes(), str(key_path))
+    # Existing keyfile: atomically refuse symlinks, non-regular files, foreign
+    # UIDs, oversized/malformed content, and unproven emnemo ownership BEFORE
+    # changing permissions.
+    if not hasattr(os, "O_NOFOLLOW"):
+        lst = os.lstat(key_path)
+        if stat.S_ISLNK(lst.st_mode):
+            raise ValueError(f"Refusing to read symlinked keyfile '{key_path}'.")
+    read_flags = os.O_RDONLY
+    if hasattr(os, "O_NOFOLLOW"):
+        read_flags |= os.O_NOFOLLOW
+    if hasattr(os, "O_NONBLOCK"):
+        read_flags |= os.O_NONBLOCK
+    try:
+        fd = os.open(str(key_path), read_flags)
+    except OSError as exc:
+        if exc.errno in (errno.ELOOP, getattr(errno, "EMLINK", -1)):
+            raise ValueError(f"Refusing to read symlinked keyfile '{key_path}'.") from exc
+        if exc.errno == errno.EISDIR:
+            raise ValueError(f"Refusing to read non-regular keyfile '{key_path}'.") from exc
+        raise
+
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise ValueError(f"Refusing to read non-regular keyfile '{key_path}'.")
+        if os.name != "nt" and hasattr(os, "geteuid") and st.st_uid != os.geteuid():
+            raise ValueError(
+                f"Refusing to read or modify keyfile '{key_path}' owned by uid {st.st_uid} "
+                f"(current euid is {os.geteuid()})."
+            )
+        if st.st_size > 128:
+            raise ValueError(
+                f"Refusing to read oversized keyfile '{key_path}' ({st.st_size} bytes; expected <= 128)."
+            )
+
+        chunks: List[bytes] = []
+        total = 0
+        while total < 129:
+            chunk = os.read(fd, 129 - total)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+        raw = b"".join(chunks)
+        if len(raw) > 128:
+            raise ValueError(
+                f"Refusing to read oversized keyfile '{key_path}' (exceeded 128 bytes)."
+            )
+        key_bytes = _parse_key_bytes(raw, str(key_path))
+
+        # Cryptographically prove `.key` belongs to this plugin before any chmod.
+        resolved_db = Path(os.path.abspath(str(db_path))) if db_path is not None else None
+        if resolved_db is not None:
+            if resolved_db.exists():
+                if not _key_opens_mnemo(resolved_db, key_bytes):
+                    raise ValueError(
+                        f"Existing keyfile '{key_path}' does not decrypt emnemo brain '{resolved_db}'; "
+                        "refusing to modify or use it."
+                    )
+                proven_owner = True
+            else:
+                if not _dir_has_mnemo_for_key(resolved_dir, key_bytes):
+                    raise ValueError(
+                        f"Existing keyfile '{key_path}' is not associated with any emnemo brain in "
+                        f"'{resolved_dir}'; refusing to reuse or modify an unrecognized keyfile. "
+                        "Use a dedicated folder for db_path or set MNEMO_PASSPHRASE / MNEMO_KEY."
+                    )
+                proven_owner = True
+        else:
+            proven_owner = _dir_has_mnemo_for_key(resolved_dir, key_bytes)
+            if not proven_owner and os.name != "nt" and (st.st_mode & 0o077) != 0:
+                raise ValueError(
+                    f"Existing keyfile '{key_path}' has permissive mode "
+                    f"{oct(stat.S_IMODE(st.st_mode))} and is not associated with any emnemo brain "
+                    f"in '{resolved_dir}'; refusing to modify permissions on an unproven keyfile."
+                )
+
+        if proven_owner and os.name != "nt" and (st.st_mode & 0o077) != 0:
+            if hasattr(os, "fchmod"):
+                os.fchmod(fd, 0o600)
+            else:
+                os.chmod(key_path, 0o600)
+        return key_bytes
+    finally:
+        os.close(fd)
 
 
 # =========================================================================
@@ -881,7 +1042,7 @@ class MnemoMemoryProvider(_Base):
     def _open_brain_locked(self, db_path: Path, key_dir: Path, passphrase_env: str) -> Any:
         import mnemo_engine
 
-        db_path.parent.mkdir(parents=True, exist_ok=True)
+        _ensure_dir_private(db_path.parent)
         exists = db_path.exists()
 
         env_pass = _resolve_profile_env(passphrase_env, self._hermes_home)
@@ -917,7 +1078,11 @@ class MnemoMemoryProvider(_Base):
                 pass
 
         # (c) Headless / new-brain fallback: atomic 0o600 keyfile under profile home.
-        key_bytes = ensure_keyfile(key_dir, allow_git_keyfile=self._allow_git_keyfile)
+        key_bytes = ensure_keyfile(
+            key_dir,
+            allow_git_keyfile=self._allow_git_keyfile,
+            db_path=db_path,
+        )
         if not exists:
             init_db = mnemo_engine.open_with_key(
                 str(db_path), key_bytes, dimensions=self._dimensions
@@ -1750,7 +1915,7 @@ class MnemoMemoryProvider(_Base):
                 clean[k] = v
 
         cfg_dir = Path(os.path.expanduser(str(hermes_home))).resolve() / "emnemo"
-        cfg_dir.mkdir(parents=True, exist_ok=True)
+        _ensure_dir_private(cfg_dir)
         cfg_path = cfg_dir / "config.json"
         tmp_path = cfg_dir / f".config.json.{os.getpid()}.tmp"
         tmp_path.write_text(json.dumps(clean, indent=2, sort_keys=True) + "\n", encoding="utf-8")
