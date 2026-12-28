@@ -1496,6 +1496,258 @@ def test_v0321_live_hermes_recall_status_provider_label_and_count() -> None:
     print("ok  hermes: v0.32.1 live Hermes RecallStatus(provider_label='emnemo', count=N)")
 
 
+def test_v0331_shared_folder_mode_preserved_and_existing_key_ownership_verified() -> None:
+    """v0.33.1 (PR #172284): never chmod pre-existing parent dirs; verify existing .key ownership before chmod."""
+    import mnemo_engine
+
+    prev_pass = os.environ.pop("MNEMO_PASSPHRASE", None)
+    prev_key = os.environ.pop("MNEMO_KEY", None)
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            if os.name != "nt":
+                os.chmod(tmp, 0o755)
+            tmp_orig_mode = stat.S_IMODE(tmp.stat().st_mode)
+
+            # 1. Pre-existing shared folders (0o755 and 0o775) with custom db_path
+            #    MUST keep their exact original mode on both creation and reopen.
+            for label, mode in (("shared755", 0o755), ("shared775", 0o775)):
+                shared_dir = tmp / label
+                shared_dir.mkdir()
+                if os.name != "nt":
+                    os.chmod(shared_dir, mode)
+                orig_mode = stat.S_IMODE(shared_dir.stat().st_mode)
+                custom_db = shared_dir / "custom.mnemo"
+                home = tmp / f"home-{label}"
+
+                p1 = _make_provider()
+                try:
+                    p1.initialize(
+                        f"s-{label}-1",
+                        hermes_home=str(home),
+                        db_path=str(custom_db),
+                    )
+                    assert custom_db.is_file()
+                    key_file = shared_dir / ".key"
+                    assert key_file.is_file()
+                    if os.name != "nt":
+                        assert stat.S_IMODE(shared_dir.stat().st_mode) == orig_mode, (
+                            f"shared folder {label} mode changed on create: "
+                            f"{oct(stat.S_IMODE(shared_dir.stat().st_mode))} != {oct(orig_mode)}"
+                        )
+                        assert stat.S_IMODE(key_file.stat().st_mode) == 0o600
+                finally:
+                    p1.shutdown()
+
+                # Reopen against the same existing shared folder + brain.
+                p2 = _make_provider()
+                try:
+                    p2.initialize(
+                        f"s-{label}-2",
+                        hermes_home=str(home),
+                        db_path=str(custom_db),
+                    )
+                    if os.name != "nt":
+                        assert stat.S_IMODE(shared_dir.stat().st_mode) == orig_mode, (
+                            f"shared folder {label} mode changed on reopen"
+                        )
+                        assert stat.S_IMODE((shared_dir / ".key").stat().st_mode) == 0o600
+                finally:
+                    p2.shutdown()
+
+            # 2. Fresh non-existent folder chain gets 0o700 on created dirs ONLY;
+            #    pre-existing parent (`tmp`) keeps its original mode.
+            fresh_parent = tmp / "fresh-parent"
+            fresh_emnemo = fresh_parent / "emnemo"
+            fresh_db = fresh_emnemo / "memory.mnemo"
+            p_fresh = _make_provider()
+            try:
+                p_fresh.initialize(
+                    "s-fresh",
+                    hermes_home=str(tmp / "home-fresh"),
+                    db_path=str(fresh_db),
+                )
+                assert fresh_db.is_file()
+                if os.name != "nt":
+                    assert stat.S_IMODE(fresh_parent.stat().st_mode) == 0o700
+                    assert stat.S_IMODE(fresh_emnemo.stat().st_mode) == 0o700
+                    assert stat.S_IMODE(tmp.stat().st_mode) == tmp_orig_mode
+            finally:
+                p_fresh.shutdown()
+
+            # 3. Pre-existing unrelated `.key` (non-key text, valid 32B raw key, and
+            #    valid 64-hex key belonging to another app, mode 0o644) in an existing
+            #    0o755 shared folder with custom db_path: refused cleanly with BOTH
+            #    folder mode (0o755) and `.key` mode (0o644) 100% unchanged.
+            for case_name, payload in (
+                ("non-key-text", b"not-an-emnemo-key-belongs-to-other-app\n"),
+                ("foreign-raw-32b", bytes(mnemo_engine.generate_key())),
+                ("foreign-hex-64c", bytes(mnemo_engine.generate_key()).hex().encode("ascii")),
+            ):
+                foreign_dir = tmp / f"foreign-{case_name}"
+                foreign_dir.mkdir()
+                foreign_key = foreign_dir / ".key"
+                foreign_key.write_bytes(payload)
+                if os.name != "nt":
+                    os.chmod(foreign_dir, 0o755)
+                    os.chmod(foreign_key, 0o644)
+                target_db = foreign_dir / "new.mnemo"
+                p_for = _make_provider()
+                try:
+                    try:
+                        p_for.initialize(
+                            f"s-{case_name}",
+                            hermes_home=str(tmp / f"home-{case_name}"),
+                            db_path=str(target_db),
+                        )
+                        raise AssertionError(f"expected refusal for unrelated .key ({case_name})")
+                    except ValueError:
+                        pass
+                    assert not target_db.exists()
+                    if os.name != "nt":
+                        assert stat.S_IMODE(foreign_dir.stat().st_mode) == 0o755
+                        assert stat.S_IMODE(foreign_key.stat().st_mode) == 0o644
+                finally:
+                    p_for.shutdown()
+
+            # 4. Pre-existing wrong `.key` (0o644) alongside an existing `.mnemo` brain:
+            #    refused cleanly and `.key` mode remains 0o644.
+            wrong_dir = tmp / "wrong-key-existing-brain"
+            wrong_dir.mkdir()
+            if os.name != "nt":
+                os.chmod(wrong_dir, 0o755)
+            real_key = bytes(mnemo_engine.generate_key())
+            wrong_key = bytes(mnemo_engine.generate_key())
+            existing_db = wrong_dir / "brain.mnemo"
+            init_h = mnemo_engine.open_with_key(str(existing_db), real_key, dimensions=8)
+            init_h.flush()
+            init_h.close()
+            wrong_key_path = wrong_dir / ".key"
+            wrong_key_path.write_bytes(wrong_key)
+            if os.name != "nt":
+                os.chmod(wrong_key_path, 0o644)
+            p_wrong = _make_provider()
+            try:
+                try:
+                    p_wrong.initialize(
+                        "s-wrong-key",
+                        hermes_home=str(tmp / "home-wrong"),
+                        db_path=str(existing_db),
+                    )
+                    raise AssertionError("expected refusal for wrong .key alongside existing brain")
+                except ValueError:
+                    pass
+                if os.name != "nt":
+                    assert stat.S_IMODE(wrong_dir.stat().st_mode) == 0o755
+                    assert stat.S_IMODE(wrong_key_path.stat().st_mode) == 0o644
+            finally:
+                p_wrong.shutdown()
+
+            # 5. Pre-existing `.key` owned by another UID (monkeypatch os.geteuid):
+            #    refused cleanly and `.key` mode remains 0o644 even if bytes match brain.
+            if os.name != "nt" and hasattr(os, "geteuid"):
+                uid_dir = tmp / "foreign-uid"
+                uid_dir.mkdir()
+                os.chmod(uid_dir, 0o755)
+                uid_key = bytes(mnemo_engine.generate_key())
+                uid_db = uid_dir / "brain.mnemo"
+                uh = mnemo_engine.open_with_key(str(uid_db), uid_key, dimensions=8)
+                uh.flush()
+                uh.close()
+                uid_key_path = uid_dir / ".key"
+                uid_key_path.write_bytes(uid_key)
+                os.chmod(uid_key_path, 0o644)
+
+                real_geteuid = os.geteuid
+                try:
+                    os.geteuid = lambda: real_geteuid() + 1  # type: ignore[assignment]
+                    try:
+                        ensure_keyfile(uid_dir, db_path=uid_db)
+                        raise AssertionError("expected refusal for foreign UID keyfile")
+                    except ValueError as exc:
+                        assert "uid" in str(exc).lower()
+                finally:
+                    os.geteuid = real_geteuid  # type: ignore[assignment]
+                assert stat.S_IMODE(uid_dir.stat().st_mode) == 0o755
+                assert stat.S_IMODE(uid_key_path.stat().st_mode) == 0o644
+
+            # 6. Pre-existing valid `.key` (0o644) owned by current UID that DOES open
+            #    an existing `.mnemo` brain: tightened to 0o600 and opens cleanly while
+            #    preserving the parent shared folder mode (0o755).
+            valid_dir = tmp / "valid-existing-key"
+            valid_dir.mkdir()
+            if os.name != "nt":
+                os.chmod(valid_dir, 0o755)
+            valid_key = bytes(mnemo_engine.generate_key())
+            valid_db = valid_dir / "brain.mnemo"
+            vh = mnemo_engine.open_with_key(str(valid_db), valid_key, dimensions=8)
+            vh.flush()
+            vh.close()
+            valid_key_path = valid_dir / ".key"
+            valid_key_path.write_bytes(valid_key)
+            if os.name != "nt":
+                os.chmod(valid_key_path, 0o644)
+            p_valid = _make_provider()
+            try:
+                p_valid.initialize(
+                    "s-valid-tighten",
+                    hermes_home=str(tmp / "home-valid"),
+                    db_path=str(valid_db),
+                )
+                if os.name != "nt":
+                    assert stat.S_IMODE(valid_key_path.stat().st_mode) == 0o600
+                    assert stat.S_IMODE(valid_dir.stat().st_mode) == 0o755
+            finally:
+                p_valid.shutdown()
+
+            # Standalone `ensure_keyfile(dir)` (db_path=None): refuses permissive unproven
+            # `.key` without chmodding, but tightens a proven `.key` with sibling `.mnemo`.
+            if os.name != "nt":
+                unproven_dir = tmp / "standalone-unproven"
+                unproven_dir.mkdir()
+                os.chmod(unproven_dir, 0o755)
+                unproven_key = unproven_dir / ".key"
+                unproven_key.write_bytes(bytes(mnemo_engine.generate_key()))
+                os.chmod(unproven_key, 0o644)
+                try:
+                    ensure_keyfile(unproven_dir)
+                    raise AssertionError("expected refusal for permissive unproven .key")
+                except ValueError:
+                    pass
+                assert stat.S_IMODE(unproven_key.stat().st_mode) == 0o644
+                assert stat.S_IMODE(unproven_dir.stat().st_mode) == 0o755
+
+                # Re-loosen valid_key_path (has sibling valid_db) and confirm standalone tightens it.
+                os.chmod(valid_key_path, 0o644)
+                got = ensure_keyfile(valid_dir)
+                assert got == valid_key
+                assert stat.S_IMODE(valid_key_path.stat().st_mode) == 0o600
+
+            # 7. Symlink `.key` pointing to a 0o644 target: refused atomically via
+            #    O_NOFOLLOW and target mode remains 0o644.
+            if os.name != "nt":
+                sym_dir = tmp / "symlink-key"
+                sym_dir.mkdir()
+                os.chmod(sym_dir, 0o755)
+                target_file = tmp / "outside_target.key"
+                target_file.write_bytes(bytes(mnemo_engine.generate_key()))
+                os.chmod(target_file, 0o644)
+                (sym_dir / ".key").symlink_to(target_file)
+                try:
+                    ensure_keyfile(sym_dir, db_path=sym_dir / "brain.mnemo")
+                    raise AssertionError("expected refusal for symlinked .key")
+                except ValueError as exc:
+                    assert "symlink" in str(exc).lower()
+                assert stat.S_IMODE(target_file.stat().st_mode) == 0o644
+                assert stat.S_IMODE(sym_dir.stat().st_mode) == 0o755
+    finally:
+        if prev_pass is not None:
+            os.environ["MNEMO_PASSPHRASE"] = prev_pass
+        if prev_key is not None:
+            os.environ["MNEMO_KEY"] = prev_key
+    print("ok  hermes: v0.33.1 shared folder mode preserved & existing .key ownership verified")
+
+
 def run_all() -> None:
     test_packaging_entry_point_package_dir_and_host_shim()
     test_conditional_abc_inheritance_and_register_ctx()
@@ -1509,6 +1761,7 @@ def run_all() -> None:
     test_v0311_emnemo_why_agent_identity_isolation()
     test_v0313_rev049_1_keychain_only_open_blocks_process_env_bleed()
     test_v0321_live_hermes_recall_status_provider_label_and_count()
+    test_v0331_shared_folder_mode_preserved_and_existing_key_ownership_verified()
 
 
 if __name__ == "__main__":

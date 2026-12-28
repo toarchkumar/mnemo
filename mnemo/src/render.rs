@@ -366,7 +366,7 @@ pub fn render(db: &mut Mnemo, opts: &RenderOptions) -> Result<RenderResult> {
             updated_at,
             pin_scope: pin_scope_opt
                 .as_deref()
-                .map(&sanitize_cell)
+                .map(sanitize_cell)
                 .unwrap_or_default(),
             mem_type: m.memory_type.as_str().to_string(),
         });
@@ -598,7 +598,7 @@ pub fn render_wiki(db: &mut Mnemo) -> Result<WikiRenderResult> {
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .map(&sanitize)
+            .map(sanitize)
             .unwrap_or_else(|| "general".to_string());
 
         let date_ts = m
@@ -801,7 +801,7 @@ pub fn render_wiki(db: &mut Mnemo) -> Result<WikiRenderResult> {
             let confirm_target = item
                 .raw_key
                 .as_deref()
-                .map(&sanitize)
+                .map(sanitize)
                 .unwrap_or_else(|| item.id.to_string());
             hypotheses_md.push_str(&format!("## `{}`\n\n", item.key));
             let mut meta = render_meta_line(item);
