@@ -4872,6 +4872,18 @@ fn generate_key(py: Python<'_>) -> PyObject {
         .unbind()
 }
 
+/// Header-only read-only verification (`RB-037.1`): returns `True` if raw
+/// 32-byte `key` decrypts the `.mnemo` header at `path`, `False` if the key
+/// does not match, and raises on I/O errors or non-`.mnemo`/tampered files.
+/// Takes no locks, creates no `.mnemo-shared` sidecar, and skips catalog load.
+#[pyfunction]
+fn key_opens(py: Python<'_>, path: &str, key: &[u8]) -> PyResult<bool> {
+    let key = key_from_bytes(key)?;
+    let path_s = path.to_string();
+    py.allow_threads(move || Core::key_opens(&path_s, &key))
+        .map_err(to_py)
+}
+
 /// 12.3 step 5 (v0.15): fetch the built-in embedder's model (91.0 MB) into
 /// the cache directory, checking each file's SHA-256, and return the
 /// directory. Nothing is fetched when it's there already. The size and the
@@ -5849,6 +5861,7 @@ fn mnemo_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(open, m)?)?;
     m.add_function(wrap_pyfunction!(open_with_key, m)?)?;
     m.add_function(wrap_pyfunction!(generate_key, m)?)?;
+    m.add_function(wrap_pyfunction!(key_opens, m)?)?;
     m.add_function(wrap_pyfunction!(compact_file, m)?)?;
     m.add_function(wrap_pyfunction!(compact_file_with_key, m)?)?;
     m.add_function(wrap_pyfunction!(merge_files, m)?)?;

@@ -1758,6 +1758,16 @@ def test_open_with_key():
         db = mnemo.open_with_key(path, key, read_only=True)
         assert len(db) == 1
         db.close()
+        # RB-037.1: header-only read-only key_opens works without locks or sidecars.
+        assert mnemo.key_opens(path, key) is True
+        assert mnemo.key_opens(path, mnemo.generate_key()) is False
+        assert not os.path.exists(path + ".mnemo-shared")
+        try:
+            mnemo.key_opens(path, b"short")
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("key_opens with non-32-byte key must raise ValueError")
         try:
             mnemo.open_with_key(path, mnemo.generate_key())
         except RuntimeError:
