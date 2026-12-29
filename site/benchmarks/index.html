@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Benchmarks &amp; Dogfood Proof — emnemo (mnemo-engine)</title>
+<meta name="description" content="Reproducible, zero-API-key benchmarks for emnemo: 95.8% Latest-Truth@1, 0% stale leak across 4 age buckets, 2.54 ms warm search at 100K encrypted memories, and full baseline tradeoffs.">
+<link rel="canonical" href="https://emnemo.com/benchmarks/">
+<meta property="og:title" content="emnemo Benchmarks — 95.8% Latest-Truth@1, 0% Stale Leak, 2.54 ms at 100K">
+<meta property="og:description" content="Five reproducible, zero-API-key benchmark tables comparing encrypted emnemo against CLAUDE.md, ripgrep, SQLite FTS5 + cosine RRF, and LongMemEval-S — including where baselines win.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://emnemo.com/benchmarks/">
+<meta property="og:site_name" content="emnemo">
+<meta property="og:image" content="https://emnemo.com/social-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#FBFAF7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E1113" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' fill='none'%3E%3Cpath d='M24 21v-7a8 8 0 0 1 16 0v7' stroke='%23F0A35A' stroke-width='5.2' stroke-linecap='round'/%3E%3Cpath d='M17 20h26l9 9v26a5 5 0 0 1-5 5H17a5 5 0 0 1-5-5V25a5 5 0 0 1 5-5z' fill='%230E7C74'/%3E%3Cpath d='M43 20v6a3 3 0 0 0 3 3h6l-9-9z' fill='%235FD0C4'/%3E%3Cpath d='M22.5 51V33l9.5 9.5L41.5 33v18' stroke='%23FFFFFF' stroke-width='4.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<script>
+(function () {
+  try {
+    var t = localStorage.getItem("mnemo-theme");
+    if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
+  } catch (e) {}
+})();
+</script>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #FBFAF7;
+  --bg-2: #F5F3EE;
+  --surface: #FFFFFF;
+  --surface-2: #F4F2EC;
+  --ink: #15181E;
+  --ink-2: #4A5160;
+  --ink-3: #6E7583;
+  --line: #E7E3DA;
+  --line-2: #D9D4C8;
+  --accent: #0E7C74;
+  --accent-ink: #0A5E58;
+  --accent-tint: #E3F2EF;
+  --on-accent: #FFFFFF;
+  --amber: #A34B07;
+  --amber-tint: #FDF1E3;
+  --nav-bg: rgba(251,250,247,.88);
+  --shadow: 0 1px 2px rgba(21,24,30,.04), 0 6px 24px rgba(21,24,30,.06);
+  --radius: 12px;
+  --radius-sm: 8px;
+  --sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0E1113;
+    --bg-2: #12161A;
+    --surface: #151A1D;
+    --surface-2: #1B2125;
+    --ink: #E8EAED;
+    --ink-2: #AEB5BD;
+    --ink-3: #848C96;
+    --line: #252C31;
+    --line-2: #333C42;
+    --accent: #2BB3A6;
+    --accent-ink: #6FD6CB;
+    --accent-tint: rgba(43,179,166,.13);
+    --on-accent: #06201D;
+    --amber: #F0A35A;
+    --amber-tint: rgba(240,163,90,.12);
+    --nav-bg: rgba(14,17,19,.85);
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 6px 24px rgba(0,0,0,.25);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0E1113;
+  --bg-2: #12161A;
+  --surface: #151A1D;
+  --surface-2: #1B2125;
+  --ink: #E8EAED;
+  --ink-2: #AEB5BD;
+  --ink-3: #848C96;
+  --line: #252C31;
+  --line-2: #333C42;
+  --accent: #2BB3A6;
+  --accent-ink: #6FD6CB;
+  --accent-tint: rgba(43,179,166,.13);
+  --on-accent: #06201D;
+  --amber: #F0A35A;
+  --amber-tint: rgba(240,163,90,.12);
+  --nav-bg: rgba(14,17,19,.85);
+  --shadow: 0 1px 2px rgba(0,0,0,.3), 0 6px 24px rgba(0,0,0,.25);
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+body { font-family: var(--sans); background: var(--bg); color: var(--ink); line-height: 1.65; -webkit-font-smoothing: antialiased; }
+a { color: var(--accent-ink); }
+code { font-family: var(--mono); font-size: .86em; background: var(--surface-2); border: 1px solid var(--line); border-radius: 5px; padding: .06em .35em; overflow-wrap: anywhere; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+nav.top { position: sticky; top: 0; z-index: 50; background: var(--nav-bg); backdrop-filter: saturate(160%) blur(12px); -webkit-backdrop-filter: saturate(160%) blur(12px); border-bottom: 1px solid var(--line); }
+.nav-inner { max-width: 1080px; margin: 0 auto; padding: .75rem 1.5rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.brand { display: inline-flex; align-items: center; gap: .55rem; font-weight: 700; font-size: 1.05rem; letter-spacing: -.01em; color: var(--ink); text-decoration: none; }
+.brand-mark { width: 28px; height: 28px; display: grid; place-items: center; }
+.brand-mark svg { width: 28px; height: 28px; display: block; }
+.wordmark em { margin-right: .04em; }
+.nav-links { display: flex; align-items: center; gap: 1.2rem; }
+.nav-links a { color: var(--ink-2); text-decoration: none; font-size: .9rem; }
+.nav-links a:hover, .nav-links a.active { color: var(--ink); font-weight: 600; }
+.theme-btn { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--line-2); color: var(--ink-2); cursor: pointer; }
+.theme-btn:hover { color: var(--ink); border-color: var(--ink-3); }
+.theme-btn svg { width: 17px; height: 17px; }
+.btn { display: inline-flex; align-items: center; gap: .45rem; padding: .42rem .8rem; border-radius: 8px; font-size: .85rem; font-weight: 600; text-decoration: none; background: var(--surface); color: var(--ink); border: 1px solid var(--line-2); }
+.btn:hover { border-color: var(--ink-3); }
+.btn svg { width: 16px; height: 16px; }
+
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 1.5rem; }
+section { padding: 3.6rem 0; }
+section + section { border-top: 1px solid var(--line); }
+section.alt { background: var(--bg-2); }
+.eyebrow { font-size: .76rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--accent-ink); margin-bottom: .65rem; }
+h1 { font-size: clamp(2rem, 4.4vw, 3rem); line-height: 1.08; letter-spacing: -.03em; font-weight: 800; margin-bottom: 1rem; text-wrap: balance; }
+h2 { font-size: clamp(1.35rem, 2.6vw, 1.8rem); line-height: 1.22; letter-spacing: -.02em; margin-bottom: .75rem; }
+h3 { font-size: 1.02rem; letter-spacing: -.01em; margin-bottom: .4rem; }
+.lead { font-size: 1.05rem; color: var(--ink-2); max-width: 720px; }
+.meta-row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.25rem; }
+.pill { display: inline-flex; align-items: center; gap: .4rem; font-size: .8rem; font-weight: 600; color: var(--ink-2); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: .26rem .72rem; text-decoration: none; }
+.pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+
+.toc { display: flex; flex-wrap: wrap; gap: .45rem 1.1rem; margin-top: 1.4rem; padding-top: 1.2rem; border-top: 1px solid var(--line); font-size: .86rem; }
+.toc a { text-decoration: none; color: var(--ink-2); }
+.toc a:hover { color: var(--accent-ink); }
+
+.grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-top: 1.8rem; }
+.grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; margin-top: 1.4rem; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.25rem 1.2rem; box-shadow: var(--shadow); }
+.stat .v { font: 800 1.9rem/1.1 var(--sans); letter-spacing: -.03em; color: var(--ink); margin-bottom: .3rem; }
+.stat .v span { color: var(--accent-ink); }
+.stat .l { font-size: .88rem; font-weight: 600; color: var(--ink-2); }
+.stat .d { font-size: .8rem; color: var(--ink-3); margin-top: .3rem; }
+
+.callout { background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--amber); border-radius: var(--radius); padding: 1.35rem 1.4rem; box-shadow: var(--shadow); }
+.callout.accent { border-left-color: var(--accent); }
+.callout ul { list-style: none; display: grid; gap: .6rem; margin-top: .8rem; }
+.callout li { font-size: .92rem; color: var(--ink-2); }
+.callout li b { color: var(--ink); }
+
+.tbl-wrap { margin-top: 1.2rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow-x: auto; box-shadow: var(--shadow); }
+table { width: 100%; border-collapse: collapse; font-size: .86rem; }
+th, td { padding: .68rem .85rem; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-size: .73rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); background: var(--surface-2); }
+tr:last-child td { border-bottom: none; }
+tr.hl td { background: var(--accent-tint); font-weight: 600; color: var(--ink); }
+td.num, th.num { text-align: right; font-family: var(--mono); font-size: .82rem; }
+.note { font-size: .84rem; color: var(--ink-3); margin-top: .8rem; line-height: 1.55; }
+.note b { color: var(--ink-2); }
+
+.codebox { margin-top: 1.2rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+.codebar { display: flex; align-items: center; justify-content: space-between; padding: .55rem .9rem; background: var(--surface-2); border-bottom: 1px solid var(--line); font: 600 .78rem var(--mono); color: var(--ink-3); }
+.copy { font: 600 .76rem var(--sans); color: var(--ink-2); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .24rem .55rem; cursor: pointer; }
+.copy:hover { color: var(--ink); border-color: var(--line-2); }
+pre { font: .81rem/1.68 var(--mono); padding: 1.1rem 1.25rem; overflow-x: auto; color: var(--ink); }
+.c { color: var(--ink-3); }
+
+footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
+.foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; align-items: center; font-size: .84rem; color: var(--ink-3); }
+.foot nav { display: flex; flex-wrap: wrap; gap: 1.1rem; }
+.foot a { color: var(--ink-2); text-decoration: none; }
+.foot a:hover { color: var(--ink); }
+
+@media (max-width: 900px) { .grid-4 { grid-template-columns: repeat(2, 1fr); } .grid-2 { grid-template-columns: 1fr; } }
+@media (max-width: 640px) {
+  .nav-links a:not(.btn):not(.active) { display: none; }
+  .grid-4 { grid-template-columns: 1fr; }
+  .wrap, .nav-inner { padding-left: 16px; padding-right: 16px; }
+  section { padding: 2.8rem 0; }
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></symbol>
+    <symbol id="i-gh" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.44 9.8 8.2 11.39.6.1.83-.26.83-.57v-2.24c-3.34.73-4.04-1.41-4.04-1.41-.55-1.39-1.33-1.76-1.33-1.76-1.09-.74.08-.73.08-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.49.99.11-.78.42-1.3.76-1.6-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.13-.3-.54-1.52.12-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.65 1.66.24 2.88.12 3.18.77.84 1.23 1.91 1.23 3.22 0 4.61-2.8 5.63-5.48 5.92.43.37.82 1.1.82 2.22v3.29c0 .32.22.69.83.57A12 12 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></symbol>
+  </defs>
+</svg>
+
+<nav class="top" aria-label="Main">
+  <div class="nav-inner">
+    <a href="../" class="brand" aria-label="emnemo home">
+      <span class="brand-mark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" aria-hidden="true"><path d="M24 21v-7a8 8 0 0 1 16 0v7" stroke="#F0A35A" stroke-width="5.2" stroke-linecap="round"/><path d="M17 20h26l9 9v26a5 5 0 0 1-5 5H17a5 5 0 0 1-5-5V25a5 5 0 0 1 5-5z" fill="#0E7C74"/><path d="M43 20v6a3 3 0 0 0 3 3h6l-9-9z" fill="#5FD0C4"/><path d="M22.5 51V33l9.5 9.5L41.5 33v18" stroke="#FFFFFF" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span class="wordmark"><em>em</em>nemo</span>
+    </a>
+    <div class="nav-links">
+      <a href="../">Overview</a>
+      <a href="./" class="active">Benchmarks</a>
+      <a href="../#security">Security</a>
+      <a href="../#library">Library</a>
+      <a href="../llms.txt">llms.txt</a>
+      <button class="theme-btn" id="theme-btn" type="button" aria-label="Switch theme"><svg><use href="#i-moon"/></svg></button>
+      <a class="btn" href="https://github.com/toarchkumar/mnemo"><svg><use href="#i-gh"/></svg>GitHub</a>
+    </div>
+  </div>
+</nav>
+
+<main>
+
+<section style="border-top:none; padding-top:3.4rem;">
+  <div class="wrap">
+    <p class="eyebrow">Reproducible Evaluation · Zero API Keys</p>
+    <h1>Public Benchmarks &amp; Dogfood Proof</h1>
+    <p class="lead">Every table below runs offline on identical 384-dim local embeddings (<code>Snowflake/snowflake-arctic-embed-xs</code>) against five fair local baselines — including an unencrypted SQLite FTS5 + cosine RRF steelman. Raw JSON artifacts are committed in Git.</p>
+    <div class="meta-row">
+      <span class="pill"><span class="dot"></span>Baseline suite: v0.31.0</span>
+      <span class="pill">Compression delta: v0.33.0+ (format v9)</span>
+      <span class="pill">Apple M1 Pro · 16 GB · AES-256-GCM</span>
+      <a class="pill" href="https://github.com/toarchkumar/mnemo/blob/main/docs/benchmarks.md">Raw Markdown &amp; JSON &rarr;</a>
+    </div>
+    <div class="grid-4">
+      <div class="card stat"><div class="v">95.8<span>%</span></div><div class="l">Latest-Truth@1 · 0% stale leak</div><div class="d">Track A supersession (100% / 0% across all 4 age buckets in Track C).</div></div>
+      <div class="card stat"><div class="v">2.54<span> ms</span></div><div class="l">Warm search at 100K</div><div class="d">0.23 ms at 1K · 2.46 ms at 10K · 0.165 ms warm Track A handle.</div></div>
+      <div class="card stat"><div class="v">1.23<span> KB</span></div><div class="l">Encrypted disk / mem (v0.33)</div><div class="d">10K corpus w/ lossless zstd-3 (down 11–16% vs v0.31; up to -45% w/ BM25 turns).</div></div>
+      <div class="card stat"><div class="v">60.2<span>%</span></div><div class="l">Live dogfood brain shrink</div><div class="d">Our own 44K-record brain compacted 69 MB &rarr; 28 MB with 0 dropped vectors.</div></div>
+    </div>
+    <nav class="toc" aria-label="On this page">
+      <a href="#tradeoffs">Where baselines win</a>
+      <a href="#track-a">Table 1 · Track A (SWE Provenance)</a>
+      <a href="#track-b">Table 2 · Track B (LongMemEval-S)</a>
+      <a href="#track-c">Table 3 · Track C (4 Age Buckets)</a>
+      <a href="#scale">Table 4 · Scale, Cache &amp; v0.33 Compression</a>
+      <a href="#matrix">Table 5 · Architecture Matrix</a>
+      <a href="#dogfood">Dogfood Engineering Note</a>
+      <a href="#repro">Reproduce</a>
+    </nav>
+  </div>
+</section>
+
+<section id="tradeoffs" class="alt">
+  <div class="wrap">
+    <p class="eyebrow">Stated Upfront</p>
+    <h2>Where simpler baselines honestly beat emnemo</h2>
+    <div class="callout">
+      <ul>
+        <li><b>Tiny single-session repos (<code>CLAUDE.md</code>):</b> Under ~25 notes that fit in a 4 KB prompt header, plain Markdown needs zero binary install and zero query step (186 B/rec). emnemo pays off once decisions span sessions and full dumps blow past prompt budgets (72 KB at 387 notes).</li>
+        <li><b>Unencrypted exact-ID substring scan (<code>ripgrep</code> / <code>SQLite FTS5</code>):</b> On plain identifier Recall@5 (<code>RB-024.2</code>, <code>MNSYNC1</code>), lexical-only scanners hit <b>1.000</b> vs emnemo's <b>0.880</b> — though both drop to 0.200–0.280 on paraphrases and leak 31.9–32.5% stale values on Track A (100% on Track C).</li>
+        <li><b>Unversioned plaintext chat transcripts (<code>SQLite FTS5 + cosine RRF</code>):</b> On public MIT <code>LongMemEval-S</code> (no keyed supersession, uncompressed float32), a 20-line unencrypted RRF baseline edges encrypted fp16 emnemo by +1.4 pp R@5 (<b>0.900</b> vs <b>0.886</b>), while emnemo beats RRF by <b>+9.7 pp</b> on Abstention AUROC (<b>0.692</b> vs <b>0.595</b>).</li>
+        <li><b>Cold one-shot CLI vs warm handle:</b> Cold CLI calls pay process spawn + loading the 91 MB local Candle embedder (<b>339 ms</b> raw key / <b>357 ms</b> Argon2id). Use the long-lived MCP server or Python/Node/Rust handles for sub-millisecond (<b>0.17–2.54 ms</b>) recall.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="track-a">
+  <div class="wrap">
+    <p class="eyebrow">Table 1 · Track A</p>
+    <h2>SWE Memory &amp; Decision Provenance (387 chronological records)</h2>
+    <p class="lead">All 6 systems run on the exact same 387 SWE records (<code>seed=20261210</code>, 24 keyed supersession chains of 2–4 versions each, 100 queries) and identical 384-dim embeddings. Every win metric is paired with an anti-gaming guardrail.</p>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Baseline</th>
+            <th>Encrypted</th>
+            <th class="num">Sem R@5</th>
+            <th class="num">ID R@1</th>
+            <th class="num">ID R@5</th>
+            <th class="num">Latest-Truth@1</th>
+            <th class="num">Stale-Leak</th>
+            <th class="num">[Unknown] / False-Abs</th>
+            <th class="num">Injected (8 KB)</th>
+            <th class="num">Disk / rec</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><code>claude_md</code> (8 KB tail)</td><td>No</td><td class="num">0.000</td><td class="num">0.200</td><td class="num">0.200</td><td class="num">0.000</td><td class="num">0.000*</td><td class="num">0.000 / 0.000</td><td class="num">8,082 B</td><td class="num">186.4 B</td></tr>
+          <tr><td><code>markdown_ripgrep</code></td><td>No</td><td class="num">0.200</td><td class="num">0.800</td><td class="num"><b>1.000</b></td><td class="num">0.792</td><td class="num">0.325</td><td class="num">1.000 / 0.000</td><td class="num">1,004 B</td><td class="num">188.4 B</td></tr>
+          <tr><td><code>sqlite_fts5</code></td><td>No</td><td class="num">0.280</td><td class="num"><b>0.840</b></td><td class="num"><b>1.000</b></td><td class="num">0.292</td><td class="num">0.319</td><td class="num">1.000 / 0.000</td><td class="num">594 B</td><td class="num">698.5 B</td></tr>
+          <tr><td><code>sqlite_cosine</code></td><td>No</td><td class="num">0.400</td><td class="num"><b>0.840</b></td><td class="num">0.880</td><td class="num">0.542</td><td class="num">0.300</td><td class="num">0.000 / 0.000</td><td class="num">650 B</td><td class="num">2,106.2 B</td></tr>
+          <tr><td><code>sqlite_fts5_cosine_rrf</code></td><td>No</td><td class="num">0.400</td><td class="num">0.800</td><td class="num">0.920</td><td class="num">0.333</td><td class="num">0.333</td><td class="num">0.000 / 0.000</td><td class="num">631 B</td><td class="num">2,550.7 B</td></tr>
+          <tr class="hl"><td><code>emnemo</code> v0.31.0</td><td>AES-256-GCM</td><td class="num"><b>0.480</b></td><td class="num"><b>0.840</b></td><td class="num">0.880</td><td class="num"><b>0.958</b></td><td class="num"><b>0.000</b></td><td class="num"><b>1.000 / 0.000</b></td><td class="num"><b>716 B</b></td><td class="num"><b>1,756.9 B</b></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note"><b>Context &amp; storage notes:</b> Full <code>CLAUDE.md</code> is 72,135 B (~18K tokens); emnemo's 716 B average injection is <b>99.0% smaller</b> than full dump and <b>91.1% smaller</b> than an 8 KB tail window. Encrypted emnemo (1,756.9 B/rec in v0.31.0) is <b>31.1% smaller</b> than unencrypted <code>sqlite_fts5_cosine_rrf</code> (2,550.7 B/rec) — and v0.33.0 cuts disk a further 11–16% via lossless write-time zstd-3. Artifact: <a href="https://github.com/toarchkumar/mnemo/blob/main/benchmarks/results/v0.31.0-apple-m1-pro.json">v0.31.0-apple-m1-pro.json</a>.</p>
+  </div>
+</section>
+
+<section id="track-b" class="alt">
+  <div class="wrap">
+    <p class="eyebrow">Table 2 · Track B</p>
+    <h2>Public MIT LongMemEval-S (Retrieval-Only, 100 Stratified Questions)</h2>
+    <p class="lead">Deterministic stratified sample of 100 / 500 questions from <code>xiaowu0162/longmemeval-cleaned</code> covering all 30 abstention (<code>_abs</code>) questions and 70 answerable questions across every category.</p>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>System</th>
+            <th class="num">Overall R@5</th>
+            <th class="num">Overall MRR</th>
+            <th class="num">Single-Sess R@5</th>
+            <th class="num">Multi-Sess R@5</th>
+            <th class="num">Temporal R@5</th>
+            <th class="num">Know-Update R@5</th>
+            <th class="num">Abstention AUROC</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><code>sqlite_fts5</code></td><td class="num">0.857</td><td class="num">0.793</td><td class="num">0.800</td><td class="num">0.833</td><td class="num"><b>1.000</b></td><td class="num"><b>0.917</b></td><td class="num">0.655</td></tr>
+          <tr><td><code>sqlite_cosine</code></td><td class="num">0.857</td><td class="num">0.773</td><td class="num">0.829</td><td class="num"><b>0.917</b></td><td class="num">0.818</td><td class="num"><b>0.917</b></td><td class="num"><b>0.701</b></td></tr>
+          <tr><td><code>sqlite_fts5_cosine_rrf</code></td><td class="num"><b>0.900</b></td><td class="num"><b>0.839</b></td><td class="num"><b>0.886</b></td><td class="num">0.833</td><td class="num"><b>1.000</b></td><td class="num"><b>0.917</b></td><td class="num">0.595</td></tr>
+          <tr class="hl"><td><code>emnemo</code> v0.31.0 (AES-256-GCM + fp16)</td><td class="num">0.886</td><td class="num">0.820</td><td class="num">0.857</td><td class="num">0.833</td><td class="num"><b>1.000</b></td><td class="num"><b>0.917</b></td><td class="num">0.692</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">Rank-only RRF discards cosine score magnitude, dropping <b>9.7 points AUROC</b> on abstention separation (<code>0.595</code> vs emnemo's <code>0.692</code>). Artifact: <a href="https://github.com/toarchkumar/mnemo/blob/main/benchmarks/results/v0.31.0-longmemeval-apple-m1-pro.json">v0.31.0-longmemeval-apple-m1-pro.json</a>.</p>
+  </div>
+</section>
+
+<section id="track-c">
+  <div class="wrap">
+    <p class="eyebrow">Table 3 · Track C</p>
+    <h2>Longitudinal Fact-Age &amp; Competing-Value Delivery (0–3m through 2y+)</h2>
+    <p class="lead">256 chronological records across four fact-age buckets split into 24 single-value stable facts and 24 competing-value 3-revision chains. Measures whether the authoritative truth lands at Rank 1 without leaking superseded values into top-5 context.</p>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Baseline</th>
+            <th class="num">Single R@1</th>
+            <th class="num">Competing Latest@1</th>
+            <th class="num">Competing Stale-Leak</th>
+            <th class="num">0–3m Latest / Leak</th>
+            <th class="num">3–12m Latest / Leak</th>
+            <th class="num">1–2y Latest / Leak</th>
+            <th class="num">2y+ Latest / Leak</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><code>claude_md</code> (8 KB tail)</td><td class="num">0.375</td><td class="num">0.208</td><td class="num">0.250*</td><td class="num">0.833 / 1.000</td><td class="num">0.000 / 0.000*</td><td class="num">0.000 / 0.000*</td><td class="num">0.000 / 0.000*</td></tr>
+          <tr><td><code>markdown_ripgrep</code></td><td class="num"><b>1.000</b></td><td class="num">0.833</td><td class="num">1.000</td><td class="num">0.833 / 1.000</td><td class="num">0.833 / 1.000</td><td class="num">0.833 / 1.000</td><td class="num">0.833 / 1.000</td></tr>
+          <tr><td><code>sqlite_fts5</code></td><td class="num"><b>1.000</b></td><td class="num">0.667</td><td class="num">1.000</td><td class="num">0.667 / 1.000</td><td class="num">0.667 / 1.000</td><td class="num">0.667 / 1.000</td><td class="num">0.667 / 1.000</td></tr>
+          <tr><td><code>sqlite_cosine</code></td><td class="num"><b>1.000</b></td><td class="num">0.500</td><td class="num">1.000</td><td class="num">0.500 / 1.000</td><td class="num">0.500 / 1.000</td><td class="num">0.500 / 1.000</td><td class="num">0.500 / 1.000</td></tr>
+          <tr><td><code>sqlite_fts5_cosine_rrf</code></td><td class="num"><b>1.000</b></td><td class="num">0.583</td><td class="num">1.000</td><td class="num">0.667 / 1.000</td><td class="num">0.500 / 1.000</td><td class="num">0.667 / 1.000</td><td class="num">0.667 / 1.000</td></tr>
+          <tr class="hl"><td><code>emnemo</code> v0.31.0</td><td class="num"><b>1.000</b></td><td class="num"><b>1.000</b></td><td class="num"><b>0.000</b></td><td class="num"><b>1.000 / 0.000</b></td><td class="num"><b>1.000 / 0.000</b></td><td class="num"><b>1.000 / 0.000</b></td><td class="num"><b>1.000 / 0.000</b></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">Every append-only indexed baseline leaks superseded competing values on <b>100%</b> of competing queries across all four age buckets; keyed supersession gives emnemo <b>1.000 Latest-Truth@1 / 0.000 Stale-Leak</b> from 0 months to 2+ years.</p>
+  </div>
+</section>
+
+<section id="scale" class="alt">
+  <div class="wrap">
+    <p class="eyebrow">Table 4 · Rust Engine Scale &amp; Compression</p>
+    <h2>1K / 10K / 100K Latency, RAM, Cache &amp; v0.33 Lossless Storage</h2>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th class="num">Corpus</th>
+            <th class="num">Disk (v0.31)</th>
+            <th class="num">Disk (v0.33 zstd-3)</th>
+            <th class="num">Open (keychain)</th>
+            <th class="num">Open (Argon2id)</th>
+            <th class="num">1st Recall p50</th>
+            <th class="num">Warm Recall p50</th>
+            <th class="num">Write (1 / 100-batch)</th>
+            <th class="num">Handle RSS</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td class="num"><b>1,000</b></td><td class="num">1,483 B</td><td class="num"><b>1,319 B (-11.1%)</b></td><td class="num">0.38 ms</td><td class="num">16.20 ms</td><td class="num">0.65 ms</td><td class="num">0.23 ms</td><td class="num">15.9 ms / 0.20 ms</td><td class="num">3.8 MB</td></tr>
+          <tr><td class="num"><b>10,000</b></td><td class="num">1,394 B</td><td class="num"><b>1,232 B (-11.6%)</b></td><td class="num">2.78 ms</td><td class="num">17.77 ms</td><td class="num">4.31 ms</td><td class="num">2.46 ms</td><td class="num">14.0 ms / 0.23 ms</td><td class="num">19.0 MB</td></tr>
+          <tr><td class="num"><b>100,000</b></td><td class="num">1,512 B</td><td class="num"><b>1,352 B (-10.6%)</b></td><td class="num">25.73 ms</td><td class="num">40.56 ms</td><td class="num">12.03 ms</td><td class="num">2.54 ms</td><td class="num">13.6 ms / 0.51 ms</td><td class="num">111.8 MB</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h3>Warm Handle vs Cold CLI &amp; Cache</h3>
+        <p class="note" style="margin-top:.3rem; color:var(--ink-2);">
+          <b>Warm handle recall (pre-embedded):</b> <code>0.165 ms</code> p50 · <b>with in-process Candle embed:</b> <code>14.05 ms</code> p50.<br>
+          <b>Cold CLI recall:</b> <code>339 ms</code> (keychain) / <code>357 ms</code> (Argon2id) — dominated by loading the 91 MB local model.<br>
+          <b>Embedded cache:</b> exact-key hit <code>1.04 &mu;s</code> (960K ops/s); 384-dim semantic hit <code>0.365 ms</code>.<br>
+          <b>PreToolUse unanchored no-op:</b> <code>9.83 ms</code> p50 via Bloom sidecar (zero brain open, zero git forks).
+        </p>
+      </div>
+      <div class="card">
+        <h3>v0.33.0 Zero-Format-Bump Compression</h3>
+        <p class="note" style="margin-top:.3rem; color:var(--ink-2);">
+          Same format <code>v9</code>, exact <code>fp16</code> vectors untouched, 100% compatible with v0.16–v0.32 readers.<br>
+          <b>Default:</b> per-record isolated zstd-3 (<code>&ge;256 B</code>) + time-bucketed snapshots + shared-sentinel bookkeeping rows cut disk <b>11–16.5%</b> at 0.000 recall loss.<br>
+          <b>Opt-in BM25 turns (<code>--drop-turn-vectors</code>):</b> up to <b>-44.9%</b> on turn-heavy brains while keeping every semantic fact at exact <code>fp16</code>.
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="matrix">
+  <div class="wrap">
+    <p class="eyebrow">Table 5 · Architecture Comparison</p>
+    <h2>Local vs Cloud Memory Systems</h2>
+    <p class="lead">Cloud LLM-extraction frameworks require live API keys and non-deterministic judge prompts, so we keep them out of the offline harness and compare architecture and ongoing costs factually.</p>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Capability</th>
+            <th><code>CLAUDE.md</code></th>
+            <th><code>SQLite + RRF</code></th>
+            <th><code>Mem0</code></th>
+            <th><code>claude-mem</code></th>
+            <th><code>emnemo</code></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>Storage model</td><td>Plain markdown</td><td>Unencrypted SQLite</td><td>Cloud / Postgres + Qdrant</td><td>Local SQLite + Chroma</td><td><b>Single encrypted <code>.mnemo</code> file</b></td></tr>
+          <tr><td>Encryption at rest</td><td>None</td><td>None (opt SQLCipher)</td><td>Provider-managed</td><td>None</td><td><b>AES-256-GCM + Keychain / Argon2id</b></td></tr>
+          <tr><td>External LLM API keys</td><td>None</td><td>None</td><td>Required</td><td>Required</td><td><b>Zero API keys (built-in CPU embedder)</b></td></tr>
+          <tr><td>Keyed supersession (0% leak)</td><td>Manual</td><td>Custom schema</td><td>LLM merge</td><td>Append / summarize</td><td><b>Atomic <code>--key</code> chains + history</b></td></tr>
+          <tr><td>Negative memory &amp; guardrails</td><td>Prompt text</td><td>None</td><td>None</td><td>Context injection</td><td><b>Auto <code>dead_end.*</code> + PreToolUse guardrails</b></td></tr>
+          <tr><td>Crash &amp; sync proofs</td><td>None</td><td>SQLite WAL</td><td>Backend-dependent</td><td>SQLite WAL</td><td><b>CoW WAL + CRC32C + 53 Kani proofs</b></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="dogfood" class="alt">
+  <div class="wrap">
+    <p class="eyebrow">Production Dogfood Note</p>
+    <h2>Built with its own 44,000-memory brain across 63 releases &amp; 330+ PRs</h2>
+    <div class="callout accent">
+      <p style="font-size:.95rem; color:var(--ink-2);">Since v0.16, this repository has coordinated a Planner, Worker, and two Reviewers through one shared encrypted <code>.git/mnemo/project.mnemo</code> file — holding tasks, review findings, decisions, file claims, and lossless session transcripts without a daemon or database server.</p>
+      <ul>
+        <li><b>Real-world v0.33.0 compaction test (Dec 2026):</b> Running standard lossless <code>mnemo compact</code> (zero embeddings dropped) on our live dogfood brain folded <code>35,424</code> marker-only session turns and shrank the encrypted file from <b>69 MB &rarr; 28 MB (-60.2%)</b>, verified across all <code>44,090</code> catalog records by <code>mnemo verify</code>.</li>
+        <li><b>Git-diffable transparency:</b> Every release commits a redacted export via <code>mnemo export --git</code> to <a href="https://github.com/toarchkumar/mnemo/blob/main/docs/brain.md">docs/brain.md</a> (automatically excluding private security findings and raw transcripts).</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="repro">
+  <div class="wrap">
+    <p class="eyebrow">Verify It Yourself</p>
+    <h2>Reproduce every table locally in one command</h2>
+    <p class="lead">Zero API keys, zero accounts. Clone the repo and run the deterministic benchmark harness on your own machine.</p>
+    <div class="codebox">
+      <div class="codebar"><span>benchmarks/run.py</span><button class="copy" data-copy-target="repro-cmd" type="button">Copy</button></div>
+<pre id="repro-cmd"><span class="c"># Track A (SWE provenance) + Track C (4 longitudinal age buckets)</span>
+python3 benchmarks/run.py --full --output benchmarks/results/local-track-a-c.json
+
+<span class="c"># Track B (public MIT LongMemEval-S, 100 stratified questions)</span>
+python3 benchmarks/run.py --longmemeval --max-questions 100 --output benchmarks/results/local-track-b.json
+
+<span class="c"># Rust engine scale (1K / 10K / 100K) &amp; embedded cache microbenchmarks</span>
+cargo run --release --locked --manifest-path mnemo/Cargo.toml --features benches --example device_budget -- --sizes 1000,10000,100000
+cargo bench --locked --manifest-path mnemo/Cargo.toml --features benches --bench cache -- --quick</pre>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <span>emnemo (package: mnemo-engine) · Apache-2.0 · zero external network loads</span>
+    <nav aria-label="Footer">
+      <a href="../">Home</a>
+      <a href="https://github.com/toarchkumar/mnemo">GitHub</a>
+      <a href="https://github.com/toarchkumar/mnemo/blob/main/docs/benchmarks.md">Raw Report (MD)</a>
+      <a href="https://pypi.org/project/mnemo-engine/">PyPI</a>
+      <a href="https://www.npmjs.com/package/mnemo-engine">npm</a>
+      <a href="https://crates.io/crates/mnemo-engine">crates.io</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var btn = document.getElementById("theme-btn");
+  function current() {
+    var t = root.getAttribute("data-theme");
+    if (t) return t;
+    return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  }
+  function paint() {
+    var dark = current() === "dark";
+    btn.innerHTML = '<svg><use href="#i-' + (dark ? "sun" : "moon") + '"/></svg>';
+    btn.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
+  }
+  btn.addEventListener("click", function () {
+    var next = current() === "dark" ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem("mnemo-theme", next); } catch (e) {}
+    paint();
+  });
+  paint();
+
+  document.querySelectorAll("[data-copy-target]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var text = document.getElementById(b.dataset.copyTarget).textContent;
+      var done = function () { var o = b.textContent; b.textContent = "Copied"; setTimeout(function () { b.textContent = o; }, 1400); };
+      if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(done, function () {}); }
+    });
+  });
+})();
+</script>
+</body>
+</html>
