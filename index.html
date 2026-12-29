@@ -298,6 +298,47 @@ h2.title { font-size: clamp(1.6rem, 3.2vw, 2.25rem); line-height: 1.2; letter-sp
 .term .div { display: block; color: var(--term-dim); border-top: 1px dashed var(--term-line); margin: .55rem 0 .35rem; padding-top: .45rem; }
 .term-note { font-size: .8rem; color: var(--ink-3); margin-top: .7rem; text-align: left; line-height: 1.45; }
 
+/* ---------- INTERACTIVE PROVENANCE SANDBOX ---------- */
+.sbx { padding: .85rem 1rem 1rem; font-family: var(--mono); font-size: .78rem; line-height: 1.6; }
+.sbx-prompts { display: flex; flex-wrap: wrap; gap: .38rem; margin-bottom: .75rem; }
+.sbx-q {
+  font: 600 .72rem var(--mono); color: var(--term-dim); background: rgba(255,255,255,.04);
+  border: 1px solid var(--term-line); border-radius: 6px; padding: .28rem .58rem; cursor: pointer;
+  transition: border-color .15s, color .15s, background .15s;
+}
+.sbx-q:hover { color: var(--term-ink); border-color: #3A474F; }
+.sbx-q[aria-pressed="true"] { color: var(--term-accent); background: rgba(95,208,196,.12); border-color: rgba(95,208,196,.4); }
+.sbx-q.sbx-enc[aria-pressed="true"] { color: var(--term-amber); background: rgba(240,163,90,.12); border-color: rgba(240,163,90,.42); }
+.sbx-out {
+  background: rgba(255,255,255,.025); border: 1px solid var(--term-line); border-radius: 9px;
+  padding: .85rem .95rem; min-height: 226px;
+}
+.sbx-cmd { color: var(--term-dim); margin-bottom: .55rem; font-size: .74rem; }
+.sbx-cmd b { color: var(--term-user); font-weight: 600; }
+.sbx-badge {
+  display: inline-block; font-size: .68rem; font-weight: 700; letter-spacing: .04em;
+  border-radius: 4px; padding: .08rem .42rem; margin-right: .4rem; vertical-align: middle;
+}
+.sbx-badge.fact { background: rgba(95,208,196,.16); color: var(--term-accent); }
+.sbx-badge.warn { background: rgba(240,163,90,.16); color: var(--term-amber); }
+.sbx-badge.dim { background: rgba(255,255,255,.08); color: var(--term-dim); }
+.sbx-key { color: var(--term-user); font-weight: 600; }
+.sbx-body { color: var(--term-ink); margin: .4rem 0 .5rem; font-family: var(--sans); font-size: .86rem; line-height: 1.5; }
+.sbx-meta { color: var(--term-dim); font-size: .73rem; }
+.sbx-hist-btn {
+  margin-top: .65rem; font: 600 .72rem var(--mono); color: var(--term-accent);
+  background: none; border: 1px dashed rgba(95,208,196,.38); border-radius: 6px;
+  padding: .24rem .55rem; cursor: pointer;
+}
+.sbx-hist-btn:hover { background: rgba(95,208,196,.09); }
+.sbx-hist {
+  margin-top: .55rem; padding: .55rem .7rem; border-left: 2px solid var(--term-line);
+  color: var(--term-dim); font-size: .73rem; background: rgba(0,0,0,.22); border-radius: 0 6px 6px 0;
+}
+.sbx-hex { font-size: .7rem; line-height: 1.55; color: var(--term-dim); word-break: break-all; margin: .45rem 0; }
+.sbx-hex b { color: var(--term-amber); font-weight: 600; }
+.sbx-foot { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .4rem; margin-top: .65rem; padding-top: .55rem; border-top: 1px dashed var(--term-line); font-size: .71rem; color: var(--term-dim); }
+
 /* ---------- LIVE DEMO STRIP ---------- */
 .demo-band { padding: 3.2rem 0 3.8rem; }
 .demo-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.4rem; }
@@ -513,7 +554,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
     </a>
     <div class="nav-links">
       <a href="#how">How it works</a>
-      <a href="#performance">Benchmarks</a>
+      <a href="benchmarks/">Benchmarks</a>
       <a href="#security">Security</a>
       <a href="#library">Library</a>
       <a href="#roadmap">Roadmap</a>
@@ -531,12 +572,11 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
   <div class="wrap hero-grid">
     <div>
       <div class="pills">
-        <a class="pill" href="https://github.com/toarchkumar/mnemo/blob/main/CHANGELOG.md"><span class="dot"></span>v0.33.0</a>
-        <span class="pill">Open source · Apache-2.0</span>
-        <span class="pill">8 editors · OpenClaw · Hermes Agent · T3 Code</span>
+        <a class="pill" href="https://github.com/toarchkumar/mnemo/blob/main/CHANGELOG.md"><span class="dot"></span>v0.33.1</a>
+        <span class="pill">Apache-2.0 · Zero API keys</span>
       </div>
       <h1>Memory &amp; decision provenance, <span>in one encrypted file.</span></h1>
-      <p class="sub">One fast Rust binary, zero daemon, zero extra API keys — works alongside <code>CLAUDE.md</code>, skills, and your repo docs so eight coding editors and every Git worktree share one encrypted file for what happened, what failed, and why decisions hold. <code>mnemo onboard</code> wires all eight and auto-bootstraps Day-1 memory from your repo in seconds.</p>
+      <p class="sub">One Rust binary alongside <code>CLAUDE.md</code> — shared across eight coding editors, OpenClaw, and Hermes Agent, with zero daemon and zero cloud.</p>
 
       <div class="steps" role="region" aria-label="Install">
         <div class="step">
@@ -553,63 +593,53 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
           </div>
         </div>
         <div class="step">
-          <div class="step-head"><span class="num">2 · In your repository</span></div>
+          <div class="step-head"><span class="num">2 · Onboard your workspace</span></div>
           <div class="step-row">
             <code><span class="p">$ </span><span id="onboard-text">mnemo onboard</span></code>
-            <span class="hint">wires editors &amp; bootstraps git/ADR memory in &lt;3s</span>
+            <span class="hint">wires 8 editors &amp; bootstraps Day-1 memory in &lt;3s</span>
             <button class="copy" data-copy-target="onboard-text" type="button">Copy</button>
-          </div>
-        </div>
-        <div class="step">
-          <div class="step-head"><span class="num">3 · See what it remembers</span></div>
-          <div class="step-row">
-            <code><span class="p">$ </span><span id="inspect-text">mnemo inspect</span></code>
-            <span class="hint">browse memories, lineage &amp; tasks locally</span>
-            <button class="copy" data-copy-target="inspect-text" type="button">Copy</button>
           </div>
         </div>
       </div>
 
       <div class="hero-foot">
-        <span>The script checks each download's SHA-256 and GitHub build attestation</span>
+        <span>SHA-256 + GitHub SLSA verified</span>
         <span class="sep"></span>
-        <a href="#agent">Or let your agent set it up</a>
+        <a href="#agent">Let your agent set it up</a>
+        <span class="sep"></span>
+        <a href="benchmarks/">Full benchmarks &rarr;</a>
       </div>
     </div>
 
     <div class="hero-showcase">
-      <div class="term" aria-label="Interactive product preview">
+      <div class="term" aria-label="Interactive provenance sandbox and product views">
         <div class="term-bar">
-          <div class="term-dots"><i></i><i></i><i></i><span id="showcase-title">mnemo watch</span></div>
+          <div class="term-dots"><i></i><i></i><i></i><span id="showcase-title">project.mnemo · interactive sandbox</span></div>
           <div class="showcase-tabs" role="tablist" aria-label="Product views">
-            <button role="tab" aria-selected="true" aria-controls="showcase-watch" data-showcase="watch" data-title="mnemo watch" data-caption="Live terminal dashboard: milestone progress, agent and waiter states, tasks, inbox, and findings in a borderless, phone-friendly layout.">Terminal</button>
-            <button role="tab" aria-selected="false" aria-controls="showcase-inspect" data-showcase="inspect" data-title="mnemo inspect · 127.0.0.1" data-caption="Local browser dashboard with live agent/waiter status, epistemic badges, space breakdown, and 1-click decision confirmation (--read-only to disable).">Browser UI</button>
-            <button role="tab" aria-selected="false" aria-controls="showcase-session" data-showcase="session" data-title="~/my-app" data-caption="Multi-editor federated recall &amp; decision provenance in v0.33.0 — one encrypted project brain plus an optional read-only personal brain.">Session flow</button>
+            <button role="tab" aria-selected="true" aria-controls="showcase-sandbox" data-showcase="sandbox" data-title="project.mnemo · interactive sandbox" data-caption="Click any query above to trace confirmed lineage, honest [Unknown] abstention, negative memory, or sealed AES-256-GCM disk bytes — zero backend.">Try it live</button>
+            <button role="tab" aria-selected="false" aria-controls="showcase-watch" data-showcase="watch" data-title="mnemo watch" data-caption="Live terminal dashboard: milestone progress, agent and waiter states, tasks, inbox, and review findings.">Watch UI</button>
+            <button role="tab" aria-selected="false" aria-controls="showcase-inspect" data-showcase="inspect" data-title="mnemo inspect · 127.0.0.1" data-caption="Local browser UI with epistemic badges, space breakdown, and 1-click decision confirmation (--read-only to disable).">Browser UI</button>
           </div>
         </div>
-        <div class="showcase-panel" id="showcase-watch" role="tabpanel">
-          <img class="showcase-media" src="docs/img/watch.png" width="1400" height="960" fetchpriority="high" alt="mnemo watch in a terminal on a demo brain: the emnemo padlock mark, milestone progress bar, aligned live agent and waiter statuses, active and queued tasks, and inbox and findings summary.">
+        <div class="showcase-panel" id="showcase-sandbox" role="tabpanel">
+          <div class="sbx">
+            <div class="sbx-prompts" role="group" aria-label="Sample queries">
+              <button class="sbx-q" type="button" data-sbx="why" aria-pressed="true">why src/webhooks.rs</button>
+              <button class="sbx-q" type="button" data-sbx="unknown" aria-pressed="false">why billing/tax</button>
+              <button class="sbx-q" type="button" data-sbx="deadend" aria-pressed="false">recall "redis lock"</button>
+              <button class="sbx-q sbx-enc" type="button" data-sbx="hex" aria-pressed="false">AES-256-GCM bytes</button>
+            </div>
+            <div class="sbx-out" id="sbx-out" aria-live="polite"></div>
+          </div>
+        </div>
+        <div class="showcase-panel" id="showcase-watch" role="tabpanel" hidden>
+          <img class="showcase-media" src="docs/img/watch.png" width="1400" height="960" loading="lazy" alt="mnemo watch in a terminal on a demo brain: the emnemo padlock mark, milestone progress bar, aligned live agent and waiter statuses, active and queued tasks, and inbox and findings summary.">
         </div>
         <div class="showcase-panel" id="showcase-inspect" role="tabpanel" hidden>
           <img class="showcase-media" src="docs/img/inspect-overview.png" width="1220" height="1220" loading="lazy" alt="The mnemo inspect page in a browser, on its Overview tab: six summary tiles, Live Agents and Waiters panel with milestone progress, Needs attention, Where the space goes breakdown, and Recent changes.">
         </div>
-        <div class="showcase-panel" id="showcase-session" role="tabpanel" hidden>
-<pre><span class="d">$</span> mnemo onboard --with-personal
-<span class="a">created:</span> .git/mnemo/project.mnemo    <span class="d"># project brain, OS keychain</span>
-<span class="a">attached:</span> personal (~/.mnemo/personal.mnemo, ro)
-<span class="a">wired:</span>   Claude Code · Cursor · Antigravity · Codex · VS Code
-<span class="div"># Claude Code records an architecture decision</span><span class="u">&gt; Switch webhook retries to exponential backoff;</span>
-<span class="u">  fixed intervals tripped Stripe rate limits.</span>
-<span class="a">mnemo · remember</span>  key decision.webhook-retry  <span class="d">--ref src/webhooks.rs</span>
-<span class="d"># supersedes earlier fixed-interval decision; full history kept</span>
-<span class="div"># later, in Cursor on the same repo</span><span class="u">&gt; Why are webhook retries exponential, and how should I format tests?</span>
-<span class="a">[brain=primary mode=rw]</span>  decision.webhook-retry  <span class="d">(src/webhooks.rs)</span>
-  Exponential backoff replaced fixed retries after Stripe 429s.
-<span class="a">[brain=personal mode=ro]</span> pref.rust-tests
-  Prefer table-driven integration tests with zero network mocks.</pre>
-        </div>
       </div>
-      <p class="term-note" id="showcase-caption">Live terminal dashboard: milestone progress, agent and waiter states, tasks, inbox, and findings in a borderless, phone-friendly layout.</p>
+      <p class="term-note" id="showcase-caption">Click any query above to trace confirmed lineage, honest [Unknown] abstention, negative memory, or sealed AES-256-GCM disk bytes — zero backend.</p>
     </div>
   </div>
 </section>
@@ -709,43 +739,43 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
     <div class="grid grid-4">
       <div class="card">
         <div class="icon"><svg><use href="#i-file"/></svg></div>
-        <h3>One file per trust boundary</h3>
-        <p>Memories, past sessions, the search index and snapshots live in one <code>.mnemo</code> file. Attach a personal or playbook brain via <code>--attach</code> without mixing trust.</p>
+        <h3>One file, one trust boundary</h3>
+        <p>Facts, transcripts, vectors, and snapshots live in one <code>.mnemo</code> file. Mount a read-only personal brain via <code>--attach</code>.</p>
       </div>
       <div class="card">
         <div class="icon"><svg><use href="#i-key"/></svg></div>
-        <h3>Encrypted, no passphrase</h3>
-        <p>Every page is sealed with AES-256-GCM. The key is generated and kept in your OS keychain, and a recovery code opens the file on another machine.</p>
+        <h3>Encrypted, zero passphrases</h3>
+        <p>Page-level AES-256-GCM sealed to your OS keychain, with a recovery code for new machines.</p>
       </div>
       <div class="card">
         <div class="icon"><svg><use href="#i-chip"/></svg></div>
-        <h3>A local model</h3>
-        <p>Text is embedded on your CPU by a small built-in model, fetched once (91 MB) and checked by SHA-256 before every load. No embedding API, no key.</p>
+        <h3>Built-in CPU embedder</h3>
+        <p>A 91 MB SHA-256-verified model runs locally on CPU. Zero embedding APIs, zero keys.</p>
       </div>
       <div class="card">
         <div class="icon"><svg><use href="#i-rewind"/></svg></div>
-        <h3>Negative memory, provenance &amp; wiki</h3>
-        <p>Hooks auto-stage <code>dead_end.*</code> &amp; <code>lesson.*</code> rules with zero API keys, <code>mnemo why</code> explains lineage, <code>mnemo render --wiki</code> projects an Obsidian/GitHub wiki, and <code>mnemo policy</code> guards secrets &amp; read-only files.</p>
+        <h3>Provenance &amp; negative memory</h3>
+        <p>Hooks auto-stage <code>dead_end.*</code> rules, <code>mnemo why</code> traces lineage, and <code>mnemo render --wiki</code> mirrors to Markdown.</p>
       </div>
       <div class="card">
         <div class="icon"><svg><use href="#i-search"/></svg></div>
-        <h3>Recall that finds names</h3>
-        <p>Meaning and keywords together, so exact identifiers like <code>snapshot_list</code> or <code>v0.33.0</code> are found, and past sessions stay searchable with <code>--context</code> snippets without polluting fact search.</p>
+        <h3>Hybrid recall for exact IDs</h3>
+        <p>Semantics and BM25 together find exact symbols like <code>snapshot_list</code> or <code>v0.33.1</code> without polluting fact search.</p>
       </div>
       <div class="card">
         <div class="icon"><svg><use href="#i-in"/></svg></div>
         <h3>Small context first</h3>
-        <p>Every read takes a byte budget — injecting ~716 B per query at an 8 KB budget instead of dumping a 72 KB notes file into every turn.</p>
+        <p>Every read enforces a byte budget — averaging ~716 B injected instead of dumping a 72 KB file.</p>
       </div>
       <div class="card">
         <div class="icon"><svg><use href="#i-out"/></svg></div>
-        <h3>Agents coordinate through it</h3>
-        <p>Run a planner, worker and reviewer across editors or terminals. They share tasks, an inbox, file claims and review findings through the same encrypted file.</p>
+        <h3>Multi-agent coordination</h3>
+        <p>Share tasks, inbox pointers, file claims, and triaged findings across editors in the same encrypted file.</p>
       </div>
       <div class="card">
         <div class="icon"><svg><use href="#i-eye"/></svg></div>
-        <h3>Watch &amp; inspect live</h3>
-        <p><code>mnemo watch</code> tracks progress in your terminal; <code>mnemo inspect</code> opens in your browser with search, lineage, and 1-click decision confirmation (<code>--read-only</code> to disable).</p>
+        <h3>Watch &amp; inspect locally</h3>
+        <p>Track progress in <code>mnemo watch</code> or browse lineage and confirm decisions in <code>mnemo inspect</code>.</p>
       </div>
     </div>
   </div>
@@ -819,7 +849,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
     <div class="head">
       <p class="eyebrow">Benchmarks &amp; performance</p>
       <h2 class="title">Measured on v0.31.0, reproducible with one command</h2>
-      <p class="lead">Run <code>python3 benchmarks/run.py --full</code> locally with zero API keys. Measured on an Apple M1 Pro (384-dim local embeddings, AES-256-GCM). <a href="https://github.com/toarchkumar/mnemo/blob/main/docs/benchmarks.md">Read the full 5-table benchmark report &amp; caveats &rarr;</a></p>
+      <p class="lead">Run <code>python3 benchmarks/run.py --full</code> locally with zero API keys. Measured on an Apple M1 Pro (384-dim local embeddings, AES-256-GCM). <a href="benchmarks/">Read the full 5-table benchmark report &amp; dogfood proof &rarr;</a></p>
     </div>
     <div class="grid grid-3">
       <div class="card stat"><div class="v">95.8<span>%</span></div><div class="l">Latest-Truth@1 · 0% stale leak</div><div class="d">Keyed supersession returns the current decision while keeping history (and 100% / 0% across all 4 longitudinal age buckets). Plaintext <code>SQLite+RRF</code> scores 33.3% with 33.3% stale leaks; <code>ripgrep</code> leaks 32.5%.</div></div>
@@ -874,12 +904,12 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
         </tbody>
       </table>
     </div>
-    <p class="bench-note"><b>Where baselines win:</b> <code>CLAUDE.md</code> is simpler on tiny 1-session repos, <code>ripgrep</code>/<code>FTS5</code> hit 1.000 on unencrypted exact-ID scan, and plaintext float32 <code>SQLite+RRF</code> edges encrypted fp16 <code>emnemo</code> on unversioned <code>LongMemEval-S</code> R@5 (0.900 vs 0.886, while <code>emnemo</code> leads Abstention AUROC by +9.7 pp). <a href="https://github.com/toarchkumar/mnemo/blob/main/docs/benchmarks.md">Full 5-table report &rarr;</a></p>
+    <p class="bench-note"><b>Where baselines win:</b> <code>CLAUDE.md</code> is simpler on tiny 1-session repos, <code>ripgrep</code>/<code>FTS5</code> hit 1.000 on unencrypted exact-ID scan, and plaintext float32 <code>SQLite+RRF</code> edges encrypted fp16 <code>emnemo</code> on unversioned <code>LongMemEval-S</code> R@5 (0.900 vs 0.886, while <code>emnemo</code> leads Abstention AUROC by +9.7 pp). <a href="benchmarks/">Full 5-table report &amp; methodology &rarr;</a></p>
     <div class="proof" aria-label="Project facts">
-      <span><b>62</b> published releases</span>
+      <span><b>63</b> published releases</span>
       <span>Memory-safe core, <b>no unsafe code</b></span>
       <span>On <b>PyPI</b>, <b>npm</b>, <b>crates.io</b>, <b>ClawHub</b>, <b>Swift PM</b> and <b>Maven Central</b></span>
-      <span>Built using its own memory</span>
+      <span>Built using its own 44K-memory brain</span>
     </div>
   </div>
 </section>
@@ -890,7 +920,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
     <div class="head">
       <p class="eyebrow">Also a library</p>
       <h2 class="title">Memory and a cache for your own agents</h2>
-      <p class="lead">The <code>mnemo-engine</code> package runs the same engine inside your app and agent platforms — in Python (incl. drop-in <b>Hermes Agent</b> <code>MemoryProvider</code>), TypeScript/Node.js (incl. drop-in <b>OpenClaw</b> memory plugin), Rust, Swift and Kotlin, plus official LangGraph, Vercel AI SDK, OpenAI Agents, and Mastra adapters. These examples use v0.33.0. Guides: <a href="https://github.com/toarchkumar/mnemo/blob/main/docs/integrations.md">OpenClaw, Hermes, T3 Code &amp; frameworks</a>, <a href="https://github.com/toarchkumar/mnemo/blob/main/mnemo/bindings/node/README.md">Node.js</a>, <a href="https://github.com/toarchkumar/mnemo/blob/main/mnemo/bindings/swift/README.md">Swift</a>, and <a href="https://github.com/toarchkumar/mnemo/blob/main/mnemo/bindings/kotlin/README.md">Android</a>.</p>
+      <p class="lead">The <code>mnemo-engine</code> package embeds the exact same Rust core in Python (incl. <b>Hermes Agent</b>), Node.js/TypeScript (incl. <b>OpenClaw</b>), Rust, Swift, and Kotlin — plus LangGraph, Vercel AI, OpenAI Agents, and Mastra adapters. Examples use v0.33.1 (<a href="https://github.com/toarchkumar/mnemo/blob/main/docs/integrations.md">integration guides &rarr;</a>).</p>
       <div class="chips" aria-label="Packages">
         <span class="chip on">pip install mnemo-engine</span><span class="chip on">npm install mnemo-engine</span><span class="chip on">openclaw plugins install npm:mnemo-engine</span><span class="chip on">cargo add mnemo-engine</span>
         <span class="chip">io.github.toarchkumar:mnemo-android</span><span class="chip">toarchkumar/mnemo-swift</span>
@@ -916,7 +946,7 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
         print(round(hit[<span class="s">"score"</span>], <span class="n">3</span>), hit[<span class="s">"content"</span>])
 
     <span class="c"># A fact that changes: the key replaces the old version, history is kept</span>
-    db.remember_text(<span class="s">"the current release is v0.33.0"</span>, <span class="s">"semantic"</span>, key=<span class="s">"current-release"</span>)
+    db.remember_text(<span class="s">"the current release is v0.33.1"</span>, <span class="s">"semantic"</span>, key=<span class="s">"current-release"</span>)
 
     <span class="c"># Cache an expensive call</span>
     prompt = <span class="s">"Summarize the release notes"</span>
@@ -995,13 +1025,13 @@ console.log(why.rendered);
     </div>
     <div class="grid grid-3 road">
       <div class="card done-col">
-        <h3>Shipped <span class="status done">v0.33.0</span></h3>
+        <h3>Shipped <span class="status done">v0.33.1</span></h3>
         <ul>
-          <li><b>Zero-format-bump v9 lossless compression &amp; retention:</b> write-time per-record zstd-3, time-bucketed snapshots, shared-sentinel bookkeeping rows, and opt-in BM25-only turns (<code>embed_turns: false</code> / <code>compact --drop-turn-vectors</code>) — 11–45% smaller encrypted brains with exact <code>fp16</code> fact recall untouched</li>
-          <li><b>Cloud-safe folders, non-git workspaces &amp; session retros:</b> automatic local brain storage for iCloud/Dropbox/OneDrive folders, <code>mnemo onboard --brain</code> &amp; <code>mnemo brain move</code>, non-git <code>.mnemo/project.mnemo</code>, and bundled zero-API-key <code>mnemo-retro</code> skill + MCP <code>retro</code> prompt</li>
-          <li><b>Drop-in OpenClaw &amp; Hermes Agent plugins:</b> <code>openclaw plugins install npm:mnemo-engine</code> (ClawHub verified, <code>plugins.slots.memory = "emnemo"</code>) and <code>pip install mnemo-engine</code> (<code>memory.provider: emnemo</code>) — zero cloud keys, zero extra deps</li>
-          <li><b>Zero-homework Day-1 bootstrap, negative memory &amp; Markdown wiki:</b> <code>mnemo onboard</code> + <code>mnemo absorb</code> mine local git reverts, ADRs, and Claude memory in &lt;3s, wire 8 editors (incl. T3 Code cross-worktree shared memory), auto-stage <code>dead_end.*</code>/<code>lesson.*</code> rules, and project a 5-file <code>mnemo render --wiki</code> mirror</li>
-          <li><b>Provenance, policy, coordination &amp; SDKs:</b> atomic <code>mnemo commit</code>, <code>why</code> / <code>brief</code> / <code>confirm</code>, <code>mnemo policy</code> + <code>protect.read_only</code>, tasks/inbox/claims/<code>watch</code>/<code>inspect</code>, Kani-proved E2EE <code>mnemo sync</code>, and <code>mnemo-engine</code> SDKs across Rust, Python, Node.js, Swift, and Kotlin</li>
+          <li><b>Lossless v9 compression:</b> write-time zstd-3, time-bucketed snapshots, and opt-in BM25 turns (<code>--drop-turn-vectors</code>) cut disk 11–45% with zero recall loss.</li>
+          <li><b>Cloud-safe folders &amp; session retros:</b> automatic local brain storage for iCloud/Dropbox workspaces, non-git folders, and bundled zero-API-key <code>mnemo-retro</code>.</li>
+          <li><b>Drop-in OpenClaw &amp; Hermes plugins:</b> zero-dep memory slots on npm/ClawHub and PyPI with profile-scoped secret isolation.</li>
+          <li><b>Day-1 bootstrap &amp; Markdown wiki:</b> <code>mnemo onboard</code> mines git reverts/ADRs in &lt;3s across 8 editors, auto-stages <code>dead_end.*</code> rules, and renders <code>--wiki</code>.</li>
+          <li><b>Provenance, sync &amp; SDKs:</b> atomic <code>commit</code>, <code>why</code>, <code>policy</code>, Kani-proved E2EE sync, and native SDKs for Rust, Python, Node.js, Swift, and Kotlin.</li>
         </ul>
         <p class="more"><a href="https://github.com/toarchkumar/mnemo/blob/main/CHANGELOG.md">Full release history in CHANGELOG.md</a></p>
       </div>
@@ -1050,6 +1080,7 @@ console.log(why.rendered);
   <div class="wrap foot">
     <span>emnemo (package: mnemo-engine) · Apache-2.0 · this page loads nothing from other sites</span>
     <nav aria-label="Footer">
+      <a href="benchmarks/">Benchmarks</a>
       <a href="https://github.com/toarchkumar/mnemo">GitHub</a>
       <a href="https://pypi.org/project/mnemo-engine/">PyPI</a>
       <a href="https://www.npmjs.com/package/mnemo-engine">npm</a>
@@ -1101,6 +1132,55 @@ console.log(why.rendered);
       document.getElementById("install-text").textContent = installs[b.dataset.install];
     });
   });
+
+  // Interactive provenance sandbox (zero external loads, zero backend)
+  var sbxOut = document.getElementById("sbx-out");
+  var sbxBtns = document.querySelectorAll("[data-sbx]");
+  var sbxShowHist = false;
+  var sbxMode = "why";
+  function renderSbx(mode) {
+    if (!sbxOut) return;
+    sbxMode = mode;
+    sbxBtns.forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.sbx === mode ? "true" : "false"); });
+    if (mode === "why") {
+      sbxOut.innerHTML =
+        '<div class="sbx-cmd">$ <b>mnemo why src/webhooks.rs</b></div>' +
+        '<div><span class="sbx-badge fact">[Fact] Confirmed</span><span class="sbx-key">decision.webhook-retry</span> <span class="d">v2 · current</span></div>' +
+        '<div class="sbx-body">Use exponential backoff with jitter (base 2s, cap 60s) on Stripe webhook retries. Fixed 5s intervals tripped 429 rate limits during replay storms.</div>' +
+        '<div class="sbx-meta">refs: file:src/webhooks.rs · git:c8f1a2d · pr:#142 · confirmed by human</div>' +
+        '<button class="sbx-hist-btn" id="sbx-hist-toggle" type="button">' + (sbxShowHist ? "▾ Hide superseded v1" : "▸ Inspect superseded v1 (kept in history, 0% stale leak)") + '</button>' +
+        (sbxShowHist ? '<div class="sbx-hist"><span class="sbx-badge dim">[Superseded]</span> <b>v1</b> (2026-10-14 · git:4b0e91a): Retry failed webhooks every 5s up to 5 attempts. Replaced by v2; never returned as current truth.</div>' : '') +
+        '<div class="sbx-foot"><span>warm recall: 0.17 ms · 1 grounded match</span><span>brain: .git/mnemo/project.mnemo</span></div>';
+      var hb = document.getElementById("sbx-hist-toggle");
+      if (hb) hb.addEventListener("click", function () { sbxShowHist = !sbxShowHist; renderSbx("why"); });
+    } else if (mode === "unknown") {
+      sbxOut.innerHTML =
+        '<div class="sbx-cmd">$ <b>mnemo why billing/tax</b></div>' +
+        '<div><span class="sbx-badge dim">[Unknown]</span><span class="sbx-key">No grounded evidence in brain</span></div>' +
+        '<div class="sbx-body">No confirmed decisions, refs, or archived threads cover <code>billing/tax</code>. emnemo abstains cleanly instead of returning a loosely related vector match.</div>' +
+        '<div class="sbx-meta">Track A benchmark: 100.0% [Unknown] abstention · 0.0% false abstention (vs 0.0% on SQLite+RRF).</div>' +
+        '<div class="sbx-foot"><span>warm recall: 0.16 ms · 0 ungrounded guesses</span><span>abstain threshold met</span></div>';
+    } else if (mode === "deadend") {
+      sbxOut.innerHTML =
+        '<div class="sbx-cmd">$ <b>mnemo recall "redis lock"</b></div>' +
+        '<div><span class="sbx-badge warn">[Dead End]</span><span class="sbx-key">dead_end.redis-session-lock</span> <span class="d">auto-staged by hook</span></div>' +
+        '<div class="sbx-body">Do not move session mutexes into Redis SETNX — split-brain retries duplicated webhook billing events (reverted in git:9a21b04). Keep advisory locks in Postgres.</div>' +
+        '<div class="sbx-meta">refs: file:src/sessions/lock.rs · git:9a21b04 · PreToolUse guardrail active (&le;600 B)</div>' +
+        '<div class="sbx-foot"><span>warm recall: 0.18 ms · negative memory</span><span>0 API keys used to stage</span></div>';
+    } else if (mode === "hex") {
+      sbxOut.innerHTML =
+        '<div class="sbx-cmd">$ <b>xxd -l 64 .git/mnemo/project.mnemo &amp;&amp; grep -ic "stripe" .git/mnemo/project.mnemo</b></div>' +
+        '<div><span class="sbx-badge warn">AES-256-GCM</span><span class="sbx-key">8 KiB position-bound encrypted pages</span></div>' +
+        '<div class="sbx-hex"><b>00000000:</b> 4d4e 454d 4f00 0009 0000 0180 4165 7332  MNEMO.......Aes2<br>' +
+        '<b>00002000:</b> 8f3a d19c 44e0 7b21 c9a5 10fe 6381 2b7e  .:..D.{!....c.+~<br>' +
+        '<b>00002010:</b> e419 9d0a 56b7 f283 0c68 3e91 ab47 d055  ....V....h&gt;..G.U<br>' +
+        '<b>00002020:</b> 71c2 553e 9b04 28ef 13a8 6d7c 40f9 82c1  q.U&gt;..(...m|@...</div>' +
+        '<div class="sbx-meta">grep -ic "stripe" .git/mnemo/project.mnemo &rarr; <b style="color:var(--term-accent)">0</b> (zero plaintext leaks; AAD binds page_id + generation)</div>' +
+        '<div class="sbx-foot"><span>key: OS keychain (never on disk)</span><span>tampered pages fail GCM auth</span></div>';
+    }
+  }
+  sbxBtns.forEach(function (b) { b.addEventListener("click", function () { renderSbx(b.dataset.sbx); }); });
+  renderSbx("why");
 
   // Hero visual showcase tabs
   var stabs = document.querySelectorAll("[data-showcase]");
