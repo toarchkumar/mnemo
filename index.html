@@ -471,19 +471,6 @@ pre.wrap-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* ---------- AGENT PROMPT ---------- */
 .prompt-links { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.3rem; }
 
-/* ---------- ROADMAP ---------- */
-.road .card h3 { display: flex; align-items: center; gap: .5rem; margin-bottom: .8rem; }
-.status { font: 700 .66rem var(--sans); letter-spacing: .07em; text-transform: uppercase; border-radius: 5px; padding: .14rem .42rem; }
-.status.done { color: var(--accent-ink); background: var(--accent-tint); }
-.status.next { color: var(--amber); background: var(--amber-tint); }
-.status.later { color: var(--ink-3); background: var(--surface-2); }
-.road ul { list-style: none; display: grid; gap: .5rem; }
-.road li { font-size: .9rem; color: var(--ink-2); padding-left: 1.05rem; position: relative; }
-.road li::before { content: ""; position: absolute; left: 0; top: .62em; width: 6px; height: 6px; border-radius: 50%; background: var(--line-2); }
-.road .done-col li::before { background: var(--accent); }
-.road .next-col li::before { background: var(--amber); }
-.road .more { margin-top: .9rem; font-size: .85rem; }
-
 /* ---------- CTA + FOOTER ---------- */
 .cta { text-align: center; padding: 5.5rem 0 6rem; }
 .cta h2 { font-size: clamp(1.7rem, 3.6vw, 2.5rem); letter-spacing: -.025em; margin-bottom: .8rem; }
@@ -557,7 +544,6 @@ footer { border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; }
       <a href="benchmarks/">Benchmarks</a>
       <a href="#security">Security</a>
       <a href="#library">Library</a>
-      <a href="#roadmap">Roadmap</a>
       <a href="llms.txt">llms.txt</a>
       <button class="theme-btn" id="theme-btn" type="button" aria-label="Switch to dark theme"><svg><use href="#i-moon"/></svg></button>
       <a class="btn btn-ghost btn-sm" href="https://github.com/toarchkumar/mnemo"><svg><use href="#i-gh"/></svg>GitHub</a>
@@ -1016,45 +1002,8 @@ console.log(why.rendered);
   </div>
 </section>
 
-<!-- ================= ROADMAP ================= -->
-<section id="roadmap" class="alt">
-  <div class="wrap">
-    <div class="head">
-      <p class="eyebrow">Roadmap</p>
-      <h2 class="title">Where we are and what's next</h2>
-    </div>
-    <div class="grid grid-3 road">
-      <div class="card done-col">
-        <h3>Shipped <span class="status done">v0.33.1</span></h3>
-        <ul>
-          <li><b>Lossless v9 compression:</b> write-time zstd-3, time-bucketed snapshots, and opt-in BM25 turns (<code>--drop-turn-vectors</code>) cut disk 11–45% with zero recall loss.</li>
-          <li><b>Cloud-safe folders &amp; session retros:</b> automatic local brain storage for iCloud/Dropbox workspaces, non-git folders, and bundled zero-API-key <code>mnemo-retro</code>.</li>
-          <li><b>Drop-in OpenClaw &amp; Hermes plugins:</b> zero-dep memory slots on npm/ClawHub and PyPI with profile-scoped secret isolation.</li>
-          <li><b>Day-1 bootstrap &amp; Markdown wiki:</b> <code>mnemo onboard</code> mines git reverts/ADRs in &lt;3s across 8 editors, auto-stages <code>dead_end.*</code> rules, and renders <code>--wiki</code>.</li>
-          <li><b>Provenance, sync &amp; SDKs:</b> atomic <code>commit</code>, <code>why</code>, <code>policy</code>, Kani-proved E2EE sync, and native SDKs for Rust, Python, Node.js, Swift, and Kotlin.</li>
-        </ul>
-        <p class="more"><a href="https://github.com/toarchkumar/mnemo/blob/main/CHANGELOG.md">Full release history in CHANGELOG.md</a></p>
-      </div>
-      <div class="card next-col">
-        <h3>Next <span class="status next">community-driven</span></h3>
-        <ul>
-          <li><b>Real-world plugin polish:</b> tighten OpenClaw, Hermes Agent, and T3 Code workflows from live developer feedback</li>
-          <li><b>Public benchmarks &amp; recipes:</b> expanded longitudinal benchmarks and community agent framework adapters</li>
-        </ul>
-      </div>
-      <div class="card">
-        <h3>Future <span class="status later">exploring</span></h3>
-        <ul>
-          <li><b>Multi-device &amp; team ergonomics:</b> encrypted cross-machine sync workflows built on the Kani-proved <code>mnemo sync</code> format</li>
-          <li><b>Mobile memory UI:</b> ready-made iOS and Android memory-management screens</li>
-        </ul>
-      </div>
-    </div>
-  </div>
-</section>
-
 <!-- ================= CTA ================= -->
-<section class="cta">
+<section class="cta alt">
   <div class="wrap">
     <h2>Give your coding agent a memory</h2>
     <p>Open source under Apache-2.0. Two commands, and the next session starts where the last one stopped.</p>
