@@ -18,6 +18,8 @@ v0.26.0 Decision Provenance).
 | 8 | **OpenClaw** | `openclaw plugins install npm:mnemo-engine` (`plugins.slots.memory = "emnemo"`) |
 | 9 | **Hermes Agent** | `pip install mnemo-engine` (`memory.provider: emnemo`) |
 | 10 | **Obsidian & GitHub Wiki Mirror** | `mnemo render --wiki <dir>` |
+| 11 | **Dedicated Local Brain Folders & Cloud Workspaces** | `mnemo onboard --brain <path>` |
+| 12 | **GitHub PR Decision Brief Action** | `toarchkumar/mnemo/actions/pr-brief` (`mnemo brief --from-export`) |
 
 - **Zero mandatory framework runtime dependencies**:
   - npm `mnemo-engine` has **zero** `dependencies` (all framework
@@ -581,3 +583,59 @@ files written inside the workspace:
   OS Keychain entries are keyed by the brain's internal salt (not path), so
   moved brains unlock automatically with zero key re-entry. `mnemo doctor` also
   checks `~/.mnemo/workspaces.json` for stale or conflicting bindings.
+
+---
+
+## 12. GitHub PR Decision Brief Action (`actions/pr-brief`)
+
+Post a **sticky, read-only Decision Brief comment** on every pull request from
+your committed `docs/brain.md` (`mnemo export --git`) or `docs/memory/`
+(`mnemo render --wiki`) — with **zero passphrase, zero secrets, and zero
+embedder downloads** in CI:
+
+```yaml
+name: Decision Brief
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  pr-brief:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: toarchkumar/mnemo/actions/pr-brief@v0.34.0
+        with:
+          # Optional: auto-detects docs/brain.md, else docs/memory
+          source: docs/brain.md
+          budget: 6144
+          post-if-empty: "false"
+```
+
+### How it works & security guarantees
+
+- **Zero-passphrase read-only projection:** runs
+  `mnemo brief --from-export <source> --changed-files -` directly over your
+  committed export or wiki directory (never opens a `.mnemo` file or asks for a
+  keychain/passphrase). You can also run it locally against any git range:
+  ```sh
+  mnemo brief --from-export docs/brain.md --diff origin/main...HEAD --pr
+  ```
+- **Dedicated `## Dead Ends Avoided` section:** live `dead_end.*` and `lesson.*`
+  records render right after `## Confirmed Decisions` so PR reviewers immediately
+  see traps already ruled out for the touched files or parent directories, with
+  uncovered `[Unknown]` files capped cleanly at 15 lines.
+- **Strict `SHA256SUMS` verification:** downloads the platform CLI binary from
+  GitHub Releases and verifies its SHA-256 checksum against the release
+  `SHA256SUMS` file (never unverified `curl | sh`). Air-gapped runners can pass
+  `mnemo-path` to use a pre-installed binary.
+- **Fork-PR safe & idempotent:** updates a single sticky comment marked
+  `<!-- emnemo-pr-brief -->` (skipping silently when zero records match unless
+  `post-if-empty: "true"`). On read-only fork PR tokens (`HTTP 401/403`), writes
+  the brief to `$GITHUB_STEP_SUMMARY` with a notice instead of failing CI red.
+- **Zero shell expression injection:** no `${{ github.event.* }}` values are ever
+  interpolated into shell commands; PR metadata is read from `GITHUB_EVENT_PATH`.

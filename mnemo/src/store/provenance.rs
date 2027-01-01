@@ -16,17 +16,18 @@ use super::records::{ROW_HAS_TTL, ROW_KIND_ESSENCE, ROW_KIND_FACT, ROW_KIND_TURN
 use super::{KeySlot, Mnemo, RecallRequest};
 use crate::error::{MnemoError, Result};
 use crate::memory::{
-    is_tombstone, local_repo_file_ref, now_secs, visibility_of, Memory, VisibilitySet,
-    CONFIRMED_VIA_VALUES, MNEMO_META_AUTHOR, MNEMO_META_CONFIRMED_AT, MNEMO_META_CONFIRMED_BY,
-    MNEMO_META_CONFIRMED_VIA, MNEMO_META_EPISTEMIC, MNEMO_META_INVALID_AT, MNEMO_META_KEY,
-    MNEMO_META_KIND, MNEMO_META_KIND_ESSENCE, MNEMO_META_KIND_TURN, MNEMO_META_LINKS,
-    MNEMO_META_MARKERS_ONLY, MNEMO_META_REFS, MNEMO_META_SECTION, MNEMO_META_SHA256,
-    MNEMO_META_STATUS, MNEMO_META_SUPERSEDED_BY, MNEMO_META_THREAD, MNEMO_META_UPDATED_AT,
+    finding_status, is_tombstone, local_repo_file_ref, now_secs, visibility_of, Memory, MemoryType,
+    Scope, VisibilitySet, CONFIRMED_VIA_VALUES, MNEMO_META_AUTHOR, MNEMO_META_CATEGORY,
+    MNEMO_META_CONFIRMED_AT, MNEMO_META_CONFIRMED_BY, MNEMO_META_CONFIRMED_VIA,
+    MNEMO_META_EPISTEMIC, MNEMO_META_INVALID_AT, MNEMO_META_KEY, MNEMO_META_KIND,
+    MNEMO_META_KIND_ESSENCE, MNEMO_META_KIND_TURN, MNEMO_META_LINKS, MNEMO_META_MARKERS_ONLY,
+    MNEMO_META_REFS, MNEMO_META_SECTION, MNEMO_META_SHA256, MNEMO_META_STATUS,
+    MNEMO_META_SUPERSEDED_BY, MNEMO_META_THREAD, MNEMO_META_UPDATED_AT,
 };
 use crate::provenance::{
     classify_memory, is_confirmed_active, normalize_ref, parse_commit_trailers, parse_date_ymd,
-    ref_matches_prefix, ref_matches_target, BriefOptions, BriefReport, ConfirmOpts,
-    ConsolidationActivity, EpistemicState, WhyEntry, WhyOpenQuestion, WhyOptions,
+    ref_matches_file, ref_matches_prefix, ref_matches_target, BriefOptions, BriefReport,
+    ConfirmOpts, ConsolidationActivity, EpistemicState, WhyEntry, WhyOpenQuestion, WhyOptions,
     WhyRelatedFinding, WhyRelatedTask, WhyReport, WHY_CONFIDENCE_THRESHOLD,
 };
 use crate::redact;
@@ -971,36 +972,12 @@ impl Mnemo {
         Ok(report)
     }
 
-    /// v0.26.0 (`spec.v0260` rev 2): strictly read-only, privacy-safe decision
-    /// brief (`VisibilitySet::DEFAULT`, excludes `Visibility::Private`,
-    /// unverified `SECURITY` findings, and raw prompts/turns; runs both
-    /// `redact::secrets` and `redact::home_paths` across all emitted text).
+    /// v0.26.0 (`spec.v0260` rev 2) + v0.34.0 (`REV-044.3`): strictly read-only,
+    /// privacy-safe decision brief (`VisibilitySet::DEFAULT`, excludes
+    /// `Visibility::Private`, unverified `SECURITY` findings, and raw
+    /// prompts/turns; runs `redact::sanitize_for_share` across all emitted text).
     pub fn brief(&mut self, opts: &BriefOptions) -> Result<BriefReport> {
         let now = now_secs();
-        let vis = VisibilitySet::DEFAULT;
-
-        // Resolve `--since`: YYYY-MM-DD calendar date OR git revision.
-        let mut since_ts: Option<i64> = None;
-        let mut touched_files: Vec<String> = Vec::new();
-        if let Some(raw_since) = opts
-            .since
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            if let Ok(ts) = parse_date_ymd(raw_since) {
-                since_ts = Some(ts);
-            } else if let Some(dir) = opts.workdir.as_deref() {
-                let (ts, files) = resolve_git_since(dir, raw_since)?;
-                since_ts = Some(ts);
-                touched_files = files;
-            } else {
-                return Err(MnemoError::Invalid(format!(
-                    "brief --since '{raw_since}': expected YYYY-MM-DD or a git ref inside a git repository"
-                )));
-            }
-        }
-
         let drifted_map: BTreeMap<Ulid, Vec<String>> = match opts.workdir.as_deref() {
             Some(dir) => self.stale_refs(dir).unwrap_or_default().into_iter().fold(
                 BTreeMap::new(),
@@ -1012,13 +989,6 @@ impl Mnemo {
             None => BTreeMap::new(),
         };
 
-        let ref_prefix = opts
-            .ref_prefix
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(String::from);
-
         let fact_entries: Vec<_> = self
             .catalog
             .iter()
@@ -1027,133 +997,12 @@ impl Mnemo {
             .cloned()
             .collect();
 
-        let mut facts = Vec::new();
-        let mut unconfirmed = Vec::new();
-        let mut hypotheses = Vec::new();
-        let mut superseded_or_stale = Vec::new();
-
+        let mut memories = Vec::with_capacity(fact_entries.len());
         for e in &fact_entries {
-            let m = self.read_memory(e)?;
-            // Strictly exclude system kinds (turns/raw prompts, tasks, findings,
-            // messages, claims, essence, presence), tombstones, scaffolds, and
-            // private records!
-            if m.metadata.contains_key(MNEMO_META_KIND) || is_tombstone(&m) || !vis.shows(&m) {
-                continue;
-            }
-            if m.metadata
-                .get("scaffold")
-                .and_then(Value::as_bool)
-                .unwrap_or(false)
-            {
-                continue;
-            }
-            // Double-check explicit visibility string (belt-and-suspenders).
-            if visibility_of(&m) == "private" {
-                continue;
-            }
-
-            let record_ts = m
-                .metadata
-                .get(MNEMO_META_UPDATED_AT)
-                .and_then(Value::as_i64)
-                .unwrap_or(m.created_at)
-                .max(m.created_at);
-            if let Some(since) = since_ts {
-                let confirmed_ts = m
-                    .metadata
-                    .get(MNEMO_META_CONFIRMED_AT)
-                    .and_then(Value::as_i64)
-                    .unwrap_or(0);
-                let refs = extract_string_array(&m, MNEMO_META_REFS);
-                let touches_git_diff = !touched_files.is_empty()
-                    && touched_files
-                        .iter()
-                        .any(|tf| refs.iter().any(|r| ref_matches_target(r, tf)));
-                if record_ts < since && confirmed_ts < since && !touches_git_diff {
-                    continue;
-                }
-            }
-
-            if let Some(ref pfx) = ref_prefix {
-                let refs = extract_string_array(&m, MNEMO_META_REFS);
-                if !refs.iter().any(|r| ref_matches_prefix(r, pfx)) {
-                    continue;
-                }
-            }
-
-            let drifted = drifted_map.get(&m.id).map(Vec::as_slice).unwrap_or(&[]);
-            let state = classify_memory(&m, now, drifted);
-            let entry = build_why_entry(&m, state.clone(), "brief", None, true);
-            match state {
-                EpistemicState::Fact { .. } => facts.push(entry),
-                EpistemicState::Unconfirmed => unconfirmed.push(entry),
-                EpistemicState::Hypothesis => hypotheses.push(entry),
-                EpistemicState::Stale { .. } | EpistemicState::Superseded { .. } => {
-                    superseded_or_stale.push(entry)
-                }
-                EpistemicState::Unknown => {}
-            }
+            memories.push(self.read_memory(e)?);
         }
 
-        facts.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
-        unconfirmed.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
-        hypotheses.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
-        superseded_or_stale.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
-
-        // Compute explicit `[Unknown]` gaps.
-        let mut unknowns = Vec::new();
-        for tf in &touched_files {
-            if let Some(ref pfx) = ref_prefix {
-                if !ref_matches_prefix(tf, pfx) {
-                    continue;
-                }
-            }
-            let covered = facts
-                .iter()
-                .any(|f| f.refs.iter().any(|r| ref_matches_target(r, tf)));
-            if !covered {
-                unknowns.push(redact::sanitize_for_share(&format!(
-                    "[Unknown] No confirmed [Fact] recorded for changed file {tf}"
-                )));
-            }
-        }
-        if facts.is_empty() && unknowns.is_empty() {
-            unknowns.push("[Unknown] No confirmed [Fact] records matched this brief scope".into());
-        }
-
-        // Optional PR commit trailer pointers (`Mnemo-Ref: <key|id>`).
-        let mut pr_trailers = Vec::new();
-        if opts.pr {
-            let mut seen = BTreeSet::new();
-            for f in &facts {
-                let target = f.key.as_deref().unwrap_or(&f.id);
-                let line = format!("Mnemo-Ref: {}", redact::sanitize_for_share(target));
-                if seen.insert(line.clone()) {
-                    pr_trailers.push(line);
-                }
-            }
-        }
-
-        let mut report = BriefReport {
-            since_label: opts
-                .since
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(redact::sanitize_for_share),
-            since_ts,
-            ref_prefix: ref_prefix.as_deref().map(redact::sanitize_for_share),
-            facts,
-            unconfirmed,
-            hypotheses,
-            superseded_or_stale,
-            unknowns,
-            pr_trailers,
-            truncated: false,
-        };
-        let (_, truncated) = report.render_markdown(opts.budget_bytes);
-        report.truncated = truncated;
-        Ok(report)
+        build_brief_from_memories(memories, now, &drifted_map, opts)
     }
 
     /// v0.26.0 (`REV-030.3`, `REV-031.2`): strictly read-only lookup of live
@@ -1758,4 +1607,838 @@ fn resolve_git_since(workdir: &Path, git_ref: &str) -> Result<(i64, Vec<String>)
         _ => Vec::new(),
     };
     Ok((ts, files))
+}
+
+/// Maximum number of individual `[Unknown]` changed-file lines emitted before
+/// summarizing the remainder as `+N more changed files without confirmed decisions`.
+const MAX_UNKNOWN_FILE_LINES: usize = 15;
+
+fn resolve_git_diff_files(workdir: &Path, range: &str) -> Result<Vec<String>> {
+    let trimmed = range.trim();
+    if trimmed.is_empty() || trimmed.starts_with('-') {
+        return Err(MnemoError::Invalid(format!(
+            "brief --diff: invalid git diff range '{range}'"
+        )));
+    }
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(workdir)
+        .args(["diff", "--name-only", trimmed, "--"])
+        .output()
+        .map_err(|e| MnemoError::Invalid(format!("brief --diff: failed to run git: {e}")))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(MnemoError::Invalid(format!(
+            "brief --diff '{trimmed}': git diff failed ({err})"
+        )));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.replace('\\', "/").trim_start_matches("./").to_string())
+        .filter(|s| !s.is_empty())
+        .collect())
+}
+
+fn is_dead_end_or_lesson(m: &Memory) -> bool {
+    if m.metadata
+        .get(MNEMO_META_KEY)
+        .and_then(Value::as_str)
+        .is_some_and(|k| k.starts_with("dead_end.") || k.starts_with("lesson."))
+    {
+        return true;
+    }
+    m.metadata
+        .get("_mnemo.wiki_section")
+        .and_then(Value::as_str)
+        == Some("dead-ends")
+}
+
+fn is_unverified_security_record(m: &Memory) -> bool {
+    m.metadata
+        .get(MNEMO_META_CATEGORY)
+        .and_then(Value::as_str)
+        .is_some_and(|c| c.eq_ignore_ascii_case("SECURITY"))
+        && m.metadata.get(MNEMO_META_STATUS).and_then(Value::as_str)
+            != Some(finding_status::VERIFIED)
+}
+
+fn normalize_changed_file(raw: &str) -> String {
+    let norm = raw.trim().replace('\\', "/");
+    let stripped = norm.strip_prefix("file:").unwrap_or(&norm);
+    stripped.trim_start_matches("./").to_string()
+}
+
+/// Shared brief builder used by both [`Mnemo::brief`] (encrypted `.mnemo` brain)
+/// and [`brief_from_export`] (committed `docs/brain.md` or `mnemo render --wiki`
+/// directory) to guarantee identical privacy, redaction, file/diff scoping,
+/// `dead_ends` partitioning, `[Unknown]` gap capping, and Markdown rendering.
+fn build_brief_from_memories(
+    memories: Vec<Memory>,
+    now: i64,
+    drifted_map: &BTreeMap<Ulid, Vec<String>>,
+    opts: &BriefOptions,
+) -> Result<BriefReport> {
+    let vis = VisibilitySet::DEFAULT;
+
+    // Resolve `--since`: YYYY-MM-DD calendar date OR git revision.
+    let mut since_ts: Option<i64> = None;
+    let mut since_touched_files: Vec<String> = Vec::new();
+    if let Some(raw_since) = opts
+        .since
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        if let Ok(ts) = parse_date_ymd(raw_since) {
+            since_ts = Some(ts);
+        } else if let Some(dir) = opts.workdir.as_deref() {
+            let (ts, files) = resolve_git_since(dir, raw_since)?;
+            since_ts = Some(ts);
+            since_touched_files = files;
+        } else {
+            return Err(MnemoError::Invalid(format!(
+                "brief --since '{raw_since}': expected YYYY-MM-DD or a git ref inside a git repository"
+            )));
+        }
+    }
+
+    // Resolve explicit `--files` and `--diff <RANGE>` changed file list.
+    let has_diff = opts
+        .diff
+        .as_deref()
+        .map(str::trim)
+        .is_some_and(|s| !s.is_empty());
+    let scoped_by_files = !opts.files.is_empty() || has_diff;
+    let mut changed_files: Vec<String> = Vec::new();
+    let mut seen_files: HashSet<String> = HashSet::new();
+    for raw in &opts.files {
+        let f = normalize_changed_file(raw);
+        if !f.is_empty() && seen_files.insert(f.clone()) {
+            changed_files.push(f);
+        }
+    }
+    if let Some(range) = opts
+        .diff
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let dir_owned;
+        let dir = match opts.workdir.as_deref() {
+            Some(d) => d,
+            None => {
+                dir_owned = std::env::current_dir().map_err(|e| {
+                    MnemoError::Invalid(format!(
+                        "brief --diff '{range}': could not determine working directory: {e}"
+                    ))
+                })?;
+                &dir_owned
+            }
+        };
+        for raw in resolve_git_diff_files(dir, range)? {
+            let f = normalize_changed_file(&raw);
+            if !f.is_empty() && seen_files.insert(f.clone()) {
+                changed_files.push(f);
+            }
+        }
+    }
+
+    let ref_prefix = opts
+        .ref_prefix
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from);
+
+    let mut facts = Vec::new();
+    let mut dead_ends = Vec::new();
+    let mut unconfirmed = Vec::new();
+    let mut hypotheses = Vec::new();
+    let mut superseded_or_stale = Vec::new();
+
+    for m in &memories {
+        // Strictly exclude system kinds (turns/raw prompts, tasks, findings,
+        // messages, claims, essence, presence), tombstones, scaffolds,
+        // unverified SECURITY records, and private records.
+        if m.metadata.contains_key(MNEMO_META_KIND)
+            || is_tombstone(m)
+            || !vis.shows(m)
+            || visibility_of(m) == "private"
+            || is_unverified_security_record(m)
+        {
+            continue;
+        }
+        if m.metadata
+            .get("scaffold")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+        {
+            continue;
+        }
+
+        let refs = extract_string_array(m, MNEMO_META_REFS);
+
+        if scoped_by_files {
+            let matches_any_file = !changed_files.is_empty()
+                && changed_files
+                    .iter()
+                    .any(|cf| refs.iter().any(|r| ref_matches_file(r, cf)));
+            if !matches_any_file {
+                continue;
+            }
+        }
+
+        let record_ts = m
+            .metadata
+            .get(MNEMO_META_UPDATED_AT)
+            .and_then(Value::as_i64)
+            .unwrap_or(m.created_at)
+            .max(m.created_at);
+        if let Some(since) = since_ts {
+            let confirmed_ts = m
+                .metadata
+                .get(MNEMO_META_CONFIRMED_AT)
+                .and_then(Value::as_i64)
+                .unwrap_or(0);
+            let touches_git_diff = !since_touched_files.is_empty()
+                && since_touched_files
+                    .iter()
+                    .any(|tf| refs.iter().any(|r| ref_matches_file(r, tf)));
+            if record_ts < since && confirmed_ts < since && !touches_git_diff {
+                continue;
+            }
+        }
+
+        if let Some(ref pfx) = ref_prefix {
+            if !refs.iter().any(|r| ref_matches_prefix(r, pfx)) {
+                continue;
+            }
+        }
+
+        let drifted = drifted_map.get(&m.id).map(Vec::as_slice).unwrap_or(&[]);
+        let state = classify_memory(m, now, drifted);
+        let entry = build_why_entry(m, state.clone(), "brief", None, true);
+        match state {
+            EpistemicState::Stale { .. } | EpistemicState::Superseded { .. } => {
+                superseded_or_stale.push(entry);
+            }
+            EpistemicState::Fact { .. }
+            | EpistemicState::Unconfirmed
+            | EpistemicState::Hypothesis
+                if is_dead_end_or_lesson(m) =>
+            {
+                dead_ends.push(entry);
+            }
+            EpistemicState::Fact { .. } => facts.push(entry),
+            EpistemicState::Unconfirmed => unconfirmed.push(entry),
+            EpistemicState::Hypothesis => hypotheses.push(entry),
+            EpistemicState::Unknown => {}
+        }
+    }
+
+    facts.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
+    dead_ends.sort_by(|a, b| {
+        b.epistemic
+            .is_confirmed_fact()
+            .cmp(&a.epistemic.is_confirmed_fact())
+            .then_with(|| b.created_at.cmp(&a.created_at))
+            .then_with(|| a.id.cmp(&b.id))
+    });
+    unconfirmed.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
+    hypotheses.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
+    superseded_or_stale.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
+
+    // Compute explicit `[Unknown]` gaps for changed files lacking a confirmed `[Fact]`.
+    let gap_files: &[String] = if scoped_by_files {
+        &changed_files
+    } else {
+        &since_touched_files
+    };
+    let mut uncovered: Vec<String> = Vec::new();
+    for tf in gap_files {
+        if let Some(ref pfx) = ref_prefix {
+            if !ref_matches_prefix(tf, pfx) {
+                continue;
+            }
+        }
+        let covered = facts
+            .iter()
+            .any(|f| f.refs.iter().any(|r| ref_matches_file(r, tf)));
+        if !covered {
+            uncovered.push(tf.clone());
+        }
+    }
+    let mut unknowns = Vec::new();
+    for tf in uncovered.iter().take(MAX_UNKNOWN_FILE_LINES) {
+        unknowns.push(redact::sanitize_for_share(&format!(
+            "[Unknown] No confirmed [Fact] recorded for changed file {tf}"
+        )));
+    }
+    if uncovered.len() > MAX_UNKNOWN_FILE_LINES {
+        let extra = uncovered.len() - MAX_UNKNOWN_FILE_LINES;
+        unknowns.push(format!(
+            "[Unknown] +{extra} more changed files without confirmed decisions"
+        ));
+    }
+    if facts.is_empty() && unknowns.is_empty() {
+        unknowns.push("[Unknown] No confirmed [Fact] records matched this brief scope".into());
+    }
+
+    // Optional PR commit trailer pointers (`Mnemo-Ref: <key|id>`).
+    let mut pr_trailers = Vec::new();
+    if opts.pr {
+        let mut seen = BTreeSet::new();
+        for f in facts
+            .iter()
+            .chain(dead_ends.iter().filter(|d| d.epistemic.is_confirmed_fact()))
+        {
+            let target = f.key.as_deref().unwrap_or(&f.id);
+            let line = format!("Mnemo-Ref: {}", redact::sanitize_for_share(target));
+            if seen.insert(line.clone()) {
+                pr_trailers.push(line);
+            }
+        }
+    }
+
+    let mut report = BriefReport {
+        since_label: opts
+            .since
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(redact::sanitize_for_share),
+        since_ts,
+        ref_prefix: ref_prefix.as_deref().map(redact::sanitize_for_share),
+        facts,
+        dead_ends,
+        unconfirmed,
+        hypotheses,
+        superseded_or_stale,
+        unknowns,
+        pr_trailers,
+        truncated: false,
+    };
+    let (_, truncated) = report.render_markdown(opts.budget_bytes);
+    report.truncated = truncated;
+    Ok(report)
+}
+
+/// Strictly read-only, zero-passphrase, zero-embedder decision brief directly
+/// over a committed `mnemo export --git` Markdown file (e.g. `docs/brain.md`)
+/// or a `mnemo render --wiki` directory (e.g. `docs/memory/`).
+///
+/// Enforces identical `VisibilitySet::DEFAULT` / non-private / non-system /
+/// non-scaffold / unverified-`SECURITY` exclusion and
+/// [`redact::sanitize_for_share`] redaction as [`Mnemo::brief`].
+pub fn brief_from_export(source: &Path, opts: &BriefOptions) -> Result<BriefReport> {
+    let meta = std::fs::metadata(source).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            MnemoError::NotFound(source.display().to_string())
+        } else {
+            MnemoError::Invalid(format!("brief --from-export '{}': {e}", source.display()))
+        }
+    })?;
+    let memories = if meta.is_file() {
+        let text = std::fs::read_to_string(source).map_err(|e| {
+            MnemoError::Invalid(format!(
+                "brief --from-export '{}': failed to read UTF-8 export: {e}",
+                source.display()
+            ))
+        })?;
+        parse_git_export_markdown(&text)
+    } else if meta.is_dir() {
+        parse_wiki_dir(source)?
+    } else {
+        return Err(MnemoError::Invalid(format!(
+            "brief --from-export '{}': expected a Markdown export file or wiki directory",
+            source.display()
+        )));
+    };
+    build_brief_from_memories(memories, now_secs(), &BTreeMap::new(), opts)
+}
+
+/// Inverse of `export.rs`'s inline code formatter: strips matching backtick
+/// delimiters and optional single padding space around inner backticks.
+fn uncode_markdown(raw: &str) -> &str {
+    let s = raw.trim();
+    let ticks = s.bytes().take_while(|&b| b == b'`').count();
+    if ticks == 0 || s.len() < ticks * 2 {
+        return s;
+    }
+    let delim = &s[..ticks];
+    if !s.ends_with(delim) {
+        return s;
+    }
+    let inner = &s[ticks..s.len() - ticks];
+    if inner.len() >= 2 && inner.starts_with(' ') && inner.ends_with(' ') {
+        &inner[1..inner.len() - 1]
+    } else {
+        inner
+    }
+}
+
+/// Parse an RFC 3339 UTC timestamp (`2026-11-17T18:20:39Z`) or integer unix seconds.
+fn parse_rfc3339_secs(raw: &str) -> Option<i64> {
+    let s = raw.trim();
+    if let Ok(ts) = s.parse::<i64>() {
+        return Some(ts);
+    }
+    let (date_part, time_part) = s.split_once('T').or_else(|| s.split_once(' '))?;
+    let day_secs = parse_date_ymd(date_part).ok()?;
+    let time_no_z = time_part.trim_end_matches(['Z', 'z']);
+    let time_core = time_no_z.split('.').next().unwrap_or(time_no_z);
+    let mut parts = time_core.split(':');
+    let h: i64 = parts.next()?.parse().ok()?;
+    let m: i64 = parts.next()?.parse().ok()?;
+    let sec: i64 = parts.next()?.parse().ok()?;
+    if !(0..24).contains(&h) || !(0..60).contains(&m) || !(0..=60).contains(&sec) {
+        return None;
+    }
+    Some(day_secs + h * 3600 + m * 60 + sec)
+}
+
+fn parse_memory_type_str(s: &str) -> MemoryType {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "episodic" => MemoryType::Episodic,
+        "procedural" => MemoryType::Procedural,
+        "working" => MemoryType::Working,
+        _ => MemoryType::Semantic,
+    }
+}
+
+/// Parse records emitted by `mnemo export --git` (or plain `mnemo export`) Markdown.
+fn parse_git_export_markdown(text: &str) -> Vec<Memory> {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+
+    while i < lines.len() {
+        let line = lines[i].trim_end_matches('\r');
+        let Some(rest) = line.strip_prefix("## ") else {
+            i += 1;
+            continue;
+        };
+        let Ok(id) = Ulid::from_string(rest.trim()) else {
+            i += 1;
+            continue;
+        };
+        i += 1;
+
+        let mut memory_type = MemoryType::Semantic;
+        let mut agent_id = "default".to_string();
+        let mut key_field: Option<String> = None;
+        let mut session_id: Option<String> = None;
+        let mut scope = Scope::Private;
+        let mut created_at = 0i64;
+        let mut importance = 0.5f32;
+        let mut ttl_secs: Option<i64> = None;
+        let mut metadata: serde_json::Map<String, Value> = serde_json::Map::new();
+        let mut content = String::new();
+
+        // Parse bullet header lines until a fenced code block or the next `## <ULID>` section.
+        while i < lines.len() {
+            let cur = lines[i].trim_end_matches('\r');
+            if cur.starts_with("## ") {
+                break;
+            }
+            if let Some(val) = cur.strip_prefix("- type:") {
+                memory_type = parse_memory_type_str(val);
+            } else if let Some(val) = cur.strip_prefix("- agent:") {
+                agent_id = uncode_markdown(val).to_string();
+            } else if let Some(val) = cur.strip_prefix("- key:") {
+                key_field = Some(uncode_markdown(val).to_string());
+            } else if let Some(val) = cur.strip_prefix("- session:") {
+                session_id = Some(uncode_markdown(val).to_string());
+            } else if let Some(val) = cur.strip_prefix("- scope:") {
+                scope = if val.trim().eq_ignore_ascii_case("shared") {
+                    Scope::Shared
+                } else {
+                    Scope::Private
+                };
+            } else if let Some(val) = cur.strip_prefix("- created:") {
+                if let Some(ts) = parse_rfc3339_secs(val) {
+                    created_at = ts;
+                }
+            } else if let Some(val) = cur.strip_prefix("- importance:") {
+                if let Ok(imp) = val.trim().parse::<f32>() {
+                    importance = imp;
+                }
+            } else if let Some(val) = cur.strip_prefix("- ttl:") {
+                let num = val.trim().trim_end_matches('s').trim();
+                if let Ok(t) = num.parse::<i64>() {
+                    ttl_secs = Some(t);
+                }
+            } else if let Some(val) = cur.strip_prefix("- metadata:") {
+                let raw_json = uncode_markdown(val);
+                if let Ok(Value::Object(map)) = serde_json::from_str::<Value>(raw_json) {
+                    metadata = map;
+                }
+            } else {
+                let tick_run = cur.bytes().take_while(|&b| b == b'`').count();
+                if tick_run >= 3 {
+                    let after_ticks = cur[tick_run..].trim();
+                    if after_ticks.is_empty() || after_ticks == "text" {
+                        let close_fence = "`".repeat(tick_run);
+                        i += 1;
+                        let mut body_lines = Vec::new();
+                        while i < lines.len() {
+                            let bl = lines[i].trim_end_matches('\r');
+                            if bl == close_fence {
+                                i += 1;
+                                break;
+                            }
+                            body_lines.push(bl);
+                            i += 1;
+                        }
+                        content = body_lines.join("\n");
+                        break;
+                    }
+                }
+            }
+            i += 1;
+        }
+
+        if let Some(k) = key_field {
+            metadata
+                .entry(MNEMO_META_KEY.to_string())
+                .or_insert_with(|| Value::String(k));
+        }
+
+        let mut mem = Memory::new(content, memory_type, Vec::new())
+            .with_agent(agent_id)
+            .with_scope(scope)
+            .with_importance(importance);
+        mem.id = id;
+        mem.created_at = created_at;
+        mem.session_id = session_id;
+        mem.ttl_secs = ttl_secs;
+        mem.metadata = metadata;
+        out.push(mem);
+    }
+
+    out
+}
+
+/// Strip optional leading YAML frontmatter (`---\n...\n---\n`) from a wiki file.
+fn strip_yaml_frontmatter(text: &str) -> &str {
+    let normalized = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let Some(rest) = normalized
+        .strip_prefix("---\n")
+        .or_else(|| normalized.strip_prefix("---\r\n"))
+    else {
+        return normalized;
+    };
+    let mut offset = 0;
+    for line in rest.split_inclusive('\n') {
+        offset += line.len();
+        if line.trim_end_matches(['\r', '\n']) == "---" {
+            return &rest[offset..];
+        }
+    }
+    normalized
+}
+
+fn synthetic_wiki_ulid(key: &str, ts_secs: i64) -> Ulid {
+    if let Ok(u) = Ulid::from_string(key.trim()) {
+        return u;
+    }
+    let digest = Sha256::digest(format!("wiki:{key}").as_bytes());
+    let mut buf = [0u8; 16];
+    buf[6..16].copy_from_slice(&digest[..10]);
+    let rand_80 = u128::from_be_bytes(buf);
+    let ts_ms = (ts_secs.max(0) as u64).saturating_mul(1000);
+    Ulid::from_parts(ts_ms, rand_80)
+}
+
+fn extract_backtick_tokens(s: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = s;
+    while let Some(a) = rest.find('`') {
+        let after = &rest[a + 1..];
+        let Some(b) = after.find('`') else { break };
+        let tok = after[..b].trim();
+        if !tok.is_empty() {
+            out.push(tok.to_string());
+        }
+        rest = &after[b + 1..];
+    }
+    out
+}
+
+fn apply_wiki_badge(meta: &mut serde_json::Map<String, Value>, badge: &str, date_ts: i64) {
+    let b = badge.trim();
+    if b.starts_with("[Fact") {
+        meta.insert(MNEMO_META_EPISTEMIC.into(), Value::String("fact".into()));
+        meta.insert(
+            MNEMO_META_CONFIRMED_AT.into(),
+            Value::Number(date_ts.into()),
+        );
+        if let Some(rest) = b.strip_prefix("[Fact · confirmed by ") {
+            if let Some(actor) = rest.strip_suffix(']') {
+                let actor = actor.trim();
+                if !actor.is_empty() {
+                    meta.insert(
+                        MNEMO_META_CONFIRMED_BY.into(),
+                        Value::String(actor.to_string()),
+                    );
+                }
+            }
+        }
+    } else if b.eq_ignore_ascii_case("[Hypothesis]") {
+        meta.insert(
+            MNEMO_META_EPISTEMIC.into(),
+            Value::String("hypothesis".into()),
+        );
+    } else if b.starts_with("[Superseded") {
+        meta.insert(MNEMO_META_INVALID_AT.into(), Value::Number(date_ts.into()));
+    }
+}
+
+fn parse_wiki_section_file(
+    text: &str,
+    section_name: &str,
+    seen_keys: &mut HashSet<String>,
+    out: &mut Vec<Memory>,
+) {
+    let body = strip_yaml_frontmatter(text);
+    let lines: Vec<&str> = body.lines().collect();
+    let mut i = 0;
+
+    while i < lines.len() {
+        let line = lines[i].trim_end_matches('\r');
+        let Some(raw_heading) = line.strip_prefix("## ") else {
+            i += 1;
+            continue;
+        };
+        let key = uncode_markdown(raw_heading).trim().to_string();
+        i += 1;
+        if key.is_empty() {
+            continue;
+        }
+
+        // Skip blank lines before metadata line.
+        while i < lines.len() && lines[i].trim().is_empty() {
+            i += 1;
+        }
+        if i >= lines.len() || lines[i].trim_end_matches('\r').starts_with("## ") {
+            continue;
+        }
+
+        let meta_line = lines[i].trim_end_matches('\r').trim();
+        i += 1;
+
+        let mut badge = String::new();
+        let mut date_ts = 0i64;
+        let mut refs: Vec<String> = Vec::new();
+        let mut links: Vec<String> = Vec::new();
+
+        for part in meta_line.split(" · ") {
+            let p = part.trim();
+            if p.starts_with("**") && p.ends_with("**") && p.len() > 4 {
+                badge = p[2..p.len() - 2].trim().to_string();
+            } else if let Some(rest) = p.strip_prefix("refs:") {
+                refs.extend(extract_backtick_tokens(rest));
+            } else if let Some(rest) = p.strip_prefix("links:") {
+                links.extend(extract_backtick_tokens(rest));
+            } else if date_ts == 0 {
+                let candidate = uncode_markdown(p);
+                if let Ok(ts) = parse_date_ymd(candidate) {
+                    date_ts = ts;
+                }
+            }
+        }
+
+        // Collect content lines until the next `## ` heading.
+        let mut content_lines: Vec<&str> = Vec::new();
+        while i < lines.len() {
+            let cur = lines[i].trim_end_matches('\r');
+            if cur.starts_with("## ") {
+                break;
+            }
+            content_lines.push(cur);
+            i += 1;
+        }
+        while content_lines.first().is_some_and(|l| l.trim().is_empty()) {
+            content_lines.remove(0);
+        }
+        while content_lines.last().is_some_and(|l| l.trim().is_empty()) {
+            content_lines.pop();
+        }
+        if section_name == "hypotheses"
+            && content_lines.last().is_some_and(|l| {
+                l.trim_start()
+                    .starts_with("Confirm keeper: `mnemo confirm ")
+            })
+        {
+            content_lines.pop();
+            while content_lines.last().is_some_and(|l| l.trim().is_empty()) {
+                content_lines.pop();
+            }
+        }
+        let content = content_lines.join("\n");
+
+        if !seen_keys.insert(key.clone()) {
+            continue;
+        }
+
+        let mut metadata = serde_json::Map::new();
+        metadata.insert(MNEMO_META_KEY.into(), Value::String(key.clone()));
+        if !refs.is_empty() {
+            metadata.insert(
+                MNEMO_META_REFS.into(),
+                Value::Array(refs.into_iter().map(Value::String).collect()),
+            );
+        }
+        if !links.is_empty() {
+            metadata.insert(
+                MNEMO_META_LINKS.into(),
+                Value::Array(links.into_iter().map(Value::String).collect()),
+            );
+        }
+        if section_name == "dead-ends" {
+            metadata.insert(
+                "_mnemo.wiki_section".into(),
+                Value::String("dead-ends".into()),
+            );
+        }
+        if badge.is_empty() {
+            match section_name {
+                "decisions" => badge = "[Fact]".to_string(),
+                "hypotheses" => badge = "[Hypothesis]".to_string(),
+                _ => {}
+            }
+        }
+        apply_wiki_badge(&mut metadata, &badge, date_ts);
+
+        let mut mem = Memory::new(content, MemoryType::Semantic, Vec::new());
+        mem.id = synthetic_wiki_ulid(&key, date_ts);
+        mem.created_at = date_ts;
+        mem.metadata = metadata;
+        out.push(mem);
+    }
+}
+
+fn parse_wiki_invariants_file(text: &str, seen_keys: &mut HashSet<String>, out: &mut Vec<Memory>) {
+    let body = strip_yaml_frontmatter(text);
+    let lines: Vec<&str> = body.lines().collect();
+    let mut i = 0;
+
+    while i < lines.len() {
+        let line = lines[i].trim_end_matches('\r');
+        let Some(rest) = line.strip_prefix("- **") else {
+            i += 1;
+            continue;
+        };
+        let Some((badge, after_badge)) = rest.split_once("** ") else {
+            i += 1;
+            continue;
+        };
+        let after_badge = after_badge.trim_start();
+        let Some(after_open) = after_badge.strip_prefix('`') else {
+            i += 1;
+            continue;
+        };
+        let Some((key_raw, after_key)) = after_open.split_once('`') else {
+            i += 1;
+            continue;
+        };
+        let key = key_raw.trim().to_string();
+        let after_key = after_key.trim_start();
+        let (date_ts, content) = if let Some(after_paren) = after_key.strip_prefix('(') {
+            if let Some((date_str, tail)) = after_paren.split_once("):") {
+                (
+                    parse_date_ymd(date_str).unwrap_or(0),
+                    tail.trim().to_string(),
+                )
+            } else {
+                (0, after_key.to_string())
+            }
+        } else {
+            (0, after_key.trim_start_matches(':').trim().to_string())
+        };
+        i += 1;
+
+        let mut refs = Vec::new();
+        while i < lines.len() {
+            let sub = lines[i].trim_end_matches('\r');
+            if let Some(ref_rest) = sub.trim_start().strip_prefix("- refs:") {
+                if sub.starts_with(' ') || sub.starts_with('\t') {
+                    refs.extend(extract_backtick_tokens(ref_rest));
+                    i += 1;
+                    continue;
+                }
+            }
+            break;
+        }
+
+        if key.is_empty() || !seen_keys.insert(key.clone()) {
+            continue;
+        }
+
+        let mut metadata = serde_json::Map::new();
+        metadata.insert(MNEMO_META_KEY.into(), Value::String(key.clone()));
+        if !refs.is_empty() {
+            metadata.insert(
+                MNEMO_META_REFS.into(),
+                Value::Array(refs.into_iter().map(Value::String).collect()),
+            );
+        }
+        apply_wiki_badge(&mut metadata, badge, date_ts);
+
+        let mut mem = Memory::new(content, MemoryType::Semantic, Vec::new());
+        mem.id = synthetic_wiki_ulid(&key, date_ts);
+        mem.created_at = date_ts;
+        mem.metadata = metadata;
+        out.push(mem);
+    }
+}
+
+/// Parse a `mnemo render --wiki` directory (`decisions.md`, `dead-ends.md`,
+/// `hypotheses.md`, `invariants.md`).
+fn parse_wiki_dir(dir: &Path) -> Result<Vec<Memory>> {
+    let mut found_any = false;
+    let mut seen_keys = HashSet::new();
+    let mut memories = Vec::new();
+
+    for (filename, section) in [
+        ("decisions.md", "decisions"),
+        ("dead-ends.md", "dead-ends"),
+        ("hypotheses.md", "hypotheses"),
+    ] {
+        let p = dir.join(filename);
+        if p.is_file() {
+            found_any = true;
+            let text = std::fs::read_to_string(&p).map_err(|e| {
+                MnemoError::Invalid(format!(
+                    "brief --from-export '{}': failed to read {}: {e}",
+                    dir.display(),
+                    filename
+                ))
+            })?;
+            parse_wiki_section_file(&text, section, &mut seen_keys, &mut memories);
+        }
+    }
+
+    let inv_path = dir.join("invariants.md");
+    if inv_path.is_file() {
+        found_any = true;
+        let text = std::fs::read_to_string(&inv_path).map_err(|e| {
+            MnemoError::Invalid(format!(
+                "brief --from-export '{}': failed to read invariants.md: {e}",
+                dir.display()
+            ))
+        })?;
+        parse_wiki_invariants_file(&text, &mut seen_keys, &mut memories);
+    }
+
+    if !found_any {
+        return Err(MnemoError::Invalid(format!(
+            "brief --from-export '{}': directory contains none of decisions.md, dead-ends.md, hypotheses.md, invariants.md",
+            dir.display()
+        )));
+    }
+
+    Ok(memories)
 }

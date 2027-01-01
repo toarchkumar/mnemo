@@ -11,7 +11,7 @@
 - Static rules -> `CLAUDE.md` / `SKILL.md` · Canonical specs -> git Markdown · Living memory & lineage -> `.git/mnemo/project.mnemo`.
 
 **Key workflows:**
-- **Provenance & negative memory:** `why`, `brief` (`--pr`), `confirm`, atomic `commit` / `commit_deltas`; hooks deterministically auto-stage `dead_end.*` & `lesson.*` as `[Hypothesis]` (`--no-auto-stage` / `MNEMO_AUTO_STAGE=off`).
+- **Provenance & negative memory:** `why`, `brief` (`--pr`, `--from-export`, `actions/pr-brief`), `confirm`, atomic `commit` / `commit_deltas`; hooks deterministically auto-stage `dead_end.*` & `lesson.*` as `[Hypothesis]` (`--no-auto-stage` / `MNEMO_AUTO_STAGE=off`).
 - **Readable & diffable:** `render --wiki <dir>` writes a 5-file Obsidian/GitHub wiki mirror; `export --git` writes `docs/brain.md`; `snapshots diff`, `history`, `inspect`.
 - **Teams & multi-brain:** share `docs/brain.md`, E2EE `sync`, or read-only `--attach`.
 - **Zero-preamble & hardened state:** `--hook-budget` (`0` = `<1ms`), `--no-start-hook`, `policy`, `.mnemoignore`, `pinned`, `link`, `render`.

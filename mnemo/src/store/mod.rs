@@ -98,6 +98,7 @@ pub use pinned::{
     PinnedItem, PinnedReport, PinnedScopeSummary, DEFAULT_PINNED_BUDGET, PINNED_ISSUE_BYTES,
     PINNED_WARN_BYTES,
 };
+pub use provenance::brief_from_export;
 pub use snapshots::{SnapshotDiff, SnapshotDiffEntry, SnapshotDiffKind};
 pub use threads::{
     ThreadReadResult, ThreadReadTurn, ThreadSearchHit, ThreadSearchRequest, ThreadSummary,

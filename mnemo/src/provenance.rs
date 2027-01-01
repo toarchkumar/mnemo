@@ -847,7 +847,7 @@ impl WhyReport {
     }
 }
 
-/// Options for [`crate::Mnemo::brief`].
+/// Options for [`crate::Mnemo::brief`] and [`crate::brief_from_export`].
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct BriefOptions {
@@ -855,6 +855,11 @@ pub struct BriefOptions {
     pub since: Option<String>,
     /// Optional `--ref` prefix filter (e.g. `src/auth` or `file:src/auth`).
     pub ref_prefix: Option<String>,
+    /// Explicit changed repository file paths to scope the brief.
+    pub files: Vec<String>,
+    /// Optional git diff range (e.g. `origin/main...HEAD`) resolved via
+    /// `git diff --name-only <range>`.
+    pub diff: Option<String>,
     /// Include `Mnemo-Ref: <key|id>` commit trailer pointers for PR descriptions.
     pub pr: bool,
     /// Byte budget for rendered Markdown output (default: 8192).
@@ -868,6 +873,8 @@ impl Default for BriefOptions {
         Self {
             since: None,
             ref_prefix: None,
+            files: Vec::new(),
+            diff: None,
             pr: false,
             budget_bytes: DEFAULT_BRIEF_BUDGET_BYTES,
             workdir: None,
@@ -885,6 +892,18 @@ impl BriefOptions {
     /// Set `--ref` prefix filter.
     pub fn ref_prefix(mut self, prefix: impl Into<String>) -> Self {
         self.ref_prefix = Some(prefix.into());
+        self
+    }
+
+    /// Scope the brief to records matching any of these changed repository file paths.
+    pub fn files(mut self, files: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.files = files.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Scope the brief to files changed in a git diff range (e.g. `origin/main...HEAD`).
+    pub fn diff(mut self, range: impl Into<String>) -> Self {
+        self.diff = Some(range.into());
         self
     }
 
@@ -907,7 +926,8 @@ impl BriefOptions {
     }
 }
 
-/// Strictly read-only, redacted decision brief returned by [`crate::Mnemo::brief`].
+/// Strictly read-only, redacted decision brief returned by [`crate::Mnemo::brief`]
+/// and [`crate::brief_from_export`].
 #[derive(Clone, Debug, Serialize)]
 #[non_exhaustive]
 pub struct BriefReport {
@@ -920,8 +940,11 @@ pub struct BriefReport {
     /// Applied `--ref` prefix filter, if given.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ref_prefix: Option<String>,
-    /// Active confirmed `[Fact]` records (redacted).
+    /// Active confirmed `[Fact]` records (redacted), excluding live `dead_end.*` / `lesson.*`.
     pub facts: Vec<WhyEntry>,
+    /// Live `dead_end.*` and `lesson.*` records (redacted), rendered in `## Dead Ends Avoided`.
+    #[serde(default)]
+    pub dead_ends: Vec<WhyEntry>,
     /// Live `[Unconfirmed]` records (redacted).
     pub unconfirmed: Vec<WhyEntry>,
     /// Live `[Hypothesis]` records (redacted).
@@ -1012,6 +1035,17 @@ impl BriefReport {
                     if !push_line(&mut out, &fmt_entry(e), &mut truncated) {
                         break;
                     }
+                }
+            }
+        }
+
+        if !truncated
+            && !self.dead_ends.is_empty()
+            && push_line(&mut out, "\n## Dead Ends Avoided\n", &mut truncated)
+        {
+            for e in &self.dead_ends {
+                if !push_line(&mut out, &fmt_entry(e), &mut truncated) {
+                    break;
                 }
             }
         }
@@ -1246,4 +1280,32 @@ pub fn ref_matches_prefix(stored_ref: &str, prefix: &str) -> bool {
         return sp.starts_with(pp);
     }
     false
+}
+
+/// `true` iff a stored path ref matches `changed_file` either exactly
+/// ([`ref_matches_target`]) or as a segment-bounded parent directory (e.g.
+/// `file:src/store` or `src/store/` matches `src/store/recall.rs`, while
+/// `src/auth` does NOT match `src/auth_v2.rs`).
+pub fn ref_matches_file(stored_ref: &str, changed_file: &str) -> bool {
+    if ref_matches_target(stored_ref, changed_file) {
+        return true;
+    }
+    let sn = normalize_ref(stored_ref);
+    let cn = normalize_ref(changed_file);
+    if sn.is_empty() || cn.is_empty() {
+        return false;
+    }
+    if (sn.contains(':') && !sn.starts_with("file:"))
+        || (cn.contains(':') && !cn.starts_with("file:"))
+    {
+        return false;
+    }
+    let (sp, _) = strip_file_and_sha(&sn);
+    let (cp, _) = strip_file_and_sha(&cn);
+    let sp = sp.trim_end_matches('/');
+    let cp = cp.trim_end_matches('/');
+    if sp.is_empty() || cp.is_empty() {
+        return false;
+    }
+    sp == cp || (cp.starts_with(sp) && cp.as_bytes().get(sp.len()) == Some(&b'/'))
 }
