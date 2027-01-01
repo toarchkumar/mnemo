@@ -10,7 +10,7 @@ inputs:
   version:
     description: emnemo GitHub Release tag to download and verify against SHA256SUMS when `mnemo-path` is not set.
     required: false
-    default: "v0.33.1"
+    default: "v0.34.0"
   mnemo-path:
     description: Optional path to a pre-installed `mnemo` binary (skips download; useful for air-gapped CI or tests).
     required: false

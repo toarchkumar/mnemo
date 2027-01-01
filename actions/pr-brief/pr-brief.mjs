@@ -370,7 +370,7 @@ export async function runAction(env = process.env, fetchImpl = globalThis.fetch,
   let mnemoBin = String(env.INPUT_MNEMO_PATH || '').trim();
   let cleanupDir = null;
   if (!mnemoBin) {
-    const dl = await downloadVerifiedBinary(env.INPUT_VERSION || 'v0.33.1', fetchImpl);
+    const dl = await downloadVerifiedBinary(env.INPUT_VERSION || 'v0.34.0', fetchImpl);
     mnemoBin = dl.binPath;
     cleanupDir = dl.tmpDir;
   }
