@@ -1594,7 +1594,13 @@ fn resolve_git_since(workdir: &Path, git_ref: &str) -> Result<(i64, Vec<String>)
     let diff_out = Command::new("git")
         .arg("-C")
         .arg(workdir)
-        .args(["diff", "--name-only", &format!("{git_ref}..HEAD")])
+        .args([
+            "diff",
+            "--name-only",
+            "--no-renames",
+            &format!("{git_ref}..HEAD"),
+            "--",
+        ])
         .output()
         .ok();
     let files = match diff_out {
@@ -1623,7 +1629,7 @@ fn resolve_git_diff_files(workdir: &Path, range: &str) -> Result<Vec<String>> {
     let out = Command::new("git")
         .arg("-C")
         .arg(workdir)
-        .args(["diff", "--name-only", trimmed, "--"])
+        .args(["diff", "--name-only", "--no-renames", trimmed, "--"])
         .output()
         .map_err(|e| MnemoError::Invalid(format!("brief --diff: failed to run git: {e}")))?;
     if !out.status.success() {
@@ -1925,34 +1931,100 @@ fn build_brief_from_memories(
     Ok(report)
 }
 
+/// Upper size bound for any single Markdown export or wiki file read by
+/// [`brief_from_export`] (64 MiB). Protects CI/CLI callers against unbounded
+/// memory allocation on pathological or hostile inputs.
+const MAX_EXPORT_FILE_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Read a regular, non-symlink UTF-8 export file with a strict 64 MiB upper bound.
+fn read_export_file_bounded(path: &Path, label: &str) -> Result<String> {
+    use std::io::Read;
+
+    let meta = std::fs::symlink_metadata(path).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            MnemoError::NotFound(path.display().to_string())
+        } else {
+            MnemoError::Invalid(format!("brief --from-export '{label}': {e}"))
+        }
+    })?;
+    let ft = meta.file_type();
+    if ft.is_symlink() {
+        return Err(MnemoError::Invalid(format!(
+            "brief --from-export '{label}': refusing to follow symlink '{}'",
+            path.display()
+        )));
+    }
+    if !ft.is_file() {
+        return Err(MnemoError::Invalid(format!(
+            "brief --from-export '{label}': '{}' is not a regular file",
+            path.display()
+        )));
+    }
+    if meta.len() > MAX_EXPORT_FILE_BYTES {
+        return Err(MnemoError::Invalid(format!(
+            "brief --from-export '{label}': file exceeds 64 MiB limit ({} bytes)",
+            meta.len()
+        )));
+    }
+    let file = std::fs::File::open(path).map_err(|e| {
+        MnemoError::Invalid(format!(
+            "brief --from-export '{label}': failed to open '{}': {e}",
+            path.display()
+        ))
+    })?;
+    let mut buf = Vec::with_capacity((meta.len() as usize).min(1024 * 1024));
+    file.take(MAX_EXPORT_FILE_BYTES + 1)
+        .read_to_end(&mut buf)
+        .map_err(|e| {
+            MnemoError::Invalid(format!(
+                "brief --from-export '{label}': failed to read '{}': {e}",
+                path.display()
+            ))
+        })?;
+    if (buf.len() as u64) > MAX_EXPORT_FILE_BYTES {
+        return Err(MnemoError::Invalid(format!(
+            "brief --from-export '{label}': file exceeds 64 MiB limit"
+        )));
+    }
+    String::from_utf8(buf).map_err(|e| {
+        MnemoError::Invalid(format!(
+            "brief --from-export '{label}': failed to read UTF-8 export: {e}"
+        ))
+    })
+}
+
 /// Strictly read-only, zero-passphrase, zero-embedder decision brief directly
 /// over a committed `mnemo export --git` Markdown file (e.g. `docs/brain.md`)
 /// or a `mnemo render --wiki` directory (e.g. `docs/memory/`).
 ///
 /// Enforces identical `VisibilitySet::DEFAULT` / non-private / non-system /
 /// non-scaffold / unverified-`SECURITY` exclusion and
-/// [`redact::sanitize_for_share`] redaction as [`Mnemo::brief`].
+/// [`redact::sanitize_for_share`] redaction as [`Mnemo::brief`]. Refuses
+/// symlinks and files exceeding 64 MiB.
 pub fn brief_from_export(source: &Path, opts: &BriefOptions) -> Result<BriefReport> {
-    let meta = std::fs::metadata(source).map_err(|e| {
+    let meta = std::fs::symlink_metadata(source).map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
             MnemoError::NotFound(source.display().to_string())
         } else {
             MnemoError::Invalid(format!("brief --from-export '{}': {e}", source.display()))
         }
     })?;
-    let memories = if meta.is_file() {
-        let text = std::fs::read_to_string(source).map_err(|e| {
-            MnemoError::Invalid(format!(
-                "brief --from-export '{}': failed to read UTF-8 export: {e}",
-                source.display()
-            ))
-        })?;
+    let ft = meta.file_type();
+    if ft.is_symlink() {
+        return Err(MnemoError::Invalid(format!(
+            "brief --from-export '{}': refusing to follow symlink",
+            source.display()
+        )));
+    }
+    let memories = if ft.is_file() {
+        let label = source.display().to_string();
+        let text = read_export_file_bounded(source, &label)?;
         parse_git_export_markdown(&text)
-    } else if meta.is_dir() {
+    } else if ft.is_dir() {
         parse_wiki_dir(source)?
     } else {
         return Err(MnemoError::Invalid(format!(
-            "brief --from-export '{}': expected a Markdown export file or wiki directory",
+            "brief --from-export '{}': expected a regular Markdown export file or wiki directory",
             source.display()
         )));
     };
@@ -2196,6 +2268,72 @@ fn apply_wiki_badge(meta: &mut serde_json::Map<String, Value>, badge: &str, date
     }
 }
 
+fn is_wiki_meta_line(line: &str) -> bool {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let mut has_badge = false;
+    let mut has_date = false;
+    for part in trimmed.split(" · ") {
+        let p = part.trim();
+        if !has_badge && p.starts_with("**[") && p.ends_with("]**") && p.len() > 6 {
+            has_badge = true;
+        } else if !has_date
+            && p.starts_with('`')
+            && p.ends_with('`')
+            && parse_date_ymd(uncode_markdown(p)).is_ok()
+        {
+            has_date = true;
+        }
+    }
+    has_badge && has_date
+}
+
+fn is_wiki_entry_start(lines: &[&str], idx: usize) -> bool {
+    let Some(raw_heading) = lines[idx].trim_end_matches('\r').strip_prefix("## ") else {
+        return false;
+    };
+    if uncode_markdown(raw_heading).trim().is_empty() {
+        return false;
+    }
+    let mut j = idx + 1;
+    while j < lines.len() && lines[j].trim().is_empty() {
+        j += 1;
+    }
+    j < lines.len() && is_wiki_meta_line(lines[j].trim_end_matches('\r'))
+}
+
+fn update_markdown_fence(active: &mut Option<(u8, usize)>, line: &str) {
+    let leading_spaces = line.bytes().take_while(|&b| b == b' ').count();
+    if leading_spaces > 3 {
+        return;
+    }
+    let rest = &line[leading_spaces..];
+    let first = match rest.as_bytes().first().copied() {
+        Some(b'`') | Some(b'~') => rest.as_bytes()[0],
+        _ => return,
+    };
+    let count = rest.bytes().take_while(|&b| b == first).count();
+    if count < 3 {
+        return;
+    }
+    let after = &rest[count..];
+    match *active {
+        None => {
+            if first == b'`' && after.contains('`') {
+                return;
+            }
+            *active = Some((first, count));
+        }
+        Some((open_ch, open_len)) => {
+            if first == open_ch && count >= open_len && after.trim().is_empty() {
+                *active = None;
+            }
+        }
+    }
+}
+
 fn parse_wiki_section_file(
     text: &str,
     section_name: &str,
@@ -2205,27 +2343,23 @@ fn parse_wiki_section_file(
     let body = strip_yaml_frontmatter(text);
     let lines: Vec<&str> = body.lines().collect();
     let mut i = 0;
+    let mut outer_fence: Option<(u8, usize)> = None;
 
     while i < lines.len() {
         let line = lines[i].trim_end_matches('\r');
-        let Some(raw_heading) = line.strip_prefix("## ") else {
+        if outer_fence.is_some() || !is_wiki_entry_start(&lines, i) {
+            update_markdown_fence(&mut outer_fence, line);
             i += 1;
             continue;
-        };
+        }
+        let raw_heading = line.strip_prefix("## ").unwrap_or_default();
         let key = uncode_markdown(raw_heading).trim().to_string();
         i += 1;
-        if key.is_empty() {
-            continue;
-        }
 
-        // Skip blank lines before metadata line.
+        // Skip blank lines before validated metadata line.
         while i < lines.len() && lines[i].trim().is_empty() {
             i += 1;
         }
-        if i >= lines.len() || lines[i].trim_end_matches('\r').starts_with("## ") {
-            continue;
-        }
-
         let meta_line = lines[i].trim_end_matches('\r').trim();
         i += 1;
 
@@ -2250,13 +2384,15 @@ fn parse_wiki_section_file(
             }
         }
 
-        // Collect content lines until the next `## ` heading.
+        // Collect content lines until the next real wiki entry outside fences.
         let mut content_lines: Vec<&str> = Vec::new();
+        let mut entry_fence: Option<(u8, usize)> = None;
         while i < lines.len() {
             let cur = lines[i].trim_end_matches('\r');
-            if cur.starts_with("## ") {
+            if entry_fence.is_none() && is_wiki_entry_start(&lines, i) {
                 break;
             }
+            update_markdown_fence(&mut entry_fence, cur);
             content_lines.push(cur);
             i += 1;
         }
@@ -2396,7 +2532,7 @@ fn parse_wiki_invariants_file(text: &str, seen_keys: &mut HashSet<String>, out: 
 }
 
 /// Parse a `mnemo render --wiki` directory (`decisions.md`, `dead-ends.md`,
-/// `hypotheses.md`, `invariants.md`).
+/// `hypotheses.md`, `invariants.md`), refusing symlinks and files exceeding 64 MiB.
 fn parse_wiki_dir(dir: &Path) -> Result<Vec<Memory>> {
     let mut found_any = false;
     let mut seen_keys = HashSet::new();
@@ -2408,29 +2544,65 @@ fn parse_wiki_dir(dir: &Path) -> Result<Vec<Memory>> {
         ("hypotheses.md", "hypotheses"),
     ] {
         let p = dir.join(filename);
-        if p.is_file() {
-            found_any = true;
-            let text = std::fs::read_to_string(&p).map_err(|e| {
-                MnemoError::Invalid(format!(
-                    "brief --from-export '{}': failed to read {}: {e}",
+        match std::fs::symlink_metadata(&p) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => {
+                return Err(MnemoError::Invalid(format!(
+                    "brief --from-export '{}': failed to stat {}: {e}",
                     dir.display(),
                     filename
-                ))
-            })?;
-            parse_wiki_section_file(&text, section, &mut seen_keys, &mut memories);
+                )));
+            }
+            Ok(m) if m.file_type().is_symlink() => {
+                return Err(MnemoError::Invalid(format!(
+                    "brief --from-export '{}': refusing to follow symlink {}",
+                    dir.display(),
+                    filename
+                )));
+            }
+            Ok(m) if !m.file_type().is_file() => {
+                return Err(MnemoError::Invalid(format!(
+                    "brief --from-export '{}': {} is not a regular file",
+                    dir.display(),
+                    filename
+                )));
+            }
+            Ok(_) => {
+                found_any = true;
+                let label = format!("{}/{}", dir.display(), filename);
+                let text = read_export_file_bounded(&p, &label)?;
+                parse_wiki_section_file(&text, section, &mut seen_keys, &mut memories);
+            }
         }
     }
 
     let inv_path = dir.join("invariants.md");
-    if inv_path.is_file() {
-        found_any = true;
-        let text = std::fs::read_to_string(&inv_path).map_err(|e| {
-            MnemoError::Invalid(format!(
-                "brief --from-export '{}': failed to read invariants.md: {e}",
+    match std::fs::symlink_metadata(&inv_path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => {
+            return Err(MnemoError::Invalid(format!(
+                "brief --from-export '{}': failed to stat invariants.md: {e}",
                 dir.display()
-            ))
-        })?;
-        parse_wiki_invariants_file(&text, &mut seen_keys, &mut memories);
+            )));
+        }
+        Ok(m) if m.file_type().is_symlink() => {
+            return Err(MnemoError::Invalid(format!(
+                "brief --from-export '{}': refusing to follow symlink invariants.md",
+                dir.display()
+            )));
+        }
+        Ok(m) if !m.file_type().is_file() => {
+            return Err(MnemoError::Invalid(format!(
+                "brief --from-export '{}': invariants.md is not a regular file",
+                dir.display()
+            )));
+        }
+        Ok(_) => {
+            found_any = true;
+            let label = format!("{}/invariants.md", dir.display());
+            let text = read_export_file_bounded(&inv_path, &label)?;
+            parse_wiki_invariants_file(&text, &mut seen_keys, &mut memories);
+        }
     }
 
     if !found_any {
