@@ -186,7 +186,11 @@ fn brain_arg(cmd: &mut Command) -> Option<&mut String> {
         | Command::Update { path, .. }
         | Command::Confirm { path, .. }
         | Command::Why { path, .. }
-        | Command::Brief { path, .. }
+        | Command::Brief {
+            path,
+            from_export: None,
+            ..
+        }
         | Command::Commit { path, .. }
         | Command::DefaultAgent { path, .. }
         | Command::Inbox { path, .. }
@@ -2177,12 +2181,29 @@ enum Command {
         /// Path to the `.mnemo` file. Leave it out for this project's brain.
         #[arg(default_value = "", hide_default_value = true)]
         path: String,
+        /// Read a committed `mnemo export --git` Markdown file (e.g.
+        /// `docs/brain.md`) or a `mnemo render --wiki` directory instead of
+        /// opening a `.mnemo` brain (no passphrase or keychain needed).
+        #[arg(long = "from-export", value_name = "PATH")]
+        from_export: Option<std::path::PathBuf>,
         /// Lower bound as `YYYY-MM-DD` or a git revision (`HEAD~5`, `v1.0.0`).
         #[arg(long, value_name = "GIT_REF|YYYY-MM-DD")]
         since: Option<String>,
         /// Filter decisions by `--ref` prefix (e.g. `src/auth` or `file:src/auth`).
         #[arg(long = "ref", value_name = "PREFIX")]
         ref_prefix: Option<String>,
+        /// Scope the brief to records matching a changed repository file path
+        /// (repeatable).
+        #[arg(long = "file", value_name = "PATH")]
+        files: Vec<String>,
+        /// Read newline-separated changed repository file paths from a file,
+        /// or `-` to read from stdin.
+        #[arg(long = "changed-files", value_name = "FILE|-")]
+        changed_files: Option<String>,
+        /// Scope the brief to files changed in a git diff range (e.g.
+        /// `origin/main...HEAD`).
+        #[arg(long, value_name = "RANGE")]
+        diff: Option<String>,
         /// Emit `Mnemo-Ref: <key|id>` commit trailer pointers for PRs.
         #[arg(long)]
         pr: bool,
@@ -9303,16 +9324,37 @@ fn run() -> std::result::Result<(), String> {
         }
         Command::Brief {
             path,
+            from_export,
             since,
             ref_prefix,
+            mut files,
+            changed_files,
+            diff,
             pr,
             budget,
             format,
             key_file,
             passphrase: pp,
         } => {
-            let secret = secret_for(&path, &pp, &key_file)?;
-            let mut db = open_ro(&path, &secret).map_err(fmt)?;
+            if let Some(ref cf) = changed_files {
+                let raw = if cf == "-" {
+                    use std::io::Read;
+                    let mut buf = String::new();
+                    std::io::stdin()
+                        .read_to_string(&mut buf)
+                        .map_err(|e| format!("reading --changed-files from stdin: {e}"))?;
+                    buf
+                } else {
+                    std::fs::read_to_string(cf)
+                        .map_err(|e| format!("reading --changed-files '{cf}': {e}"))?
+                };
+                for line in raw.lines() {
+                    let trimmed = line.trim();
+                    if !trimmed.is_empty() {
+                        files.push(trimmed.to_string());
+                    }
+                }
+            }
             let mut opts = mnemo_engine::BriefOptions::default().pr(pr).budget(budget);
             if let Some(s) = since {
                 opts = opts.since(s);
@@ -9320,10 +9362,28 @@ fn run() -> std::result::Result<(), String> {
             if let Some(r) = ref_prefix {
                 opts = opts.ref_prefix(r);
             }
+            if !files.is_empty() {
+                opts = opts.files(files);
+            }
+            if let Some(d) = diff {
+                opts = opts.diff(d);
+            }
             if let Ok(cwd) = std::env::current_dir() {
                 opts = opts.workdir(cwd);
             }
-            let report = db.brief(&opts).map_err(fmt)?;
+            let report = if let Some(export_src) = from_export {
+                if !path.is_empty() {
+                    return Err(
+                        "`mnemo brief --from-export <PATH>` cannot be combined with a positional .mnemo PATH"
+                            .into(),
+                    );
+                }
+                mnemo_engine::brief_from_export(&export_src, &opts).map_err(fmt)?
+            } else {
+                let secret = secret_for(&path, &pp, &key_file)?;
+                let mut db = open_ro(&path, &secret).map_err(fmt)?;
+                db.brief(&opts).map_err(fmt)?
+            };
             if format == "json" {
                 println!(
                     "{}",

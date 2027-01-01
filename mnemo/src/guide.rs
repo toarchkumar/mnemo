@@ -269,7 +269,7 @@ pub fn llms_txt() -> String {
 **3-bucket boundary:**\n\
 - Static rules -> `CLAUDE.md` / `SKILL.md` · Canonical specs -> git Markdown · Living memory & lineage -> `.git/mnemo/project.mnemo`.\n\n\
 **Key workflows:**\n\
-- **Provenance & negative memory:** `why`, `brief` (`--pr`), `confirm`, atomic `commit` / `commit_deltas`; hooks deterministically auto-stage `dead_end.*` & `lesson.*` as `[Hypothesis]` (`--no-auto-stage` / `MNEMO_AUTO_STAGE=off`).\n\
+- **Provenance & negative memory:** `why`, `brief` (`--pr`, `--from-export`, `actions/pr-brief`), `confirm`, atomic `commit` / `commit_deltas`; hooks deterministically auto-stage `dead_end.*` & `lesson.*` as `[Hypothesis]` (`--no-auto-stage` / `MNEMO_AUTO_STAGE=off`).\n\
 - **Readable & diffable:** `render --wiki <dir>` writes a 5-file Obsidian/GitHub wiki mirror; `export --git` writes `docs/brain.md`; `snapshots diff`, `history`, `inspect`.\n\
 - **Teams & multi-brain:** share `docs/brain.md`, E2EE `sync`, or read-only `--attach`.\n\
 - **Zero-preamble & hardened state:** `--hook-budget` (`0` = `<1ms`), `--no-start-hook`, `policy`, `.mnemoignore`, `pinned`, `link`, `render`.\n\

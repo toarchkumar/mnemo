@@ -203,10 +203,10 @@ pub use policy::{
 };
 pub use provenance::{
     classify_memory, confirmed_empty_hint, extract_sources, is_confirmed_active, normalize_ref,
-    parse_between, parse_commit_trailers, parse_date_ymd, ref_matches_prefix, ref_matches_target,
-    BriefOptions, BriefReport, ConfirmOpts, ConsolidationActivity, EpistemicState, WhyEntry,
-    WhyOpenQuestion, WhyOptions, WhyRelatedFinding, WhyRelatedTask, WhyReport,
-    DEFAULT_BRIEF_BUDGET_BYTES, DEFAULT_WHY_BUDGET_BYTES, WHY_CONFIDENCE_THRESHOLD,
+    parse_between, parse_commit_trailers, parse_date_ymd, ref_matches_file, ref_matches_prefix,
+    ref_matches_target, BriefOptions, BriefReport, ConfirmOpts, ConsolidationActivity,
+    EpistemicState, WhyEntry, WhyOpenQuestion, WhyOptions, WhyRelatedFinding, WhyRelatedTask,
+    WhyReport, DEFAULT_BRIEF_BUDGET_BYTES, DEFAULT_WHY_BUDGET_BYTES, WHY_CONFIDENCE_THRESHOLD,
 };
 pub use render::{
     csv_escape_cell, markdown_escape_cell, render as render_memories, render_wiki, RenderColumn,
@@ -220,6 +220,7 @@ pub use result_cache::{
 };
 pub use session::{Role, Session, Turn};
 pub use shared::{sidecar_notes, try_acquire_move_lock, CancelToken, MoveLockGuard, SharedOptions};
+pub use store::brief_from_export;
 pub use store::policy::extract_ref_path_for_policy;
 #[doc(hidden)]
 #[cfg(feature = "dev-hooks")]

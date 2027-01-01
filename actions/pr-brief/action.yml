@@ -1,0 +1,56 @@
+name: emnemo PR Decision Brief
+description: Post a sticky, read-only Decision Brief PR comment from committed docs/brain.md or docs/memory/ with zero passphrase and SHA256SUMS verification.
+author: toarchkumar
+
+inputs:
+  source:
+    description: Path to a committed `mnemo export --git` Markdown file (e.g. `docs/brain.md`) or `mnemo render --wiki` directory (e.g. `docs/memory`). Leave empty to auto-detect `docs/brain.md` then `docs/memory`.
+    required: false
+    default: ""
+  version:
+    description: emnemo GitHub Release tag to download and verify against SHA256SUMS when `mnemo-path` is not set.
+    required: false
+    default: "v0.33.1"
+  mnemo-path:
+    description: Optional path to a pre-installed `mnemo` binary (skips download; useful for air-gapped CI or tests).
+    required: false
+    default: ""
+  budget:
+    description: Byte budget for rendered Markdown output.
+    required: false
+    default: "6144"
+  post-if-empty:
+    description: Post a PR comment even when zero decisions, dead ends, hypotheses, or history entries match the PR files (`true` or `false`).
+    required: false
+    default: "false"
+  github-token:
+    description: GitHub token used to list PR files and create or update the sticky PR comment.
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  comment-posted:
+    description: Whether a PR comment was created or updated (`true` or `false`).
+    value: ${{ steps.brief.outputs.comment-posted }}
+  matched-count:
+    description: Total number of matched decision, dead-end, unconfirmed, hypothesis, and history entries.
+    value: ${{ steps.brief.outputs.matched-count }}
+  source-used:
+    description: Resolved export file or wiki directory path used to build the brief.
+    value: ${{ steps.brief.outputs.source-used }}
+
+runs:
+  using: composite
+  steps:
+    - id: brief
+      name: Run emnemo PR Decision Brief
+      shell: bash
+      env:
+        ACTION_DIR: ${{ github.action_path }}
+        INPUT_SOURCE: ${{ inputs.source }}
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_MNEMO_PATH: ${{ inputs.mnemo-path }}
+        INPUT_BUDGET: ${{ inputs.budget }}
+        INPUT_POST_IF_EMPTY: ${{ inputs.post-if-empty }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: node "$ACTION_DIR/pr-brief.mjs"
