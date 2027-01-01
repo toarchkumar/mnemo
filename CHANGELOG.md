@@ -8,6 +8,48 @@ Pre-1.0, the minor component carries the breaking-change signal.
 
 ## [Unreleased]
 
+## [0.34.0] - 2027-01-01
+
+Minor release delivering PR-native Decision Briefs (`brief --from-export` +
+reusable `actions/pr-brief` GitHub Action, `REV-044.3`) and eliminating
+redundant recall retries & unnecessary ANN loads (`REV-054.1`; file format
+stays `v9`):
+
+### Added
+
+- **Zero-passphrase PR Decision Briefs (`mnemo brief --from-export` & `brief_from_export`):**
+  - Read committed `mnemo export --git` Markdown files (e.g. `docs/brain.md`) or
+    `mnemo render --wiki` directories (e.g. `docs/memory/`) directly with zero
+    `.mnemo` open, zero passphrase/keychain, and zero embedder — enforcing full
+    `VisibilitySet::DEFAULT`, non-private, non-system, non-scaffold,
+    unverified-`SECURITY` exclusion and `redact::sanitize_for_share` parity.
+  - Added `--file <PATH>` (repeatable), `--changed-files <FILE|->` (file or
+    stdin), and `--diff <RANGE>` (resolved via `git diff --name-only`) on
+    `mnemo brief` and `BriefOptions::{files, diff}` with exact and
+    segment-bounded parent-directory matching (`ref_matches_file`).
+  - Added `BriefReport::dead_ends` (`#[serde(default)]`) partitioning live
+    `dead_end.*` and `lesson.*` records into a dedicated `## Dead Ends Avoided`
+    section right after `## Confirmed Decisions`, and capped verbose `[Unknown]`
+    changed-file gap lines cleanly at 15 (`+N more changed files without
+    confirmed decisions`).
+- **Reusable Apache-2.0 GitHub Action (`toarchkumar/mnemo/actions/pr-brief@v0.34.0`):**
+  - Composite action (`actions/pr-brief/action.yml` + `pr-brief.mjs`) that
+    downloads the platform CLI binary verified strictly against release
+    `SHA256SUMS` (constant-time SHA-256 comparison, never unverified
+    `curl | sh`), posts or updates a single sticky `<!-- emnemo-pr-brief -->`
+    PR comment (skipping empty matches by default), avoids `${{ github.event.* }}`
+    shell interpolation, and falls back gracefully to `$GITHUB_STEP_SUMMARY` on
+    read-only fork PR tokens. Documented in `docs/integrations.md` Section 12.
+
+### Fixed
+
+- **Recall ANN-bypass & lazy load guard (`REV-054.1`, `mnemo/src/store/recall.rs`):**
+  - Computed a shared `ann_bypassed` predicate
+    (`req.query.is_empty() || req.confirmed_only || filter_bypasses_ann(&req.filter)`)
+    gating both lazy `self.ensure_ann()?` loading and `used_exact_scan`,
+    eliminating 3x redundant scans on `confirmed_only` and keyword-only recalls
+    and preventing unnecessary ANN index page decryption on fresh handles.
+
 ## [0.33.1] - 2026-12-28
 
 Patch release hardening Hermes plugin keyfile & shared-folder permission safety
