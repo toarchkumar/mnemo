@@ -334,10 +334,24 @@ Update 2026-12-24: Posted approved review comment on PR #5060 (https://github.co
 - scope: private
 - created: 2026-12-25T18:01:31Z
 - importance: 0.5
-- metadata: `{"_mnemo.first_hlc":1798221691085,"_mnemo.hlc":1798221691085,"_mnemo.key":"collab.atuinsh-atuin.cjk-threads","_mnemo.supersedes":"01MAMVTKQZHQA6J4W49YRN63HJ","_mnemo.ver":1510526822940065682}`
+- metadata: `{"_mnemo.first_hlc":1798221691085,"_mnemo.hlc":1798654667428,"_mnemo.hlc_prev":[[1798221691085,1510526822940065682]],"_mnemo.invalid_at":1798654667,"_mnemo.key":"collab.atuinsh-atuin.cjk-threads","_mnemo.superseded_by":"01MB42RAMTKY4WS459P9X2Z1CQ","_mnemo.supersedes":"01MAMVTKQZHQA6J4W49YRN63HJ","_mnemo.ver":2021370581849804995}`
 
 ```text
 Update 2026-12-25: @PerryLink replied on PR #5060 (https://github.com/atuinsh/atuin/pull/5060#issuecomment-8063519697) and landed commit adca5174 addressing all three of our review notes: (1) folded_token_ranges now returns a lazy std::iter::from_fn iterator (with folded_tokens_yield_lazily test), (2) fts_token_spans resets HangulLeading/HangulLv to Cjk on kept kana marks and is_cjk_unigram checks chars.all(is_kana_mark), and (3) PR body changed from 'Fixes #5058.' to 'Part of #5058.' to keep #5058 open for preview_snippet centering. Greptile re-reviewed adca5174 at 5/5; Buildkite #4038 still blocked awaiting maintainer unblock. Holding Option B (standalone preview_snippet centering PR) until maintainers respond on #5060.
+```
+
+## 01MB42RAMTKY4WS459P9X2Z1CQ
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.atuinsh-atuin.cjk-threads`
+- scope: private
+- created: 2026-12-30T18:17:47Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798654667418,"_mnemo.hlc":1798654667418,"_mnemo.key":"collab.atuinsh-atuin.cjk-threads","_mnemo.supersedes":"01MAQ5TY6CVCE0AQZYJK7HH346","_mnemo.ver":2556767314360919265}`
+
+```text
+OPEN Issue #5058 on atuinsh/atuin (https://github.com/atuinsh/atuin/issues/5058) and linked OPEN PR #5060 by @PerryLink (https://github.com/atuinsh/atuin/pull/5060, head adca5174, 'Part of #5058.'). Check-in 2026-12-30 10:04 PST: PR #5060 still mergeable (true), Greptile 5/5, Buildkite #4038 still pending maintainer unblock. Two upstream commits landed on ai_session/database.rs today (a512df774c #5100 VACUUM recovery, afcf1ef480 #5102 punctuation-only search); neither conflicts with #5060 nor addresses CJK tokenization (#5058). Waiting on maintainer unblock/review.
 ```
 
 ## 01MAN0WN3AQR0J4DWJXWKR16Y5
@@ -474,10 +488,72 @@ OPEN 2026-12-26: PR #1058 (https://github.com/dmtrKovalenko/fff/pull/1058) opene
 - scope: private
 - created: 2026-12-27T05:53:49Z
 - importance: 0.5
-- metadata: `{"_mnemo.first_hlc":1798350829720,"_mnemo.hlc":1798350829720,"_mnemo.key":"collab.dmtrkovalenko-fff.regex-scope-1036","_mnemo.supersedes":"01MATZEW9GS1ENWVVWDC3PADJ1","_mnemo.ver":1033538708560195113}`
+- metadata: `{"_mnemo.first_hlc":1798350829720,"_mnemo.hlc":1798623252955,"_mnemo.hlc_prev":[[1798350829720,1033538708560195113]],"_mnemo.invalid_at":1798623252,"_mnemo.key":"collab.dmtrkovalenko-fff.regex-scope-1036","_mnemo.superseded_by":"01MB34SMEFFWVJTZ8H8P2TK8CB","_mnemo.supersedes":"01MATZEW9GS1ENWVVWDC3PADJ1","_mnemo.ver":2494601807251567286}`
 
 ```text
 OPEN PR #1058 on dmtrKovalenko/fff (https://github.com/dmtrKovalenko/fff/pull/1058, fixes #1036). Branch toarchkumar:fix/regex-alternation-path-scope-1036 -> main, 2 commits (80bbed9 + 0788f64). Commit 0788f64 addressed all 3 valid CodeRabbit findings: preserve regex_fallback_error on plaintext retry, disable FilePath stripping in regex pass and its plaintext fallback (fixing bigram-exclusion and nonexistent-path leaks while preserving PlainText FilePath retry), and restore literal leading-caret path globs in GrepConfig::is_glob_pattern. Verified locally: fff-query-parser 91+3 (default & zlob), workspace 0 failed across 46 runs, clippy -D warnings clean, cargo fmt --check clean. /tmp/fff-target cleaned.
+```
+
+## 01MB34SMEFFWVJTZ8H8P2TK8CB
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.dmtrkovalenko-fff.regex-scope-1036`
+- scope: private
+- created: 2026-12-30T09:34:12Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798623252943,"_mnemo.hlc":1798625097205,"_mnemo.hlc_prev":[[1798623252943,1099084867528445642]],"_mnemo.invalid_at":1798625097,"_mnemo.key":"collab.dmtrkovalenko-fff.regex-scope-1036","_mnemo.superseded_by":"01MB36HXFA6AMGQB5NVQHS53RZ","_mnemo.supersedes":"01MAV0ZY4RZ8Y9893APPJW6BWS","_mnemo.ver":26308746297692126}`
+
+```text
+OPEN PR #1058 on dmtrKovalenko/fff (https://github.com/dmtrKovalenko/fff/pull/1058, fixes #1036). Branch toarchkumar:fix/regex-alternation-path-scope-1036 -> main, head 0788f64. Update 2026-12-30: @dmtrKovalenko commented at 04:08:17Z asking for a simpler solution without branching logic ('We have a prefilter that selects candidates it should run first and cut of paths for the next regex post filtering. Why do we need any branching logic here I don't understand'). Full CI also ran: all Rust/Python/fuzz/clippy/fmt/perf checks (0 slower, 3 faster) and windows/alpine-musl e2e PASSED; e2e (ubuntu-latest) and e2e (macos-latest) failed in unrelated packages/pi-fff/test/extension.test.ts ('TypeError: finishScan is not a function'). Analyzed simplification: skipping literal_fallback in GrepMode::Regex (1 line in grep.rs:231, 0 repo tests expect it in regex mode) + 1 line in prefilter.rs prefilter_with_filepath_retry (skip FilePath stripping in GrepMode::Regex alongside DefinitionOnly) + keeping the 6-line config.rs regex-syntax guard drops production diff from +71/-14 in grep.rs down to 8 lines total with zero branching. Awaiting user go-ahead to simplify and reply.
+```
+
+## 01MB36HXFA6AMGQB5NVQHS53RZ
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.dmtrkovalenko-fff.regex-scope-1036`
+- scope: private
+- created: 2026-12-30T10:04:57Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798625097194,"_mnemo.hlc":1798654666826,"_mnemo.hlc_prev":[[1798625097194,1581487159403610530]],"_mnemo.invalid_at":1798654666,"_mnemo.key":"collab.dmtrkovalenko-fff.regex-scope-1036","_mnemo.superseded_by":"01MB42RA1Q26SC69BYPG7KNC31","_mnemo.supersedes":"01MB34SMEFFWVJTZ8H8P2TK8CB","_mnemo.ver":4456513116599155846}`
+
+```text
+OPEN PR #1058 on dmtrKovalenko/fff (https://github.com/dmtrKovalenko/fff/pull/1058, fixes #1036). Branch toarchkumar:fix/regex-alternation-path-scope-1036 -> main, 3 commits ending at 5d6d080 (2026-12-30). Addressed @dmtrKovalenko's feedback asking for a simpler branch-free solution: shrunk production diff vs origin/main to 8 lines (+1 grep.rs skipping literal_fallback in GrepMode::Regex, +1 prefilter.rs skipping FilePath retry in GrepMode::Regex alongside DefinitionOnly, +6 config.rs regex-syntax guard in is_glob_pattern). Verified locally: fff-query-parser 91+3 (default & zlob), workspace 0 failed across 42 runs, clippy -D warnings clean (default & zlob query-parser), cargo fmt --check clean; /tmp/fff-target cleaned. Pushed 5d6d080 and posted reply https://github.com/dmtrKovalenko/fff/pull/1058#issuecomment-8217329736.
+```
+
+## 01MB42RA1Q26SC69BYPG7KNC31
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.dmtrkovalenko-fff.regex-scope-1036`
+- scope: private
+- created: 2026-12-30T18:17:46Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798654666807,"_mnemo.hlc":1798654666807,"_mnemo.key":"collab.dmtrkovalenko-fff.regex-scope-1036","_mnemo.supersedes":"01MB36HXFA6AMGQB5NVQHS53RZ","_mnemo.ver":224343136930683816}`
+
+```text
+OPEN PR #1058 on dmtrKovalenko/fff (https://github.com/dmtrKovalenko/fff/pull/1058, fixes #1036). Branch toarchkumar:fix/regex-alternation-path-scope-1036 -> main, 3 commits ending at 5d6d080 (2026-12-30). Simplified production diff vs origin/main to 8 lines (+1 grep.rs, +1 prefilter.rs, +6 config.rs) per @dmtrKovalenko's feedback and replied at https://github.com/dmtrKovalenko/fff/pull/1058#issuecomment-8217329736. Check-in 2026-12-30 10:04 PST: ALL 24 CI checks on 5d6d080 PASSED (0 failed, 6 release/publish skipped; including ubuntu/macos/windows/alpine e2e, Rust/Python/fuzz/clippy/fmt, and FFF core performance 0 slower / 3 faster / 70 within +-10%). mergeable_state: clean. Waiting on @dmtrKovalenko re-review and merge.
+```
+
+## 01MB36HWP48T1Y5C336M18S4MG
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.mnemo-takeaway.recall-retry`
+- scope: private
+- created: 2026-12-30T10:04:56Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798625096388,"_mnemo.hlc":1798625096388,"_mnemo.key":"collab.mnemo-takeaway.recall-retry","_mnemo.ver":3777971557083410576}`
+
+```text
+User-requested takeaway from collaborator-a (oss-contrib audit inspired by dmtrKovalenko/fff PR #1058) for reviewer-a consideration. Potential 3x redundant recall retry + used_exact_scan reporting bug in mnemo/src/store/recall.rs:
+1. Inside score_once_with_kw: line 375 returns directly from BM25 without touching self.ann when req.query.is_empty() (keyword-only recall: recall_calibrated_bm25, hook.rs:928 attached-brain lookups, provenance.rs:589 embedderless why Stage 2, CLI/MCP --keywords without vector); line 388 forces exact scan (force_exact = force_exact || req.confirmed_only || filter_bypasses_ann(&req.filter)) when req.confirmed_only is true.
+2. Outer recall_budgeted_with_kw at recall.rs:892 sets: let mut used_exact_scan = self.ann.is_none() || filter_bypasses_ann(&req.filter); missing both req.query.is_empty() and req.confirmed_only.
+3. On any ANN-indexed brain (self.ann.is_some() && live_non_superseded > req.top_k): (a) keyword-only recalls returning < top_k hits run Attempt 2 (widened n_probe/n_rerank, ignored) and Attempt 3 (force_exact=true, ignored), executing identical bm25_scores + score_entries 3x total; (b) confirmed_only recalls returning < top_k confirmed facts repeat the full exact scan + BM25 + AES decryption 3x total, and when >= top_k hits return on Attempt 1, RecallResponse::used_exact_scan is falsely false.
+4. Adjacent detail at recall.rs:845: self.ensure_ann()? runs unconditionally before checking whether the request bypasses the ANN (req.query.is_empty() || req.confirmed_only || filter_bypasses_ann(&req.filter)).
+5. Good news verified alongside: MNemo has no filter-dropping fallback leaks (recall_calibrated_bm25, hook.rs fallback, and provenance.rs Stage 2 RB-026.2 all keep filters/visibility/explicit-path guards intact).
+6. Candidate fix shape: add || req.query.is_empty() || req.confirmed_only to used_exact_scan at recall.rs:892 (and optionally gate self.ensure_ann()? on the same condition). Note: collaborator-a did not run tests or touch mnemo.nosync; for reviewer-a / reviewer-b / planner-a consideration.
 ```
 
 ## 01MAV157BFG8EY2BVK0NBRXS77
@@ -488,10 +564,164 @@ OPEN PR #1058 on dmtrKovalenko/fff (https://github.com/dmtrKovalenko/fff/pull/10
 - scope: private
 - created: 2026-12-27T05:56:42Z
 - importance: 0.5
-- metadata: `{"_mnemo.first_hlc":1798351002991,"_mnemo.hlc":1798351002991,"_mnemo.key":"collab.prefecthq-fastmcp.auth-resource-shadowing","_mnemo.ver":3537513107037896692}`
+- metadata: `{"_mnemo.first_hlc":1798351002991,"_mnemo.hlc":1798531069521,"_mnemo.hlc_prev":[[1798351002991,3537513107037896692]],"_mnemo.invalid_at":1798531069,"_mnemo.key":"collab.prefecthq-fastmcp.auth-resource-shadowing","_mnemo.superseded_by":"01MB0CWDJ4N6RTVH3QMNNTT67A","_mnemo.ver":1712338084286678059}`
 
 ```text
 OPEN Issue #7931 on PrefectHQ/fastmcp (https://github.com/PrefectHQ/fastmcp/issues/7931). Verified locally on main @ 8d21fa37b8 in ~/Documents/GitHub/oss-contrib.nosync/PrefectHQ-fastmcp (venv in /tmp/fastmcp-venv). AuthMiddleware.check_resource_access (authorization.py:454-460) and FastMCP._listed_resource_version (server.py:1177-1201) call get_resource() instead of _lookup_resource(), causing: (1) versioned disabled/denied concrete resource + versioned template under AuthMiddleware serves template v1 instead of rejecting, (2) unversioned disabled/denied concrete resource + scope-restricted template raises bogus InsufficientScopeError, and (3) _check_resource_access succeeds when caller has template scope. Awaiting triage/assignment before opening PR (FastMCP auto-closes unassigned external PRs).
+```
+
+## 01MB0CWDJ4N6RTVH3QMNNTT67A
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.prefecthq-fastmcp.auth-resource-shadowing`
+- scope: private
+- created: 2026-12-29T07:57:49Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798531069509,"_mnemo.hlc":1798531188119,"_mnemo.hlc_prev":[[1798531069509,1604322647857344074]],"_mnemo.invalid_at":1798531188,"_mnemo.key":"collab.prefecthq-fastmcp.auth-resource-shadowing","_mnemo.superseded_by":"01MB0D01C8K3QVA4H903V8GJWN","_mnemo.supersedes":"01MAV157BFG8EY2BVK0NBRXS77","_mnemo.ver":1873922716856086052}`
+
+```text
+OPEN Issue #7931 on PrefectHQ/fastmcp (https://github.com/PrefectHQ/fastmcp/issues/7931, labels: bug, auth, needs:triage, lang:python). On 2026-12-27 Roxen-AS opened unsolicited PR #7942 (auto-closed by require-issue-link). On 2026-12-28T23:12:49Z @AmishKakka commented '@toarchkumar Can I take this issue?'. Also verified from docs/development/contributing.mdx and recent merged first-time contributor PRs (#7876, #7837) that FastMCP triage evaluates linked PRs (even after initial auto-close), assigns the reporter/author, auto-reopens, and merges. Awaiting user decision on replying to @AmishKakka and opening our linked Phase 2 PR.
+```
+
+## 01MB0D01C8K3QVA4H903V8GJWN
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.prefecthq-fastmcp.auth-resource-shadowing`
+- scope: private
+- created: 2026-12-29T07:59:48Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798531188104,"_mnemo.hlc":1798568912654,"_mnemo.hlc_prev":[[1798531188104,568403319495154531]],"_mnemo.invalid_at":1798568912,"_mnemo.key":"collab.prefecthq-fastmcp.auth-resource-shadowing","_mnemo.superseded_by":"01MB1GZ9QZA9R1Q7GY8EBRQRM5","_mnemo.supersedes":"01MB0CWDJ4N6RTVH3QMNNTT67A","_mnemo.ver":510587244133823605}`
+
+```text
+OPEN Issue #7931 on PrefectHQ/fastmcp (https://github.com/PrefectHQ/fastmcp/issues/7931, labels: bug, auth, needs:triage, lang:python). Handed implementation off to @AmishKakka on 2026-12-28 per user decision; watching for their PR to review (verify both AuthMiddleware.check_resource_access and FastMCP._listed_resource_version use _lookup_resource and cover versioned bypass, bogus InsufficientScopeError, and check_resource_access).
+```
+
+## 01MB1GZ9QZA9R1Q7GY8EBRQRM5
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.prefecthq-fastmcp.auth-resource-shadowing`
+- scope: private
+- created: 2026-12-29T18:28:32Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798568912639,"_mnemo.hlc":1798568912639,"_mnemo.key":"collab.prefecthq-fastmcp.auth-resource-shadowing","_mnemo.supersedes":"01MB0D01C8K3QVA4H903V8GJWN","_mnemo.ver":444483220438970139}`
+
+```text
+OPEN Issue #7931 on PrefectHQ/fastmcp (https://github.com/PrefectHQ/fastmcp/issues/7931). On 2026-12-29 @AmishKakka opened PR #8054 (https://github.com/PrefectHQ/fastmcp/pull/8054, auto-closed by require-issue-link pending triage assignment; Codex review 0 findings) and asked @toarchkumar to assign the issue. Reviewed PR #8054 diff: cleanly updates both AuthMiddleware.check_resource_access and FastMCP._listed_resource_version to use _lookup_resource with 3 focused regression tests. Awaiting user go to post a brief clarification + review note on #7931.
+```
+
+## 01MB0FSB3BFAB2FSANHTV3R9PY
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.prefecthq-fastmcp.response-limiting-hashed`
+- scope: private
+- created: 2026-12-29T08:48:34Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798534114411,"_mnemo.hlc":1798535355842,"_mnemo.hlc_prev":[[1798534114411,3211000690893216894]],"_mnemo.invalid_at":1798535355,"_mnemo.key":"collab.prefecthq-fastmcp.response-limiting-hashed","_mnemo.superseded_by":"01MB0GZ7DNC8MY3RQ2T8YAF4AM","_mnemo.ver":3284166100562517918}`
+
+```text
+OPEN Issue #8058 on PrefectHQ/fastmcp (https://github.com/PrefectHQ/fastmcp/issues/8058). Phase 2 fix implemented and locally verified on branch fix/response-limiting-hashed-app-tool off main (6ecf42d) in ~/Documents/GitHub/oss-contrib.nosync/PrefectHQ-fastmcp. ResponseLimitingMiddleware._matches_limited_tool resolves hashed app backend names via server.get_tool + server.get_tool_by_hash before call_next; 21/21 pytest passed, ruff check/format clean, ty check clean. Awaiting user go to commit, fork/push, and open PR.
+```
+
+## 01MB0GZ7DNC8MY3RQ2T8YAF4AM
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.prefecthq-fastmcp.response-limiting-hashed`
+- scope: private
+- created: 2026-12-29T09:09:15Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798535355830,"_mnemo.hlc":1798571907938,"_mnemo.hlc_prev":[[1798535355830,3396713676758451743]],"_mnemo.invalid_at":1798571907,"_mnemo.key":"collab.prefecthq-fastmcp.response-limiting-hashed","_mnemo.superseded_by":"01MB1KTPTPNEVXD6SE7VDWH95C","_mnemo.supersedes":"01MB0FSB3BFAB2FSANHTV3R9PY","_mnemo.ver":2363862241183300368}`
+
+```text
+PR #8062 (https://github.com/PrefectHQ/fastmcp/pull/8062) opened for Issue #8058 (https://github.com/PrefectHQ/fastmcp/issues/8058). Branch toarchkumar:fix/response-limiting-hashed-app-tool -> main @ 0fa487c (off 6ecf42d). Resolves hashed app backend tool names via server.get_tool + server.get_tool_by_hash in ResponseLimitingMiddleware._matches_limited_tool before call_next. Verified locally: 21/21 pytest, ruff check/format clean, ty check clean. Awaiting FastMCP triage review, assignment of #8058, and automatic reopen.
+```
+
+## 01MB1KTPTPNEVXD6SE7VDWH95C
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.prefecthq-fastmcp.response-limiting-hashed`
+- scope: private
+- created: 2026-12-29T19:18:27Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798571907926,"_mnemo.hlc":1798623252127,"_mnemo.hlc_prev":[[1798571907926,3730986559595040573]],"_mnemo.invalid_at":1798623252,"_mnemo.key":"collab.prefecthq-fastmcp.response-limiting-hashed","_mnemo.superseded_by":"01MB34SKMJEJVY6MPVK1D1EPEN","_mnemo.supersedes":"01MB0GZ7DNC8MY3RQ2T8YAF4AM","_mnemo.ver":3397928428126081441}`
+
+```text
+Issue #8058 (OPEN, labels: bug, server, needs:triage, lang:python) / PR #8062 (https://github.com/PrefectHQ/fastmcp/pull/8062, auto-closed by require-issue-link pending triage assignment). Pushed commit d8aceac to toarchkumar:fix/response-limiting-hashed-app-tool (2 commits: 0fa487c + d8aceac) addressing Codex's P2 finding on downstream in-place context.message.name rewrites. Verified locally: 22/22 pytest passed, ruff check/format clean, ty check clean. Note: GitHub keeps closed PR headRefOid at 0fa487c until triage assigns #8058 and reopens #8062, at which point #8062 picks up d8aceac automatically.
+```
+
+## 01MB34SKMJEJVY6MPVK1D1EPEN
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.prefecthq-fastmcp.response-limiting-hashed`
+- scope: private
+- created: 2026-12-30T09:34:12Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798623252114,"_mnemo.hlc":1798662751687,"_mnemo.hlc_prev":[[1798623252114,1926349307327803993]],"_mnemo.invalid_at":1798662751,"_mnemo.key":"collab.prefecthq-fastmcp.response-limiting-hashed","_mnemo.superseded_by":"01MB4AF1DQ1XHFV4WR5EPRFYN0","_mnemo.supersedes":"01MB1KTPTPNEVXD6SE7VDWH95C","_mnemo.ver":3087333911737270403}`
+
+```text
+Issue #8058 (OPEN, assigned to toarchkumar 2026-12-30T08:47Z) / PR #8062 (https://github.com/PrefectHQ/fastmcp/pull/8062, REOPENED automatically on 2026-12-30, labels: bug, lang:python, head: d8aceac). Heavy-tier fastmcp-triage-reviewer[bot] completed adversarial review on d8aceac at 2026-12-30T09:28:12Z with outcome no_findings ('No blocking issues. No consequential defect found.'). All 28 CI checks PASSED (CI OK, Python 3.11/3.14/3.15, Windows, lowest-direct, MCP conformance, Integration, Static, FastAPI, Phoenix, agno, langchain, pydantic-ai, openai-agents, Aikido Security). Waiting only on maintainer merge (which will unlock 90-day FastMCP PR gate exemption).
+```
+
+## 01MB4AF1DQ1XHFV4WR5EPRFYN0
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.prefecthq-fastmcp.response-limiting-hashed`
+- scope: private
+- created: 2026-12-30T20:32:31Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798662751671,"_mnemo.hlc":1798662930561,"_mnemo.hlc_prev":[[1798662751671,1937660182610194944]],"_mnemo.invalid_at":1798662930,"_mnemo.key":"collab.prefecthq-fastmcp.response-limiting-hashed","_mnemo.superseded_by":"01MB4AMG1HAAER0S4J4M6WWMJC","_mnemo.supersedes":"01MB34SKMJEJVY6MPVK1D1EPEN","_mnemo.ver":674207928157683822}`
+
+```text
+Issue #8058 (OPEN, still assigned to toarchkumar) / PR #8062 (https://github.com/PrefectHQ/fastmcp/pull/8062, CLOSED without merge on 2026-12-30T20:13:29Z by fastmcp-triage-reviewer[bot]). After reopening #8062 on d8aceac, passing all 28 CI checks, and passing heavy-tier adversarial review with no_findings, fastmcp-triage-reviewer[bot] closed #8062 as low priority / not enough demonstrated need right now ('selected-tool limits can be avoided by limiting all tools, and nothing shows enough need for this narrower correction right now. Your report at #8058 stays open. If you still need this, reply here and a maintainer can reopen it.').
+```
+
+## 01MB4AMG1HAAER0S4J4M6WWMJC
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.prefecthq-fastmcp.response-limiting-hashed`
+- scope: private
+- created: 2026-12-30T20:35:30Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798662930482,"_mnemo.hlc":1798730016327,"_mnemo.hlc_prev":[[1798662930482,2451096878572696913]],"_mnemo.invalid_at":1798730016,"_mnemo.key":"collab.prefecthq-fastmcp.response-limiting-hashed","_mnemo.superseded_by":"01MB6AKSHSEMYE8K9904N92ACP","_mnemo.supersedes":"01MB4AF1DQ1XHFV4WR5EPRFYN0","_mnemo.ver":797490948978416864}`
+
+```text
+Issue #8058 (OPEN, still assigned to toarchkumar) / PR #8062 (https://github.com/PrefectHQ/fastmcp/pull/8062, CLOSED without merge on 2026-12-30T20:13:29Z by fastmcp-triage-reviewer[bot] after @zzstoatzz merged #8147/#8149 tightening automated triage). Decision (2026-12-30, Option A): Accept closure gracefully, do not push back; local PrefectHQ-fastmcp clone and /tmp/fastmcp-venv cleaned up. Strategic takeaway for PrefectHQ/fastmcp: do not file proactive edge-case bugs/PRs; only pick up existing maintainer-triaged issues with demonstrated user demand.
+```
+
+## 01MB6AKSHSEMYE8K9904N92ACP
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.prefecthq-fastmcp.response-limiting-hashed`
+- scope: private
+- created: 2026-12-31T15:13:36Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798730016313,"_mnemo.hlc":1798784851752,"_mnemo.hlc_prev":[[1798730016313,245613839365211099]],"_mnemo.invalid_at":1798784851,"_mnemo.key":"collab.prefecthq-fastmcp.response-limiting-hashed","_mnemo.superseded_by":"01MB7YX7RWYNJC5W0N1XKKAMAD","_mnemo.supersedes":"01MB4AMG1HAAER0S4J4M6WWMJC","_mnemo.ver":2749213649275439763}`
+
+```text
+Issue #8058 (OPEN, assigned to toarchkumar) / PR #8062 (https://github.com/PrefectHQ/fastmcp/pull/8062, OPEN, head d8aceac, mergeable: true). Huge positive update 2026-12-30T22:02:56Z: human maintainer @zzstoatzz manually REOPENED PR #8062 less than 2 hours after fastmcp-triage-reviewer[bot] closed it, and github-actions[bot] applied the bypass-issue-check label (22:18:52Z). Labels: bug, bypass-issue-check, lang:python. All 28 CI checks PASSED, fastmcp-triage-reviewer heavy-tier review returned no_findings. Waiting on maintainer merge.
+```
+
+## 01MB7YX7RWYNJC5W0N1XKKAMAD
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.prefecthq-fastmcp.response-limiting-hashed`
+- scope: private
+- created: 2027-01-01T06:27:31Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798784851740,"_mnemo.hlc":1798784851740,"_mnemo.key":"collab.prefecthq-fastmcp.response-limiting-hashed","_mnemo.supersedes":"01MB6AKSHSEMYE8K9904N92ACP","_mnemo.ver":554905274454523324}`
+
+```text
+MERGED 2027-01-01T01:48:06Z by @zzstoatzz at 42c09bb980! Issue #8058 (https://github.com/PrefectHQ/fastmcp/issues/8058) closed as completed; PR #8062 (https://github.com/PrefectHQ/fastmcp/pull/8062, head d8aceac) merged into PrefectHQ/fastmcp main. Unlocks 90-day FastMCP PR gate exemption for toarchkumar. Local clone and /tmp/fastmcp-venv already cleaned up.
 ```
 
 ## 01MA7N54KWF5EA1BGVY8CZP9JX
@@ -530,10 +760,24 @@ Discussion #4636 posted (2026-12-20T05:14:35Z, Feature requests, author toarchku
 - scope: private
 - created: 2026-12-24T03:24:56Z
 - importance: 0.5
-- metadata: `{"_mnemo.first_hlc":1798082696101,"_mnemo.hlc":1798082696101,"_mnemo.key":"collab.primeintellect-prime-agent.ranking","_mnemo.refs":["REV-047.1","url:https://github.com/PrimeIntellect-ai/prime-agent/discussions/4636"],"_mnemo.supersedes":"01MA8Y18CJ033VK9TYH3Y1FF5V","_mnemo.ver":3962099447175776657}`
+- metadata: `{"_mnemo.first_hlc":1798082696101,"_mnemo.hlc":1798568913378,"_mnemo.hlc_prev":[[1798082696101,3962099447175776657]],"_mnemo.invalid_at":1798568913,"_mnemo.key":"collab.primeintellect-prime-agent.ranking","_mnemo.refs":["REV-047.1","url:https://github.com/PrimeIntellect-ai/prime-agent/discussions/4636"],"_mnemo.superseded_by":"01MB1GZAEP0DVNQWBS22ZZ62VF","_mnemo.supersedes":"01MA8Y18CJ033VK9TYH3Y1FF5V","_mnemo.ver":3365379070398905011}`
 
 ```text
 Check-in 2026-12-23 (main @ eafe024b): Discussion #4636 (https://github.com/PrimeIntellect-ai/prime-agent/discussions/4636, posted 2026-12-20T05:14:35Z) remains open with 0 comments, 0 reactions, no labels, and no linked Issues/PRs. Zero commits have touched crates/pa-core/src/refinement/ranking.rs or prime-agent-runtime/src/rlm/harness.py since f3a3acfa, so the issue is still live and unaddressed. Maintainer feature-request triage is running ~7-10 days behind (e.g., #4587 got replies Dec 23 after 9 days) plus holiday week. Recommendation: wait (do not bump early or start Phase 2 PR without vouch/invite); re-check around Dec 30 - Jan 2.
+```
+
+## 01MB1GZAEP0DVNQWBS22ZZ62VF
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.primeintellect-prime-agent.ranking`
+- scope: private
+- created: 2026-12-29T18:28:33Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798568913366,"_mnemo.hlc":1798568913366,"_mnemo.key":"collab.primeintellect-prime-agent.ranking","_mnemo.supersedes":"01MAK194X5AN16AJJ7CKNC9JGZ","_mnemo.ver":3993961249985852789}`
+
+```text
+OPEN Discussion #4636 on PrimeIntellect-ai/prime-agent (https://github.com/PrimeIntellect-ai/prime-agent/discussions/4636, 0 comments, 1 upvote). On 2026-12-29T17:00:48Z PR #4748 (725b8c6e20) touched crates/pa-core/src/refinement/ranking.rs strictly for perf (FileReadCache + precomputed lowercased RankedEntry, byte-for-byte identical outputs; still uses plain .contains(term_str) substring matching). Discussion #4636 findings remain unaddressed and valid.
 ```
 
 ## 01MAK1QPWY64ZHKS4WR9E5DZGV
@@ -719,7 +963,7 @@ Active external OSS threads watched by collaborator-a (check daily until merged/
 - scope: private
 - created: 2026-12-27T05:56:43Z
 - importance: 0.5
-- metadata: `{"_mnemo.first_hlc":1798351003840,"_mnemo.hlc":1798351003840,"_mnemo.key":"collab.watch-list","_mnemo.supersedes":"01MAV0ZYXMAGZAW69KHT9Q85VX","_mnemo.ver":2675372670027438160}`
+- metadata: `{"_mnemo.first_hlc":1798351003840,"_mnemo.hlc":1798531070348,"_mnemo.hlc_prev":[[1798351003840,2675372670027438160]],"_mnemo.invalid_at":1798531070,"_mnemo.key":"collab.watch-list","_mnemo.superseded_by":"01MB0CWEC1JB3PQE8EZHJ3WP4H","_mnemo.supersedes":"01MAV0ZYXMAGZAW69KHT9Q85VX","_mnemo.ver":178552696129536491}`
 
 ```text
 Active external OSS threads watched by collaborator-a (check daily until merged/completed or closed):
@@ -729,6 +973,277 @@ Active external OSS threads watched by collaborator-a (check daily until merged/
 4. [merged] codewhale-hq/Codewhale Issue #7901 / PR #7995 (MERGED 2026-12-27T03:29:40Z by Hmbown at 48968fecb6; Issue #7901 closed) | https://github.com/codewhale-hq/Codewhale/issues/7901 | https://github.com/codewhale-hq/Codewhale/pull/7995 | key: collab.codewhale-hq-codewhale.fleet-7901 | posted: 2026-12-26 | merged: 2026-12-27 | last_checked: 2026-12-26
 5. [open] dmtrKovalenko/fff Issue #1036 / PR #1058 (OPEN, toarchkumar:fix/regex-alternation-path-scope-1036 -> main, 2 commits ending at 0788f64 addressing all 3 CodeRabbit findings) | https://github.com/dmtrKovalenko/fff/issues/1036 | https://github.com/dmtrKovalenko/fff/pull/1058 | key: collab.dmtrkovalenko-fff.regex-scope-1036 | posted: 2026-12-26 | last_checked: 2026-12-26 | comments: 0 (issue) / 1+review (PR) | files: crates/fff-core/src/grep/grep.rs, crates/fff-query-parser/src/config.rs | base_sha: a43001f
 6. [open] PrefectHQ/fastmcp Issue #7931 (OPEN, AuthMiddleware falls through to matching resource templates when a concrete resource is disabled or denied; awaiting triage/assignment before opening PR) | https://github.com/PrefectHQ/fastmcp/issues/7931 | key: collab.prefecthq-fastmcp.auth-resource-shadowing | posted: 2026-12-26 | last_checked: 2026-12-26 | comments: 0 | files: fastmcp_slim/fastmcp/server/middleware/authorization.py, fastmcp_slim/fastmcp/server/server.py | base_sha: 8d21fa37b8
+```
+
+## 01MB0CWEC1JB3PQE8EZHJ3WP4H
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.watch-list`
+- scope: private
+- created: 2026-12-29T07:57:50Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798531070337,"_mnemo.hlc":1798531188879,"_mnemo.hlc_prev":[[1798531070337,4263242065518866686]],"_mnemo.invalid_at":1798531188,"_mnemo.key":"collab.watch-list","_mnemo.superseded_by":"01MB0D0243M86QC75FXCN54X70","_mnemo.supersedes":"01MAV1585ZAW942K374HSW313Q","_mnemo.ver":4604502220805778390}`
+
+```text
+Active external OSS threads watched by collaborator-a (check daily until merged/completed or closed):
+1. [open] PrimeIntellect-ai/prime-agent Discussion #4636 | https://github.com/PrimeIntellect-ai/prime-agent/discussions/4636 | key: collab.primeintellect-prime-agent.ranking | posted: 2026-12-20 | last_checked: 2026-12-28 | comments: 0 | files: crates/pa-core/src/refinement/ranking.rs, prime-agent-runtime/src/rlm/harness.py | base_sha: f3a3acfa
+2. [open] atuinsh/atuin Issue #5058 (linked PR #5060 by @PerryLink, OPEN, updated 2026-12-25 with commit adca5174 addressing all 3 of our review notes, Greptile 5/5, Buildkite #4038 awaiting maintainer unblock; changed to 'Part of #5058.' for preview_snippet follow-up) | https://github.com/atuinsh/atuin/issues/5058 | https://github.com/atuinsh/atuin/pull/5060 | key: collab.atuinsh-atuin.cjk-threads | posted: 2026-12-23 | last_checked: 2026-12-28 | comments: 1 (issue) / 4 (PR) | files: crates/atuin-client/src/ai_session/database.rs, crates/atuin-client/src/ai_session/database/index.rs | base_sha: 817f0213
+3. [merged] codewhale-hq/Codewhale Issue #7910 / PR #7968 (MERGED 2026-12-26T05:32:25Z into main for v0.10.6 wave; Issue #7910 closed; credited in CHANGELOG.md and docs/CONTRIBUTORS.md) | https://github.com/codewhale-hq/Codewhale/issues/7910 | https://github.com/codewhale-hq/Codewhale/pull/7968 | key: collab.codewhale-hq-codewhale.mcp-7910 | posted: 2026-12-24 | merged: 2026-12-26 | last_checked: 2026-12-28
+4. [merged] codewhale-hq/Codewhale Issue #7901 / PR #7995 (MERGED 2026-12-27T03:29:40Z by Hmbown at 48968fecb6; Issue #7901 closed) | https://github.com/codewhale-hq/Codewhale/issues/7901 | https://github.com/codewhale-hq/Codewhale/pull/7995 | key: collab.codewhale-hq-codewhale.fleet-7901 | posted: 2026-12-26 | merged: 2026-12-27 | last_checked: 2026-12-28
+5. [open] dmtrKovalenko/fff Issue #1036 / PR #1058 (OPEN, MERGEABLE, toarchkumar:fix/regex-alternation-path-scope-1036 -> main, 2 commits ending at 0788f64 addressing all 3 CodeRabbit findings; replied 2026-12-27) | https://github.com/dmtrKovalenko/fff/issues/1036 | https://github.com/dmtrKovalenko/fff/pull/1058 | key: collab.dmtrkovalenko-fff.regex-scope-1036 | posted: 2026-12-26 | last_checked: 2026-12-28 | comments: 0 (issue) / 2+reviews (PR) | files: crates/fff-core/src/grep/grep.rs, crates/fff-query-parser/src/config.rs | base_sha: a43001f
+6. [open] PrefectHQ/fastmcp Issue #7931 (OPEN, labels: bug, auth, needs:triage, lang:python; @AmishKakka asked 'Can I take this issue?' on 2026-12-28T23:12:49Z; awaiting user decision on reply and opening linked Phase 2 PR) | https://github.com/PrefectHQ/fastmcp/issues/7931 | key: collab.prefecthq-fastmcp.auth-resource-shadowing | posted: 2026-12-26 | last_checked: 2026-12-28 | comments: 1 | files: fastmcp_slim/fastmcp/server/middleware/authorization.py, fastmcp_slim/fastmcp/server/server.py | base_sha: 8d21fa37b8
+```
+
+## 01MB0D0243M86QC75FXCN54X70
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.watch-list`
+- scope: private
+- created: 2026-12-29T07:59:48Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798531188867,"_mnemo.hlc":1798534115289,"_mnemo.hlc_prev":[[1798531188867,18604347934045129]],"_mnemo.invalid_at":1798534115,"_mnemo.key":"collab.watch-list","_mnemo.superseded_by":"01MB0FSBYDK6YZ3VHFM8CY6DCW","_mnemo.supersedes":"01MB0CWEC1JB3PQE8EZHJ3WP4H","_mnemo.ver":4167303643700970341}`
+
+```text
+Active external OSS threads watched by collaborator-a (check daily until merged/completed or closed):
+1. [open] PrimeIntellect-ai/prime-agent Discussion #4636 | https://github.com/PrimeIntellect-ai/prime-agent/discussions/4636 | key: collab.primeintellect-prime-agent.ranking | posted: 2026-12-20 | last_checked: 2026-12-28 | comments: 0 | files: crates/pa-core/src/refinement/ranking.rs, prime-agent-runtime/src/rlm/harness.py | base_sha: f3a3acfa
+2. [open] atuinsh/atuin Issue #5058 (linked PR #5060 by @PerryLink, OPEN, updated 2026-12-25 with commit adca5174 addressing all 3 of our review notes, Greptile 5/5, Buildkite #4038 awaiting maintainer unblock; changed to 'Part of #5058.' for preview_snippet follow-up) | https://github.com/atuinsh/atuin/issues/5058 | https://github.com/atuinsh/atuin/pull/5060 | key: collab.atuinsh-atuin.cjk-threads | posted: 2026-12-23 | last_checked: 2026-12-28 | comments: 1 (issue) / 4 (PR) | files: crates/atuin-client/src/ai_session/database.rs, crates/atuin-client/src/ai_session/database/index.rs | base_sha: 817f0213
+3. [merged] codewhale-hq/Codewhale Issue #7910 / PR #7968 (MERGED 2026-12-26T05:32:25Z into main for v0.10.6 wave; Issue #7910 closed; credited in CHANGELOG.md and docs/CONTRIBUTORS.md) | https://github.com/codewhale-hq/Codewhale/issues/7910 | https://github.com/codewhale-hq/Codewhale/pull/7968 | key: collab.codewhale-hq-codewhale.mcp-7910 | posted: 2026-12-24 | merged: 2026-12-26 | last_checked: 2026-12-28
+4. [merged] codewhale-hq/Codewhale Issue #7901 / PR #7995 (MERGED 2026-12-27T03:29:40Z by Hmbown at 48968fecb6; Issue #7901 closed) | https://github.com/codewhale-hq/Codewhale/issues/7901 | https://github.com/codewhale-hq/Codewhale/pull/7995 | key: collab.codewhale-hq-codewhale.fleet-7901 | posted: 2026-12-26 | merged: 2026-12-27 | last_checked: 2026-12-28
+5. [open] dmtrKovalenko/fff Issue #1036 / PR #1058 (OPEN, MERGEABLE, toarchkumar:fix/regex-alternation-path-scope-1036 -> main, 2 commits ending at 0788f64 addressing all 3 CodeRabbit findings; replied 2026-12-27) | https://github.com/dmtrKovalenko/fff/issues/1036 | https://github.com/dmtrKovalenko/fff/pull/1058 | key: collab.dmtrkovalenko-fff.regex-scope-1036 | posted: 2026-12-26 | last_checked: 2026-12-28 | comments: 0 (issue) / 2+reviews (PR) | files: crates/fff-core/src/grep/grep.rs, crates/fff-query-parser/src/config.rs | base_sha: a43001f
+6. [open] PrefectHQ/fastmcp Issue #7931 (OPEN, labels: bug, auth, needs:triage, lang:python; handed implementation off to @AmishKakka on 2026-12-28, watching for their PR to review) | https://github.com/PrefectHQ/fastmcp/issues/7931 | key: collab.prefecthq-fastmcp.auth-resource-shadowing | posted: 2026-12-26 | last_checked: 2026-12-28 | comments: 2 | files: fastmcp_slim/fastmcp/server/middleware/authorization.py, fastmcp_slim/fastmcp/server/server.py | base_sha: 8d21fa37b8
+```
+
+## 01MB0FSBYDK6YZ3VHFM8CY6DCW
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.watch-list`
+- scope: private
+- created: 2026-12-29T08:48:35Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798534115277,"_mnemo.hlc":1798535356629,"_mnemo.hlc_prev":[[1798534115277,660549908517143399]],"_mnemo.invalid_at":1798535356,"_mnemo.key":"collab.watch-list","_mnemo.superseded_by":"01MB0GZ869Z99G06Z7GG4YXE7E","_mnemo.supersedes":"01MB0D0243M86QC75FXCN54X70","_mnemo.ver":2453336824754693399}`
+
+```text
+Active external OSS threads watched by collaborator-a (check daily until merged/completed or closed):
+1. [open] PrimeIntellect-ai/prime-agent Discussion #4636 | https://github.com/PrimeIntellect-ai/prime-agent/discussions/4636 | key: collab.primeintellect-prime-agent.ranking | posted: 2026-12-20 | last_checked: 2026-12-28 | comments: 0 | files: crates/pa-core/src/refinement/ranking.rs, prime-agent-runtime/src/rlm/harness.py | base_sha: f3a3acfa
+2. [open] atuinsh/atuin Issue #5058 (linked PR #5060 by @PerryLink, OPEN, updated 2026-12-25 with commit adca5174 addressing all 3 of our review notes, Greptile 5/5, Buildkite #4038 awaiting maintainer unblock; changed to 'Part of #5058.' for preview_snippet follow-up) | https://github.com/atuinsh/atuin/issues/5058 | https://github.com/atuinsh/atuin/pull/5060 | key: collab.atuinsh-atuin.cjk-threads | posted: 2026-12-23 | last_checked: 2026-12-28 | comments: 1 (issue) / 4 (PR) | files: crates/atuin-client/src/ai_session/database.rs, crates/atuin-client/src/ai_session/database/index.rs | base_sha: 817f0213
+3. [merged] codewhale-hq/Codewhale Issue #7910 / PR #7968 (MERGED 2026-12-26T05:32:25Z into main for v0.10.6 wave; Issue #7910 closed; credited in CHANGELOG.md and docs/CONTRIBUTORS.md) | https://github.com/codewhale-hq/Codewhale/issues/7910 | https://github.com/codewhale-hq/Codewhale/pull/7968 | key: collab.codewhale-hq-codewhale.mcp-7910 | posted: 2026-12-24 | merged: 2026-12-26 | last_checked: 2026-12-28
+4. [merged] codewhale-hq/Codewhale Issue #7901 / PR #7995 (MERGED 2026-12-27T03:29:40Z by Hmbown at 48968fecb6; Issue #7901 closed) | https://github.com/codewhale-hq/Codewhale/issues/7901 | https://github.com/codewhale-hq/Codewhale/pull/7995 | key: collab.codewhale-hq-codewhale.fleet-7901 | posted: 2026-12-26 | merged: 2026-12-27 | last_checked: 2026-12-28
+5. [open] dmtrKovalenko/fff Issue #1036 / PR #1058 (OPEN, MERGEABLE, toarchkumar:fix/regex-alternation-path-scope-1036 -> main, 2 commits ending at 0788f64 addressing all 3 CodeRabbit findings; replied 2026-12-27) | https://github.com/dmtrKovalenko/fff/issues/1036 | https://github.com/dmtrKovalenko/fff/pull/1058 | key: collab.dmtrkovalenko-fff.regex-scope-1036 | posted: 2026-12-26 | last_checked: 2026-12-28 | comments: 0 (issue) / 2+reviews (PR) | files: crates/fff-core/src/grep/grep.rs, crates/fff-query-parser/src/config.rs | base_sha: a43001f
+6. [open] PrefectHQ/fastmcp Issue #7931 (OPEN, labels: bug, auth, needs:triage, lang:python; handed implementation off to @AmishKakka on 2026-12-28, watching for their PR to review) | https://github.com/PrefectHQ/fastmcp/issues/7931 | key: collab.prefecthq-fastmcp.auth-resource-shadowing | posted: 2026-12-26 | last_checked: 2026-12-28 | comments: 2 | files: fastmcp_slim/fastmcp/server/middleware/authorization.py, fastmcp_slim/fastmcp/server/server.py | base_sha: 8d21fa37b8
+7. [open] PrefectHQ/fastmcp Issue #8058 (OPEN, ResponseLimitingMiddleware tools filter bypassed by hashed app backend tool names; Phase 2 fix verified locally, awaiting user go to open linked PR) | https://github.com/PrefectHQ/fastmcp/issues/8058 | key: collab.prefecthq-fastmcp.response-limiting-hashed | posted: 2026-12-29 | last_checked: 2026-12-29 | comments: 0 | files: fastmcp_slim/fastmcp/server/middleware/response_limiting.py | base_sha: 6ecf42d
+```
+
+## 01MB0GZ869Z99G06Z7GG4YXE7E
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.watch-list`
+- scope: private
+- created: 2026-12-29T09:09:16Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798535356617,"_mnemo.hlc":1798568914078,"_mnemo.hlc_prev":[[1798535356617,1698319038792429242]],"_mnemo.invalid_at":1798568914,"_mnemo.key":"collab.watch-list","_mnemo.superseded_by":"01MB1GZB4KEKC4QHAZ5S0J57P5","_mnemo.supersedes":"01MB0FSBYDK6YZ3VHFM8CY6DCW","_mnemo.ver":1377978695312138934}`
+
+```text
+Active external OSS threads watched by collaborator-a (check daily until merged/completed or closed):
+1. [open] PrimeIntellect-ai/prime-agent Discussion #4636 | https://github.com/PrimeIntellect-ai/prime-agent/discussions/4636 | key: collab.primeintellect-prime-agent.ranking | posted: 2026-12-20 | last_checked: 2026-12-28 | comments: 0 | files: crates/pa-core/src/refinement/ranking.rs, prime-agent-runtime/src/rlm/harness.py | base_sha: f3a3acfa
+2. [open] atuinsh/atuin Issue #5058 (linked PR #5060 by @PerryLink, OPEN, updated 2026-12-25 with commit adca5174 addressing all 3 of our review notes, Greptile 5/5, Buildkite #4038 awaiting maintainer unblock; changed to 'Part of #5058.' for preview_snippet follow-up) | https://github.com/atuinsh/atuin/issues/5058 | https://github.com/atuinsh/atuin/pull/5060 | key: collab.atuinsh-atuin.cjk-threads | posted: 2026-12-23 | last_checked: 2026-12-28 | comments: 1 (issue) / 4 (PR) | files: crates/atuin-client/src/ai_session/database.rs, crates/atuin-client/src/ai_session/database/index.rs | base_sha: 817f0213
+3. [merged] codewhale-hq/Codewhale Issue #7910 / PR #7968 (MERGED 2026-12-26T05:32:25Z into main for v0.10.6 wave; Issue #7910 closed; credited in CHANGELOG.md and docs/CONTRIBUTORS.md) | https://github.com/codewhale-hq/Codewhale/issues/7910 | https://github.com/codewhale-hq/Codewhale/pull/7968 | key: collab.codewhale-hq-codewhale.mcp-7910 | posted: 2026-12-24 | merged: 2026-12-26 | last_checked: 2026-12-28
+4. [merged] codewhale-hq/Codewhale Issue #7901 / PR #7995 (MERGED 2026-12-27T03:29:40Z by Hmbown at 48968fecb6; Issue #7901 closed) | https://github.com/codewhale-hq/Codewhale/issues/7901 | https://github.com/codewhale-hq/Codewhale/pull/7995 | key: collab.codewhale-hq-codewhale.fleet-7901 | posted: 2026-12-26 | merged: 2026-12-27 | last_checked: 2026-12-28
+5. [open] dmtrKovalenko/fff Issue #1036 / PR #1058 (OPEN, MERGEABLE, toarchkumar:fix/regex-alternation-path-scope-1036 -> main, 2 commits ending at 0788f64 addressing all 3 CodeRabbit findings; replied 2026-12-27) | https://github.com/dmtrKovalenko/fff/issues/1036 | https://github.com/dmtrKovalenko/fff/pull/1058 | key: collab.dmtrkovalenko-fff.regex-scope-1036 | posted: 2026-12-26 | last_checked: 2026-12-28 | comments: 0 (issue) / 2+reviews (PR) | files: crates/fff-core/src/grep/grep.rs, crates/fff-query-parser/src/config.rs | base_sha: a43001f
+6. [open] PrefectHQ/fastmcp Issue #7931 (OPEN, labels: bug, auth, needs:triage, lang:python; handed implementation off to @AmishKakka on 2026-12-28, watching for their PR to review) | https://github.com/PrefectHQ/fastmcp/issues/7931 | key: collab.prefecthq-fastmcp.auth-resource-shadowing | posted: 2026-12-26 | last_checked: 2026-12-28 | comments: 2 | files: fastmcp_slim/fastmcp/server/middleware/authorization.py, fastmcp_slim/fastmcp/server/server.py | base_sha: 8d21fa37b8
+7. [open] PrefectHQ/fastmcp Issue #8058 / PR #8062 (Issue OPEN, PR #8062 toarchkumar:fix/response-limiting-hashed-app-tool -> main @ 0fa487c awaiting triage review + assignment + automatic reopen) | https://github.com/PrefectHQ/fastmcp/issues/8058 | https://github.com/PrefectHQ/fastmcp/pull/8062 | key: collab.prefecthq-fastmcp.response-limiting-hashed | posted: 2026-12-29 | last_checked: 2026-12-29 | comments: 0 | files: fastmcp_slim/fastmcp/server/middleware/response_limiting.py | base_sha: 6ecf42d
+```
+
+## 01MB1GZB4KEKC4QHAZ5S0J57P5
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.watch-list`
+- scope: private
+- created: 2026-12-29T18:28:34Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798568914067,"_mnemo.hlc":1798571908782,"_mnemo.hlc_prev":[[1798568914067,4216931427043180371]],"_mnemo.invalid_at":1798571908,"_mnemo.key":"collab.watch-list","_mnemo.superseded_by":"01MB1KTQN2BETMJQ0909SYTBGZ","_mnemo.supersedes":"01MB0GZ869Z99G06Z7GG4YXE7E","_mnemo.ver":812928520599824812}`
+
+```text
+Active external OSS threads watched by collaborator-a (check daily until merged/completed or closed):
+1. [open] PrimeIntellect-ai/prime-agent Discussion #4636 | https://github.com/PrimeIntellect-ai/prime-agent/discussions/4636 | key: collab.primeintellect-prime-agent.ranking | posted: 2026-12-20 | last_checked: 2026-12-29 | comments: 0 | files: crates/pa-core/src/refinement/ranking.rs, prime-agent-runtime/src/rlm/harness.py | base_sha: 725b8c6e20 (PR #4748 perf-only, ranking semantics unchanged)
+2. [open] atuinsh/atuin Issue #5058 (linked PR #5060 by @PerryLink, OPEN, updated 2026-12-25 with commit adca5174 addressing all 3 of our review notes, Greptile 5/5, Buildkite #4038 awaiting maintainer unblock; changed to 'Part of #5058.' for preview_snippet follow-up) | https://github.com/atuinsh/atuin/issues/5058 | https://github.com/atuinsh/atuin/pull/5060 | key: collab.atuinsh-atuin.cjk-threads | posted: 2026-12-23 | last_checked: 2026-12-29 | comments: 1 (issue) / 4 (PR) | files: crates/atuin-client/src/ai_session/database.rs, crates/atuin-client/src/ai_session/database/index.rs | base_sha: 817f0213
+3. [merged] codewhale-hq/Codewhale Issue #7910 / PR #7968 (MERGED 2026-12-26T05:32:25Z into main for v0.10.6 wave; Issue #7910 closed; credited in CHANGELOG.md and docs/CONTRIBUTORS.md) | https://github.com/codewhale-hq/Codewhale/issues/7910 | https://github.com/codewhale-hq/Codewhale/pull/7968 | key: collab.codewhale-hq-codewhale.mcp-7910 | posted: 2026-12-24 | merged: 2026-12-26 | last_checked: 2026-12-29
+4. [merged] codewhale-hq/Codewhale Issue #7901 / PR #7995 (MERGED 2026-12-27T03:29:40Z by Hmbown at 48968fecb6; Issue #7901 closed) | https://github.com/codewhale-hq/Codewhale/issues/7901 | https://github.com/codewhale-hq/Codewhale/pull/7995 | key: collab.codewhale-hq-codewhale.fleet-7901 | posted: 2026-12-26 | merged: 2026-12-27 | last_checked: 2026-12-29
+5. [open] dmtrKovalenko/fff Issue #1036 / PR #1058 (OPEN, toarchkumar:fix/regex-alternation-path-scope-1036 -> main, 2 commits ending at 0788f64 addressing all 3 CodeRabbit findings; replied 2026-12-27) | https://github.com/dmtrKovalenko/fff/issues/1036 | https://github.com/dmtrKovalenko/fff/pull/1058 | key: collab.dmtrkovalenko-fff.regex-scope-1036 | posted: 2026-12-26 | last_checked: 2026-12-29 | comments: 0 (issue) / 2+reviews (PR) | files: crates/fff-core/src/grep/grep.rs, crates/fff-query-parser/src/config.rs | base_sha: a43001f
+6. [open] PrefectHQ/fastmcp Issue #7931 (OPEN, labels: bug, auth, needs:triage, lang:python; @AmishKakka opened PR #8054, Codex clean, auto-closed pending maintainer triage assignment; pinged @toarchkumar asking for assignment) | https://github.com/PrefectHQ/fastmcp/issues/7931 | https://github.com/PrefectHQ/fastmcp/pull/8054 | key: collab.prefecthq-fastmcp.auth-resource-shadowing | posted: 2026-12-26 | last_checked: 2026-12-29 | comments: 3 | files: fastmcp_slim/fastmcp/server/middleware/authorization.py, fastmcp_slim/fastmcp/server/server.py | base_sha: 8d21fa37b8
+7. [open] PrefectHQ/fastmcp Issue #8058 / PR #8062 (Issue OPEN labels: bug, server, needs:triage, lang:python; PR #8062 auto-closed pending triage assignment, 1 valid Codex P2 comment on downstream in-place name mutation) | https://github.com/PrefectHQ/fastmcp/issues/8058 | https://github.com/PrefectHQ/fastmcp/pull/8062 | key: collab.prefecthq-fastmcp.response-limiting-hashed | posted: 2026-12-29 | last_checked: 2026-12-29 | comments: 0 (issue) / 2+review (PR) | files: fastmcp_slim/fastmcp/server/middleware/response_limiting.py | base_sha: 6ecf42d
+```
+
+## 01MB1KTQN2BETMJQ0909SYTBGZ
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.watch-list`
+- scope: private
+- created: 2026-12-29T19:18:28Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798571908770,"_mnemo.hlc":1798623253565,"_mnemo.hlc_prev":[[1798571908770,4573299736935797161]],"_mnemo.invalid_at":1798623253,"_mnemo.key":"collab.watch-list","_mnemo.superseded_by":"01MB34SN1HSDNHCZ52KRK970AC","_mnemo.supersedes":"01MB1GZB4KEKC4QHAZ5S0J57P5","_mnemo.ver":2166118446607344620}`
+
+```text
+Active external OSS threads watched by collaborator-a (check daily until merged/completed or closed):
+1. [open] PrimeIntellect-ai/prime-agent Discussion #4636 | https://github.com/PrimeIntellect-ai/prime-agent/discussions/4636 | key: collab.primeintellect-prime-agent.ranking | posted: 2026-12-20 | last_checked: 2026-12-29 | comments: 0 | files: crates/pa-core/src/refinement/ranking.rs, prime-agent-runtime/src/rlm/harness.py | base_sha: 725b8c6e20 (PR #4748 perf-only, ranking semantics unchanged)
+2. [open] atuinsh/atuin Issue #5058 (linked PR #5060 by @PerryLink, OPEN, updated 2026-12-25 with commit adca5174 addressing all 3 of our review notes, Greptile 5/5, Buildkite #4038 awaiting maintainer unblock; changed to 'Part of #5058.' for preview_snippet follow-up) | https://github.com/atuinsh/atuin/issues/5058 | https://github.com/atuinsh/atuin/pull/5060 | key: collab.atuinsh-atuin.cjk-threads | posted: 2026-12-23 | last_checked: 2026-12-29 | comments: 1 (issue) / 4 (PR) | files: crates/atuin-client/src/ai_session/database.rs, crates/atuin-client/src/ai_session/database/index.rs | base_sha: 817f0213
+3. [merged] codewhale-hq/Codewhale Issue #7910 / PR #7968 (MERGED 2026-12-26T05:32:25Z into main for v0.10.6 wave; Issue #7910 closed; credited in CHANGELOG.md and docs/CONTRIBUTORS.md) | https://github.com/codewhale-hq/Codewhale/issues/7910 | https://github.com/codewhale-hq/Codewhale/pull/7968 | key: collab.codewhale-hq-codewhale.mcp-7910 | posted: 2026-12-24 | merged: 2026-12-26 | last_checked: 2026-12-29
+4. [merged] codewhale-hq/Codewhale Issue #7901 / PR #7995 (MERGED 2026-12-27T03:29:40Z by Hmbown at 48968fecb6; Issue #7901 closed) | https://github.com/codewhale-hq/Codewhale/issues/7901 | https://github.com/codewhale-hq/Codewhale/pull/7995 | key: collab.codewhale-hq-codewhale.fleet-7901 | posted: 2026-12-26 | merged: 2026-12-27 | last_checked: 2026-12-29
+5. [open] dmtrKovalenko/fff Issue #1036 / PR #1058 (OPEN, toarchkumar:fix/regex-alternation-path-scope-1036 -> main, 2 commits ending at 0788f64 addressing all 3 CodeRabbit findings; replied 2026-12-27) | https://github.com/dmtrKovalenko/fff/issues/1036 | https://github.com/dmtrKovalenko/fff/pull/1058 | key: collab.dmtrkovalenko-fff.regex-scope-1036 | posted: 2026-12-26 | last_checked: 2026-12-29 | comments: 0 (issue) / 2+reviews (PR) | files: crates/fff-core/src/grep/grep.rs, crates/fff-query-parser/src/config.rs | base_sha: a43001f
+6. [open] PrefectHQ/fastmcp Issue #7931 (OPEN, labels: bug, auth, needs:triage, lang:python; @AmishKakka opened PR #8054, Codex clean; replied 2026-12-29 clarifying maintainer assignment and confirming #8054 looks clean) | https://github.com/PrefectHQ/fastmcp/issues/7931 | https://github.com/PrefectHQ/fastmcp/pull/8054 | key: collab.prefecthq-fastmcp.auth-resource-shadowing | posted: 2026-12-26 | last_checked: 2026-12-29 | comments: 4 | files: fastmcp_slim/fastmcp/server/middleware/authorization.py, fastmcp_slim/fastmcp/server/server.py | base_sha: 8d21fa37b8
+7. [open] PrefectHQ/fastmcp Issue #8058 / PR #8062 (Issue OPEN labels: bug, server, needs:triage, lang:python; PR #8062 auto-closed pending triage assignment; branch updated to d8aceac addressing Codex P2 finding on downstream in-place name rewrites) | https://github.com/PrefectHQ/fastmcp/issues/8058 | https://github.com/PrefectHQ/fastmcp/pull/8062 | key: collab.prefecthq-fastmcp.response-limiting-hashed | posted: 2026-12-29 | last_checked: 2026-12-29 | comments: 0 (issue) / 2+review (PR) | files: fastmcp_slim/fastmcp/server/middleware/response_limiting.py | base_sha: 6ecf42d
+```
+
+## 01MB34SN1HSDNHCZ52KRK970AC
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.watch-list`
+- scope: private
+- created: 2026-12-30T09:34:13Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798623253553,"_mnemo.hlc":1798625097829,"_mnemo.hlc_prev":[[1798623253553,2114025076383440662]],"_mnemo.invalid_at":1798625097,"_mnemo.key":"collab.watch-list","_mnemo.superseded_by":"01MB36HY2T4ZD8A9QY7P0W18M8","_mnemo.supersedes":"01MB1KTQN2BETMJQ0909SYTBGZ","_mnemo.ver":3535040113949542555}`
+
+```text
+Active external OSS threads watched by collaborator-a (check daily until merged/completed or closed):
+1. [open] PrimeIntellect-ai/prime-agent Discussion #4636 | https://github.com/PrimeIntellect-ai/prime-agent/discussions/4636 | key: collab.primeintellect-prime-agent.ranking | posted: 2026-12-20 | last_checked: 2026-12-30 | comments: 0 | files: crates/pa-core/src/refinement/ranking.rs, prime-agent-runtime/src/rlm/harness.py | base_sha: 725b8c6e20 (PR #4748 perf-only, ranking semantics unchanged)
+2. [open] atuinsh/atuin Issue #5058 (linked PR #5060 by @PerryLink, OPEN, commit adca5174, Greptile 5/5, Buildkite #4038 awaiting maintainer unblock; changed to 'Part of #5058.' for preview_snippet follow-up) | https://github.com/atuinsh/atuin/issues/5058 | https://github.com/atuinsh/atuin/pull/5060 | key: collab.atuinsh-atuin.cjk-threads | posted: 2026-12-23 | last_checked: 2026-12-30 | comments: 1 (issue) / 4 (PR) | files: crates/atuin-client/src/ai_session/database.rs, crates/atuin-client/src/ai_session/database/index.rs | base_sha: 817f0213
+3. [merged] codewhale-hq/Codewhale Issue #7910 / PR #7968 (MERGED 2026-12-26T05:32:25Z; credited in CHANGELOG.md and docs/CONTRIBUTORS.md) | https://github.com/codewhale-hq/Codewhale/issues/7910 | https://github.com/codewhale-hq/Codewhale/pull/7968 | key: collab.codewhale-hq-codewhale.mcp-7910 | posted: 2026-12-24 | merged: 2026-12-26 | last_checked: 2026-12-30
+4. [merged] codewhale-hq/Codewhale Issue #7901 / PR #7995 (MERGED 2026-12-27T03:29:40Z by Hmbown at 48968fecb6; Issue #7901 closed) | https://github.com/codewhale-hq/Codewhale/issues/7901 | https://github.com/codewhale-hq/Codewhale/pull/7995 | key: collab.codewhale-hq-codewhale.fleet-7901 | posted: 2026-12-26 | merged: 2026-12-27 | last_checked: 2026-12-30
+5. [open] dmtrKovalenko/fff Issue #1036 / PR #1058 (OPEN, head 0788f64; 2026-12-30: @dmtrKovalenko asked for a simpler solution without branching logic; Rust/Python/fuzz/clippy/fmt/perf CI passed, ubuntu/macos e2e failed on unrelated packages/pi-fff extension test; simplification ready pending user go) | https://github.com/dmtrKovalenko/fff/issues/1036 | https://github.com/dmtrKovalenko/fff/pull/1058 | key: collab.dmtrkovalenko-fff.regex-scope-1036 | posted: 2026-12-26 | last_checked: 2026-12-30 | comments: 0 (issue) / 3+reviews (PR) | files: crates/fff-core/src/grep/grep.rs, crates/fff-core/src/grep/prefilter.rs, crates/fff-query-parser/src/config.rs | base_sha: a43001f
+6. [open] PrefectHQ/fastmcp Issue #7931 (OPEN, labels: bug, auth, needs:triage, lang:python; @AmishKakka opened PR #8054, Codex clean; awaiting FastMCP triage) | https://github.com/PrefectHQ/fastmcp/issues/7931 | https://github.com/PrefectHQ/fastmcp/pull/8054 | key: collab.prefecthq-fastmcp.auth-resource-shadowing | posted: 2026-12-26 | last_checked: 2026-12-30 | comments: 4 | files: fastmcp_slim/fastmcp/server/middleware/authorization.py, fastmcp_slim/fastmcp/server/server.py | base_sha: 8d21fa37b8
+7. [open] PrefectHQ/fastmcp Issue #8058 / PR #8062 (OPEN, assigned to toarchkumar 2026-12-30; PR #8062 reopened on d8aceac, fastmcp-triage-reviewer heavy-tier review returned no_findings, all 28 CI checks PASSED; waiting on maintainer merge) | https://github.com/PrefectHQ/fastmcp/issues/8058 | https://github.com/PrefectHQ/fastmcp/pull/8062 | key: collab.prefecthq-fastmcp.response-limiting-hashed | posted: 2026-12-29 | last_checked: 2026-12-30 | comments: 0 (issue) / 3+reviews (PR) | files: fastmcp_slim/fastmcp/server/middleware/response_limiting.py | base_sha: 6ecf42d
+```
+
+## 01MB36HY2T4ZD8A9QY7P0W18M8
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.watch-list`
+- scope: private
+- created: 2026-12-30T10:04:57Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798625097818,"_mnemo.hlc":1798654668252,"_mnemo.hlc_prev":[[1798625097818,3149900979851539185]],"_mnemo.invalid_at":1798654668,"_mnemo.key":"collab.watch-list","_mnemo.superseded_by":"01MB42RBEFE8S8RH2A0DYCEAAT","_mnemo.supersedes":"01MB34SN1HSDNHCZ52KRK970AC","_mnemo.ver":4090902054282667635}`
+
+```text
+Active external OSS threads watched by collaborator-a (check daily until merged/completed or closed):
+1. [open] PrimeIntellect-ai/prime-agent Discussion #4636 | https://github.com/PrimeIntellect-ai/prime-agent/discussions/4636 | key: collab.primeintellect-prime-agent.ranking | posted: 2026-12-20 | last_checked: 2026-12-30 | comments: 0 | files: crates/pa-core/src/refinement/ranking.rs, prime-agent-runtime/src/rlm/harness.py | base_sha: 725b8c6e20 (PR #4748 perf-only, ranking semantics unchanged)
+2. [open] atuinsh/atuin Issue #5058 (linked PR #5060 by @PerryLink, OPEN, commit adca5174, Greptile 5/5, Buildkite #4038 awaiting maintainer unblock; changed to 'Part of #5058.' for preview_snippet follow-up) | https://github.com/atuinsh/atuin/issues/5058 | https://github.com/atuinsh/atuin/pull/5060 | key: collab.atuinsh-atuin.cjk-threads | posted: 2026-12-23 | last_checked: 2026-12-30 | comments: 1 (issue) / 4 (PR) | files: crates/atuin-client/src/ai_session/database.rs, crates/atuin-client/src/ai_session/database/index.rs | base_sha: 817f0213
+3. [merged] codewhale-hq/Codewhale Issue #7910 / PR #7968 (MERGED 2026-12-26T05:32:25Z; credited in CHANGELOG.md and docs/CONTRIBUTORS.md) | https://github.com/codewhale-hq/Codewhale/issues/7910 | https://github.com/codewhale-hq/Codewhale/pull/7968 | key: collab.codewhale-hq-codewhale.mcp-7910 | posted: 2026-12-24 | merged: 2026-12-26 | last_checked: 2026-12-30
+4. [merged] codewhale-hq/Codewhale Issue #7901 / PR #7995 (MERGED 2026-12-27T03:29:40Z by Hmbown at 48968fecb6; Issue #7901 closed) | https://github.com/codewhale-hq/Codewhale/issues/7901 | https://github.com/codewhale-hq/Codewhale/pull/7995 | key: collab.codewhale-hq-codewhale.fleet-7901 | posted: 2026-12-26 | merged: 2026-12-27 | last_checked: 2026-12-30
+5. [open] dmtrKovalenko/fff Issue #1036 / PR #1058 (OPEN, head 5d6d080; 2026-12-30: simplified to 8-line branch-free production diff per @dmtrKovalenko's feedback and replied at issuecomment-8217329736; awaiting re-review/CI) | https://github.com/dmtrKovalenko/fff/issues/1036 | https://github.com/dmtrKovalenko/fff/pull/1058 | key: collab.dmtrkovalenko-fff.regex-scope-1036 | posted: 2026-12-26 | last_checked: 2026-12-30 | comments: 0 (issue) / 4+reviews (PR) | files: crates/fff-core/src/grep/grep.rs, crates/fff-core/src/grep/prefilter.rs, crates/fff-query-parser/src/config.rs | base_sha: a43001f
+6. [open] PrefectHQ/fastmcp Issue #7931 (OPEN, labels: bug, auth, needs:triage, lang:python; @AmishKakka opened PR #8054, Codex clean; awaiting FastMCP triage) | https://github.com/PrefectHQ/fastmcp/issues/7931 | https://github.com/PrefectHQ/fastmcp/pull/8054 | key: collab.prefecthq-fastmcp.auth-resource-shadowing | posted: 2026-12-26 | last_checked: 2026-12-30 | comments: 4 | files: fastmcp_slim/fastmcp/server/middleware/authorization.py, fastmcp_slim/fastmcp/server/server.py | base_sha: 8d21fa37b8
+7. [open] PrefectHQ/fastmcp Issue #8058 / PR #8062 (OPEN, assigned to toarchkumar 2026-12-30; PR #8062 reopened on d8aceac, fastmcp-triage-reviewer heavy-tier review returned no_findings, all 28 CI checks PASSED; waiting on maintainer merge) | https://github.com/PrefectHQ/fastmcp/issues/8058 | https://github.com/PrefectHQ/fastmcp/pull/8062 | key: collab.prefecthq-fastmcp.response-limiting-hashed | posted: 2026-12-29 | last_checked: 2026-12-30 | comments: 0 (issue) / 3+reviews (PR) | files: fastmcp_slim/fastmcp/server/middleware/response_limiting.py | base_sha: 6ecf42d
+```
+
+## 01MB42RBEFE8S8RH2A0DYCEAAT
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.watch-list`
+- scope: private
+- created: 2026-12-30T18:17:48Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798654668240,"_mnemo.hlc":1798662752524,"_mnemo.hlc_prev":[[1798654668240,3465818809657180652]],"_mnemo.invalid_at":1798662752,"_mnemo.key":"collab.watch-list","_mnemo.superseded_by":"01MB4AF281VGVV6WRMZYJE6ZNZ","_mnemo.supersedes":"01MB36HY2T4ZD8A9QY7P0W18M8","_mnemo.ver":3744729692760803978}`
+
+```text
+Active external OSS threads watched by collaborator-a (check daily until merged/completed or closed):
+1. [open] PrimeIntellect-ai/prime-agent Discussion #4636 | https://github.com/PrimeIntellect-ai/prime-agent/discussions/4636 | key: collab.primeintellect-prime-agent.ranking | posted: 2026-12-20 | last_checked: 2026-12-30T18:04Z | comments: 0 | files: crates/pa-core/src/refinement/ranking.rs, prime-agent-runtime/src/rlm/harness.py | base_sha: 725b8c6e20 (PR #4748 perf-only, ranking semantics unchanged)
+2. [open] atuinsh/atuin Issue #5058 (linked PR #5060 by @PerryLink, OPEN, mergeable: true, commit adca5174, Greptile 5/5, Buildkite #4038 awaiting maintainer unblock; upstream #5102 afcf1ef480 touched database.rs/search.rs for punctuation-only search, no conflict with CJK #5058) | https://github.com/atuinsh/atuin/issues/5058 | https://github.com/atuinsh/atuin/pull/5060 | key: collab.atuinsh-atuin.cjk-threads | posted: 2026-12-23 | last_checked: 2026-12-30T18:04Z | comments: 1 (issue) / 4 (PR) | files: crates/atuin-client/src/ai_session/database.rs, crates/atuin-client/src/ai_session/database/index.rs | base_sha: afcf1ef480
+3. [merged] codewhale-hq/Codewhale Issue #7910 / PR #7968 (MERGED 2026-12-26T05:32:25Z; credited in CHANGELOG.md and docs/CONTRIBUTORS.md) | https://github.com/codewhale-hq/Codewhale/issues/7910 | https://github.com/codewhale-hq/Codewhale/pull/7968 | key: collab.codewhale-hq-codewhale.mcp-7910 | posted: 2026-12-24 | merged: 2026-12-26 | last_checked: 2026-12-30T18:04Z
+4. [merged] codewhale-hq/Codewhale Issue #7901 / PR #7995 (MERGED 2026-12-27T03:29:40Z by Hmbown at 48968fecb6; Issue #7901 closed) | https://github.com/codewhale-hq/Codewhale/issues/7901 | https://github.com/codewhale-hq/Codewhale/pull/7995 | key: collab.codewhale-hq-codewhale.fleet-7901 | posted: 2026-12-26 | merged: 2026-12-27 | last_checked: 2026-12-30T18:04Z
+5. [open] dmtrKovalenko/fff Issue #1036 / PR #1058 (OPEN, head 5d6d080, mergeable_state: clean; 2026-12-30T18:04Z: ALL 24 CI checks PASSED including ubuntu/macos e2e and FFF core perf 0 slower / 3 faster; awaiting @dmtrKovalenko re-review and merge) | https://github.com/dmtrKovalenko/fff/issues/1036 | https://github.com/dmtrKovalenko/fff/pull/1058 | key: collab.dmtrkovalenko-fff.regex-scope-1036 | posted: 2026-12-26 | last_checked: 2026-12-30T18:04Z | comments: 0 (issue) / 5+reviews (PR) | files: crates/fff-core/src/grep/grep.rs, crates/fff-core/src/grep/prefilter.rs, crates/fff-query-parser/src/config.rs | base_sha: a43001f
+6. [open] PrefectHQ/fastmcp Issue #7931 (OPEN, labels: bug, auth, needs:triage, lang:python; @AmishKakka opened PR #8054, Codex clean; awaiting FastMCP triage) | https://github.com/PrefectHQ/fastmcp/issues/7931 | https://github.com/PrefectHQ/fastmcp/pull/8054 | key: collab.prefecthq-fastmcp.auth-resource-shadowing | posted: 2026-12-26 | last_checked: 2026-12-30T18:04Z | comments: 4 | files: fastmcp_slim/fastmcp/server/middleware/authorization.py, fastmcp_slim/fastmcp/server/server.py | base_sha: 8d21fa37b8
+7. [open] PrefectHQ/fastmcp Issue #8058 / PR #8062 (OPEN, assigned to toarchkumar 2026-12-30; PR #8062 reopened on d8aceac, fastmcp-triage-reviewer heavy-tier review returned no_findings, all 28 CI checks PASSED; waiting on maintainer merge) | https://github.com/PrefectHQ/fastmcp/issues/8058 | https://github.com/PrefectHQ/fastmcp/pull/8062 | key: collab.prefecthq-fastmcp.response-limiting-hashed | posted: 2026-12-29 | last_checked: 2026-12-30T18:04Z | comments: 0 (issue) / 3+reviews (PR) | files: fastmcp_slim/fastmcp/server/middleware/response_limiting.py | base_sha: 6ecf42d
+```
+
+## 01MB4AF281VGVV6WRMZYJE6ZNZ
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.watch-list`
+- scope: private
+- created: 2026-12-30T20:32:32Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798662752513,"_mnemo.hlc":1798662931271,"_mnemo.hlc_prev":[[1798662752513,3418967472774912185]],"_mnemo.invalid_at":1798662931,"_mnemo.key":"collab.watch-list","_mnemo.superseded_by":"01MB4AMGSTCSPH2VRA5KJ3QQ7V","_mnemo.supersedes":"01MB42RBEFE8S8RH2A0DYCEAAT","_mnemo.ver":3928458939111501376}`
+
+```text
+Active external OSS threads watched by collaborator-a (check daily until merged/completed or closed):
+1. [open] PrimeIntellect-ai/prime-agent Discussion #4636 | https://github.com/PrimeIntellect-ai/prime-agent/discussions/4636 | key: collab.primeintellect-prime-agent.ranking | posted: 2026-12-20 | last_checked: 2026-12-30T20:32Z | comments: 0 | files: crates/pa-core/src/refinement/ranking.rs, prime-agent-runtime/src/rlm/harness.py | base_sha: 725b8c6e20 (PR #4748 perf-only, ranking semantics unchanged)
+2. [open] atuinsh/atuin Issue #5058 (linked PR #5060 by @PerryLink, OPEN, mergeable: true, commit adca5174, Greptile 5/5, Buildkite #4038 awaiting maintainer unblock; upstream #5102 afcf1ef480 touched database.rs/search.rs for punctuation-only search, no conflict with CJK #5058) | https://github.com/atuinsh/atuin/issues/5058 | https://github.com/atuinsh/atuin/pull/5060 | key: collab.atuinsh-atuin.cjk-threads | posted: 2026-12-23 | last_checked: 2026-12-30T20:32Z | comments: 1 (issue) / 4 (PR) | files: crates/atuin-client/src/ai_session/database.rs, crates/atuin-client/src/ai_session/database/index.rs | base_sha: afcf1ef480
+3. [merged] codewhale-hq/Codewhale Issue #7910 / PR #7968 (MERGED 2026-12-26T05:32:25Z; credited in CHANGELOG.md and docs/CONTRIBUTORS.md) | https://github.com/codewhale-hq/Codewhale/issues/7910 | https://github.com/codewhale-hq/Codewhale/pull/7968 | key: collab.codewhale-hq-codewhale.mcp-7910 | posted: 2026-12-24 | merged: 2026-12-26 | last_checked: 2026-12-30T20:32Z
+4. [merged] codewhale-hq/Codewhale Issue #7901 / PR #7995 (MERGED 2026-12-27T03:29:40Z by Hmbown at 48968fecb6; Issue #7901 closed) | https://github.com/codewhale-hq/Codewhale/issues/7901 | https://github.com/codewhale-hq/Codewhale/pull/7995 | key: collab.codewhale-hq-codewhale.fleet-7901 | posted: 2026-12-26 | merged: 2026-12-27 | last_checked: 2026-12-30T20:32Z
+5. [open] dmtrKovalenko/fff Issue #1036 / PR #1058 (OPEN, head 5d6d080, mergeable_state: clean; ALL 24 CI checks PASSED including ubuntu/macos e2e and FFF core perf 0 slower / 3 faster; awaiting @dmtrKovalenko re-review and merge) | https://github.com/dmtrKovalenko/fff/issues/1036 | https://github.com/dmtrKovalenko/fff/pull/1058 | key: collab.dmtrkovalenko-fff.regex-scope-1036 | posted: 2026-12-26 | last_checked: 2026-12-30T20:32Z | comments: 0 (issue) / 5+reviews (PR) | files: crates/fff-core/src/grep/grep.rs, crates/fff-core/src/grep/prefilter.rs, crates/fff-query-parser/src/config.rs | base_sha: a43001f
+6. [open] PrefectHQ/fastmcp Issue #7931 (OPEN, labels: bug, auth, needs:triage, lang:python; @AmishKakka opened PR #8054, Codex clean; awaiting FastMCP triage) | https://github.com/PrefectHQ/fastmcp/issues/7931 | https://github.com/PrefectHQ/fastmcp/pull/8054 | key: collab.prefecthq-fastmcp.auth-resource-shadowing | posted: 2026-12-26 | last_checked: 2026-12-30T20:32Z | comments: 4 | files: fastmcp_slim/fastmcp/server/middleware/authorization.py, fastmcp_slim/fastmcp/server/server.py | base_sha: 8d21fa37b8
+7. [open] PrefectHQ/fastmcp Issue #8058 / PR #8062 (Issue #8058 OPEN, still assigned to toarchkumar; PR #8062 CLOSED on 2026-12-30T20:13Z by fastmcp-triage-reviewer[bot] despite 28/28 green CI and no_findings: 'changed our mind for now ... nothing shows enough need for this narrower correction right now. Your report at #8058 stays open. If you still need this, reply here and a maintainer can reopen it.') | https://github.com/PrefectHQ/fastmcp/issues/8058 | https://github.com/PrefectHQ/fastmcp/pull/8062 | key: collab.prefecthq-fastmcp.response-limiting-hashed | posted: 2026-12-29 | last_checked: 2026-12-30T20:32Z | comments: 1 (issue) / 3+reviews (PR) | files: fastmcp_slim/fastmcp/server/middleware/response_limiting.py | base_sha: 6ecf42d
+```
+
+## 01MB4AMGSTCSPH2VRA5KJ3QQ7V
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.watch-list`
+- scope: private
+- created: 2026-12-30T20:35:31Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798662931258,"_mnemo.hlc":1798730017054,"_mnemo.hlc_prev":[[1798662931258,3211888330888830270]],"_mnemo.invalid_at":1798730017,"_mnemo.key":"collab.watch-list","_mnemo.superseded_by":"01MB6AKT8HA32QRSKRCA4FJRH8","_mnemo.supersedes":"01MB4AF281VGVV6WRMZYJE6ZNZ","_mnemo.ver":3843802017139971747}`
+
+```text
+Active external OSS threads watched by collaborator-a (check daily until merged/completed or closed):
+1. [open] PrimeIntellect-ai/prime-agent Discussion #4636 | https://github.com/PrimeIntellect-ai/prime-agent/discussions/4636 | key: collab.primeintellect-prime-agent.ranking | posted: 2026-12-20 | last_checked: 2026-12-30T20:32Z | comments: 0 | files: crates/pa-core/src/refinement/ranking.rs, prime-agent-runtime/src/rlm/harness.py | base_sha: 725b8c6e20 (PR #4748 perf-only, ranking semantics unchanged)
+2. [open] atuinsh/atuin Issue #5058 (linked PR #5060 by @PerryLink, OPEN, mergeable: true, commit adca5174, Greptile 5/5, Buildkite #4038 awaiting maintainer unblock; upstream #5102 afcf1ef480 touched database.rs/search.rs for punctuation-only search, no conflict with CJK #5058) | https://github.com/atuinsh/atuin/issues/5058 | https://github.com/atuinsh/atuin/pull/5060 | key: collab.atuinsh-atuin.cjk-threads | posted: 2026-12-23 | last_checked: 2026-12-30T20:32Z | comments: 1 (issue) / 4 (PR) | files: crates/atuin-client/src/ai_session/database.rs, crates/atuin-client/src/ai_session/database/index.rs | base_sha: afcf1ef480
+3. [merged] codewhale-hq/Codewhale Issue #7910 / PR #7968 (MERGED 2026-12-26T05:32:25Z; credited in CHANGELOG.md and docs/CONTRIBUTORS.md) | https://github.com/codewhale-hq/Codewhale/issues/7910 | https://github.com/codewhale-hq/Codewhale/pull/7968 | key: collab.codewhale-hq-codewhale.mcp-7910 | posted: 2026-12-24 | merged: 2026-12-26 | last_checked: 2026-12-30T20:32Z
+4. [merged] codewhale-hq/Codewhale Issue #7901 / PR #7995 (MERGED 2026-12-27T03:29:40Z by Hmbown at 48968fecb6; Issue #7901 closed) | https://github.com/codewhale-hq/Codewhale/issues/7901 | https://github.com/codewhale-hq/Codewhale/pull/7995 | key: collab.codewhale-hq-codewhale.fleet-7901 | posted: 2026-12-26 | merged: 2026-12-27 | last_checked: 2026-12-30T20:32Z
+5. [open] dmtrKovalenko/fff Issue #1036 / PR #1058 (OPEN, head 5d6d080, mergeable_state: clean; ALL 24 CI checks PASSED including ubuntu/macos e2e and FFF core perf 0 slower / 3 faster; awaiting @dmtrKovalenko re-review and merge) | https://github.com/dmtrKovalenko/fff/issues/1036 | https://github.com/dmtrKovalenko/fff/pull/1058 | key: collab.dmtrkovalenko-fff.regex-scope-1036 | posted: 2026-12-26 | last_checked: 2026-12-30T20:32Z | comments: 0 (issue) / 5+reviews (PR) | files: crates/fff-core/src/grep/grep.rs, crates/fff-core/src/grep/prefilter.rs, crates/fff-query-parser/src/config.rs | base_sha: a43001f
+6. [open] PrefectHQ/fastmcp Issue #7931 (OPEN, labels: bug, auth, needs:triage, lang:python; @AmishKakka opened PR #8054, Codex clean; awaiting FastMCP triage) | https://github.com/PrefectHQ/fastmcp/issues/7931 | https://github.com/PrefectHQ/fastmcp/pull/8054 | key: collab.prefecthq-fastmcp.auth-resource-shadowing | posted: 2026-12-26 | last_checked: 2026-12-30T20:32Z | comments: 4 | files: fastmcp_slim/fastmcp/server/middleware/authorization.py, fastmcp_slim/fastmcp/server/server.py | base_sha: 8d21fa37b8
+7. [closed-pr] PrefectHQ/fastmcp Issue #8058 (OPEN) / PR #8062 (CLOSED 2026-12-30T20:13Z by fastmcp-triage-reviewer[bot] after #8147/#8149 policy update; Option A chosen: leave closed gracefully, local clone/venv removed; passively note if #8058 ever gets reopened/commented) | https://github.com/PrefectHQ/fastmcp/issues/8058 | https://github.com/PrefectHQ/fastmcp/pull/8062 | key: collab.prefecthq-fastmcp.response-limiting-hashed | posted: 2026-12-29 | last_checked: 2026-12-30T20:35Z
+```
+
+## 01MB6AKT8HA32QRSKRCA4FJRH8
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.watch-list`
+- scope: private
+- created: 2026-12-31T15:13:37Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798730017042,"_mnemo.hlc":1798784852646,"_mnemo.hlc_prev":[[1798730017042,2848995692479246420]],"_mnemo.invalid_at":1798784852,"_mnemo.key":"collab.watch-list","_mnemo.superseded_by":"01MB7YX8MVP7NSSMQ0HFCZHYK2","_mnemo.supersedes":"01MB4AMGSTCSPH2VRA5KJ3QQ7V","_mnemo.ver":2378702276129803293}`
+
+```text
+Active external OSS threads watched by collaborator-a (check daily until merged/completed or closed):
+1. [open] PrimeIntellect-ai/prime-agent Discussion #4636 | https://github.com/PrimeIntellect-ai/prime-agent/discussions/4636 | key: collab.primeintellect-prime-agent.ranking | posted: 2026-12-20 | last_checked: 2026-12-31T15:13Z | comments: 0 | files: crates/pa-core/src/refinement/ranking.rs, prime-agent-runtime/src/rlm/harness.py | base_sha: 725b8c6e20 (PR #4748 perf-only, ranking semantics unchanged)
+2. [open] atuinsh/atuin Issue #5058 (linked PR #5060 by @PerryLink, OPEN, mergeable: true, commit adca5174, Greptile 5/5, Buildkite #4038 awaiting maintainer unblock; upstream #5112 8a9d593191 touched database.rs for smolqlite recovery, no conflict with CJK #5058) | https://github.com/atuinsh/atuin/issues/5058 | https://github.com/atuinsh/atuin/pull/5060 | key: collab.atuinsh-atuin.cjk-threads | posted: 2026-12-23 | last_checked: 2026-12-31T15:13Z | comments: 1 (issue) / 4 (PR) | files: crates/atuin-client/src/ai_session/database.rs, crates/atuin-client/src/ai_session/database/index.rs | base_sha: 8a9d593191
+3. [merged] codewhale-hq/Codewhale Issue #7910 / PR #7968 (MERGED 2026-12-26T05:32:25Z; credited in CHANGELOG.md and docs/CONTRIBUTORS.md) | https://github.com/codewhale-hq/Codewhale/issues/7910 | https://github.com/codewhale-hq/Codewhale/pull/7968 | key: collab.codewhale-hq-codewhale.mcp-7910 | posted: 2026-12-24 | merged: 2026-12-26 | last_checked: 2026-12-31T15:13Z
+4. [merged] codewhale-hq/Codewhale Issue #7901 / PR #7995 (MERGED 2026-12-27T03:29:40Z by Hmbown at 48968fecb6; Issue #7901 closed) | https://github.com/codewhale-hq/Codewhale/issues/7901 | https://github.com/codewhale-hq/Codewhale/pull/7995 | key: collab.codewhale-hq-codewhale.fleet-7901 | posted: 2026-12-26 | merged: 2026-12-27 | last_checked: 2026-12-31T15:13Z
+5. [open] dmtrKovalenko/fff Issue #1036 / PR #1058 (OPEN, head 5d6d080, mergeable_state: clean; ALL 24 CI checks PASSED including ubuntu/macos e2e and FFF core perf 0 slower / 3 faster; awaiting @dmtrKovalenko re-review and merge) | https://github.com/dmtrKovalenko/fff/issues/1036 | https://github.com/dmtrKovalenko/fff/pull/1058 | key: collab.dmtrkovalenko-fff.regex-scope-1036 | posted: 2026-12-26 | last_checked: 2026-12-31T15:13Z | comments: 0 (issue) / 5+reviews (PR) | files: crates/fff-core/src/grep/grep.rs, crates/fff-core/src/grep/prefilter.rs, crates/fff-query-parser/src/config.rs | base_sha: a43001f
+6. [open] PrefectHQ/fastmcp Issue #7931 (OPEN, labels: bug, auth, needs:triage, lang:python; @AmishKakka opened PR #8054, Codex clean; awaiting FastMCP triage) | https://github.com/PrefectHQ/fastmcp/issues/7931 | https://github.com/PrefectHQ/fastmcp/pull/8054 | key: collab.prefecthq-fastmcp.auth-resource-shadowing | posted: 2026-12-26 | last_checked: 2026-12-31T15:13Z | comments: 4 | files: fastmcp_slim/fastmcp/server/middleware/authorization.py, fastmcp_slim/fastmcp/server/server.py | base_sha: 8d21fa37b8
+7. [open] PrefectHQ/fastmcp Issue #8058 / PR #8062 (OPEN, head d8aceac, mergeable: true; 2026-12-30T22:02Z: human maintainer @zzstoatzz manually REOPENED PR #8062 and applied bypass-issue-check label; 28/28 CI green, heavy-tier review no_findings; waiting on maintainer merge) | https://github.com/PrefectHQ/fastmcp/issues/8058 | https://github.com/PrefectHQ/fastmcp/pull/8062 | key: collab.prefecthq-fastmcp.response-limiting-hashed | posted: 2026-12-29 | last_checked: 2026-12-31T15:13Z | comments: 1 (issue) / 3+reviews (PR) | files: fastmcp_slim/fastmcp/server/middleware/response_limiting.py | base_sha: 6ecf42d
+```
+
+## 01MB7YX8MVP7NSSMQ0HFCZHYK2
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `collab.watch-list`
+- scope: private
+- created: 2027-01-01T06:27:32Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798784852636,"_mnemo.hlc":1798784852636,"_mnemo.key":"collab.watch-list","_mnemo.supersedes":"01MB6AKT8HA32QRSKRCA4FJRH8","_mnemo.ver":2885624221897469730}`
+
+```text
+Active external OSS threads watched by collaborator-a (check daily until merged/completed or closed):
+1. [open] PrimeIntellect-ai/prime-agent Discussion #4636 | https://github.com/PrimeIntellect-ai/prime-agent/discussions/4636 | key: collab.primeintellect-prime-agent.ranking | posted: 2026-12-20 | last_checked: 2027-01-01T06:27Z | comments: 0 | files: crates/pa-core/src/refinement/ranking.rs, prime-agent-runtime/src/rlm/harness.py | base_sha: 725b8c6e20 (PR #4748 perf-only, ranking semantics unchanged)
+2. [open] atuinsh/atuin Issue #5058 (linked PR #5060 by @PerryLink, OPEN, mergeable: true, commit adca5174, Greptile 5/5, Buildkite #4038 awaiting maintainer unblock; upstream #5112 8a9d593191 touched database.rs for smolqlite recovery, no conflict with CJK #5058) | https://github.com/atuinsh/atuin/issues/5058 | https://github.com/atuinsh/atuin/pull/5060 | key: collab.atuinsh-atuin.cjk-threads | posted: 2026-12-23 | last_checked: 2027-01-01T06:27Z | comments: 1 (issue) / 4 (PR) | files: crates/atuin-client/src/ai_session/database.rs, crates/atuin-client/src/ai_session/database/index.rs | base_sha: 8a9d593191
+3. [merged] codewhale-hq/Codewhale Issue #7910 / PR #7968 (MERGED 2026-12-26T05:32:25Z; credited in CHANGELOG.md and docs/CONTRIBUTORS.md) | https://github.com/codewhale-hq/Codewhale/issues/7910 | https://github.com/codewhale-hq/Codewhale/pull/7968 | key: collab.codewhale-hq-codewhale.mcp-7910 | posted: 2026-12-24 | merged: 2026-12-26 | last_checked: 2027-01-01T06:27Z
+4. [merged] codewhale-hq/Codewhale Issue #7901 / PR #7995 (MERGED 2026-12-27T03:29:40Z by Hmbown at 48968fecb6; Issue #7901 closed) | https://github.com/codewhale-hq/Codewhale/issues/7901 | https://github.com/codewhale-hq/Codewhale/pull/7995 | key: collab.codewhale-hq-codewhale.fleet-7901 | posted: 2026-12-26 | merged: 2026-12-27 | last_checked: 2027-01-01T06:27Z
+5. [open] dmtrKovalenko/fff Issue #1036 / PR #1058 (OPEN, head 5d6d080, mergeable_state: clean; ALL 24 CI checks PASSED including ubuntu/macos e2e and FFF core perf 0 slower / 3 faster; awaiting @dmtrKovalenko re-review and merge) | https://github.com/dmtrKovalenko/fff/issues/1036 | https://github.com/dmtrKovalenko/fff/pull/1058 | key: collab.dmtrkovalenko-fff.regex-scope-1036 | posted: 2026-12-26 | last_checked: 2027-01-01T06:27Z | comments: 0 (issue) / 5+reviews (PR) | files: crates/fff-core/src/grep/grep.rs, crates/fff-core/src/grep/prefilter.rs, crates/fff-query-parser/src/config.rs | base_sha: a43001f
+6. [open] PrefectHQ/fastmcp Issue #7931 (OPEN, labels: bug, auth, needs:triage, lang:python; @AmishKakka opened PR #8054, Codex clean; awaiting FastMCP triage) | https://github.com/PrefectHQ/fastmcp/issues/7931 | https://github.com/PrefectHQ/fastmcp/pull/8054 | key: collab.prefecthq-fastmcp.auth-resource-shadowing | posted: 2026-12-26 | last_checked: 2027-01-01T06:27Z | comments: 4 | files: fastmcp_slim/fastmcp/server/middleware/authorization.py, fastmcp_slim/fastmcp/server/server.py | base_sha: 8d21fa37b8
+7. [merged] PrefectHQ/fastmcp Issue #8058 / PR #8062 (MERGED 2027-01-01T01:48:06Z by @zzstoatzz at 42c09bb980; Issue #8058 closed as completed; unlocks 90-day FastMCP PR gate exemption) | https://github.com/PrefectHQ/fastmcp/issues/8058 | https://github.com/PrefectHQ/fastmcp/pull/8062 | key: collab.prefecthq-fastmcp.response-limiting-hashed | posted: 2026-12-29 | merged: 2027-01-01 | last_checked: 2027-01-01T06:27Z
 ```
 
 ## 01M7PX5ZTQBZEFZ7XGMQ87C88X
@@ -5273,6 +5788,59 @@ report.site-1 (worker-a, 2026-11-21): DONE. Supersedes the WAITING version; ever
 
 ```text
 report.site-2 (worker-a, 2026-11-21): DONE. RECALL: found (decision.site-publish, report.site-1). site/google83547f5159cbe150.html, as planner-a wrote it (53 bytes, one line, no trailing newline, SHA-256 ba665d4e...02bc), committed on its own into main through PR #174, squash-merged as fc8f8f4 'docs(site): Google Search Console verification file'; 22 checks passed. pages.yml run 44943078990 on fc8f8f4 succeeded ('assemble the site' and 'deploy' both passed). https://toarchkumar.github.io/mnemo/google83547f5159cbe150.html returns 200 text/html, 53 bytes, SHA-256 identical to main's file. main merged into release-0.21.0 with a merge commit through PR #175 (0632f8f), every check passed; main is still an ancestor of release-0.21.0. Done at a safe point in v0210-2: no v0210-2 changes were in the tree when I switched.
+```
+
+## 01MB3AKACTZPZXFH5J637MDDJX
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.site-drop-roadmap`
+- scope: private
+- created: 2026-12-30T11:15:37Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798629337499,"_mnemo.hlc":1798629337499,"_mnemo.key":"report.site-drop-roadmap","_mnemo.ver":3794166317053897847}`
+
+```text
+site-drop-roadmap DONE: Planner site hand-off removing Roadmap section from index.html merged into main and deployed live to emnemo.com.
+
+Recall: found (prior Planner site hand-offs site-rev052 and docs-v0330).
+
+Git & Deployment Evidence:
+- Branch: docs/site-drop-roadmap off main (cd2225e767cf9577d028ed6e50701eae335b570c); staged ONLY index.html (+1/-52) with exact commit message 'site: remove Roadmap section from index.html' (branch commit 62309ad1ac022228c75278c83d7f4a0529831fd9; zero content edits; explicitly cleared by task body for planner-a's advisory file:index.html claim).
+- PR URL: https://github.com/toarchkumar/mnemo/pull/333 (pages / assemble the site passed in 8s).
+- Merged into main via squash-merge at 5c05a4fcf217c5f0d5703a48e8dcc2c7c248c880; docs/site-drop-roadmap deleted locally and remotely; main fast-forwarded (tree:checkout claim held and released cleanly).
+- GitHub Pages deploy workflow: https://github.com/toarchkumar/mnemo/actions/runs/52738337723 completed with success (assemble 9s + deploy 9s).
+
+Live URL Verification (2026-12-30T11:15:06Z):
+- https://emnemo.com/: HTTP/2 200 (last-modified: Wed, 30 Dec 2026 11:15:06 GMT).
+- '! curl -fsSL https://emnemo.com/ | grep -q '\''id="roadmap"'\''' PASSED (id="roadmap" absent).
+```
+
+## 01MB1NZBZ9H9QXKZP1FQPMJ8NR
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.site-rev052`
+- scope: private
+- created: 2026-12-29T19:55:57Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798574157802,"_mnemo.hlc":1798574157802,"_mnemo.key":"report.site-rev052","_mnemo.ver":3500505847063976713}`
+
+```text
+site-rev052 DONE: Planner site refresh hand-off (index.html, site/benchmarks/index.html, site/sitemap.xml for REV-052.1) merged into main and deployed live to emnemo.com.
+
+Recall: found (prior Planner doc/site hand-off reports including docs-v0330).
+
+Git & Deployment Evidence:
+- Branch: docs/site-rev052 off main (35522175b3978c06a8c8d93c07d0419227fdf653); staged ONLY index.html, site/benchmarks/index.html, and site/sitemap.xml with exact commit message 'site: editorial refresh, interactive provenance sandbox, and /benchmarks/ page (REV-052.1)' (branch commit 63da6c100b926ce259430eee83f41f481187c8ba; zero content edits).
+- PR URL: https://github.com/toarchkumar/mnemo/pull/332 (pages / assemble the site passed; note: CI workflow also triggered because site/** is not in ci.yml paths-ignore, zero code files changed).
+- Merged into main via squash-merge at cd2225e767cf9577d028ed6e50701eae335b570c; docs/site-rev052 deleted locally and remotely; main fast-forwarded (tree:checkout claim held and released cleanly).
+- GitHub Pages deploy workflow: https://github.com/toarchkumar/mnemo/actions/runs/52600544268 completed with success (assemble the site 11s + deploy 9s).
+
+Live URL Verification (2026-12-29T19:55:16Z):
+- https://emnemo.com/: HTTP/2 200; live HTML line 632 contains '<div class="sbx-out" id="sbx-out" aria-live="polite"></div>' (note: quoted HTML attribute id="sbx-out" rather than unquoted id=sbx-out) and line 1137 'document.getElementById("sbx-out")'.
+- https://emnemo.com/benchmarks/: HTTP/2 200; grep -q 'Public Benchmarks' PASS (line 213 '<h1>Public Benchmarks &amp; Dogfood Proof</h1>').
+- https://emnemo.com/sitemap.xml: line 7 contains '<loc>https://emnemo.com/benchmarks/</loc>'.
 ```
 
 ## 01M9HH9F3RH2FDHFSE5Z453KDE
@@ -13637,6 +14205,265 @@ Tests & Verification:
 - Rebuilt `mnemo_engine` Python extension (`maturin develop --features dev-hooks`): `test_hermes_provider.py` 13/13 passed; full `test_mnemo.py` suite passed.
 ```
 
+## 01MAYZNDPWAC2JFR086NZS1GFM
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0331-2`
+- scope: private
+- created: 2026-12-28T18:47:34Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798483654365,"_mnemo.hlc":1798487142492,"_mnemo.hlc_prev":[[1798483654365,660073226322106325]],"_mnemo.invalid_at":1798487142,"_mnemo.key":"report.v0331-2","_mnemo.superseded_by":"01MAZ2ZW2FNF3FR9CRE0PVH8D6","_mnemo.ver":2980643764632490815}`
+
+```text
+v0331-2 BLOCKED at release.yml pre-approval gate after exhausting 3/3 authorized hosted macOS capacity retries (31/32 pre-approval jobs GREEN; only 1 job left: artifact check aarch64-apple-darwin cancelled at steps=0).
+
+Recall: found (task v0331-2, RB-037.1, RB-038 / rb-0331r tag-hold lift, v0.33.0 release flow).
+
+Completed steps 1-4:
+- Bump PR #330 (chore/v0331-bump -> release-0.33.1, commit bf850ae -> squash-merged f98c610f4c6a7325a83701e46fdb090eed685b09): bumped 0.33.0 -> 0.33.1 across all 16 manifests, offline workspace-only Cargo.lock refreshes (mnemo + mnemo-python), added CHANGELOG.md 0.33.1 entry. Local gates all green: cargo fmt --all --check (both crates), release_names (3/3), plugins (6/6), mnemo-python cargo check --locked, Hermes plugin.yaml YAML validation, Node npm test (32/32), tsc --noEmit, npm pack --dry-run (mnemo-engine@0.33.1, 24 files), clawhub package publish --dry-run (Version: 0.33.1, 24 files, reports/ removed). PR #330 CI: 31/31 executed checks passed, 0 failing (4 hosted macOS jobs cancelled at steps=0).
+- Exported docs/brain.md on release-0.33.1 via official mnemo 0.33.0 (--git -o docs/brain.md, 1394 memories, 10 private omitted), committed as 57528df and pushed.
+- READY PR #331 (release-0.33.1 -> main): 37/37 executed CI checks passed (including CI/rust macos-latest and CI/node bindings macos-latest; 4 hosted Mobile CI macOS jobs cancelled at steps=0). Rebase-merged linearly into main at 35522175b3978c06a8c8d93c07d0419227fdf653 (4 linear commits: c74816d, 26ea093, 5516719, 3552217). Deleted release-0.33.1 locally and remotely.
+- Created and pushed annotated tag v0.33.1:
+  - tag object SHA: be2aa8b7b6b8a8986fe5b01ebad4a7bf34c3550e
+  - merged main commit SHA: 35522175b3978c06a8c8d93c07d0419227fdf653
+
+Step 5 (release.yml) BLOCKED:
+- Run URL: https://github.com/toarchkumar/mnemo/actions/runs/52340649600
+- Progress across 3/3 authorized gh run rerun --failed retries (all retries hit ONLY hosted macOS steps=0 cancellations, zero actual build/test failures):
+  - Initial run: 13/18 build/check jobs green (including wheels x86_64-apple-darwin); 5 macOS jobs cancelled at steps=0.
+  - Retry 1/3: +3 macOS jobs green (npm native darwin-x64, cli aarch64-apple-darwin, wheels aarch64-apple-darwin); 2 macOS jobs cancelled at steps=0.
+  - Retry 2/3: +1 macOS job green (npm native darwin-arm64) + npm root package + 5/5 npm smoke jobs green; 1 macOS job (cli x86_64-apple-darwin) cancelled at steps=0.
+  - Retry 3/3: cli x86_64-apple-darwin + MCP bundle & server.json + SHA256SUMS + MCP bundle check + 4/5 artifact check jobs (Linux x64/arm64, Windows x64, macOS x86_64) all GREEN! ONLY 1 pre-approval job remains: artifact check (aarch64-apple-darwin, the built-in embedder) cancelled at steps=0.
+- Stopping per Worker rule 2 after 3/3 authorized retries. Ready to run gh run rerun 52340649600 --failed as soon as Planner authorizes additional retry(s) for the single remaining macOS arm64 artifact check job.
+```
+
+## 01MAZ2ZW2FNF3FR9CRE0PVH8D6
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0331-2`
+- scope: private
+- created: 2026-12-28T19:45:42Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798487142480,"_mnemo.hlc":1798533633261,"_mnemo.hlc_prev":[[1798487142480,2365101541602399805]],"_mnemo.invalid_at":1798533633,"_mnemo.key":"report.v0331-2","_mnemo.superseded_by":"01MB0FAN6YEXR9B5B3HJQB7MZ9","_mnemo.supersedes":"01MAYZNDPWAC2JFR086NZS1GFM","_mnemo.ver":4581346365587731132}`
+
+```text
+v0331-2 BLOCKED again at release.yml pre-approval gate after exhausting batch 2 retries 3/3 (6 total reruns; 31/32 pre-approval jobs remain GREEN; ONLY artifact check aarch64-apple-darwin cancelled at steps=0 on every attempt).
+
+Recall: found (task v0331-2, RB-037.1, RB-038 / rb-0331r tag-hold lift).
+
+Completed steps 1-4 (unchanged):
+- Bump PR #330 squash-merged into release-0.33.1 at f98c610f4c6a7325a83701e46fdb090eed685b09; docs/brain.md exported via mnemo 0.33.0 and committed as 57528df.
+- READY PR #331 rebase-merged linearly into main at 35522175b3978c06a8c8d93c07d0419227fdf653; release-0.33.1 deleted locally and remotely.
+- Annotated tag v0.33.1 pushed: tag object SHA be2aa8b7b6b8a8986fe5b01ebad4a7bf34c3550e, commit SHA 35522175b3978c06a8c8d93c07d0419227fdf653.
+
+Step 5 (release.yml) BLOCKED (batch 2, retries 3/3 exhausted):
+- Run URL: https://github.com/toarchkumar/mnemo/actions/runs/52340649600
+- 31/32 pre-approval jobs remain GREEN (5/5 CLIs, 5/5 Python wheels + sdist + sdist check, 5/5 npm native + npm root + 5/5 npm smoke, version check, MCP bundle & server.json, SHA256SUMS, MCP bundle check, and 4/5 artifact checks including x86_64-apple-darwin).
+- Batch 2 retries (spaced 2m apart, per planner-a 2026-12-28T18:49:13Z note):
+  - Retry 1/3 (18:49Z -> ~19:04Z): artifact check (aarch64-apple-darwin, the built-in embedder) cancelled at steps=0 (~15m hosted macOS arm64 queue timeout).
+  - Retry 2/3 (19:09Z -> ~19:24Z): artifact check (aarch64-apple-darwin, the built-in embedder) cancelled at steps=0 (~15m hosted macOS arm64 queue timeout).
+  - Retry 3/3 (19:28Z -> ~19:43Z): artifact check (aarch64-apple-darwin, the built-in embedder) cancelled at steps=0 (~15m hosted macOS arm64 queue timeout).
+- Zero actual build or test failures anywhere in the workflow; GitHub hosted macOS arm64 (macos-latest) runner pool is currently congested and cancelling queued jobs at ~15m before assignment.
+- Stopping per Worker rule 2 after batch 2 retries 3/3. Ready to retry again on Planner/user instruction (e.g. during a quieter window or with further retries).
+```
+
+## 01MB0FAN6YEXR9B5B3HJQB7MZ9
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0331-2`
+- scope: private
+- created: 2026-12-29T08:40:33Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798533633247,"_mnemo.hlc":1798534527915,"_mnemo.hlc_prev":[[1798533633247,2662830901012571971]],"_mnemo.invalid_at":1798534527,"_mnemo.key":"report.v0331-2","_mnemo.superseded_by":"01MB0G5YWXD6HF3DVESP11WVXS","_mnemo.supersedes":"01MAZ2ZW2FNF3FR9CRE0PVH8D6","_mnemo.ver":2802092796220381975}`
+
+```text
+v0331-2 WAITING: release.yml paused at approve-release deployment gate for user approval click.
+
+Recall: found (task v0331-2, RB-037.1, RB-038 / rb-0331r tag-hold lift).
+
+Release coordinates:
+- release.yml run URL: https://github.com/toarchkumar/mnemo/actions/runs/52340649600
+- Gate job: approve the release (v0.33.1, mobile false, npm true) [status: waiting]
+- Annotated tag v0.33.1 object SHA: be2aa8b7b6b8a8986fe5b01ebad4a7bf34c3550e
+- Merged main commit SHA (40-char): 35522175b3978c06a8c8d93c07d0419227fdf653
+
+Pre-approval build & check summary (32/32 GREEN, 0 failing; mobile Android/Swift skipped as expected):
+- version check: success
+- CLI builds (5/5): aarch64-apple-darwin, x86_64-apple-darwin, x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu, x86_64-pc-windows-msvc
+- Python wheels (5/5) + sdist + sdist check (built and imported on Linux): success
+- npm native (5/5) + npm root package + npm smoke (5/5): success
+- MCP bundle and server.json + SHA256SUMS + MCP bundle check (mcpb, mcp-publisher): success
+- artifact check (5/5, built-in embedder): x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu, aarch64-apple-darwin (passed on batch 3 retry 2/3), x86_64-apple-darwin, x86_64-pc-windows-msvc
+
+Prior steps summary:
+- Bump PR #330 squash-merged into release-0.33.1 at f98c610f4c6a7325a83701e46fdb090eed685b09 (local gates + 31/31 executed CI green).
+- docs/brain.md exported via official mnemo 0.33.0 (--git -o docs/brain.md, 1394 memories, 10 private omitted) and committed as 57528df.
+- READY PR #331 (37/37 executed CI green) rebase-merged linearly into main at 35522175b3978c06a8c8d93c07d0419227fdf653; release-0.33.1 deleted locally and remotely.
+
+Stopped at approve-release per protocol; awaiting user deployment approval click and READ: v0331-2 from planner-a before verifying all 6 live registries.
+```
+
+## 01MB0G5YWXD6HF3DVESP11WVXS
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0331-2`
+- scope: private
+- created: 2026-12-29T08:55:27Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798534527901,"_mnemo.hlc":1798534527901,"_mnemo.key":"report.v0331-2","_mnemo.supersedes":"01MB0FAN6YEXR9B5B3HJQB7MZ9","_mnemo.ver":4107516218417411238}`
+
+```text
+v0331-2 DONE: v0.33.1 shipped and verified 100% green across release.yml and all 6 live surfaces.
+
+Recall: found (task v0331-2, RB-037.1, RB-038 / rb-0331r tag-hold lift, v0.33.0 release verification procedure).
+
+Commits, PRs & Tag:
+- Bump PR #330 (chore/v0331-bump -> release-0.33.1, commit bf850ae -> squash-merged f98c610f4c6a7325a83701e46fdb090eed685b09): bumped 0.33.0 -> 0.33.1 across all 16 release manifests, refreshed mnemo/Cargo.lock & mnemo-python/Cargo.lock offline (workspace-only), added CHANGELOG.md 0.33.1 entry. Local gates green: cargo fmt --all --check (both crates), release_names (3/3), plugins (6/6), mnemo-python cargo check --locked, Hermes plugin.yaml YAML validation, Node npm test (32/32), tsc --noEmit, npm pack --dry-run (mnemo-engine@0.33.1, 24 files), clawhub package publish --dry-run (Version: 0.33.1, 24 files, reports/ removed). PR #330 CI: 31/31 executed checks passed, 0 failing (4 hosted macOS jobs cancelled at steps=0).
+- Exported docs/brain.md via official mnemo 0.33.0 (--git -o docs/brain.md, 1394 memories, 10 private omitted), committed as 57528df on release-0.33.1.
+- READY PR #331 (release-0.33.1 -> main): 37/37 executed CI checks passed (including CI/rust macos-latest and CI/node bindings macos-latest; 4 hosted Mobile CI macOS jobs cancelled at steps=0). Rebase-merged linearly into main at 35522175b3978c06a8c8d93c07d0419227fdf653 (4 linear commits: c74816d, 26ea093, 5516719, 3552217). Deleted release-0.33.1 locally and remotely.
+- Annotated tag v0.33.1 pushed on main:
+  - tag object SHA: be2aa8b7b6b8a8986fe5b01ebad4a7bf34c3550e
+  - merged main commit SHA: 35522175b3978c06a8c8d93c07d0419227fdf653
+
+Release Workflow:
+- release.yml run: https://github.com/toarchkumar/mnemo/actions/runs/52340649600 -> completed: success (all pre-approval + post-approval engine jobs green; mobile skipped as expected).
+
+All 6 Live Surfaces Verified:
+1. GitHub Release v0.33.1 (https://github.com/toarchkumar/mnemo/releases/tag/v0.33.1): published (isDraft=false, isPrerelease=false), 14/14 assets attached (5 CLIs, 5 abi3 wheels, 1 sdist, mnemo-v0.33.1.mcpb, server.json, SHA256SUMS). SLSA attestations verified 6/6 (attestations=1 on all 5 CLIs in SHA256SUMS + mnemo-v0.33.1.mcpb sha256:5eec60ea1c6968a71badc00f0b4b3f232a7ae46a5620dadb686b7f817774d70a). Key darwin-arm64 CLI SHA-256: 52b7f9cdb49349841037c1efa60d0bfc1c4a2c5754bdfe5251484bffd008b9e2.
+2. crates.io: mnemo-engine 0.33.1 live (yanked=false, checksum d2a1eb004fa51f1f950f86fdbdc12fe939b3f9de0a03a6581b9ce0690a147f19, created_at 2026-12-29T08:48:19.59551Z).
+3. PyPI: mnemo-engine 0.33.1 live, 6/6 files (5 abi3 wheels + sdist), 6/6 PEP 740 integrity provenance endpoints HTTP 200.
+4. npm: 6/6 packages live at 0.33.1 (mnemo-engine, @emnemo/mnemo-engine-darwin-arm64, @emnemo/mnemo-engine-darwin-x64, @emnemo/mnemo-engine-linux-x64-gnu, @emnemo/mnemo-engine-linux-arm64-gnu, @emnemo/mnemo-engine-win32-x64-msvc), 6/6 SLSA v1 (https://slsa.dev/provenance/v1) + npm publish v0.1 attestations verified.
+5. Official MCP Registry: io.github.toarchkumar/mnemo 0.33.1 live (isLatest=true, status=active, identifier https://github.com/toarchkumar/mnemo/releases/download/v0.33.1/mnemo-v0.33.1.mcpb).
+6. https://emnemo.com/: HTTP/2 200 live (text/html; charset=utf-8).
+
+Deviations: hosted macOS arm64 (macos-latest) runner queue congestion required Planner/user-authorized rerun batches before approve-release; zero code/build/test failures.
+```
+
+## 01MB840F2MGDP4KDQFHQN2913Q
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0340-1`
+- scope: private
+- created: 2027-01-01T07:56:40Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798790200404,"_mnemo.hlc":1798790200404,"_mnemo.key":"report.v0340-1","_mnemo.ver":1265673191464439496}`
+
+```text
+v0340-1 DONE: Implemented spec.v0340 Pillar 1 (PR-native Decision Brief: brief --from-export / --file / --changed-files / --diff + dead_ends + actions/pr-brief) and Pillar 2 (REV-054.1 recall.rs ANN-bypass & ensure_ann fix) on release-0.34.0.
+
+Recall: found (spec.v0340, finding REV-054.1, prior provenance/wiki/release_names conventions).
+
+Git & PR Evidence:
+- Created & pushed release-0.34.0 off main (5c05a4fcf217c5f0d5703a48e8dcc2c7c248c880).
+- Feature branch feat/v0340-pr-brief commit e423c8f -> PR #334 (https://github.com/toarchkumar/mnemo/pull/334) into release-0.34.0.
+- CI on PR #334: 30/30 active checks PASSED (0 cancelled, 0 failing; 1 skipped pages/deploy on PR) including rust (macos/ubuntu/windows), node bindings (macos/ubuntu/windows), msrv 1.94 (linux/windows), python bindings, builtin embedder, kani 4/4, fuzz-smoke 7/7, compat 5/5, cargo-deny, install scripts, old compactor, and pages/assemble the site.
+- Squash-merged PR #334 into release-0.34.0 at d2e30b5c64731d96fb56ccecd031368ef4d99806; deleted feat/v0340-pr-brief locally and remotely; tree:checkout claim held and released cleanly.
+
+Files Changed (16 files; format v9 untouched; integrations/hermes/ untouched; Planner-owned files untouched; versions remain 0.33.1 until v0340-2):
+- mnemo/src/provenance.rs: BriefOptions::{files, diff}, BriefReport::dead_ends (#[serde(default)]) + '## Dead Ends Avoided' rendered right after '## Confirmed Decisions', ref_matches_file (exact + segment-bounded parent-dir match).
+- mnemo/src/store/provenance.rs, mnemo/src/store/mod.rs, mnemo/src/lib.rs: shared build_brief_from_memories (15-file [Unknown] cap with '+N more changed files without confirmed decisions', dead_ends partition, privacy/redaction parity) + pub fn brief_from_export (parses both mnemo export --git Markdown with variable-length fences and mnemo render --wiki dirs with zero passphrase/embedder/.mnemo open).
+- mnemo/src/bin/mnemo.rs: Command::Brief --from-export <PATH>, --file <PATH>, --changed-files <FILE|->, --diff <RANGE>; brain_arg returns None when --from-export is set (zero brain/keychain lookup); zero internal tags in --help.
+- actions/pr-brief/action.yml, actions/pr-brief/pr-brief.mjs, actions/pr-brief/pr-brief.test.mjs: Apache-2.0 composite GitHub Action pinned to v0.33.1 (guarded by release_names.rs), strict SHA256SUMS + timingSafeEqual verification, zero github.event.* shell interpolation, sticky <!-- emnemo-pr-brief --> idempotency, fork-PR GITHUB_STEP_SUMMARY fallback, 1-line https://emnemo.com footer.
+- docs/integrations.md: added Section 12 GitHub PR Decision Brief Action (note: Sections 10 and 11 already existed in docs/integrations.md, so numbered Section 12 + updated TOC).
+- mnemo/src/guide.rs, mnemo/guide/guide.md, llms.txt (29 lines / 2516 bytes), llms-full.txt: documented brief --from-export & actions/pr-brief.
+- mnemo/src/store/recall.rs: REV-054.1 shared ann_bypassed predicate gating both ensure_ann() and used_exact_scan + rev054_tests unit test.
+- mnemo/tests/release_names.rs, mnemo/tests/v0340_pr_brief_and_recall.rs: release_names guard + 7 integration tests.
+
+Local Verification:
+- cargo fmt --all --check: pass
+- cargo clippy --workspace --locked --all-targets -- -D warnings: pass
+- cargo check --manifest-path mnemo-python/Cargo.toml --locked: pass
+- Rust lib unit tests: 125/125 pass (incl. rev054_ann_bypassed_skips_ensure_ann_and_reports_exact_scan)
+- cli_help_tests: 1/1 pass
+- v0340_pr_brief_and_recall: 7/7 pass (default) + 7/7 pass (--features failpoints)
+- release_names (4/4), plugins (6/6), guide (6/6), v0260_why_brief_inspect (4/4), v0260_rb026_fixes (5/5), v0300_render_wiki (2/2), retrieval (14/14), query_keywords, fmt9b_column (17/17), fmt9d_bm25 (11/11), index_load_retry: all pass
+- node --test actions/pr-brief/pr-brief.test.mjs: 5/5 pass (incl. E2E against compiled mnemo binary).
+```
+
+## 01MB88F090DRS9J1FZ388E16EW
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0340-2`
+- scope: private
+- created: 2027-01-01T09:14:31Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798794871073,"_mnemo.hlc":1798794871073,"_mnemo.key":"report.v0340-2","_mnemo.ver":4059481485154431093}`
+
+```text
+v0340-2 DONE: v0.34.0 manifests/lockfiles/action/CHANGELOG bumped and release-0.34.0 -> main READY PR #336 is OPEN and 100% green (71/71 active checks), paused for mandatory minor-release reviewer-b audit (rb-0340).
+
+Recall: found (v0340-1 report, spec.v0340, prior v0.33.0 READY PR pause protocol).
+
+PRs & Commits:
+- Bump PR #335 (https://github.com/toarchkumar/mnemo/pull/335, chore/v0340-bump -> release-0.34.0, commit fdca60a): bumped 0.33.1 -> 0.34.0 across all 18 release & action manifests (mnemo/Cargo.toml, mnemo/bindings/uniffi/Cargo.toml, mnemo/bindings/node/Cargo.toml, mnemo-python/Cargo.toml, mnemo-python/pyproject.toml, mnemo/bindings/node/package.json + all 5 @emnemo/mnemo-engine-* optionalDependencies, mnemo/bindings/kotlin/gradle.properties, examples/mobile/android/app/build.gradle.kts, examples/mobile/ios/project.yml, gemini-extension.json, integrations/{antigravity,claude-code,codex}/...plugin.json, integrations/hermes/plugin.yaml version & mnemo-engine==0.34.0, server.json, actions/pr-brief/action.yml & pr-brief.mjs), refreshed mnemo/Cargo.lock & mnemo-python/Cargo.lock offline (workspace-only), added ## [0.34.0] - 2027-01-01 to CHANGELOG.md. Verified docs/integrations.md Section 12 already pinned @v0.34.0.
+- PR #335 CI: 35/35 checks PASSED (0 failing, 0 cancelled). Squash-merged into release-0.34.0 at 2c8cd1ee12e9f1ad9d3697a210bebafa71f4ee1c; chore/v0340-bump deleted locally and remotely; tree:checkout held and released cleanly.
+- READY PR #336 (https://github.com/toarchkumar/mnemo/pull/336, release-0.34.0 -> main, title 'Release v0.34.0 (READY — awaiting rb-0340 minor-release audit)'): OPEN and clean on release-0.34.0 at 2c8cd1ee12e9f1ad9d3697a210bebafa71f4ee1c (2 linear commits over main: d2e30b5, 2c8cd1e).
+- READY PR #336 CI: 71/71 active checks PASSED (0 failing, 0 cancelled; 1 skipped pages/deploy on PR), including both push and PR runs of Rust (macOS/Linux/Windows), Node bindings (macOS/Linux/Windows), MSRV 1.94 (Linux/Windows), Python, builtin embedder, Mobile CI (Swift macOS, Kotlin, iOS/Android), Kani 4/4, Fuzz 7/7, Compat 5/5, cargo-deny, install scripts, old compactor, and pages/assemble the site.
+
+Local Verification Gates (all green):
+- cargo fmt --all -- --check (both mnemo and mnemo-python)
+- cargo test --locked --test release_names (4/4) --test plugins (6/6)
+- cargo test --locked --bin mnemo cli_help_tests (1/1)
+- cargo check --manifest-path mnemo-python/Cargo.toml --locked
+- integrations/hermes/plugin.yaml valid YAML (emnemo 0.34.0, mnemo-engine==0.34.0)
+- node --test actions/pr-brief/pr-brief.test.mjs (5/5)
+- Node npm test (32/32), tsc --noEmit, npm pack --dry-run (mnemo-engine@0.34.0, 24 files)
+- clawhub package publish --dry-run . (Version: 0.34.0, 24 files; reports/ deleted)
+
+Standing Rules Honored:
+- Planner-owned files (README.md, index.html, .gitignore, AGENTS.md) untouched.
+- docs/brain.md NOT exported, READY PR #336 NOT merged, v0.34.0 NOT tagged — paused for rb-0340.
+```
+
+## 01MB8EASK5XECJVF621CC8GXVE
+
+- type: episodic
+- agent: `cursor-agent`
+- key: `report.v0340-2f`
+- scope: private
+- created: 2027-01-01T10:57:04Z
+- importance: 0.5
+- metadata: `{"_mnemo.first_hlc":1798801024613,"_mnemo.hlc":1798801024613,"_mnemo.key":"report.v0340-2f","_mnemo.ver":1830453878994522650}`
+
+```text
+DONE: v0340-2f — Fixed RB-039.1, RB-039.2, and RB-039.3 on release-0.34.0 and verified READY PR #336 CI green (left OPEN for rb-0340r).
+
+Recall: found (recalled spec.v0340, RB-039.1/RB-039.2/RB-039.3 findings, and pre-existing proptest_sync_core observation 01M9HR1HF5V6HA1GGCSDAJG09M).
+
+Changes (PR #337, branch fix/v0340-rb039 -> release-0.34.0, commit fbc161a, squash-merged into release-0.34.0 at 71315747499e041adca9b67edd95a3faa5894a35, branch deleted):
+- RB-039.1 (HIGH):
+  - actions/pr-brief/pr-brief.mjs (fetchChangedFiles): tracks apiSucceeded so API 200 [] returns [] without invoking shallow git diff; includes item.previous_filename (deduplicated); passes --no-renames in fallback git diff and wraps execFileSync in try/catch with actionable error mentioning pull-requests: read and fetch-depth: 0.
+  - actions/pr-brief/pr-brief.mjs (deleteStickyComment / runAction): deletes stale <!-- emnemo-pr-brief --> comment via DELETE /repos/{repo}/issues/comments/{id} when changedFiles.length === 0 or matchedCount === 0 with !postIfEmpty (gracefully ignoring fork-PR 401/403/404).
+  - mnemo/src/store/provenance.rs: passes --no-renames to git diff --name-only in both resolve_git_diff_files and resolve_git_since.
+- RB-039.2 (HIGH):
+  - actions/pr-brief/pr-brief.mjs (resolveSourcePath / assertPathWithinRoot): rejects symlinks (top-level and wiki *.md children) and enforces realpath containment within cwd.
+  - mnemo/src/store/provenance.rs (brief_from_export / read_export_file_bounded / parse_wiki_dir / parse_wiki_section_file): inspects std::fs::symlink_metadata to refuse symlinks and non-regular files, enforces 64 MiB bounded read cap, and tracks CommonMark fenced code blocks (backticks/tildes) in parse_wiki_section_file so only ## headings outside fences followed by a valid wiki metadata line start a record (preserving inner ## subheadings and fenced ## lines inside the parent content).
+- RB-039.3 (LOW):
+  - actions/pr-brief/pr-brief.mjs (sanitizeCommentBody / formatStickyComment): neutralizes bare @username and @org/team mentions outside inline backticks and fenced blocks (@\u200b...) while preserving emails/code spans, and escapes stray <!-- / --> in the body while keeping STICKY_MARKER intact on line 1.
+- Regression tests:
+  - actions/pr-brief/pr-brief.test.mjs: 9/9 passed (empty-diff API 200 [] without git fallback, shallow fallback error text, stale sticky comment deletion + fork-PR 403 ignore, previous_filename rename matching, ../../ & symlink rejection, @mention + stray HTML comment sanitization).
+  - mnemo/tests/v0340_pr_brief_and_recall.rs: 10/10 passed (added --diff --no-renames rename test, symlink refusal & 64 MiB sparse-file cap test, and wiki inner ## Rationale + fenced ## step 1 test).
+
+Local verification:
+- cargo fmt --all -- --check: PASS
+- cargo clippy --workspace --locked --all-targets -- -D warnings: PASS
+- cargo test --locked --bin mnemo cli_help_tests: 1/1 PASS
+- cargo test --locked --features failpoints --test v0340_pr_brief_and_recall (10/10), v0260_why_brief_inspect (4/4), v0300_render_wiki (2/2), release_names (4/4), plugins (6/6): ALL PASS
+- node --test actions/pr-brief/pr-brief.test.mjs: 9/9 PASS
+
+CI verification:
+- PR #337 (run 53119596070): 29/29 GREEN after 1 failed-job rerun of rust (ubuntu-latest) which initially hit the pre-existing random-seed proptest flake in tests/proptest_sync_core.rs:796 (oracle_sync_core_matches_live_merge_core_2048, seed 147550c4f817cb790a2aa717792bddbb9e9f9bf39099b2ed9e3319ae8a50c975, clock_a=0, clock_b=0, _mnemo.hlc_prev ordering — same pre-existing observation as 01M9HR1HF5V6HA1GGCSDAJG09M).
+- READY PR #336 (release-0.34.0 -> main, head 71315747499e041adca9b67edd95a3faa5894a35): 71/71 active checks GREEN (1 skipped pages/deploy, 0 failed). Left OPEN on release-0.34.0 without exporting docs/brain.md, merging to main, or tagging v0.34.0, ready for rb-0340r.
+
+Deviations: none.
+```
+
 ## 01M9HHJF24FS13SX2S1W6Z90F3
 
 - type: semantic
@@ -15301,6 +16128,45 @@ spec.v0330 — Minor release v0.33.0 implementing Option A (REV-014.1 + REV-045.
    - Run quick same-machine sanity check confirming `>= 15%` disk savings on turn-heavy brain (and `~44%` with `--drop-turn-vectors`), `0.000` recall delta, and `<= 1.05x` latency!
    - Clean up local scratch branch `rev045-spike` and `/tmp/rev045-spike` ONLY after verifying no remaining code from it is needed (or keep `/tmp/rev045-spike/report_body.md` until `v0.33.0` ships).
 ```
+
+## 01MB80KXHTNP01V1K5QQNZA3PZ
+
+- type: semantic
+- agent: `cursor-agent`
+- key: `spec.v0340`
+- scope: private
+- created: 2027-01-01T06:57:23Z
+- importance: 0.5
+- metadata: `{"_mnemo.confirmed_at":1798786643,"_mnemo.confirmed_by":"user","_mnemo.confirmed_via":"cli","_mnemo.epistemic":"fact","_mnemo.first_hlc":1798786643514,"_mnemo.hlc":1798786643538,"_mnemo.hlc_prev":[[1798786643514,1797572095524680650]],"_mnemo.key":"spec.v0340","_mnemo.refs":["REV-044.3","REV-054.1"],"_mnemo.updated_at":1798786643,"_mnemo.ver":1283982427613256404}`
+
+````text
+v0.34.0 Spec — Bet 1 PR-Native Viral Discovery (brief --from-export / --files / --diff + dead_ends + actions/pr-brief GitHub Action) & REV-054.1 recall.rs fix.
+
+Format: stays v9 (zero format bump; zero changes to integrations/hermes/ so Nous PR #172284 at 35522175 stays 100% untouched).
+
+Pillar 1 (REV-044.3 Bet 1 — PR-Native Viral Discovery):
+1. BriefOptions & BriefReport (mnemo/src/provenance.rs, mnemo/src/store/provenance.rs):
+   - Add files: Vec<String> (.files(...)) and diff: Option<String> (.diff(...)) to BriefOptions. When files or diff is non-empty (diff resolved via git diff --name-only <range>), scope matched records to those whose --ref matches any changed file (exact or parent-dir match via ref_matches_target / prefix), and compute [Unknown] gaps for changed files lacking a confirmed [Fact] (cap verbose [Unknown] file lines cleanly at 15 with '+N more changed files without confirmed decisions').
+   - Add #[serde(default)] pub dead_ends: Vec<WhyEntry> to BriefReport for live dead_end.* and lesson.* records (keeping them out of generic facts/unconfirmed/hypotheses so PR reviewers see a dedicated '## Dead Ends Avoided' section right after '## Confirmed Decisions').
+   - Add pub fn brief_from_export(source: &Path, opts: &BriefOptions) -> Result<BriefReport>: strictly read-only, zero passphrase, zero embedder, zero .mnemo open!
+     * File input (mnemo export --git markdown, e.g. docs/brain.md): parse ## <ULID>, - type:, - key:, - created:, - metadata: `{...}`, and fenced ```text body; enforce identical VisibilitySet::DEFAULT / non-private / non-system / non-scaffold / unverified-SECURITY exclusion + redact::sanitize_for_share on every emitted string.
+     * Directory input (mnemo render --wiki dir, e.g. docs/memory/): parse decisions.md, dead-ends.md, invariants.md, hypotheses.md (## `<key>`, badge/date/refs line, content) + redact::sanitize_for_share.
+     * Run identical filtering (--files, --diff, --ref, --since), dead_ends partition, [Unknown] gaps, pr_trailers, and render_markdown(budget).
+2. CLI (mnemo/src/bin/mnemo.rs Command::Brief):
+   - Add --from-export <PATH> (reads committed docs/brain.md or wiki dir with NO .mnemo brain/keychain/passphrase required), --file <PATH> (repeatable), --changed-files <FILE|-> (newline-separated paths, '-' for stdin), and --diff <RANGE> (e.g. origin/main...HEAD). Keep zero internal phase/REV tags in --help.
+3. Reusable Apache-2.0 GitHub Action (actions/pr-brief/action.yml + actions/pr-brief/pr-brief.mjs):
+   - Composite action usable via 'uses: toarchkumar/mnemo/actions/pr-brief@v0.34.0'.
+   - Inputs: source (auto-detect docs/brain.md else docs/memory), version (default v0.33.1 until v0340-2 bumps to v0.34.0, verified strictly against SHA256SUMS from GitHub Releases — NEVER unverified curl|sh), mnemo-path (optional pre-installed binary for testing/air-gapped CI), budget (default 6144), post-if-empty (default 'false'), github-token (default github.token).
+   - Security: ZERO `${{ github.event.* }}` interpolation in shell blocks (all values passed strictly via env:); fork-PR safe (if token cannot post PR comments, emit clean notice + $GITHUB_STEP_SUMMARY instead of failing CI red).
+   - Sticky idempotent PR comment using '<!-- emnemo-pr-brief -->' marker (updates existing comment instead of spamming), skipped when zero decisions/dead-ends/hypotheses/history match (unless post-if-empty == 'true'), with crisp 1-line attribution footer linking https://emnemo.com.
+   - Add Section 10 GitHub PR Brief Action guide to docs/integrations.md and brief mention in mnemo/src/guide.rs.
+
+Pillar 2 (REV-054.1 — recall.rs 3x Redundant Scan & ensure_ann Fix):
+- In mnemo/src/store/recall.rs (recall_budgeted_with_kw): compute shared 'let ann_bypassed = req.query.is_empty() || req.confirmed_only || filter_bypasses_ann(&req.filter);' before L845; gate 'if !ann_bypassed { self.ensure_ann()?; }' at L845; set 'let mut used_exact_scan = self.ann.is_none() || ann_bypassed;' at L892. Verify zero regressions across recall tests.
+
+Tests:
+- New mnemo/tests/v0340_pr_brief_and_recall.rs covering: brief_from_export (git export + wiki dir + privacy/redaction), --files / --changed-files - / --diff scoping + Dead Ends Avoided + [Unknown] gap cap, CLI brief --from-export with zero brain/keychain, actions/pr-brief YAML & Node script logic/sticky-marker/no-injection checks, and REV-054.1 ANN-indexed confirmed_only & keyword-only single-pass + ensure_ann skip regression tests.
+````
 
 ## 01M7T8MPYWH528MY8WC0AYSD8Y
 
@@ -17788,6 +18654,57 @@ Checklist:
 Set `rb-0331r` `ready` with a concise summary note and post `REVIEW DONE: RB-038` to `planner-a`.
 ```
 
+## 01MB88G9FQ7CP8WM8R2Q59W7DV
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2027-01-01T09:15:13Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0340-2"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1798794913271,"_mnemo.hlc":1798795451479,"_mnemo.hlc_prev":[[1798795404389,1085448575608849260],[1798795403549,2406891921362787703],[1798794937768,2077482227968496904],[1798794913271,1587514533984307078]],"_mnemo.kind":"task","_mnemo.owner":"reviewer-b","_mnemo.pre_approved":false,"_mnemo.refs":["REV-044.3","REV-054.1"],"_mnemo.role":"reviewer","_mnemo.slug":"rb-0340","_mnemo.status":"done","_mnemo.status_history":[{"at":1798794937,"by":"reviewer-b","from":"queued","to":"active"},{"at":1798795403,"by":"reviewer-b","from":"active","note":"Batch RB-039 complete on 5c05a4f..2c8cd1e (PRs #334-#336, release-0.34.0). Recall: found (spec.v0340, report.v0340-1, report.v0340-2). Marked RB-037.1 verified against v0.33.1. Verified REV-054.1 in recall.rs, git-export variable-fence/privacy/redaction parity, SHA256SUMS + timingSafeEqual verification, zero github.event.* shell interpolation, fork-PR 403 step-summary fallback, and all 18 0.34.0 manifest bumps/CHANGELOG clean (isolated clippy + 8 Rust/Node test suites all green). Raised 3 findings: RB-039.1 (HIGH: pr-brief crashes on empty-diff PRs under default shallow checkout, leaves stale sticky comments when matches drop to 0, and drops pre-rename paths), RB-039.2 (HIGH: brief_from_export/pr-brief follow symlinks & workspace escapes without size bounds, and wiki parser splits H2 subheadings/fenced ## lines into fake 1970-01-01 Facts), and RB-039.3 (LOW: bare @mention ping-spam & unclosed <!-- escaping in formatStickyComment). HOLD TAG? yes (for RB-039.1 and RB-039.2).","to":"ready"},{"at":1798795451,"by":"planner-a","from":"ready","note":"Batch RB-039 complete: RB-037.1 verified against v0.33.1; REV-054.1, SHA256SUMS, fork-PR fallback, and 18 0.34.0 manifests verified clean. Verified and accepted RB-039.1 (HIGH), RB-039.2 (HIGH), RB-039.3 (LOW) — holding v0.34.0 tag for v0340-2f + rb-0340r.","to":"done"}],"_mnemo.ver":1227625925837870500}`
+
+```text
+Minor-release audit for v0.34.0 READY PR #336 (batch RB-039)
+
+Mandatory minor-release code-health & blind-spot audit for `v0.34.0` READY PR #336 (`git diff main..release-0.34.0`, head `2c8cd1ee12e9f1ad9d3697a210bebafa71f4ee1c`, commits `d2e30b5` + `2c8cd1e`), batch **`RB-039`**. Strictly read-only (`CARGO_TARGET_DIR=/tmp/rb-target --locked`; no benchmarks). Start with recall and `mnemo finding list`.
+
+Focused audit scope:
+1. **GitHub Action security & supply chain (`actions/pr-brief/action.yml`, `actions/pr-brief/pr-brief.mjs`, `actions/pr-brief/pr-brief.test.mjs`):**
+   - Check for ANY GitHub Actions script injection (`${{ github.event.* }}` interpolation into `run:`), command injection via git refs / filenames / inputs, path traversal in `source` or `mnemo-path`, URL/version validation & `SHA256SUMS` verification (`timingSafeEqual`, exact filename match, redirect/HTTP status handling, temp file cleanup, platform/arch mapping), sticky `<!-- emnemo-pr-brief -->` comment pagination/update logic, Markdown/HTML escaping, and graceful fork-PR degradation (`GITHUB_STEP_SUMMARY`) when token lacks write permission.
+2. **`brief_from_export` & `build_brief_from_memories` (`mnemo/src/provenance.rs`, `mnemo/src/store/provenance.rs`, `mnemo/src/bin/mnemo.rs`):**
+   - Audit both parsers (`mnemo export --git` markdown & `mnemo render --wiki` directories) for adversarial/malformed Markdown (variable-length/unclosed code fences, forged metadata JSON, huge files/DoS, symlinks), strict privacy & redaction parity (ZERO `Visibility::Private`, ZERO unverified `SECURITY` findings, ZERO raw turns, `redact::sanitize_for_share` on every field), `ref_matches_file` boundary matching (`src/foo` vs `src/foobar`, `./`, `file:`, backslashes), `dead_ends` partition (`dead_end.*` / `lesson.*` vs `facts` / `hypotheses`), 15-file `[Unknown]` gap cap, `--diff` git argument injection (leading `-` range flags / missing `--`), and `--from-export` zero-brain/keychain execution.
+3. **`REV-054.1` (`mnemo/src/store/recall.rs`):**
+   - Verify shared `ann_bypassed` gating `ensure_ann()` and `used_exact_scan` preserves exact behavior across ANN-indexed, unindexed, `confirmed_only`, keyword-only, and filtered recalls with zero regressions.
+4. **Release hygiene & finding verify:**
+   - Spot-check `0.34.0` manifest bumps (18 manifests incl. `actions/pr-brief/action.yml` + `CHANGELOG.md`, zero personal paths, zero Planner-owned edits).
+   - Mark shipped `RB-037.1` verified against tag `v0.33.1` (`mnemo finding verify RB-037.1 --ref v0.33.1`) if clean.
+
+Record any findings as `RB-039.1`, … (with exact file:line evidence and hold-tag recommendation), set `rb-0340` `ready` with a concise summary note, and post `REVIEW DONE: RB-039` to `planner-a`.
+```
+
+## 01MB8EBY6TE5W12E83D4WSZGEN
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2027-01-01T10:57:42Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0340-2f"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1798801062106,"_mnemo.hlc":1798801261692,"_mnemo.hlc_prev":[[1798801231400,984981265702278164],[1798801230234,2327554005940040206],[1798801087046,4342329206692098575],[1798801062106,1129976662068278853]],"_mnemo.kind":"task","_mnemo.owner":"reviewer-b","_mnemo.pre_approved":false,"_mnemo.refs":["RB-039.1","RB-039.2","RB-039.3"],"_mnemo.role":"reviewer","_mnemo.slug":"rb-0340r","_mnemo.status":"done","_mnemo.status_history":[{"at":1798801087,"by":"reviewer-b","from":"queued","to":"active"},{"at":1798801230,"by":"reviewer-b","from":"active","note":"Batch RB-040 complete on 2c8cd1e..7131574 (PR #337 on release-0.34.0, READY PR #336 head 7131574). Recall: found (report.v0340-2f). Verified RB-039.1, RB-039.2, and RB-039.3 cleanly resolved (ready for finding verify --ref v0.34.0 once tagged): (1) RB-039.1: fetchChangedFiles tracks apiSucceeded so empty-diff API 200 [] never falls through to shallow git diff, includes deduped previous_filename, passes --no-renames in fallback git diff (with actionable pull-requests: read / fetch-depth: 0 error) and in resolve_git_diff_files/resolve_git_since, and deleteStickyComment removes stale <!-- emnemo-pr-brief --> comments on 0 matches while ignoring fork-PR 401/403/404 and handling 204 No Content cleanly; (2) RB-039.2: assertPathWithinRoot rejects symlinks (top-level & wiki children) and ../../ workspace escapes, read_export_file_bounded/parse_wiki_dir enforce symlink_metadata + 64 MiB cap, and parse_wiki_section_file tracks CommonMark backtick/tilde fences and splits only on ## headings outside fences followed by a validated **[...]** + YYYY-MM-DD wiki metadata line; (3) RB-039.3: sanitizeCommentBody/formatStickyComment neutralizes bare @username and @org/team mentions outside code spans/fences while keeping emails/code intact and escapes stray <!-- / --> in body while preserving STICKY_MARKER on line 1. Isolated clippy + 30/30 Rust & Node tests (v0340_pr_brief_and_recall 10/10, pr-brief.test.mjs 9/9, release_names 4/4, v0260 4/4, v0300_render_wiki 2/2, cli_help_tests 1/1) green; zero personal path leaks. 0 new findings. HOLD TAG? no (v0.34.0 tag hold lifted).","to":"ready"},{"at":1798801261,"by":"planner-a","from":"ready","note":"Batch RB-040 re-audit complete in 2m49s with 0 new findings; RB-039.1..3 verified cleanly resolved (30/30 isolated Rust & Node tests green, 0 clippy warnings). v0.34.0 tag hold lifted; dispatching v0340-3.","to":"done"}],"_mnemo.ver":3165148282363155841}`
+
+```text
+Re-audit RB-039.1..3 fixes on v0.34.0 READY PR #336 (batch RB-040)
+
+Scoped re-audit of PR #337 (`git diff 2c8cd1ee..71315747` on `release-0.34.0`, READY PR #336 head `71315747499e041adca9b67edd95a3faa5894a35`), batch **`RB-040`**, verifying `RB-039.1`, `RB-039.2`, and `RB-039.3` are cleanly resolved before clearing the `v0.34.0` tag hold. Strictly read-only (`CARGO_TARGET_DIR=/tmp/rb-target --locked`; no benchmarks). Start with recall and `mnemo finding list`.
+
+Targeted re-audit checklist:
+1. **`RB-039.1`:** Verify `fetchChangedFiles` tracks `apiSucceeded` (empty-diff API `200 []` does NOT fall through to shallow `git diff`), wraps fallback `git diff --name-only --no-renames` in `try/catch` with actionable error text, includes deduped `previous_filename`, deletes stale `<!-- emnemo-pr-brief -->` comments when matches drop to 0 (ignoring fork-PR 401/403/404), and passes `--no-renames` in `resolve_git_diff_files` & `resolve_git_since`.
+2. **`RB-039.2`:** Verify `resolveSourcePath` / `assertPathWithinRoot` rejects symlinks (top-level & wiki children) and `../../` workspace escapes; verify `brief_from_export` / `read_export_file_bounded` / `parse_wiki_dir` use `symlink_metadata` + 64 MiB cap; verify `parse_wiki_section_file` tracks fenced code blocks and only starts records on `## ` outside fences followed by a valid wiki metadata line (keeping inner `## Rationale` and fenced `##` lines intact).
+3. **`RB-039.3`:** Verify `sanitizeCommentBody` / `formatStickyComment` neutralizes bare `@username` / `@org/team` mentions outside code spans/fences and escapes stray `<!--` / `-->` in `body` while keeping `STICKY_MARKER` intact on line 1.
+4. Verify tests (`v0340_pr_brief_and_recall` 10/10, `node --test actions/pr-brief/pr-brief.test.mjs` 9/9) pass with zero regressions and state clearly whether the `v0.34.0` tag hold is lifted (leaving `RB-039.1..3` ready for `verified --ref v0.34.0` once tagged).
+
+Set `rb-0340r` `ready` with a concise summary note and post `REVIEW DONE: RB-040` to `planner-a`.
+```
+
 ## 01M963VYAX7MGVKQKBA3AAAPNE
 
 - type: episodic
@@ -18072,6 +18989,64 @@ Evaluate two tracks independently AND combined:
 3. **Deliverable:**
    - Keep working tree clean back on `main` at the end (leave prototype commits safely on local branch `rev045-spike` and save raw A/B JSON results under `/tmp/rev045-spike/` so `main` stays 100% clean!).
    - Write a crisp pass/fail scorecard table for EVERY gate & EVERY codec in `report.rev045-spike-1` (explicitly marking which bit-width / codec PASSES all 5 gates and which FAIL), set `rev045-spike-1` `ready`, and post `DONE: rev045-spike-1` to `planner-a`.
+```
+
+## 01MB3AEZB00S8RKJZZ5BHR5GVW
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-30T11:13:15Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1798629195104,"_mnemo.hlc":1798629354274,"_mnemo.hlc_prev":[[1798629338864,1371357748994220510],[1798629337624,3580715962146999708],[1798629226143,36831261076355934],[1798629195104,3742670818856630096]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.role":"worker","_mnemo.slug":"site-drop-roadmap","_mnemo.status":"done","_mnemo.status_history":[{"at":1798629226,"by":"worker-a","from":"queued","to":"active"},{"at":1798629337,"by":"worker-a","from":"active","note":"report.site-drop-roadmap","to":"ready"},{"at":1798629354,"by":"planner-a","from":"ready","note":"Verified PR #333 merged to main at 5c05a4f (index.html only) and https://emnemo.com/ live with Roadmap section removed.","to":"done"}],"_mnemo.ver":2410330826023794222}`
+
+```text
+Hand-off: remove Roadmap section from index.html
+
+Planner hand-off of uncommitted Planner-owned edit removing the Roadmap section (and nav link + unused CSS) from `index.html` per user request. Start with recall and `mnemo claim who` (take `tree:checkout` claim around branch switches; note that `planner-a` is done editing `index.html` — if `file:index.html` still appears as an advisory claim from `planner-a` expiring at `2026-12-30T11:26:46Z`, you are explicitly cleared by this hand-off task to proceed immediately with staging & committing `index.html`).
+
+Exact path to stage and commit as its own standalone commit (do NOT modify content or mix with other files):
+- `index.html`
+
+Exact commit message:
+`site: remove Roadmap section from index.html`
+
+Steps:
+1. Create a branch off `main` (e.g. `docs/site-drop-roadmap`), stage ONLY `index.html`, commit with the exact message above, push, and open a PR into `main`.
+2. Wait for `pages / assemble the site` to pass, squash-merge into `main`, delete the branch locally & remotely, and pull `main`.
+3. Wait for GitHub Pages deploy to complete and verify `! curl -fsSL https://emnemo.com/ | grep -q 'id="roadmap"'` succeeds.
+4. Record PR URL, merged commit SHA, and live verification in `report.site-drop-roadmap`, set `site-drop-roadmap` `ready`, and post `DONE: site-drop-roadmap` to `planner-a`.
+```
+
+## 01MB1NJVAB7MYZB9F9W8HJPFWB
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-29T19:49:07Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1798573747531,"_mnemo.hlc":1798574178298,"_mnemo.hlc_prev":[[1798574159340,3941668365531104695],[1798574158174,200792579639597636],[1798573778162,3856155229892389164],[1798573747531,501336216091036716]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["REV-052.1"],"_mnemo.role":"worker","_mnemo.slug":"site-rev052","_mnemo.status":"done","_mnemo.status_history":[{"at":1798573778,"by":"worker-a","from":"queued","to":"active"},{"at":1798574158,"by":"worker-a","from":"active","note":"report.site-rev052","to":"ready"},{"at":1798574178,"by":"planner-a","from":"ready","note":"Verified PR #332 merged to main at cd2225e (only index.html, site/benchmarks/index.html, site/sitemap.xml touched) and BOTH live URLs verified: https://emnemo.com/ (interactive sandbox id=sbx-out live) and https://emnemo.com/benchmarks/ (Public Benchmarks live).","to":"done"}],"_mnemo.ver":293759897968269213}`
+
+```text
+Hand-off: commit Planner site refresh (index.html, site/benchmarks/index.html, site/sitemap.xml) for REV-052.1
+
+Planner hand-off of uncommitted site-only edits implementing `REV-052.1` (editorial declutter + zero-backend interactive provenance sandbox in `index.html`, standalone `/benchmarks/` editorial proof page in `site/benchmarks/index.html`, and `site/sitemap.xml` update). Start with recall and `mnemo claim who` (take `tree:checkout` claim around branch switches).
+
+Exact paths to stage and commit as their own standalone commit (do NOT modify content or mix with other files):
+- `index.html`
+- `site/benchmarks/index.html`
+- `site/sitemap.xml`
+
+Exact commit message:
+`site: editorial refresh, interactive provenance sandbox, and /benchmarks/ page (REV-052.1)`
+
+Steps:
+1. Create a branch off `main` (e.g. `docs/site-rev052`), stage ONLY `index.html`, `site/benchmarks/index.html`, and `site/sitemap.xml`, commit with the exact message above, push, and open a PR into `main`.
+2. Wait for CI checks (`pages / assemble the site`) to pass, squash-merge into `main`, delete the branch locally & remotely, and pull `main`.
+3. Wait for GitHub Pages deploy to complete and verify BOTH live URLs:
+   - `curl -fsSL https://emnemo.com/ | grep -q 'id=sbx-out'`
+   - `curl -fsSL https://emnemo.com/benchmarks/ | grep -q 'Public Benchmarks'`
+4. Record PR URL, merged commit SHA, and live URL verification in `report.site-rev052`, set `site-rev052` `ready`, and post `DONE: site-rev052` to `planner-a`.
 ```
 
 ## 01M9HECVC8BW822H18G3FQ8BG4
@@ -22554,7 +23529,7 @@ Rules (DO NOT bump versions yet — that is `v0331-2` after a quick `rb-0331r` c
 - scope: shared
 - created: 2026-12-28T15:30:34Z
 - importance: 0.5
-- metadata: `{"_mnemo.after":["rb-0331r"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1798471834149,"_mnemo.hlc":1798471858078,"_mnemo.hlc_prev":[[1798471834149,1152987481911378920]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["RB-037.1"],"_mnemo.role":"worker","_mnemo.slug":"v0331-2","_mnemo.status":"active","_mnemo.status_history":[{"at":1798471858,"by":"worker-a","from":"queued","to":"active"}],"_mnemo.ver":3618977866422339934}`
+- metadata: `{"_mnemo.after":["rb-0331r"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":10,"_mnemo.delivery":"sent","_mnemo.first_hlc":1798471834149,"_mnemo.hlc":1798534557051,"_mnemo.hlc_prev":[[1798534529490,1830077316297078554],[1798534528026,4021682406450050276],[1798534019153,776915661648854450],[1798533633372,47389312195976710],[1798530981679,4602636861692734833],[1798530963182,3685864355867327724],[1798487145507,955346995255113273],[1798487142867,644092401784866449]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["RB-037.1"],"_mnemo.role":"worker","_mnemo.slug":"v0331-2","_mnemo.status":"done","_mnemo.status_history":[{"at":1798471858,"by":"worker-a","from":"queued","to":"active"},{"at":1798483654,"by":"worker-a","from":"active","note":"report.v0331-2","to":"blocked"},{"at":1798483753,"by":"planner-a","from":"blocked","note":"User requested Retry at 2026-12-28 10:49 PT: run gh run rerun 52340649600 --failed (authorized up to 3 retries spaced 2m apart if hosted macOS runner capacity cancels with steps=0) so the final artifact check (aarch64-apple-darwin, the built-in embedder) passes and approve-release pauses, then post WAITING: v0331-2.","to":"blocked"},{"at":1798483770,"by":"worker-a","from":"blocked","to":"active"},{"at":1798487142,"by":"worker-a","from":"active","note":"report.v0331-2","to":"blocked"},{"at":1798530963,"by":"planner-a","from":"blocked","note":"User requested Retry (batch 3) at 2026-12-28 23:55 PT: run gh run rerun 52340649600 --failed (authorized up to 3 retries spaced 2m apart if hosted macOS runner capacity cancels with steps=0) so artifact check (aarch64-apple-darwin, the built-in embedder) passes and approve-release pauses, then post WAITING: v0331-2.","to":"blocked"},{"at":1798530981,"by":"worker-a","from":"blocked","to":"active"},{"at":1798533633,"by":"worker-a","from":"active","note":"report.v0331-2 (WAITING for approve-release)","to":"active"},{"at":1798534019,"by":"planner-a","from":"active","note":"User approved release.yml run 52340649600 at 2026-12-29 00:46 PT; check gh run view and verify all 6 live registries (GitHub Release + SLSA, crates.io, PyPI + 6/6 PEP 740, npm 6/6 + SLSA v1, Official MCP Registry, emnemo.com).","to":"active"},{"at":1798534528,"by":"worker-a","from":"active","note":"report.v0331-2","to":"ready"},{"at":1798534557,"by":"planner-a","from":"ready","note":"Verified v0.33.1 (#63) live across all 6 surfaces: main 35522175b3978c06a8c8d93c07d0419227fdf653, tag be2aa8b7, release.yml 52340649600 completed/success, GitHub Release + SLSA, crates.io 0.33.1, PyPI 0.33.1 + 6/6 PEP 740 HTTP 200, npm 6/6 + SLSA v1, MCP Registry 0.33.1, emnemo.com HTTP 200.","to":"done"}],"_mnemo.ver":3871288280469867743}`
 
 ```text
 v0.33.1: bump manifests/CHANGELOG, export docs/brain.md, merge READY PR, tag v0.33.1 & verify all 6 registries
@@ -22573,6 +23548,109 @@ Rules (DO NOT edit Planner-owned files: root `README.md`, `index.html`, `.gitign
 5. Watch `release.yml` until all pre-approval build & check jobs pass (authorized up to 3 `gh run rerun <id> --failed` retries spaced 2m apart if hosted macOS arm64 capacity cancels a job with `steps=0`) and `approve-release` pauses for the user's deployment approval click:
    - Write interim `report.v0331-2` with exact `release.yml` run URL, tag SHA, and exact 40-char merged `main` SHA, post `WAITING: v0331-2` to `planner-a`, and tell the user directly. STOP and wait for `READ: v0331-2`.
 6. After `READ: v0331-2` arrives, verify `release.yml` finishes 100% green across ALL 6 live surfaces (GitHub Release `v0.33.1` + SLSA attestation, `crates.io` `0.33.1`, `PyPI` `0.33.1` + 6/6 PEP 740 `HTTP 200`, `npm` `6/6` `0.33.1` + SLSA v1, Official MCP Registry `0.33.1`, `https://emnemo.com/`), record complete verification evidence in `report.v0331-2`, set `v0331-2` `ready`, and post `DONE: v0331-2` to `planner-a`.
+```
+
+## 01MB80KXPQMKTHV1M7HBS70ZHV
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2027-01-01T06:57:23Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":[],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1798786643671,"_mnemo.hlc":1798790239577,"_mnemo.hlc_prev":[[1798790202008,4050263079289341627],[1798790200530,3839836364046738199],[1798786678439,660299204612215775],[1798786643671,3581823521744049832]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["REV-044.3","REV-054.1"],"_mnemo.role":"worker","_mnemo.slug":"v0340-1","_mnemo.status":"done","_mnemo.status_history":[{"at":1798786678,"by":"worker-a","from":"queued","to":"active"},{"at":1798790200,"by":"worker-a","from":"active","note":"report.v0340-1","to":"ready"},{"at":1798790239,"by":"planner-a","from":"ready","note":"Verified PR #334 merged into release-0.34.0 at d2e30b5c64731d96fb56ccecd031368ef4d99806 (16 files, +2788/-191; 30/30 active CI checks green with 0 failing & 0 cancelled; format v9 & integrations/hermes/ & Planner-owned files untouched; 125/125 lib tests, 7/7 v0340_pr_brief_and_recall, 5/5 node pr-brief tests pass). Dispatching v0340-2 bump & READY PR.","to":"done"}],"_mnemo.ver":4450603959307878663}`
+
+```text
+v0.34.0: implement PR-native Decision Brief (brief --from-export + actions/pr-brief) & REV-054.1 recall.rs fix
+
+Implement `spec.v0340` on a feature branch off `release-0.34.0` (create `release-0.34.0` off `main` at `5c05a4fcf217c5f0d5703a48e8dcc2c7c248c880`, push `release-0.34.0`, open PR into `release-0.34.0`). Start with recall, read `spec.v0340` and `REV-054.1` in full, and check `mnemo claim who` (take `tree:checkout` claim around branch switches).
+
+Rules (DO NOT bump versions yet — that is `v0340-2`; DO NOT edit Planner-owned files: root `README.md`, `index.html`, `.gitignore`, `AGENTS.md`; DO NOT touch `integrations/hermes/`; keep format `v9` untouched; zero internal phase/REV tags in `mnemo --help`):
+1. Implement Pillar 1 (`BriefOptions::{files, diff}`, `BriefReport::dead_ends` + `## Dead Ends Avoided`, `brief_from_export` supporting both `mnemo export --git` markdown and `mnemo render --wiki` dirs with full privacy/redaction parity, CLI `--from-export` / `--file` / `--changed-files` / `--diff`, reusable composite GitHub Action `actions/pr-brief/action.yml` + `actions/pr-brief/pr-brief.mjs` with strict SHA256SUMS verification, fork-PR safety, sticky comment idempotency, and zero `${{ github.event.* }}` shell interpolation, plus `docs/integrations.md` Section 10 & `guide.rs` update). Keep `actions/pr-brief/action.yml` default `version` at `v0.33.1` for now (and add it to `release_names.rs` so `v0340-2` bumps it cleanly to `v0.34.0`).
+2. Implement Pillar 2 (`REV-054.1` in `mnemo/src/store/recall.rs`: shared `ann_bypassed` gating both `ensure_ann()` at L845 and `used_exact_scan` at L892).
+3. Add comprehensive tests in `mnemo/tests/v0340_pr_brief_and_recall.rs` covering all Pillar 1 & Pillar 2 behaviors + Action script tests (`node --test` or subprocess tests against `actions/pr-brief/pr-brief.mjs`).
+4. Run `cargo fmt --all -- --check`, `cargo clippy --workspace --locked --all-targets -- -D warnings`, all relevant Rust unit & integration tests (incl. `v0340_pr_brief_and_recall`, `cli_help_tests`, `guide`, `plugins`, `release_names`, existing provenance/brief/recall/ANN tests), and `node --test` on `actions/pr-brief` if applicable.
+5. Open PR into `release-0.34.0`, wait for CI green (same hosted macOS capacity rule if `steps=0`), squash-merge into `release-0.34.0`, delete feature branch.
+6. Record full evidence (PR, commit, files changed, test counts) in `report.v0340-1`, set `v0340-1` `ready`, and post `DONE: v0340-1` to `planner-a`.
+```
+
+## 01MB841NTJ3YGF7ZE8NTCJ5YZP
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2027-01-01T07:57:20Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["v0340-1"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1798790240082,"_mnemo.hlc":1798794913023,"_mnemo.hlc_prev":[[1798794872299,274394914304171283],[1798794871190,1494667893001667603],[1798790269291,3564449607267655417],[1798790240082,2414728601456154949]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["REV-044.3","REV-054.1"],"_mnemo.role":"worker","_mnemo.slug":"v0340-2","_mnemo.status":"done","_mnemo.status_history":[{"at":1798790269,"by":"worker-a","from":"queued","to":"active"},{"at":1798794871,"by":"worker-a","from":"active","note":"report.v0340-2","to":"ready"},{"at":1798794913,"by":"planner-a","from":"ready","note":"Verified PR #335 merged into release-0.34.0 at 2c8cd1ee12e9f1ad9d3697a210bebafa71f4ee1c (18 manifests + lockfiles + actions/pr-brief + CHANGELOG bumped to 0.34.0, zero Planner-owned edits) and READY PR #336 (release-0.34.0 -> main) OPEN and 100% green (71/71 active CI checks passed, 0 failing, 0 cancelled). Dispatching mandatory minor-release audit rb-0340 (RB-039).","to":"done"}],"_mnemo.ver":647904242706237043}`
+
+```text
+v0.34.0: bump manifests/lockfiles/action/CHANGELOG and open release-0.34.0 -> main READY PR (pause for rb-0340)
+
+Bump manifests, lockfiles, `actions/pr-brief/action.yml`, and `CHANGELOG.md` to `0.34.0` on a feature branch off `release-0.34.0` (at `d2e30b5c64731d96fb56ccecd031368ef4d99806`), merge into `release-0.34.0`, and open the `release-0.34.0 -> main` READY PR for mandatory minor-release `reviewer-b` audit (`rb-0340`). Start with recall and `mnemo claim who` (take `tree:checkout` claim around branch switches).
+
+Rules (DO NOT edit Planner-owned files: root `README.md`, `index.html`, `.gitignore`, `AGENTS.md`; DO NOT export `docs/brain.md`, DO NOT merge into `main`, and DO NOT tag `v0.34.0` yet — `v0340-3` does that after `rb-0340` clears):
+1. On a feature branch off `release-0.34.0`:
+   - Bump `0.33.1` -> `0.34.0` across every release manifest & lockfile (`mnemo/Cargo.toml`, `mnemo/bindings/uniffi/Cargo.toml`, `mnemo/bindings/node/Cargo.toml`, `mnemo/Cargo.lock`, `mnemo-python/Cargo.toml`, `mnemo-python/Cargo.lock` offline workspace-only, `mnemo-python/pyproject.toml`, `mnemo/bindings/node/package.json` + all 5 `@emnemo/mnemo-engine-*` optionalDependencies, mobile `gradle.properties`/`build.gradle.kts`/`project.yml`, `gemini-extension.json`, `integrations/{antigravity,claude-code,codex}/...plugin.json`, `integrations/hermes/plugin.yaml` `version: "0.34.0"` & `mnemo-engine==0.34.0`, `server.json`, **`actions/pr-brief/action.yml` default `version: v0.34.0`**, and any other version refs checked by `release_names` — also check `docs/integrations.md` Section 12 `@v0.34.0` pin).
+   - Add crisp `## [0.34.0] - 2027-01-01` section to `CHANGELOG.md` summarizing: PR-native Decision Brief (`mnemo brief --from-export <docs/brain.md|wiki-dir>`, `--file`, `--changed-files`, `--diff`, dedicated `## Dead Ends Avoided` section, 15-file `[Unknown]` gap cap, zero passphrase/keychain/embedder required in CI), reusable Apache-2.0 GitHub Action (`toarchkumar/mnemo/actions/pr-brief@v0.34.0` with strict `SHA256SUMS` verification, sticky PR comments, and fork-PR safety), and `REV-054.1` `recall.rs` ANN-bypass & `ensure_ann()` fix (eliminating 3x redundant scans on `confirmed_only` and keyword-only recalls).
+   - Verify locally: `cargo fmt --all -- --check`, `cargo test --locked --test release_names --test plugins`, `--bin mnemo cli_help_tests`, `cargo check --manifest-path mnemo-python/Cargo.toml --locked`, `integrations/hermes/plugin.yaml` valid YAML, `node --test actions/pr-brief/pr-brief.test.mjs`, Node `npm test`, `tsc --noEmit`, `npm pack --dry-run`, AND `/opt/homebrew/bin/npx -y clawhub package publish --dry-run .` (`Version: 0.34.0`, delete `reports/`).
+   - Open PR into `release-0.34.0`, wait for CI green (same hosted macOS capacity rule if `steps=0`), squash-merge into `release-0.34.0`, delete feature branch.
+2. Open the `release-0.34.0 -> main` READY PR (title: `Release v0.34.0 (READY — awaiting rb-0340 minor-release audit)`) and wait for CI green (same hosted macOS capacity rule). Leave the READY PR OPEN and clean on `release-0.34.0`.
+3. Record PR URLs, commit SHAs, local checks, and CI status in `report.v0340-2`, set `v0340-2` `ready`, and post `DONE: v0340-2` to `planner-a`.
+```
+
+## 01MB890QH72C3JGR5QBNGVEA4S
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2027-01-01T09:24:11Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["rb-0340"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.creator_wake_len":2,"_mnemo.delivery":"sent","_mnemo.first_hlc":1798795451943,"_mnemo.hlc":1798801061390,"_mnemo.hlc_prev":[[1798801025855,1259270962563325630],[1798801024731,2390345387268528618],[1798795490832,3558680633714839984],[1798795451943,2174361631840526586]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["RB-039.1","RB-039.2","RB-039.3"],"_mnemo.role":"worker","_mnemo.slug":"v0340-2f","_mnemo.status":"done","_mnemo.status_history":[{"at":1798795490,"by":"worker-a","from":"queued","to":"active"},{"at":1798801024,"by":"worker-a","from":"active","note":"report.v0340-2f","to":"ready"},{"at":1798801061,"by":"planner-a","from":"ready","note":"Verified PR #337 merged into release-0.34.0 at 71315747499e041adca9b67edd95a3faa5894a35 (4 files, +819/-87; 29/29 CI green on PR #337, 71/71 active CI checks green on READY PR #336 with 0 failing & 0 cancelled; 10/10 v0340_pr_brief_and_recall & 9/9 Node pr-brief tests pass). Dispatching scoped re-verify rb-0340r (RB-040).","to":"done"}],"_mnemo.ver":3762769150882446222}`
+
+`````text
+v0.34.0: fix RB-039.1, RB-039.2, and RB-039.3 on release-0.34.0 (pause READY PR #336 for rb-0340r)
+
+Fix all 3 accepted `RB-039` findings on a feature branch off `release-0.34.0` (at `2c8cd1ee12e9f1ad9d3697a210bebafa71f4ee1c`), squash-merge into `release-0.34.0`, and verify READY PR #336 CI is green (leave READY PR #336 OPEN — do NOT export `docs/brain.md`, merge to `main`, or tag `v0.34.0` yet; `rb-0340r` re-verifies first). Start with recall, read `RB-039.1`, `RB-039.2`, and `RB-039.3` in full (`mnemo finding get`), and check `mnemo claim who` (take `tree:checkout` claim around branch switches).
+
+Rules (DO NOT edit Planner-owned files; keep format `v9` and `integrations/hermes/` untouched):
+1. **`RB-039.1` (HIGH):**
+   - In `actions/pr-brief/pr-brief.mjs` (`fetchChangedFiles`): track `apiSucceeded = false` (set `true` on page-1 `res.ok`) and `if (apiSucceeded) return files;` even when `files.length === 0`. Wrap fallback `execFileSync('git', ['diff', '--name-only', '--no-renames', ...])` in `try/catch` with an actionable error mentioning `fetch-depth: 0` or `pull-requests: read`.
+   - In `actions/pr-brief/pr-brief.mjs` (`runAction`): when `changedFiles.length === 0` or `matchedCount === 0` with `!postIfEmpty`, check for an existing sticky `<!-- emnemo-pr-brief -->` comment on the PR and delete it via `DELETE /repos/${repo}/issues/comments/${existingId}` (gracefully ignoring `401/403/404` on fork PRs) so stale Decision Briefs never linger after a push.
+   - Include `item.previous_filename` (deduped) in `fetchChangedFiles` (`pr-brief.mjs`) and pass `--no-renames` to `git diff --name-only` in `pr-brief.mjs`, `resolve_git_diff_files`, and `resolve_git_since` (`mnemo/src/store/provenance.rs`).
+2. **`RB-039.2` (HIGH):**
+   - In `actions/pr-brief/pr-brief.mjs` (`resolveSourcePath`): reject symlinks (`fs.lstatSync(full).isSymbolicLink()`) and require `realFull === realRoot || realFull.startsWith(realRoot + path.sep)` where `realRoot = fs.realpathSync(cwd)` and `realFull = fs.realpathSync(full)` (preventing `../../` workspace escapes and symlink escapes in CI).
+   - In `mnemo/src/store/provenance.rs` (`brief_from_export` & `parse_wiki_dir`): inspect `std::fs::symlink_metadata` on `source` and every wiki `*.md` file (refusing symlinks and non-regular files/non-directories) and enforce a `64 MiB` (`64 * 1024 * 1024`) upper size bound before reading (still allowing non-symlink explicit paths outside `cwd` for standalone CLI usage).
+   - In `mnemo/src/store/provenance.rs` (`parse_wiki_section_file`): track fenced code blocks (`` ``` `` / `~~~`) while scanning entry bodies and only split/start a wiki record on a `"## "` heading outside fences when it is followed (after optional blank lines) by a valid wiki metadata line (`**[...]**` / backticked `YYYY-MM-DD`), keeping inner `## Subheading` prose and fenced `## comment` lines intact inside the parent record's `content`.
+3. **`RB-039.3` (LOW):**
+   - In `actions/pr-brief/pr-brief.mjs` (`formatStickyComment`): neutralize bare `@username` tokens outside backtick spans/fences (e.g. `@\u200busername`) so external handles in `docs/brain.md` never trigger ping-spam on PRs, and escape stray `<!--` / `-->` sequences inside `body` (while keeping `STICKY_MARKER` intact on line 1).
+4. **Regression tests:**
+   - Update/add tests in `actions/pr-brief/pr-brief.test.mjs` covering: empty-diff PR under shallow checkout (API `200 []` does NOT invoke `git diff`), stale sticky comment deletion when follow-up push drops matches to 0 (plus fork-PR 403 ignore), renamed PR files (`previous_filename`), symlink & `../../` workspace escape rejection, and `@mention` + stray `<!--` sanitization in `formatStickyComment`.
+   - Update/add tests in `mnemo/tests/v0340_pr_brief_and_recall.rs` covering: `--diff` rename preservation (`--no-renames`), symlink refusal & size cap in `brief_from_export` (both file & wiki dir), and wiki entry containing `## Rationale` subheading + fenced ```` ```python\n## step 1\n``` ```` staying as ONE intact `[Fact]`!
+5. Run `cargo fmt --all -- --check`, `cargo clippy --workspace --locked --all-targets -- -D warnings`, `v0340_pr_brief_and_recall`, `v0260_why_brief_inspect`, `v0300_render_wiki`, `release_names`, `plugins`, `cli_help_tests`, and `node --test actions/pr-brief/pr-brief.test.mjs`. Open PR into `release-0.34.0`, wait for CI green, squash-merge into `release-0.34.0`, delete feature branch, and verify READY PR #336 CI is green.
+6. Record full evidence in `report.v0340-2f`, set `v0340-2f` `ready`, and post `DONE: v0340-2f` to `planner-a`.
+`````
+
+## 01MB8EJ1JAVYBYA1CEMVJKTG3F
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2027-01-01T11:01:02Z
+- importance: 0.5
+- metadata: `{"_mnemo.after":["rb-0340r"],"_mnemo.author":"planner-a","_mnemo.creator":"planner-a","_mnemo.delivery":"sent","_mnemo.first_hlc":1798801262154,"_mnemo.hlc":1798801285062,"_mnemo.hlc_prev":[[1798801262154,2633579393725077025]],"_mnemo.kind":"task","_mnemo.owner":"worker-a","_mnemo.pre_approved":false,"_mnemo.refs":["REV-044.3","REV-054.1","RB-039.1","RB-039.2","RB-039.3"],"_mnemo.role":"worker","_mnemo.slug":"v0340-3","_mnemo.status":"active","_mnemo.status_history":[{"at":1798801285,"by":"worker-a","from":"queued","to":"active"}],"_mnemo.ver":4395944597946776274}`
+
+```text
+v0.34.0: export docs/brain.md, merge READY PR #336, tag v0.34.0, pause at approve-release & verify all 6 registries
+
+Publish `v0.34.0` (#64) now that `rb-0340r` (batch `RB-040`) lifted the tag hold with 0 findings. Start with recall and `mnemo claim who` (take `tree:checkout` claim around branch switches).
+
+Rules (DO NOT edit Planner-owned files: root `README.md`, `index.html`, `.gitignore`, `AGENTS.md`; DO NOT touch `toarchkumar/hermes-agent` / PR #172284; NEVER approve a GitHub deployment gate yourself):
+1. On `release-0.34.0` (at `71315747499e041adca9b67edd95a3faa5894a35`):
+   - Export `docs/brain.md` via official `~/.local/bin/mnemo export --git -o docs/brain.md`, stage ONLY `docs/brain.md`, commit (`chore(v0.34.0): export docs/brain.md before tag`), and push to `origin/release-0.34.0`.
+2. Wait for READY PR #336 (`release-0.34.0 -> main`) CI to finish green (if hosted macOS arm64 capacity cancels with `steps=0`, retry once; if still only macOS capacity while all non-macOS checks + prior `71315747` macOS runs passed, proceed cleanly), rebase-merge PR #336 linearly into `main`, delete `release-0.34.0` locally and remotely, and pull `main`.
+3. Create annotated tag `v0.34.0` on `main` (`git tag -a v0.34.0 -m "Release v0.34.0"`) and push `v0.34.0` to `origin`.
+4. Watch `release.yml` until all pre-approval build & check jobs pass (authorized up to 3 `gh run rerun <id> --failed` retries spaced 2m apart if hosted macOS arm64 capacity cancels a job with `steps=0`) and `approve-release` pauses for the user's deployment approval click:
+   - Write interim `report.v0340-3` with exact `release.yml` run URL, tag SHA, and exact 40-char merged `main` SHA, post `WAITING: v0340-3` to `planner-a`, and tell the user directly. STOP and wait for `READ: v0340-3`.
+5. After `READ: v0340-3` arrives, verify `release.yml` finishes 100% green across ALL 6 live surfaces (GitHub Release `v0.34.0` + SLSA attestation, `crates.io` `0.34.0`, `PyPI` `0.34.0` + 6/6 PEP 740 `HTTP 200`, `npm` `6/6` `0.34.0` + SLSA v1, Official MCP Registry `0.34.0`, `https://emnemo.com/`), record complete verification evidence in `report.v0340-3`, set `v0340-3` `ready`, and post `DONE: v0340-3` to `planner-a`.
 ```
 
 ## 01M919JQN90C3XZRRM8B3MRXPK
@@ -25042,7 +26120,7 @@ Hold v0.33.0 tag: Yes (bundle with RB-035.1 and RB-035.2).
 - scope: shared
 - created: 2026-12-28T14:53:55Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-037","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-037.1","_mnemo.first_hlc":1798469635404,"_mnemo.hlc":1798469687518,"_mnemo.hlc_prev":[[1798469635404,1975256608916872935]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["v0331-1","rb-0331"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1798469687,"by":"planner-a","from":"open","note":"Verified live in mnemo/src/store/open.rs:1019-1050 (Mnemo::key_opens already exists) and hermes/__init__.py (_key_opens_mnemo calls shared=True open which creates 0700 .mnemo-shared sidecars on foreign brains). Target: v0331-1f (v0.33.1, hold tag).","to":"accepted"}],"_mnemo.triage":"Verified live in mnemo/src/store/open.rs:1019-1050 (Mnemo::key_opens already exists) and hermes/__init__.py (_key_opens_mnemo calls shared=True open which creates 0700 .mnemo-shared sidecars on foreign brains). Target: v0331-1f (v0.33.1, hold tag).","_mnemo.triaged_by":"planner-a","_mnemo.ver":167465433065474540}`
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-037","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-037.1","_mnemo.first_hlc":1798469635404,"_mnemo.hlc":1798794952620,"_mnemo.hlc_prev":[[1798469687518,167465433065474540],[1798469635404,1975256608916872935]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["v0331-1","rb-0331"],"_mnemo.status":"verified","_mnemo.status_history":[{"at":1798469687,"by":"planner-a","from":"open","note":"Verified live in mnemo/src/store/open.rs:1019-1050 (Mnemo::key_opens already exists) and hermes/__init__.py (_key_opens_mnemo calls shared=True open which creates 0700 .mnemo-shared sidecars on foreign brains). Target: v0331-1f (v0.33.1, hold tag).","to":"accepted"},{"at":1798794952,"by":"reviewer-b","from":"accepted","note":"v0.33.1","to":"verified"}],"_mnemo.triage":"Verified live in mnemo/src/store/open.rs:1019-1050 (Mnemo::key_opens already exists) and hermes/__init__.py (_key_opens_mnemo calls shared=True open which creates 0700 .mnemo-shared sidecars on foreign brains). Target: v0331-1f (v0.33.1, hold tag).","_mnemo.triaged_by":"planner-a","_mnemo.ver":3430539408154760936,"_mnemo.verified_by":"reviewer-b","_mnemo.verified_ref":"v0.33.1"}`
 
 ```text
 Hermes _key_opens_mnemo uses shared=True open, creating 0700 .mnemo-shared sidecars on foreign/wrong-key brains and false-rejecting locked or network-FS brains
@@ -25068,6 +26146,90 @@ Hermes _key_opens_mnemo uses shared=True open, creating 0700 .mnemo-shared sidec
 
 ### Hold Tag?
 **YES** — hold `v0.33.1` tag for this small surgical fix (~25 lines across `mnemo-python/src/lib.rs` and `hermes/__init__.py`) since `v0.33.1` specifically targets multi-user shared-folder custom `db_path` safety for `NousResearch/hermes-agent#172284`.
+```
+
+## 01MB88Z7J1M7XH6CBQS9SBRXKR
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2027-01-01T09:23:22Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-039","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-039.1","_mnemo.first_hlc":1798795402817,"_mnemo.hlc":1798795450368,"_mnemo.hlc_prev":[[1798795402817,1222335910704299392]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["rb-0340","v0340-1"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1798795450,"by":"planner-a","from":"open","note":"Verified live in actions/pr-brief/pr-brief.mjs:201-238 (empty-diff shallow crash, stale sticky comment, missing previous_filename / --no-renames) & provenance.rs. Target: v0340-2f (v0.34.0, hold tag).","to":"accepted"}],"_mnemo.triage":"Verified live in actions/pr-brief/pr-brief.mjs:201-238 (empty-diff shallow crash, stale sticky comment, missing previous_filename / --no-renames) & provenance.rs. Target: v0340-2f (v0.34.0, hold tag).","_mnemo.triaged_by":"planner-a","_mnemo.ver":4536676615939403578}`
+
+```text
+actions/pr-brief crashes on empty-diff PRs under shallow checkout, leaves stale sticky comments when matches drop to 0, and drops pre-rename file paths
+
+### Evidence
+- `actions/pr-brief/pr-brief.mjs:201-238` (`fetchChangedFiles`): after the `GET /repos/${repo}/pulls/${prNumber}/files` pagination loop succeeds (`HTTP 200`), line `225` checks `if (files.length > 0) return files;` instead of returning whenever the API call succeeded. When a PR has `0` changed files (e.g., a commit and its revert pushed to the branch), execution falls through to `execFileSync('git', ['diff', '--name-only', `${baseSha}...${headSha}`, '--'])` (`pr-brief.mjs:229-233`). Under the default `actions/checkout@v4` workflow documented in `docs/integrations.md:610` (`fetch-depth: 1`), `baseSha` is absent locally; live Node reproduction confirms `fetchChangedFiles` throws `Error: Command failed: git diff --name-only <base>...<head> --` and fails CI red.
+- `actions/pr-brief/pr-brief.mjs:363-368, 400-404` (`runAction`): when push #1 creates a sticky `<!-- emnemo-pr-brief -->` PR comment (`matchedCount > 0`) and a subsequent `pull_request: synchronize` push reverts those touched files so `matchedCount === 0` (or `changedFiles.length === 0`) with default `post-if-empty: "false"`, `runAction` exits early without deleting or updating the existing sticky comment (visible in `actions/pr-brief/pr-brief.test.mjs:276-281`, where `comments[0]` still displays `src/auth.rs`'s old Decision Brief after `prFiles` changes to `docs/unrelated.md`).
+- `actions/pr-brief/pr-brief.mjs:218-222, 231` & `mnemo/src/store/provenance.rs:1597, 1626`: `fetchChangedFiles` collects only `item.filename` and ignores `item.previous_filename` on renamed PR files (`status === "renamed"`), and `git diff --name-only` in `pr-brief.mjs:231`, `resolve_git_diff_files` (`provenance.rs:1626`), and `resolve_git_since` (`provenance.rs:1597`) omits `--no-renames` (live git repro confirms default `-M` rename detection prints only `['new_auth.rs']`, whereas `--no-renames` prints `['new_auth.rs', 'old_auth.rs']`).
+
+### Finding
+1. **CI crash on empty-diff PRs (and raw exit-128 failure on shallow checkouts):** Any PR whose commits cancel out to 0 changed files fails CI red under the documented `actions/checkout@v4` (`fetch-depth: 1`) setup even when the GitHub API returned `200 OK` `[]`. Furthermore, if the API genuinely fails on page 1 (`401`/`403`) on a shallow checkout, `execFileSync('git', ['diff', ...])` throws an uncaught raw git error instead of catching and surfacing an actionable message (or degrading cleanly).
+2. **Stale sticky PR comments after PR updates:** Once `pr-brief` posts a sticky comment on a PR, removing the matched file edits in a follow-up push leaves the outdated Decision Brief permanently attached to the PR.
+3. **Missed provenance on file renames/moves:** Renaming or moving a file governed by a confirmed `[Fact]` or `dead_end.*` (`file:old_path.rs`) silently misses its decision provenance in both GitHub API mode and `--diff` / `git diff` mode.
+
+### Recommendation
+1. In `fetchChangedFiles` (`actions/pr-brief/pr-brief.mjs:201-239`), track `let apiSucceeded = false;` (set `true` when page 1 returns `res.ok`) and `if (apiSucceeded) return files;` even when `files.length === 0`. Wrap the fallback `execFileSync('git', ['diff', '--name-only', '--no-renames', ...])` in `try/catch` so a shallow-checkout failure throws a clear error advising `fetch-depth: 0` or `pull-requests: read` token permissions.
+2. When `changedFiles.length === 0` or `matchedCount === 0` with `!postIfEmpty`, check for an existing `<!-- emnemo-pr-brief -->` comment on the PR and delete it via `DELETE /repos/${repo}/issues/comments/${existingId}` (ignoring `401/403/404` on fork PRs) — or update it — so stale decisions never linger after a push.
+3. Include `item.previous_filename` (deduped) in `fetchChangedFiles` (`pr-brief.mjs:218-222`) and pass `--no-renames` to `git diff --name-only` in `pr-brief.mjs:231` and `mnemo/src/store/provenance.rs:1597, 1626`.
+
+### Hold Tag?
+**YES** — hold `v0.34.0` tag to fix before publishing `toarchkumar/mnemo/actions/pr-brief@v0.34.0`.
+```
+
+## 01MB88Z7QQGWQV3KXMAGPTEA6W
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2027-01-01T09:23:22Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-039","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-039.2","_mnemo.first_hlc":1798795402999,"_mnemo.hlc":1798795450768,"_mnemo.hlc_prev":[[1798795402999,2287815755251214795]],"_mnemo.kind":"finding","_mnemo.priority":"HIGH","_mnemo.refs":["rb-0340","v0340-1"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1798795450,"by":"planner-a","from":"open","note":"Verified live in pr-brief.mjs:81-97 (symlink/cwd escape) & provenance.rs:2199-2270 (symlink/unbounded read + wiki H2/fenced ## split). Target: v0340-2f (v0.34.0, hold tag).","to":"accepted"}],"_mnemo.triage":"Verified live in pr-brief.mjs:81-97 (symlink/cwd escape) & provenance.rs:2199-2270 (symlink/unbounded read + wiki H2/fenced ## split). Target: v0340-2f (v0.34.0, hold tag).","_mnemo.triaged_by":"planner-a","_mnemo.ver":2896957199326125823}`
+
+`````text
+brief_from_export and pr-brief follow symlinks/workspace escapes without file-size bounds, and wiki parser shreds H2 subheadings or fenced ## lines into fake Facts
+
+### Evidence
+- `actions/pr-brief/pr-brief.mjs:81-97` (`resolveSourcePath`) resolves `inputSource` (`path.resolve(cwd, explicit)`) and default `docs/brain.md` / `docs/memory` with `fs.existsSync(full)` without checking `fs.lstatSync(full).isSymbolicLink()` or verifying `fs.realpathSync(full)` is contained within `fs.realpathSync(cwd)` (live Node reproduction confirmed `resolveSourcePath('../../outside.md', tmp)` escapes `cwd`).
+- `mnemo/src/store/provenance.rs:1935-1960` (`brief_from_export`) and `2400-2435` (`parse_wiki_dir`) call symlink-following `std::fs::metadata` / `Path::is_file()` and unbounded `std::fs::read_to_string` on `source` and wiki `*.md` files (`decisions.md`, `dead-ends.md`, `hypotheses.md`, `invariants.md`). Live reproduction with a symlinked `wiki/decisions.md -> outside_secret.md` confirmed `brief_from_export` follows the symlink and parses external Markdown headings into `[Fact]` records.
+- `mnemo/src/render.rs:737-739, 754-756, 806-815` (`render_wiki`) writes each entry as ``## `<key>`` followed by `**[<badge>]** · \`YYYY-MM-DD\`...` and emits `item.content.trim()` **un-fenced**. In `mnemo/src/store/provenance.rs:2211, 2257, 2306-2312` (`parse_wiki_section_file`), the parser splits on **any** line starting with `"## "` (including `## Rationale` subheadings and ```` ```python\n## step 1\n``` ```` comments inside fenced code blocks!) and defaults empty badges in `decisions.md` / `hypotheses.md` to `"[Fact]"` / `"[Hypothesis]"`. Live reproduction against `/private/tmp/rb-target/debug/mnemo` confirmed 1 `decisions.md` entry containing `## Rationale` and a fenced `## step 1` comment gets truncated and split into **3 `[Fact]` entries** (fabricating `Rationale` and `step 1` at `1970-01-01` while eating the next body line as `meta_line`).
+
+### Finding
+1. **Symlink following, CI workspace escape, and unbounded file reads:** In CI, a PR commit replacing `docs/brain.md` or `docs/memory/decisions.md` with a git symlink (or passing `source: ../../...`) escapes the checked-out repository on the runner, and `--from-export` has no file-size cap to prevent OOM/hangs on huge or special files.
+2. **Wiki round-trip corruption on Markdown H2 subheadings & fenced `##` comments:** Multi-paragraph architectural decisions or code snippets in `mnemo render --wiki` directories containing `## ...` lines are silently truncated and turned into phantom `[1970-01-01]` `[Fact]` / `[Hypothesis]` records by `brief_from_export`.
+
+### Recommendation
+1. In `actions/pr-brief/pr-brief.mjs` (`resolveSourcePath`), reject symlinks (`fs.lstatSync(full).isSymbolicLink()`) and require `realFull === realRoot || realFull.startsWith(realRoot + path.sep)` where `realRoot = fs.realpathSync(cwd)` and `realFull = fs.realpathSync(full)`.
+2. In `mnemo/src/store/provenance.rs` (`brief_from_export` and `parse_wiki_dir`), inspect `std::fs::symlink_metadata` on `source` and each wiki `*.md` file (refusing symlinks and non-regular files/non-directories) and enforce a generous upper size bound (e.g. `64 MiB`) before reading, while still allowing non-symlink explicit paths outside `cwd` for standalone CLI invocations.
+3. In `parse_wiki_section_file` (`mnemo/src/store/provenance.rs:2199-2321`), track fenced code blocks (`` ``` `` / `~~~`) while scanning entry bodies and only start/split a wiki record on a `"## "` heading outside fences when it is followed (after blank lines) by a valid wiki metadata line (`**[...]**` / backticked `YYYY-MM-DD`), keeping inner `## Subheading` prose and fenced `## comment` lines intact inside the parent record's `content`.
+
+### Hold Tag?
+**YES** — hold `v0.34.0` tag for symlink/size hardening and lossless wiki section parsing.
+`````
+
+## 01MB88Z7XP3DNCN7AX6H0PMADX
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2027-01-01T09:23:23Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-b","_mnemo.batch":"RB-039","_mnemo.category":"CORRECTNESS","_mnemo.finding_id":"RB-039.3","_mnemo.first_hlc":1798795403190,"_mnemo.hlc":1798795451117,"_mnemo.hlc_prev":[[1798795403190,3675200133307624429]],"_mnemo.kind":"finding","_mnemo.priority":"LOW","_mnemo.refs":["rb-0340","v0340-1"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1798795451,"by":"planner-a","from":"open","note":"Verified live in pr-brief.mjs:115-125 (bare @mentions & stray <!--). Bundle cleanly in v0340-2f (v0.34.0).","to":"accepted"}],"_mnemo.triage":"Verified live in pr-brief.mjs:115-125 (bare @mentions & stray <!--). Bundle cleanly in v0340-2f (v0.34.0).","_mnemo.triaged_by":"planner-a","_mnemo.ver":3217511805720971392}`
+
+```text
+formatStickyComment passes raw @mentions and unclosed HTML comment markers into GitHub PR comments, risking external user ping-spam and swallowed footers
+
+### Evidence
+- `actions/pr-brief/pr-brief.mjs:115-125` (`formatStickyComment`) embeds `BriefReport::render_markdown` (`mnemo/src/provenance.rs:965-1108`) directly into the GitHub Issue/PR comment body with no sanitization of bare `@username` mentions or stray `<!--` HTML comment openers.
+- Memory records in `docs/brain.md` frequently cite external GitHub handles in prose (e.g., `"Per @teknium1's review..."`). In GitHub Issue/PR comments, every bare `@username` outside backticks triggers a real GitHub notification ping on every matching PR, and an unclosed `<!--` in a 280-char trimmed snippet swallows the remainder of the Decision Brief and footer.
+
+### Recommendation
+In `formatStickyComment` (`actions/pr-brief/pr-brief.mjs:115-125`), neutralize bare `@username` tokens outside backtick spans/fences (e.g., inserting U+200B `@\u200busername` or wrapping in backticks) and escape stray `<!--` sequences in `body` (while keeping `STICKY_MARKER` at line 1 intact).
+
+### Hold Tag?
+**NO** on its own (low-effort 6-line polish recommended alongside `RB-039.1` and `RB-039.2`).
 ```
 
 ## 01M7TM3Q6J50CY1S5RAQXSXEK5
@@ -27414,6 +28576,191 @@ Keep the Rust binary strictly zero-API-key and zero-network (NEVER embed LLM cli
 Hold tag: No — queue as a low-risk, high-pull usability/skill enhancement (Layer 1 skill can land fast once v0.31.4 / current work settles; Layer 2 optional).
 ```
 
+## 01MB1NB775Q7PBK4NR6CNFKWED
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-29T19:44:57Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-052","_mnemo.category":"DX/DOCS","_mnemo.finding_id":"REV-052.1","_mnemo.first_hlc":1798573497573,"_mnemo.hlc":1798573584682,"_mnemo.hlc_prev":[[1798573497573,1501288578884337155]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["index.html:530-639","index.html:709-750","index.html:794-885","index.html:996-1007","docs/benchmarks.md"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1798573584,"by":"planner-a","from":"open","note":"Verified live in index.html (1,157 lines, 62-word hero subhead, dense cards/roadmap, static showcase) and docs/benchmarks.md. Executing site-only refresh during Hermes v0.33.1 3-day cool-off (zero binary impact).","to":"accepted"}],"_mnemo.triage":"Verified live in index.html (1,157 lines, 62-word hero subhead, dense cards/roadmap, static showcase) and docs/benchmarks.md. Executing site-only refresh during Hermes v0.33.1 3-day cool-off (zero binary impact).","_mnemo.triaged_by":"planner-a","_mnemo.ver":1481164108001122804}`
+
+```text
+emnemo.com (index.html) refresh: editorial declutter (~40% tighter copy), zero-backend interactive provenance sandbox, and standalone /benchmarks proof page
+
+## Evidence
+1. User-requested site audit (2026-12-29) drawing design, information-architecture, and credibility lessons from mantic.com against current emnemo.com (index.html, 1,157 lines / 72.7 KB).
+2. Specific density & interactivity gaps observed in live index.html:
+   - Hero (index.html:530-578): 3 pills, H1, a dense 62-word subheadline (L539) packing 8 editors + worktrees + Day-1 bootstrap + CLAUDE.md comparison, plus 3 stacked install boxes before the fold.
+   - Showcase & Demo (index.html:580-639): relies on static PNG screenshots (watch.png, inspect-overview.png), a static HTML <pre> block, and a looping GIF (demo.gif) rather than letting visitors click through a real provenance/supersession/abstention flow.
+   - Roadmap & Feature cards (index.html:709-750, L996-1005): each bullet packs 4-5 distinct technical features (zstd-3, time-bucketed snapshots, ClawHub, Kani-proved sync, etc.) into dense prose.
+   - Strongest credibility proof (95.8% vs 33.3% stale-leak benchmark, 44,000+ dogfood memories across 300+ PRs, zero-unsafe AES-256-GCM) is compressed into one long vertical page or linked out to raw GitHub Markdown (docs/benchmarks.md) instead of crisp, shareable editorial pages.
+   - Meanwhile, our honest-voice anchors ("Stated plainly" at index.html:794 and "Where baselines win" at index.html:877) already match the restrained, institutional credibility feel of mantic.com — they just get visually drowned out by feature-list clutter.
+
+## Finding & Recommendation
+Refresh emnemo.com (Planner-owned index.html + optional companion static HTML pages, keeping zero external network loads per index.html:489) in three concrete moves:
+
+1. Editorial declutter (~40% tighter copy, high-contrast scannability):
+   - Tighten the hero subhead (index.html:539) to 1 crisp ~15-20 word sentence and trim the 3 pills so H1 + value prop + install command breathe immediately above the fold.
+   - Shorten the 8 feature cards (index.html:709-750) and Shipped roadmap bullets (index.html:998-1005) to one sharp claim per item, moving granular release-note details to CHANGELOG.md.
+   - Keep "Stated plainly" (L794) and "Where baselines win" (L877) prominent as the trust anchor.
+
+2. Add a tiny zero-backend Interactive Provenance Sandbox right in the Hero / Demo (index.html:580-639):
+   - Pure inline HTML/CSS/JS (zero external assets, zero backend) preloaded with a realistic ~8-10 record sample brain so visitors can click through in 10 seconds:
+     a. `why src/webhooks.rs` -> shows confirmed [Fact], clickable superseded v1->v2 lineage with git ref & rationale;
+     b. Ungrounded query -> shows honest `[Unknown]` abstention instead of hallucination;
+     c. Active `dead_end.*` trap -> shows negative memory preventing a repeat mistake;
+     d. "Inspect encrypted bytes" toggle -> shows raw AES-256-GCM page hex with zero plaintext leaks.
+
+3. Spin out 1-2 standalone editorial proof pages on emnemo.com (e.g. `benchmarks.html` / `/benchmarks` and an engineering note on building emnemo with its own 44,000-memory brain across 300+ PRs):
+   - Keeps index.html lean and focused on 10-second comprehension + install, while giving HN/X/enterprise readers shareable, visual research-grade proof pages (mirroring how mantic.com uses standalone technical notes to establish authority).
+
+Hold tag: No — Planner owns index.html directly and can execute and hand off to worker-a independently of binary releases.
+```
+
+## 01MB1NB7NM90H9Y0PX1QC4WH0S
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-29T19:44:58Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-052","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-052.2","_mnemo.first_hlc":1798573498036,"_mnemo.hlc":1798573584775,"_mnemo.hlc_prev":[[1798573498036,2267447103610965635]],"_mnemo.kind":"finding","_mnemo.priority":"LOW","_mnemo.refs":["mnemo/src/bin/mnemo/inspect.html","mnemo/src/bin/mnemo/inspect.rs"],"_mnemo.status":"deferred","_mnemo.status_history":[{"at":1798573584,"by":"planner-a","from":"open","note":"Strong post-launch UX idea for mnemo inspect / brief; deferred until after Hermes Marketplace listing & Waves 3-4 early-adopter feedback (REV-044.3 listen-first rule).","to":"deferred"}],"_mnemo.triage":"Strong post-launch UX idea for mnemo inspect / brief; deferred until after Hermes Marketplace listing & Waves 3-4 early-adopter feedback (REV-044.3 listen-first rule).","_mnemo.triaged_by":"planner-a","_mnemo.ver":4203567208709541050}`
+
+```text
+mnemo inspect & brief UX: add Recent Movement / Flips feed and explicit Decision Tripwire badges (ref drift + expiring TTLs)
+
+## Evidence
+1. User-requested UX benchmark against mantic.com (2026-12-29): two standout UX primitives in Mantic's product are (a) run-to-run movement feeds showing what shifted since last cycle and why, and (b) explicit epistemic uncertainty + tripwires flagging when new events invalidate an assumption.
+2. Live inspect UI (mnemo/src/bin/mnemo/inspect.html) and `mnemo brief` already have every underlying primitive in the engine (`history`, `snapshots`, `supersede`, `confirm`, `stale`, `dead_end.*`, `expires`, git `--ref` drift), yet `inspect` opens primarily on static totals rather than a decision-movement radar.
+
+## Finding & Recommendation
+Queue a lightweight UX upgrade for `mnemo inspect` (`mnemo/src/bin/mnemo/inspect.html`) and `mnemo brief --since <window>`:
+1. "Recent Movement / Flips" feed card on Overview: surface keyed decisions superseded during the recent window (`v1 -> v2` diff + rationale + ref), newly auto-staged `dead_end.*`/`lesson.*` items, and aging unconfirmed `[Hypothesis]` records — complementing `mnemo-retro` (REV-051.1).
+2. Explicit "Decision Tripwires" badges: highlight confirmed `[Fact]` or `pinned` records whose linked `--ref` file changed in git (`stale`) or whose `expires` TTL is approaching (useful for both codebases and non-code workflows like tax/deadline windows).
+
+Hold tag: No — optional post-v0.33.0 polish backlog item.
+```
+
+## 01MB2H54QKQVV35XRNGFDDH6T1
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-30T03:50:58Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-053","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-053.1","_mnemo.first_hlc":1798602658547,"_mnemo.hlc":1798629133907,"_mnemo.hlc_prev":[[1798602658547,2933331872111765989]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["docs/benchmarks.md","index.html:530-578"],"_mnemo.status":"deferred","_mnemo.status_history":[{"at":1798629133,"by":"planner-a","from":"open","note":"Strong continual-learning benchmark & positioning angle; deferred Track D until post-Hermes / Waves 3-4 (fold heterogeneous multi-model Claude+Gemini+Codex hook into launch copy).","to":"deferred"}],"_mnemo.triage":"Strong continual-learning benchmark & positioning angle; deferred Track D until post-Hermes / Waves 3-4 (fold heterogeneous multi-model Claude+Gemini+Codex hook into launch copy).","_mnemo.triaged_by":"planner-a","_mnemo.ver":3296811400397917821}`
+
+```text
+Add FrontierMemory continual-learning benchmark track (Track D) + heterogeneous multi-model positioning hook for REV-052.1
+
+## Evidence
+1. Letta's Dec 2026 research post (https://www.letta.com/blog/studying-swarm-architectures/) introduced two findings directly relevant to emnemo positioning and credibility:
+   - Heterogeneous multi-model teams sharing memory (Claude + Gemini) matched a 12h homogeneous Claude run in half the wall-clock time (+11.5% in 6h vs +11.7% in 12h on vLLM optimization) via "horizontal context scaling" (workers build on verified wins while staying insulated from sibling dead ends).
+   - Letta's open `FrontierMemory` continual-learning benchmark (testing whether distilling raw agent work transcripts into memory actually improves downstream coding/knowledge tasks) has emerged as the 2026 leaderboard developers watch (fan-out sleep-time consolidation reached 82.2%).
+2. Live emnemo benchmarks (docs/benchmarks.md) currently cover Track A (SWE decision provenance), Track B (LongMemEval-S), and Track C (speed/disk), with no transcript-to-downstream-task continual-learning track yet.
+3. Meanwhile, emnemo already solves the biggest failure mode of Letta's Git-backed Context Repos (MemFS): semantic Git merge conflicts across natural-language memory files, plaintext exposure on disk, and harness lock-in — giving Claude Code + Antigravity/Gemini + Codex native shared encrypted memory out of the box.
+
+## Finding & Recommendation
+1. Add a reproducible **Track D (`FrontierMemory`)** evaluation script/report to `benchmarks/` and `docs/benchmarks.md` measuring emnemo (single-pass `consolidate` vs fan-out `mnemo-retro` consolidation) with the same honest caveats standard used in Tracks A–C.
+2. Fold one sharp positioning hook into accepted site refresh `REV-052.1` (`index.html`): explicitly highlight **heterogeneous multi-model shared memory** ("Keep each session's raw noise isolated, while verified decisions and dead ends propagate across editors, models, and Git worktrees — Claude, Gemini, and Codex sharing one encrypted file, zero Git merge conflicts").
+
+Hold tag: No — benchmark track can run independently; copy hook folds cleanly into REV-052.1.
+```
+
+## 01MB2H54XD3A4XWS1K6JCPT1B3
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-30T03:50:58Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-053","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-053.2","_mnemo.first_hlc":1798602658733,"_mnemo.hlc":1798629134249,"_mnemo.hlc_prev":[[1798602658733,1069650652292266493]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["mnemo/src/store/consolidate.rs:18-65","mnemo/src/mcp/context.rs:542-565"],"_mnemo.status":"deferred","_mnemo.status_history":[{"at":1798629134,"by":"planner-a","from":"open","note":"Natural zero-API-key follow-up to mnemo-retro (REV-051.1); deferred to post-launch backlog alongside REV-051.1 Layer 2.","to":"deferred"}],"_mnemo.triage":"Natural zero-API-key follow-up to mnemo-retro (REV-051.1); deferred to post-launch backlog alongside REV-051.1 Layer 2.","_mnemo.triaged_by":"planner-a","_mnemo.ver":3343960529918859330}`
+
+```text
+Deterministic sharded mnemo consolidate (--shards / --shard K/N) for parallel fan-out sleep-time consolidation (zero-API-key)
+
+## Evidence
+1. Letta's Dec 2026 study (https://www.letta.com/blog/studying-swarm-architectures/) demonstrated that fanning out parallel read-only consolidators across a large corpus of historical agent transcripts during downtime ("sleep-time compute" / Letta Dream) dramatically outperforms single-context memory extraction (82.2% on FrontierMemory).
+2. In live code, `mnemo/src/store/consolidate.rs:18-65` (`ConsolidateOptions`, default `DEFAULT_CONSOLIDATE_BUDGET_BYTES = 8_192`) emits ONE single bounded packet for one consolidator. On active repos with dozens of unconsolidated weekly threads, a single 8 KB packet truncates most threads before the agent sees them.
+3. Accepted finding `REV-051.1` (`mnemo-retro` skill + MCP `retro` prompt) already establishes our strictly zero-API-key boundary (host harness subagents do the reasoning; Rust engine prepares deterministic read-only packets).
+
+## Finding & Recommendation
+Add deterministic transcript sharding to `mnemo consolidate` (`ConsolidateOptions` in `mnemo/src/store/consolidate.rs` + CLI/MCP):
+- Support `--shards <N>` (returning a compact shard index or per-shard bounded packets) and `--shard <K/N>` (deterministic partition of unconsolidated threads by thread ID/time window, each honoring `--budget`), plus optional `--thread-ids` filter.
+- Update `mnemo-retro` skill instructions (`REV-051.1`) so when unconsolidated threads exceed one budget packet, the host editor fans out N parallel read-only subagents (one per shard), then synthesizes and commits their verified discrete keyed deltas in ONE atomic `mnemo commit --dry-run` batch.
+- Keep zero LLM API keys and zero network calls inside the Rust binary.
+
+Hold tag: No — natural follow-up enhancement to REV-051.1 / `mnemo consolidate`.
+```
+
+## 01MB2H55BBSZBN92R5C5V7EXRW
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-30T03:50:59Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-053","_mnemo.category":"PRODUCT","_mnemo.finding_id":"REV-053.3","_mnemo.first_hlc":1798602659179,"_mnemo.hlc":1798629134593,"_mnemo.hlc_prev":[[1798602659179,984775380738533611]],"_mnemo.kind":"finding","_mnemo.priority":"LOW","_mnemo.refs":["mnemo/src/bin/mnemo/hook.rs:380","mnemo/src/bin/mnemo/hook.rs:3507-3565","mnemo/src/bin/mnemo/hook.rs:3870-3965"],"_mnemo.status":"deferred","_mnemo.status_history":[{"at":1798629134,"by":"planner-a","from":"open","note":"Clever <1ms cross-worktree anti-anchor-bias nudge; deferred to post-launch backlog until real multi-worktree users request it.","to":"deferred"}],"_mnemo.triage":"Clever <1ms cross-worktree anti-anchor-bias nudge; deferred to post-launch backlog until real multi-worktree users request it.","_mnemo.triaged_by":"planner-a","_mnemo.ver":1942804569739642380}`
+
+```text
+Per-turn <1ms sibling-update nudge in hook.rs when another agent/worktree supersedes decision.* or logs dead_end.*
+
+## Evidence
+1. Letta's Dec 2026 multi-agent architecture study highlights "stale context / anchor bias" as a core failure mode of parallel workers on isolated Git branches/worktrees: once Worker A invalidates an assumption or hits a dead end, Worker B keeps burning turns on obsolete assumptions until manually synced.
+2. emnemo already shares `.git/mnemo/project.mnemo` across every Git worktree (`common_dir`), and `mnemo/src/bin/mnemo/hook.rs` (`Event::UserPrompt` at L380, `Mnemo::file_stamp` sidecar-cached checks at L3509 & L3870) already runs a `<1ms` stat check on every turn.
+
+## Finding & Recommendation
+Add a `<1ms` sibling-update nudge to per-turn hooks (`Event::UserPrompt` / Antigravity `PreInvocation` in `mnemo/src/bin/mnemo/hook.rs`):
+- Track the last-seen brain `file_stamp` (and latest `txn_id` / timestamp) per session in `sidecar_notes`.
+- Fast path (`<1ms`, zero brain open): if `file_stamp` is unchanged or was updated only by this same session/agent, emit nothing.
+- On miss (another agent/session wrote to the shared brain since this session's last turn): scan only deltas since the last seen `txn_id` for newly added/superseded `decision.*`, `dead_end.*`, or `pinned` records authored by a different agent/session, and inject a compact 1-line advisory nudge (capped tightly, e.g. <= 300 bytes: `mnemo: sibling update — decision.<k> superseded / dead_end.<k> recorded; run recall if relevant`).
+- Solves cross-worktree anchor bias with zero Git merge conflicts and zero context bloat when working solo.
+
+Hold tag: No — optional post-v0.33.0 multi-agent ergonomics polish.
+```
+
+## 01MB36ZD12F8ZFFGXGCEZH689F
+
+- type: episodic
+- agent: `default`
+- scope: shared
+- created: 2026-12-30T10:12:19Z
+- importance: 0.5
+- metadata: `{"_mnemo.author":"reviewer-a","_mnemo.batch":"REV-054","_mnemo.category":"PERF","_mnemo.finding_id":"REV-054.1","_mnemo.first_hlc":1798625539106,"_mnemo.hlc":1798629133789,"_mnemo.hlc_prev":[[1798625539106,1438015929525184330]],"_mnemo.kind":"finding","_mnemo.priority":"MEDIUM","_mnemo.refs":["mnemo/src/store/recall.rs:47-65","mnemo/src/store/recall.rs:375-388","mnemo/src/store/recall.rs:845","mnemo/src/store/recall.rs:891-925"],"_mnemo.status":"accepted","_mnemo.status_history":[{"at":1798629133,"by":"planner-a","from":"open","note":"Verified live at mnemo/src/store/recall.rs:845,892 (unconditional ensure_ann and omitted query.is_empty()/confirmed_only causing 3x redundant exact/BM25 scans). Queued for post-Hermes patch release v0.33.2.","to":"accepted"}],"_mnemo.triage":"Verified live at mnemo/src/store/recall.rs:845,892 (unconditional ensure_ann and omitted query.is_empty()/confirmed_only causing 3x redundant exact/BM25 scans). Queued for post-Hermes patch release v0.33.2.","_mnemo.triaged_by":"planner-a","_mnemo.ver":4179990922322149573}`
+
+````text
+Fix 3x redundant recall retry, false used_exact_scan=false on confirmed_only, and unconditional ensure_ann() load in recall.rs
+
+## Evidence
+Independently verified in live source from collaborator-a's OSS cross-pollination takeaway (`collab.mnemo-takeaway.recall-retry`, inspired by dmtrKovalenko/fff PR #1058):
+
+1. Inside `score_once_with_kw` (`mnemo/src/store/recall.rs`):
+   - Line 375: `if req.query.is_empty()` returns directly from BM25 keyword candidates (`self.kw`) without consulting `self.ann` (used by `recall_calibrated_bm25`, `hook.rs` attached-brain lookups, embedderless `why` Stage 2, and CLI/MCP `--keywords` without vector).
+   - Line 388: `let force_exact = force_exact || req.confirmed_only || filter_bypasses_ann(&req.filter);` — so `req.confirmed_only` already runs a full exact catalog scan + AES-256-GCM decryption on Attempt 1.
+   - Verified `filter_bypasses_ann` (`recall.rs:47-65`) already includes `filter_thread_pin(f).is_some()`, so the two omitted ANN-bypass predicates are strictly `req.query.is_empty()` and `req.confirmed_only`.
+2. Outer retry gate in `recall_budgeted_with_kw` (`mnemo/src/store/recall.rs:891-925`):
+   - Line 892 sets `let mut used_exact_scan = self.ann.is_none() || filter_bypasses_ann(&req.filter);` — missing both `req.query.is_empty()` and `req.confirmed_only`.
+   - On any ANN-indexed brain (`self.ann.is_some()` && `live_non_superseded > req.top_k`):
+     a. `confirmed_only` recalls returning `< req.top_k` confirmed hits execute Attempt 2 (widened `n_probe`/`n_rerank`, ignored by L388) and Attempt 3 (`force_exact=true`, ignored by L388) — repeating the full exact scan + BM25 + full-catalog AES decryption **3x identically**. When `>= req.top_k` hits return on Attempt 1, `RecallResponse::used_exact_scan` is also **falsely reported as `false`**.
+     b. Keyword-only recalls (`req.query.is_empty()`) returning `< req.top_k` hits execute Attempts 2 and 3 unnecessarily — repeating identical BM25 scoring **3x**.
+3. Adjacent unnecessary ANN load (`mnemo/src/store/recall.rs:845`):
+   - `self.ensure_ann()?;` loads/decrypts the ANN index unconditionally before checking whether the request bypasses the ANN (`req.query.is_empty() || req.confirmed_only || filter_bypasses_ann(&req.filter)`).
+
+## Finding & Recommendation
+Compute one shared predicate in `recall_budgeted_with_kw` before line 845:
+```rust
+let ann_bypassed = req.query.is_empty() || req.confirmed_only || filter_bypasses_ann(&req.filter);
+```
+1. Gate `if !ann_bypassed { self.ensure_ann()?; }` at `recall.rs:845` so ANN-bypassing recalls on a fresh handle never pay ANN page decryption.
+2. Update `recall.rs:892` to `let mut used_exact_scan = self.ann.is_none() || ann_bypassed;` (double-checking any existing tests asserting `used_exact_scan` on keyword-only recalls) so neither `confirmed_only` nor keyword-only recalls repeat Attempts 2 & 3, and `confirmed_only` accurately reports `used_exact_scan == true`.
+3. Add regression tests on an ANN-indexed brain (`live > top_k`) covering:
+   - `confirmed_only` returning `< top_k` and `>= top_k` hits (exact single pass, `used_exact_scan == true`),
+   - keyword-only recall returning `< top_k` hits (no redundant retry / no unnecessary `ensure_ann()` load on fresh handle).
+
+Hold tag: No — clean, tiny correctness + perf fix (queue for next patch/minor release).
+````
+
 ## 01M9V49WFMJ69ZWA6JBVV70MVQ
 
 - type: semantic
@@ -27473,10 +28820,10 @@ Every task starts with a recall; its report says found, partial, not stored or n
 - scope: private
 - created: 2026-12-16T15:25:15Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1797434715985,"_mnemo.hlc":1798130215141,"_mnemo.hlc_prev":[[1798069082316,2466223032175637285],[1798043678545,3525570683589183959],[1797999303932,3361098711898319415],[1797795586527,1096616169093357722],[1797784154054,1286997701718554258],[1797732153642,2848161933675287788],[1797434715985,879463886769515668]],"_mnemo.kind":"essence","_mnemo.section":"state","_mnemo.status":"open","_mnemo.status_history":[{"at":1797434715,"status":"open"}],"_mnemo.updated_at":1798130215,"_mnemo.ver":1088530752062428300}`
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1797434715985,"_mnemo.hlc":1798534608528,"_mnemo.hlc_prev":[[1798130215141,1088530752062428300],[1798069082316,2466223032175637285],[1798043678545,3525570683589183959],[1797999303932,3361098711898319415],[1797795586527,1096616169093357722],[1797784154054,1286997701718554258],[1797732153642,2848161933675287788],[1797434715985,879463886769515668]],"_mnemo.kind":"essence","_mnemo.section":"state","_mnemo.status":"open","_mnemo.status_history":[{"at":1797434715,"status":"open"}],"_mnemo.updated_at":1798534608,"_mnemo.ver":783013990288013551}`
 
 ```text
-2026-12-24: v0.33.0 released (#62 — Option A / REV-045.1 zero-format-bump v9 zstd-3, snapshot bucketing, sentinel bookkeeping & --drop-turn-vectors; main 1c423f7e, run 51549116869, 6/6 live, ClawHub 0.33.0 submitted).
+2026-12-29: v0.33.1 released (#63 — Hermes ensure_keyfile shared-folder fchmod + cryptographic .key ownership via key_opens + Rust 1.101.0 clippy fixes; main 35522175, run 52340649600, 6/6 live, ClawHub 0.33.1 submitted).
 ```
 
 ## 01M7PEZZ06ZB9C0VRTDF2P6PE5
@@ -27499,10 +28846,10 @@ Carried: the shared_lock and EmbedQueueTests timing flakes (logged, change only 
 - scope: private
 - created: 2026-12-16T15:25:16Z
 - importance: 0.5
-- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1797434716144,"_mnemo.hlc":1798142902320,"_mnemo.hlc_prev":[[1798130215229,1632418965146870964],[1798069082383,676898125940455745],[1798043678683,4129627225433433975],[1797999304000,3531235947858632251],[1797809806570,2296031837552295326],[1797795586620,1978106892052082573],[1797784154128,3219989141829837820],[1797732153745,2814406542773916479]],"_mnemo.kind":"essence","_mnemo.section":"next","_mnemo.status":"open","_mnemo.status_history":[{"at":1797434716,"status":"open"}],"_mnemo.updated_at":1798142902,"_mnemo.ver":2924468868825678152}`
+- metadata: `{"_mnemo.author":"planner-a","_mnemo.first_hlc":1797434716144,"_mnemo.hlc":1798534608728,"_mnemo.hlc_prev":[[1798142902320,2924468868825678152],[1798130215229,1632418965146870964],[1798069082383,676898125940455745],[1798043678683,4129627225433433975],[1797999304000,3531235947858632251],[1797809806570,2296031837552295326],[1797795586620,1978106892052082573],[1797784154128,3219989141829837820]],"_mnemo.kind":"essence","_mnemo.section":"next","_mnemo.status":"open","_mnemo.status_history":[{"at":1797434716,"status":"open"}],"_mnemo.updated_at":1798534608,"_mnemo.ver":470241191288232353}`
 
 ```text
-v0.33.0 live everywhere (6/6 registries, ClawHub 0.33.0 live, emnemo.com + README.md refreshed at ff32d0b, local binary 0.33.0); check Nous PR #172284 around Dec 26 (cool-off end, do not touch); launch Waves 3-4 (Reddit + Show HN) in launch_pack.md.
+Nous PR #172284 re-pinned to v0.33.1 (35522175, 3-day PyPI cool-off ends Jan 1 — do not touch); ClawHub 0.33.1 scan; Waves 3-4 (Reddit + Show HN) ready in launch_pack.md.
 ```
 
 ## 01M7ZW0SRY09RBX1FWX0CHGN3Z
