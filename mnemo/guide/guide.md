@@ -929,15 +929,19 @@ creating extra files, shadow Git branches, or committed raw transcripts.
   cap bytes, `--attach` for federated read-only lookup, and
   `--format text` or `--format json`. Also exposed as the read-only MCP
   `why` tool.
-- **Session handoff briefs (`brief`):** run `mnemo brief --since HEAD~5`
+- **Session & PR handoff briefs (`brief`):** run `mnemo brief --since HEAD~5`
   or `mnemo brief --since 2026-12-01` (with optional `--ref src/cache`,
+  `--file src/auth.rs`, `--changed-files -`, `--diff origin/main...HEAD`,
   `--pr` for `Mnemo-Ref:` commit trailers, `--budget`, and
   `--format markdown` or `--format json`) to generate an unconditionally
-  privacy-safe brief of confirmed decisions, unconfirmed/hypothesis items,
+  privacy-safe brief of confirmed decisions, a dedicated `## Dead Ends Avoided`
+  section (`dead_end.*` / `lesson.*`), unconfirmed/hypothesis items,
   drifted/superseded history, and `[Unknown]` gaps (secrets, local home
   paths, private records, unverified `SECURITY` findings, and raw prompts
-  are always omitted/redacted). Also exposed as the read-only MCP `brief`
-  tool.
+  are always omitted/redacted). Pass `mnemo brief --from-export docs/brain.md`
+  (or a `mnemo render --wiki docs/memory` directory) in CI with zero passphrase or `.mnemo`
+  file, or use the reusable `actions/pr-brief` GitHub Action to post sticky PR
+  comments. Also exposed as the read-only MCP `brief` tool.
 - **Browser 1-click confirmation (`inspect`):** `mnemo inspect` displays
   live epistemic badges and lets a human confirm `[Unconfirmed]` /
   `[Hypothesis]` memories with one click over a localhost CSRF-guarded

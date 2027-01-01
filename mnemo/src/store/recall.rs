@@ -841,8 +841,15 @@ impl Mnemo {
                 got: req.query.len(),
             });
         }
-        // PERF-1 step 3: the ANN index loads on the first recall.
-        self.ensure_ann()?;
+        // REV-054.1: skip lazy ANN loading and the 2x/exact retry loop
+        // whenever `score_once_with_kw` already bypasses `self.ann`
+        // (keyword-only, `confirmed_only`, or an ANN-bypassing filter).
+        let ann_bypassed =
+            req.query.is_empty() || req.confirmed_only || filter_bypasses_ann(&req.filter);
+        // PERF-1 step 3: the ANN index loads on the first recall that uses it.
+        if !ann_bypassed {
+            self.ensure_ann()?;
+        }
         // Access-tracking bumps `accessed_at` / `access_count` in the
         // catalog, which is a mutation. On a read-only handle the caller
         // must pass `track_access(false)` (via CLI `--no-track`).
@@ -889,7 +896,7 @@ impl Mnemo {
         // default (unpinned) recall path and jumped straight to an
         // exact scan on moderately selective filters.
         let mut scored = self.score_once_with_kw(req, now, false, kw_norm)?;
-        let mut used_exact_scan = self.ann.is_none() || filter_bypasses_ann(&req.filter);
+        let mut used_exact_scan = self.ann.is_none() || ann_bypassed;
         if !used_exact_scan && scored.len() < req.top_k && live_non_superseded > req.top_k {
             if let Some(ann) = &self.ann {
                 let (default_probe, default_rerank) = ann.effective_defaults();
@@ -1000,4 +1007,169 @@ impl Mnemo {
     }
 
     // --- approximate index ------------------------------------------------
+}
+
+#[cfg(test)]
+mod rev054_tests {
+    use super::*;
+    use crate::crypto::KdfParams;
+    use crate::index::IndexConfig;
+    use crate::memory::{Memory, MemoryType};
+    use crate::provenance::ConfirmOpts;
+    use crate::store::MnemoConfig;
+
+    fn unit_vec(dim: usize, angle: f32) -> Vec<f32> {
+        let mut v = vec![0.0f32; dim];
+        v[0] = angle.cos();
+        v[1] = angle.sin();
+        v[2] = 0.25;
+        let norm: f32 = v.iter().map(|x| x * x).sum::<f32>().sqrt();
+        for x in &mut v {
+            *x /= norm;
+        }
+        v
+    }
+
+    #[test]
+    fn rev054_ann_bypassed_skips_ensure_ann_and_reports_exact_scan() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("rev054.mnemo");
+        let dim = 8;
+        let cfg = MnemoConfig {
+            dimensions: dim,
+            kdf: KdfParams::fast(),
+            ..Default::default()
+        };
+        let mut db = Mnemo::create(&path, "rev054-pw", cfg).unwrap();
+
+        // Populate enough facts (> top_k) to persist a real IVF+PQ ANN index.
+        let mut first_id = None;
+        for i in 0..48usize {
+            let v = unit_vec(dim, (i as f32) * 0.15);
+            let content = if i == 0 {
+                "confirmed alpha decision for storage engine".to_string()
+            } else if i == 1 {
+                "confirmed beta decision for storage engine".to_string()
+            } else {
+                format!("background unconfirmed memory item {i}")
+            };
+            let id = db
+                .remember(Memory::new(content, MemoryType::Semantic, v))
+                .unwrap();
+            if i == 0 {
+                first_id = Some(id);
+            }
+            if i < 2 {
+                db.confirm_memory(&id.to_string(), ConfirmOpts::via("cli"))
+                    .unwrap();
+            }
+        }
+        // Build and persist a real IVF+PQ ANN index directly so this unit test
+        // exercises `ann_unloaded == true` even without `--features dev-hooks`.
+        let mems = db.memories().unwrap();
+        let items: Vec<(u128, &[f32])> =
+            mems.iter().map(|m| (m.id.0, m.vector.as_slice())).collect();
+        let mut idx = crate::index::IvfPqIndex::build(
+            dim,
+            &items,
+            IndexConfig {
+                n_partitions: 4,
+                pq_subspaces: 2,
+                seed: 42,
+                ..IndexConfig::default()
+            },
+        )
+        .unwrap();
+        idx.enable_log();
+        db.ann = Some(idx);
+        db.ann_unloaded = false;
+        db.index_rebase = true;
+        db.dirty_index = true;
+        db.index_persist.forced = true;
+        db.flush().unwrap();
+        drop(db);
+
+        // Fresh handle: ANN index exists on disk (`ann_unloaded == true`) and is not loaded yet.
+        let mut fresh = Mnemo::open_read_only(&path, "rev054-pw").unwrap();
+        assert!(fresh.ann.is_none());
+        assert!(fresh.ann_unloaded);
+
+        // 1. `confirmed_only` returning < top_k (2 < 5): must NOT load ANN, must report exact scan.
+        let q = unit_vec(dim, 0.0);
+        let r_short = fresh
+            .recall_budgeted(
+                &RecallRequest::new(q.clone())
+                    .top_k(5)
+                    .confirmed_only(true)
+                    .track_access(false),
+            )
+            .unwrap();
+        assert_eq!(r_short.hits.len(), 2);
+        assert!(r_short.used_exact_scan);
+        assert!(
+            fresh.ann.is_none() && fresh.ann_unloaded,
+            "confirmed_only must skip ensure_ann()"
+        );
+
+        // 2. `confirmed_only` returning >= top_k (2 >= 2): still must NOT load ANN, still exact scan.
+        let r_full = fresh
+            .recall_budgeted(
+                &RecallRequest::new(q.clone())
+                    .top_k(2)
+                    .confirmed_only(true)
+                    .track_access(false),
+            )
+            .unwrap();
+        assert_eq!(r_full.hits.len(), 2);
+        assert!(r_full.used_exact_scan);
+        assert!(fresh.ann.is_none() && fresh.ann_unloaded);
+
+        // 3. Keyword-only recall returning < top_k (1 < 5): must NOT load ANN, must report exact scan.
+        let r_kw = fresh
+            .recall_budgeted(
+                &RecallRequest::new(Vec::new())
+                    .keywords("alpha")
+                    .top_k(5)
+                    .track_access(false),
+            )
+            .unwrap();
+        assert_eq!(r_kw.hits.len(), 1);
+        assert_eq!(r_kw.hits[0].memory.id, first_id.unwrap());
+        assert!(r_kw.used_exact_scan);
+        assert!(
+            fresh.ann.is_none() && fresh.ann_unloaded,
+            "keyword-only recall must skip ensure_ann()"
+        );
+
+        // 4. Normal vector recall DOES load ANN and uses it (`used_exact_scan == false`).
+        let r_ann = fresh
+            .recall_budgeted(&RecallRequest::new(q.clone()).top_k(5).track_access(false))
+            .unwrap();
+        assert_eq!(r_ann.hits.len(), 5);
+        assert!(!r_ann.used_exact_scan);
+        assert!(fresh.ann.is_some() && !fresh.ann_unloaded);
+
+        // 5. Even after ANN is loaded, `confirmed_only` and keyword-only STILL report `used_exact_scan == true`.
+        let r_conf_after = fresh
+            .recall_budgeted(
+                &RecallRequest::new(q)
+                    .top_k(2)
+                    .confirmed_only(true)
+                    .track_access(false),
+            )
+            .unwrap();
+        assert_eq!(r_conf_after.hits.len(), 2);
+        assert!(r_conf_after.used_exact_scan);
+
+        let r_kw_after = fresh
+            .recall_budgeted(
+                &RecallRequest::new(Vec::new())
+                    .keywords("alpha")
+                    .top_k(5)
+                    .track_access(false),
+            )
+            .unwrap();
+        assert_eq!(r_kw_after.hits.len(), 1);
+        assert!(r_kw_after.used_exact_scan);
+    }
 }

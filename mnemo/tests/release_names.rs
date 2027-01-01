@@ -254,3 +254,29 @@ fn the_node_package_manifest_matches_this_version_and_all_five_targets() {
         ".github/release-npm must say true or false, got {flag:?}"
     );
 }
+
+/// v0.34.0 (REV-044.3): the reusable PR Decision Brief composite GitHub Action
+/// pins its default CLI release tag to this crate's version and verifies
+/// downloaded binaries against SHA256SUMS (never unverified `curl | sh`).
+#[test]
+fn the_pr_brief_action_pins_this_version_and_verifies_sha256sums() {
+    let tag = format!("v{}", env!("CARGO_PKG_VERSION"));
+    let yml = read("../actions/pr-brief/action.yml");
+    assert!(
+        yml.contains(&format!("default: \"{tag}\"")),
+        "bump actions/pr-brief/action.yml default version to {tag} with manifests"
+    );
+    assert!(
+        !yml.contains("github.event."),
+        "actions/pr-brief/action.yml must never interpolate github.event.* in shell blocks"
+    );
+    let script = read("../actions/pr-brief/pr-brief.mjs");
+    assert!(
+        script.contains(&format!("'{tag}'")),
+        "bump actions/pr-brief/pr-brief.mjs fallback default version to {tag} with manifests"
+    );
+    assert!(
+        script.contains("SHA256SUMS") && script.contains("timingSafeEqual"),
+        "actions/pr-brief/pr-brief.mjs must verify downloaded binaries against SHA256SUMS"
+    );
+}
