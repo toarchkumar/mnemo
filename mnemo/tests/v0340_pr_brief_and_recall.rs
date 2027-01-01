@@ -571,6 +571,160 @@ fn brief_from_export_supports_git_diff_range() {
 }
 
 #[test]
+fn brief_from_export_diff_preserves_old_path_on_git_rename_rb039_1() {
+    let dir = tempfile::tempdir().unwrap();
+    run_git(dir.path(), &["init", "-q"]);
+    std::fs::create_dir_all(dir.path().join("src")).unwrap();
+    std::fs::write(
+        dir.path().join("src/old_auth.rs"),
+        "pub fn verify_token(token: &str) -> bool { !token.is_empty() }\n",
+    )
+    .unwrap();
+    run_git(dir.path(), &["add", "src/old_auth.rs"]);
+    run_git(dir.path(), &["commit", "-q", "-m", "initial"]);
+    let base = run_git(dir.path(), &["rev-parse", "HEAD"]);
+
+    // Pure `git mv` rename: default `git diff --name-only` only prints `src/new_auth.rs`,
+    // dropping `src/old_auth.rs`. `--no-renames` emits both so decisions anchored to
+    // `file:src/old_auth.rs` still surface.
+    run_git(dir.path(), &["mv", "src/old_auth.rs", "src/new_auth.rs"]);
+    run_git(dir.path(), &["commit", "-q", "-m", "rename auth module"]);
+
+    let export_file = dir.path().join("docs/brain.md");
+    std::fs::create_dir_all(export_file.parent().unwrap()).unwrap();
+    std::fs::write(
+        &export_file,
+        "# mnemo export\n\n\
+## 01MA0000000000000000000021\n\n\
+- type: semantic\n\
+- agent: `default`\n\
+- key: `decision.auth-rename`\n\
+- scope: shared\n\
+- created: 2026-12-30T00:00:00Z\n\
+- importance: 0.9\n\
+- metadata: `{\"_mnemo.confirmed_at\":1798588800,\"_mnemo.epistemic\":\"fact\",\"_mnemo.key\":\"decision.auth-rename\",\"_mnemo.refs\":[\"file:src/old_auth.rs\"]}`\n\n\
+```text\nAlways verify Ed25519 signature before trusting session claims.\n```\n",
+    )
+    .unwrap();
+
+    let range = format!("{base}...HEAD");
+    let opts = BriefOptions::default().diff(range).workdir(dir.path());
+    let report = brief_from_export(&export_file, &opts).unwrap();
+    assert_eq!(
+        report.facts.len(),
+        1,
+        "decision anchored to renamed old path must match under --no-renames"
+    );
+    assert_eq!(report.facts[0].key.as_deref(), Some("decision.auth-rename"));
+}
+
+#[test]
+fn brief_from_export_rejects_symlinks_and_oversized_files_rb039_2() {
+    let dir = tempfile::tempdir().unwrap();
+
+    // 1. Oversized file (> 64 MiB sparse file) is rejected without reading it into memory.
+    let huge = dir.path().join("huge.md");
+    let f = std::fs::File::create(&huge).unwrap();
+    f.set_len(64 * 1024 * 1024 + 1).unwrap();
+    drop(f);
+    let err = brief_from_export(&huge, &BriefOptions::default()).unwrap_err();
+    let msg = err.to_string();
+    assert!(
+        msg.contains("64 MiB"),
+        "expected 64 MiB limit error, got: {msg}"
+    );
+
+    // 2. Symlink refusal (both top-level export file and child inside wiki dir).
+    #[cfg(unix)]
+    {
+        let outside = dir.path().join("outside.md");
+        std::fs::write(&outside, "# external secret\n").unwrap();
+
+        let sym_export = dir.path().join("link-brain.md");
+        std::os::unix::fs::symlink(&outside, &sym_export).unwrap();
+        let err = brief_from_export(&sym_export, &BriefOptions::default()).unwrap_err();
+        assert!(
+            err.to_string().contains("symlink"),
+            "expected symlink refusal for export file, got: {err}"
+        );
+
+        let wiki_dir = dir.path().join("wiki");
+        std::fs::create_dir_all(&wiki_dir).unwrap();
+        std::os::unix::fs::symlink(&outside, wiki_dir.join("decisions.md")).unwrap();
+        let err = brief_from_export(&wiki_dir, &BriefOptions::default()).unwrap_err();
+        assert!(
+            err.to_string().contains("symlink"),
+            "expected symlink refusal for wiki child, got: {err}"
+        );
+    }
+}
+
+#[test]
+fn brief_from_export_wiki_preserves_inner_subheadings_and_fenced_headings_rb039_2() {
+    let dir = tempfile::tempdir().unwrap();
+    let wiki_dir = dir.path().join("docs/memory");
+    std::fs::create_dir_all(&wiki_dir).unwrap();
+
+    // Multi-paragraph wiki decision containing an inner `## Rationale` subheading
+    // and a fenced code block containing `## step 1` (plus even a fake metadata line
+    // inside the fence) — must parse as ONE intact `[Fact]`, never split into
+    // phantom `[1970-01-01]` entries.
+    std::fs::write(
+        wiki_dir.join("decisions.md"),
+        "---\ntitle: Decisions\nsection: decisions\n---\n\n\
+# Decisions\n\n\
+## `decision.wiki-headings`\n\n\
+**[Fact]** · `2026-12-30` · refs: `file:src/parser.rs`\n\n\
+Keep single-entry parsing accurate for Markdown bodies.\n\n\
+## Rationale\n\n\
+Decisions often embed subheadings and code examples.\n\n\
+```python\n\
+## step 1\n\
+**[Fact]** · `2026-12-30` · refs: `file:src/parser.rs`\n\
+print('still inside fence')\n\
+```\n\n\
+## `decision.second`\n\n\
+**[Fact]** · `2026-12-30` · refs: `file:src/other.rs`\n\n\
+Unrelated decision.\n",
+    )
+    .unwrap();
+
+    let report =
+        brief_from_export(&wiki_dir, &BriefOptions::default().files(["src/parser.rs"])).unwrap();
+    assert_eq!(
+        report.facts.len(),
+        1,
+        "must parse as 1 intact [Fact], got: {:?}",
+        report.facts
+    );
+    assert_eq!(
+        report.facts[0].key.as_deref(),
+        Some("decision.wiki-headings")
+    );
+    assert!(
+        report.facts[0].content.contains("## Rationale"),
+        "inner subheading must stay in parent content: {}",
+        report.facts[0].content
+    );
+    assert!(
+        report.facts[0].content.contains("## step 1"),
+        "fenced heading must stay in parent content: {}",
+        report.facts[0].content
+    );
+    assert!(
+        report.facts[0]
+            .content
+            .contains("print('still inside fence')"),
+        "fenced body must stay intact: {}",
+        report.facts[0].content
+    );
+    assert!(
+        report.unconfirmed.is_empty() && report.hypotheses.is_empty(),
+        "no phantom entries may be created from inner headings"
+    );
+}
+
+#[test]
 fn actions_pr_brief_yaml_and_script_security_invariants() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let yml = std::fs::read_to_string(root.join("actions/pr-brief/action.yml"))

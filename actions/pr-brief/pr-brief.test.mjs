@@ -9,12 +9,15 @@ import { fileURLToPath } from 'node:url';
 import {
   STICKY_MARKER,
   countMatchedEntries,
+  deleteStickyComment,
   downloadVerifiedBinary,
+  fetchChangedFiles,
   formatStickyComment,
   parseSha256Sums,
   resolveSourcePath,
   resolveTarget,
   runAction,
+  sanitizeCommentBody,
   upsertStickyComment,
   verifySha256,
 } from './pr-brief.mjs';
@@ -244,6 +247,10 @@ test('runAction end-to-end with real mnemo binary posts sticky comment, skips em
         comments[0].body = JSON.parse(init.body).body;
         return makeJsonResponse(200, comments[0]);
       }
+      if (init.method === 'DELETE' && url.includes('/issues/comments/501')) {
+        comments.length = 0;
+        return { ok: true, status: 204, async text() { return ''; }, async json() { return {}; } };
+      }
       throw new Error(`Unexpected ${init.method} ${url}`);
     };
 
@@ -273,13 +280,31 @@ test('runAction end-to-end with real mnemo binary posts sticky comment, skips em
     assert.equal(r2.action, 'updated');
     assert.equal(comments.length, 1);
 
-    // 3. Unrelated file with post-if-empty=false skips commenting.
+    // 3. Unrelated file with post-if-empty=false removes stale sticky comment (RB-039.1).
     prFiles = [{ filename: 'docs/unrelated.md' }];
     const r3 = await runAction(baseEnv, mockFetch, tmp);
     assert.equal(r3.commentPosted, false);
     assert.equal(r3.matchedCount, 0);
+    assert.equal(r3.commentDeleted, true);
+    assert.equal(r3.deletedCommentId, 501);
+    assert.equal(comments.length, 0);
 
-    // 4. Fork-PR 403 writes brief to GITHUB_STEP_SUMMARY and succeeds cleanly.
+    // 4. Renamed PR file (`previous_filename`) still matches decisions anchored to old path (RB-039.1).
+    prFiles = [{ filename: 'src/auth_v2.rs', previous_filename: 'src/auth.rs' }];
+    const rRename = await runAction(baseEnv, mockFetch, tmp);
+    assert.equal(rRename.commentPosted, true);
+    assert.equal(rRename.matchedCount, 2);
+    assert.equal(comments.length, 1);
+
+    // 5. Empty-diff PR (API 200 []) removes stale sticky comment without invoking git diff (RB-039.1).
+    prFiles = [];
+    const rEmpty = await runAction(baseEnv, mockFetch, tmp);
+    assert.equal(rEmpty.commentPosted, false);
+    assert.equal(rEmpty.matchedCount, 0);
+    assert.equal(rEmpty.commentDeleted, true);
+    assert.equal(comments.length, 0);
+
+    // 6. Fork-PR 403 writes brief to GITHUB_STEP_SUMMARY and succeeds cleanly.
     prFiles = [{ filename: 'src/auth.rs' }];
     forbidWrite = true;
     const r4 = await runAction(baseEnv, mockFetch, tmp);
@@ -292,4 +317,166 @@ test('runAction end-to-end with real mnemo binary posts sticky comment, skips em
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('fetchChangedFiles trusts empty API 200 [] without git fallback, includes previous_filename, and gives actionable shallow-checkout error (RB-039.1)', async () => {
+  // Non-git tmpdir + bogus SHAs: if git diff were called, it would throw!
+  const nonGitDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pr-brief-nogit-'));
+  try {
+    const emptyApiFetch = async () => makeJsonResponse(200, []);
+    const emptyFiles = await fetchChangedFiles({
+      apiUrl: 'https://api.github.com',
+      repo: 'acme/app',
+      prNumber: 9,
+      token: 'tok',
+      baseSha: 'deadbeef0000',
+      headSha: 'cafebabe0000',
+      cwd: nonGitDir,
+      fetchImpl: emptyApiFetch,
+    });
+    assert.deepEqual(emptyFiles, []);
+
+    // Renamed files include both `filename` and `previous_filename` (deduplicated).
+    const renamedApiFetch = async () =>
+      makeJsonResponse(200, [
+        { filename: 'src/new_auth.rs', previous_filename: 'src/old_auth.rs' },
+        { filename: 'src/old_auth.rs' },
+      ]);
+    const renamedFiles = await fetchChangedFiles({
+      apiUrl: 'https://api.github.com',
+      repo: 'acme/app',
+      prNumber: 9,
+      token: 'tok',
+      baseSha: 'deadbeef0000',
+      headSha: 'cafebabe0000',
+      cwd: nonGitDir,
+      fetchImpl: renamedApiFetch,
+    });
+    assert.deepEqual(renamedFiles, ['src/new_auth.rs', 'src/old_auth.rs']);
+
+    // When API fails (403) and shallow/non-git fallback fails, error mentions both remedies.
+    const api403Fetch = async () => makeJsonResponse(403, { message: 'forbidden' });
+    await assert.rejects(
+      () =>
+        fetchChangedFiles({
+          apiUrl: 'https://api.github.com',
+          repo: 'acme/app',
+          prNumber: 9,
+          token: 'tok',
+          baseSha: 'deadbeef0000',
+          headSha: 'cafebabe0000',
+          cwd: nonGitDir,
+          fetchImpl: api403Fetch,
+        }),
+      /pull-requests: read.*fetch-depth: 0/
+    );
+  } finally {
+    fs.rmSync(nonGitDir, { recursive: true, force: true });
+  }
+});
+
+test('deleteStickyComment deletes existing sticky comment and ignores fork-PR 403 gracefully (RB-039.1)', async () => {
+  const deletedUrls = [];
+  const okFetch = async (url, init) => {
+    if (init.method === 'GET') {
+      return makeJsonResponse(200, [{ id: 888, body: `${STICKY_MARKER}\nold brief` }]);
+    }
+    if (init.method === 'DELETE') {
+      deletedUrls.push(url);
+      return { ok: true, status: 204, async text() { return ''; }, async json() { return {}; } };
+    }
+    throw new Error(`Unexpected ${init.method} ${url}`);
+  };
+  const delOk = await deleteStickyComment({
+    apiUrl: 'https://api.github.com',
+    repo: 'acme/app',
+    prNumber: 7,
+    token: 'tok',
+    fetchImpl: okFetch,
+  });
+  assert.equal(delOk.deleted, true);
+  assert.equal(delOk.commentId, 888);
+  assert.equal(deletedUrls.length, 1);
+  assert.ok(deletedUrls[0].endsWith('/repos/acme/app/issues/comments/888'));
+
+  // Fork-PR 403 on DELETE must NOT throw.
+  const fork403Fetch = async (url, init) => {
+    if (init.method === 'GET') {
+      return makeJsonResponse(200, [{ id: 888, body: `${STICKY_MARKER}\nold brief` }]);
+    }
+    return makeJsonResponse(403, { message: 'Resource not accessible by integration' });
+  };
+  const delFork = await deleteStickyComment({
+    apiUrl: 'https://api.github.com',
+    repo: 'acme/app',
+    prNumber: 7,
+    token: 'fork-tok',
+    fetchImpl: fork403Fetch,
+  });
+  assert.equal(delFork.deleted, false);
+  assert.match(delFork.fallbackReason, /HTTP 403/);
+});
+
+test('resolveSourcePath rejects workspace escape (../../) and symlinks (RB-039.2)', () => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'pr-brief-jail-'));
+  const repoDir = path.join(parent, 'repo');
+  const outsideFile = path.join(parent, 'secret.md');
+  try {
+    fs.mkdirSync(path.join(repoDir, 'docs/memory'), { recursive: true });
+    fs.writeFileSync(outsideFile, '# secret outside workspace\n');
+
+    // Relative path traversal outside workspace is refused.
+    assert.throws(
+      () => resolveSourcePath('../secret.md', repoDir),
+      /outside repository workspace/
+    );
+
+    // Direct symlink at `docs/brain.md` is refused (explicit & auto-detect).
+    if (process.platform !== 'win32') {
+      const symBrain = path.join(repoDir, 'docs/brain.md');
+      fs.symlinkSync(outsideFile, symBrain);
+      assert.throws(() => resolveSourcePath('docs/brain.md', repoDir), /symbolic link/);
+      assert.throws(() => resolveSourcePath('', repoDir), /symbolic link/);
+      fs.unlinkSync(symBrain);
+
+      // Symlink inside `docs/memory/decisions.md` is refused too.
+      const symWiki = path.join(repoDir, 'docs/memory/decisions.md');
+      fs.symlinkSync(outsideFile, symWiki);
+      assert.throws(() => resolveSourcePath('docs/memory', repoDir), /symbolic link/);
+      assert.throws(() => resolveSourcePath('', repoDir), /symbolic link/);
+    }
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
+});
+
+test('formatStickyComment neutralizes bare @mentions outside code and escapes stray HTML comments (RB-039.3)', () => {
+  const raw = [
+    '# Decision Brief',
+    'Reviewed by @alice and @acme/security-team; contact bob@example.com.',
+    'Keep `@emnemo/mnemo-engine` and `@charlie` untouched in inline code.',
+    '```js',
+    '// @dave inside fenced block stays intact',
+    '```',
+    'Truncated snippet <!-- unclosed html comment and stray --> marker.',
+  ].join('\n');
+
+  const sanitized = sanitizeCommentBody(raw);
+  assert.ok(sanitized.includes('@\u200balice'), sanitized);
+  assert.ok(sanitized.includes('@\u200bacme/security-team'), sanitized);
+  assert.ok(sanitized.includes('bob@example.com'), sanitized);
+  assert.ok(sanitized.includes('`@emnemo/mnemo-engine`'), sanitized);
+  assert.ok(sanitized.includes('`@charlie`'), sanitized);
+  assert.ok(sanitized.includes('// @dave inside fenced block stays intact'), sanitized);
+  assert.ok(!sanitized.includes('<!--'), sanitized);
+  assert.ok(!sanitized.includes('-->'), sanitized);
+  assert.ok(sanitized.includes('&lt;!--'), sanitized);
+  assert.ok(sanitized.includes('--&gt;'), sanitized);
+
+  // Sticky marker on line 1 remains intact while body HTML comments stay escaped.
+  const comment = formatStickyComment(raw, 'docs/brain.md');
+  assert.ok(comment.startsWith(`${STICKY_MARKER}\n`));
+  const afterMarker = comment.slice(STICKY_MARKER.length);
+  assert.ok(!afterMarker.includes('<!--'));
+  assert.ok(comment.includes('https://emnemo.com'));
 });

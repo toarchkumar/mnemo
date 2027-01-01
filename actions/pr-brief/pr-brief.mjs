@@ -74,22 +74,65 @@ export function verifySha256(bytes, expectedHex, label = 'binary') {
   return actualHex;
 }
 
+function assertPathWithinRoot(full, displayLabel, realRoot) {
+  let lstat;
+  try {
+    lstat = fs.lstatSync(full);
+  } catch (err) {
+    if (err && err.code === 'ENOENT') return false;
+    throw err;
+  }
+  if (lstat.isSymbolicLink()) {
+    throw new Error(`Refusing symbolic link source path: ${displayLabel}`);
+  }
+  const realFull = fs.realpathSync(full);
+  if (realFull !== realRoot && !realFull.startsWith(realRoot + path.sep)) {
+    throw new Error(
+      `Refusing source path outside repository workspace (${displayLabel} resolves outside ${realRoot})`
+    );
+  }
+  if (lstat.isDirectory()) {
+    for (const wikiFile of ['decisions.md', 'dead-ends.md', 'hypotheses.md', 'invariants.md']) {
+      const child = path.join(full, wikiFile);
+      let childLstat;
+      try {
+        childLstat = fs.lstatSync(child);
+      } catch (err) {
+        if (err && err.code === 'ENOENT') continue;
+        throw err;
+      }
+      if (childLstat.isSymbolicLink()) {
+        throw new Error(`Refusing symbolic link inside wiki source directory: ${displayLabel}/${wikiFile}`);
+      }
+      const realChild = fs.realpathSync(child);
+      if (realChild !== realRoot && !realChild.startsWith(realRoot + path.sep)) {
+        throw new Error(
+          `Refusing wiki file resolving outside repository workspace: ${displayLabel}/${wikiFile}`
+        );
+      }
+    }
+  }
+  return true;
+}
+
 /**
  * Resolve the export source path: explicit `inputSource`, else auto-detect
- * `docs/brain.md`, else `docs/memory`.
+ * `docs/brain.md`, else `docs/memory`. Rejects symlinks and any path escaping
+ * `cwd` (RB-039.2).
  */
 export function resolveSourcePath(inputSource, cwd = process.cwd()) {
+  const realRoot = fs.realpathSync(cwd);
   const explicit = String(inputSource || '').trim();
   if (explicit) {
     const full = path.resolve(cwd, explicit);
-    if (!fs.existsSync(full)) {
+    if (!assertPathWithinRoot(full, explicit, realRoot)) {
       throw new Error(`Configured source path does not exist: ${explicit}`);
     }
     return { fullPath: full, displayPath: explicit };
   }
   for (const candidate of ['docs/brain.md', 'docs/memory']) {
     const full = path.resolve(cwd, candidate);
-    if (fs.existsSync(full)) {
+    if (assertPathWithinRoot(full, candidate, realRoot)) {
       return { fullPath: full, displayPath: candidate };
     }
   }
@@ -109,11 +152,84 @@ export function countMatchedEntries(report) {
   return total;
 }
 
+function neutralizeMentionsInProse(text) {
+  return text.replace(
+    /(^|[^A-Za-z0-9._%+-])@([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?(?:\/[A-Za-z0-9._-]+)?)/g,
+    '$1@\u200b$2'
+  );
+}
+
+function neutralizeInlineCodeAware(line) {
+  let out = '';
+  let i = 0;
+  let proseStart = 0;
+  while (i < line.length) {
+    if (line[i] === '`') {
+      let tickLen = 0;
+      while (i + tickLen < line.length && line[i + tickLen] === '`') {
+        tickLen += 1;
+      }
+      const delim = '`'.repeat(tickLen);
+      const closeIdx = line.indexOf(delim, i + tickLen);
+      if (closeIdx !== -1) {
+        out += neutralizeMentionsInProse(line.slice(proseStart, i));
+        out += line.slice(i, closeIdx + tickLen);
+        i = closeIdx + tickLen;
+        proseStart = i;
+        continue;
+      }
+      i += tickLen;
+      continue;
+    }
+    i += 1;
+  }
+  out += neutralizeMentionsInProse(line.slice(proseStart));
+  return out;
+}
+
+/**
+ * Neutralize bare `@username` mentions outside backticks/fences and escape
+ * stray HTML comment delimiters (`<!--` / `-->`) so external handles never
+ * trigger PR ping-spam and truncated snippets never swallow the comment footer
+ * (RB-039.3).
+ */
+export function sanitizeCommentBody(markdown) {
+  const lines = String(markdown || '').split('\n');
+  let activeFence = null;
+  const processed = lines.map((rawLine) => {
+    const line = rawLine.replace(/\r$/, '');
+    const leadMatch = /^( {0,3})(`{3,}|~{3,})(.*)$/.exec(line);
+    if (!activeFence && leadMatch) {
+      const marker = leadMatch[2];
+      const info = leadMatch[3];
+      if (marker[0] === '~' || !info.includes('`')) {
+        activeFence = { ch: marker[0], len: marker.length };
+        return line;
+      }
+    } else if (activeFence) {
+      const closeMatch = /^( {0,3})(`{3,}|~{3,})\s*$/.exec(line);
+      if (
+        closeMatch &&
+        closeMatch[2][0] === activeFence.ch &&
+        closeMatch[2].length >= activeFence.len
+      ) {
+        activeFence = null;
+      }
+      return line;
+    }
+    return neutralizeInlineCodeAware(line);
+  });
+  return processed
+    .join('\n')
+    .replace(/<!--/g, '&lt;!--')
+    .replace(/-->/g, '--&gt;');
+}
+
 /**
  * Wrap rendered Markdown with the sticky comment marker and concise 1-line footer.
  */
 export function formatStickyComment(markdown, sourceDisplay) {
-  const body = String(markdown || '').trim();
+  const body = sanitizeCommentBody(String(markdown || '').trim());
   const safeSource = String(sourceDisplay || 'docs/brain.md').replace(/[`\r\n]/g, '');
   return [
     STICKY_MARKER,
@@ -185,8 +301,9 @@ async function githubRequest(apiUrl, token, method, endpoint, bodyObj, fetchImpl
 }
 
 /**
- * Fetch changed file paths for a PR via GitHub REST API, falling back to
- * `git diff --name-only <base>...<head>` if API access is unavailable.
+ * Fetch changed file paths for a PR via GitHub REST API (including renamed
+ * `previous_filename` entries), falling back to `git diff --name-only --no-renames`
+ * ONLY when the API was not available (RB-039.1).
  */
 export async function fetchChangedFiles({
   apiUrl,
@@ -200,6 +317,8 @@ export async function fetchChangedFiles({
 }) {
   if (repo && prNumber && token) {
     const files = [];
+    const seen = new Set();
+    let apiSucceeded = false;
     for (let page = 1; page <= 30; page += 1) {
       const res = await githubRequest(
         apiUrl,
@@ -213,30 +332,127 @@ export async function fetchChangedFiles({
         if (page === 1 && baseSha && headSha) break;
         throw new Error(`Failed to list PR #${prNumber} files: HTTP ${res.status}`);
       }
+      apiSucceeded = true;
       const batch = await res.json();
       if (!Array.isArray(batch) || batch.length === 0) break;
       for (const item of batch) {
-        if (item && typeof item.filename === 'string' && item.filename.trim()) {
-          files.push(item.filename.trim());
+        if (!item || typeof item !== 'object') continue;
+        for (const candidate of [item.filename, item.previous_filename]) {
+          if (typeof candidate === 'string') {
+            const trimmed = candidate.trim();
+            if (trimmed && !seen.has(trimmed)) {
+              seen.add(trimmed);
+              files.push(trimmed);
+            }
+          }
         }
       }
       if (batch.length < 100) break;
     }
-    if (files.length > 0) return files;
+    if (apiSucceeded) return files;
   }
 
   if (baseSha && headSha && !baseSha.startsWith('-') && !headSha.startsWith('-')) {
-    const out = execFileSync(
-      'git',
-      ['diff', '--name-only', `${baseSha}...${headSha}`, '--'],
-      { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
-    );
-    return out
-      .split(/\r?\n/)
-      .map((s) => s.trim())
-      .filter(Boolean);
+    try {
+      const out = execFileSync(
+        'git',
+        ['diff', '--name-only', '--no-renames', `${baseSha}...${headSha}`, '--'],
+        { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
+      );
+      const seen = new Set();
+      const files = [];
+      for (const raw of out.split(/\r?\n/)) {
+        const trimmed = raw.trim();
+        if (trimmed && !seen.has(trimmed)) {
+          seen.add(trimmed);
+          files.push(trimmed);
+        }
+      }
+      return files;
+    } catch (err) {
+      const stderr = err && err.stderr ? String(err.stderr).trim() : '';
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new Error(
+        `Failed to resolve changed files via git diff ${baseSha}...${headSha}: ${stderr || msg}. ` +
+          `Grant 'pull-requests: read' (or 'write') to github-token or checkout with 'fetch-depth: 0'.`
+      );
+    }
   }
   return [];
+}
+
+async function findStickyCommentId({ apiUrl, repo, prNumber, token, fetchImpl }) {
+  for (let page = 1; page <= 20; page += 1) {
+    const listRes = await githubRequest(
+      apiUrl,
+      token,
+      'GET',
+      `/repos/${repo}/issues/${prNumber}/comments?per_page=100&page=${page}`,
+      undefined,
+      fetchImpl
+    );
+    if (listRes.status === 401 || listRes.status === 403 || listRes.status === 404) {
+      return {
+        ok: false,
+        fallbackReason: `HTTP ${listRes.status} listing PR comments (likely read-only fork PR token)`,
+      };
+    }
+    if (!listRes.ok) {
+      throw new Error(`Failed to list PR #${prNumber} comments: HTTP ${listRes.status}`);
+    }
+    const comments = await listRes.json();
+    if (!Array.isArray(comments) || comments.length === 0) break;
+    const found = comments.find(
+      (c) => c && typeof c.body === 'string' && c.body.includes(STICKY_MARKER)
+    );
+    if (found) {
+      return { ok: true, existingId: found.id };
+    }
+    if (comments.length < 100) break;
+  }
+  return { ok: true, existingId: null };
+}
+
+/**
+ * Delete an existing sticky PR comment (`<!-- emnemo-pr-brief -->`) when a
+ * follow-up push drops matches to 0 (RB-039.1). Fork-PR safe: gracefully
+ * ignores 401/403/404 without throwing.
+ */
+export async function deleteStickyComment({
+  apiUrl,
+  repo,
+  prNumber,
+  token,
+  fetchImpl = globalThis.fetch,
+}) {
+  if (!repo || !prNumber || !token) {
+    return { deleted: false, fallbackReason: 'missing repository, PR number, or GitHub token' };
+  }
+  const lookup = await findStickyCommentId({ apiUrl, repo, prNumber, token, fetchImpl });
+  if (!lookup.ok) {
+    return { deleted: false, fallbackReason: lookup.fallbackReason };
+  }
+  if (!lookup.existingId) {
+    return { deleted: false };
+  }
+  const delRes = await githubRequest(
+    apiUrl,
+    token,
+    'DELETE',
+    `/repos/${repo}/issues/comments/${lookup.existingId}`,
+    undefined,
+    fetchImpl
+  );
+  if (delRes.status === 401 || delRes.status === 403 || delRes.status === 404) {
+    return {
+      deleted: false,
+      fallbackReason: `HTTP ${delRes.status} deleting stale PR comment (likely read-only fork PR token)`,
+    };
+  }
+  if (!delRes.ok) {
+    throw new Error(`Failed to DELETE PR comment #${lookup.existingId}: HTTP ${delRes.status}`);
+  }
+  return { deleted: true, commentId: lookup.existingId };
 }
 
 /**
@@ -256,36 +472,11 @@ export async function upsertStickyComment({
     return { posted: false, fallbackReason: 'missing repository, PR number, or GitHub token' };
   }
 
-  let existingId = null;
-  for (let page = 1; page <= 20; page += 1) {
-    const listRes = await githubRequest(
-      apiUrl,
-      token,
-      'GET',
-      `/repos/${repo}/issues/${prNumber}/comments?per_page=100&page=${page}`,
-      undefined,
-      fetchImpl
-    );
-    if (listRes.status === 401 || listRes.status === 403 || listRes.status === 404) {
-      return {
-        posted: false,
-        fallbackReason: `HTTP ${listRes.status} listing PR comments (likely read-only fork PR token)`,
-      };
-    }
-    if (!listRes.ok) {
-      throw new Error(`Failed to list PR #${prNumber} comments: HTTP ${listRes.status}`);
-    }
-    const comments = await listRes.json();
-    if (!Array.isArray(comments) || comments.length === 0) break;
-    const found = comments.find(
-      (c) => c && typeof c.body === 'string' && c.body.includes(STICKY_MARKER)
-    );
-    if (found) {
-      existingId = found.id;
-      break;
-    }
-    if (comments.length < 100) break;
+  const lookup = await findStickyCommentId({ apiUrl, repo, prNumber, token, fetchImpl });
+  if (!lookup.ok) {
+    return { posted: false, fallbackReason: lookup.fallbackReason };
   }
+  const existingId = lookup.existingId;
 
   const endpoint = existingId
     ? `/repos/${repo}/issues/comments/${existingId}`
@@ -361,10 +552,24 @@ export async function runAction(env = process.env, fetchImpl = globalThis.fetch,
   });
 
   if (changedFiles.length === 0 && !postIfEmpty) {
-    console.log('::notice::No changed files detected for PR; skipping emnemo PR Decision Brief.');
+    const del = await deleteStickyComment({ apiUrl, repo, prNumber, token, fetchImpl });
+    if (del.deleted) {
+      console.log(
+        `::notice::No changed files detected for PR; removed stale Decision Brief comment #${del.commentId}.`
+      );
+    } else {
+      console.log('::notice::No changed files detected for PR; skipping emnemo PR Decision Brief.');
+    }
     writeOutput(outputsFile, 'comment-posted', 'false');
     writeOutput(outputsFile, 'matched-count', '0');
-    return { commentPosted: false, matchedCount: 0, sourceUsed: source.displayPath };
+    return {
+      commentPosted: false,
+      matchedCount: 0,
+      sourceUsed: source.displayPath,
+      commentDeleted: del.deleted,
+      deletedCommentId: del.commentId,
+      fallbackReason: del.fallbackReason,
+    };
   }
 
   let mnemoBin = String(env.INPUT_MNEMO_PATH || '').trim();
@@ -398,9 +603,23 @@ export async function runAction(env = process.env, fetchImpl = globalThis.fetch,
     writeOutput(outputsFile, 'matched-count', String(matchedCount));
 
     if (matchedCount === 0 && !postIfEmpty) {
-      console.log('::notice::Zero decisions or dead ends matched this PR; skipping comment.');
+      const del = await deleteStickyComment({ apiUrl, repo, prNumber, token, fetchImpl });
+      if (del.deleted) {
+        console.log(
+          `::notice::Zero decisions or dead ends matched this PR; removed stale comment #${del.commentId}.`
+        );
+      } else {
+        console.log('::notice::Zero decisions or dead ends matched this PR; skipping comment.');
+      }
       writeOutput(outputsFile, 'comment-posted', 'false');
-      return { commentPosted: false, matchedCount: 0, sourceUsed: source.displayPath };
+      return {
+        commentPosted: false,
+        matchedCount: 0,
+        sourceUsed: source.displayPath,
+        commentDeleted: del.deleted,
+        deletedCommentId: del.commentId,
+        fallbackReason: del.fallbackReason,
+      };
     }
 
     const mdRaw = execFileSync(mnemoBin, [...baseArgs, '--format', 'markdown'], {
